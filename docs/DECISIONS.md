@@ -2775,3 +2775,17 @@ z = 0), and the gate aprons (|z| ≥ 108), where the three lanes leave one wall.
 The same file checks that every lane has at least two bridges and that its surface varies by 2–6 m.
 
 **Why:** the brief asks for measured tests of all three requirements.
+
+### D-EP-054 · 11/12/2026 — Closeness to the reference is the priority
+**Decision:** the user's priority is now "make it as close to deadlock as you can that is the priority, in aesthetics
+gameplay and functionality".
+- PERCH matches the reference game's mechanics, systems, pacing, feel and production quality as closely as possible.
+- The D-EP-002 boundary stays: no names, characters, art, music, sounds, UI art or exact map layout copied. "Close in
+  aesthetics" means the same quality bar, readability, mood and density in PERCH's own bird world.
+
+**How:**
+1. Finish the release checks on the current build and push it.
+2. Run gap audit 2 (`docs/briefs/W9-gap-audit.md`).
+3. Run the top gaps as parallel work packages, together with the paused art: Swan, Kiwi, creatures and lane dressing.
+
+Work on pacing and feel that overlaps Stage 5 (match length, time to kill) is included where it serves closeness.
