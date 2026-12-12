@@ -171,6 +171,7 @@ export function createUi(root: HTMLElement, actions: AppActions): Ui {
       feed.update(frame);
       world.update(frame);
       mini.draw(view, world.pings);
+      hud.root.classList.toggle('map-open', !bigBox.hidden);
       if (!bigBox.hidden) big.draw(view, world.pings);
       zoneLabel.textContent = zoneName(view);
       shop.update(view);

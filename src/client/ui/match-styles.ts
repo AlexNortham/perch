@@ -21,6 +21,7 @@ export const MATCH_STYLES = `
 .pu-menu .pu-btnrow{flex-wrap:wrap;justify-content:center}
 .pu-bigmap-box{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);pointer-events:none}
 .pu-bigmap-box[hidden]{display:none}
+.map-open .pu-allymark{display:none}
 .pu-maplegend{position:absolute;left:3%;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:2px;padding:8px 10px;background:rgba(12,14,18,.9);border:1px solid rgba(255,255,255,.25);border-radius:6px;font-size:13px}
 .pu-maplegend .row{display:flex;align-items:center;gap:8px}
 .pu-bigmap{border:2px solid ${TEXT};border-radius:6px;pointer-events:auto}
