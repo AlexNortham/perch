@@ -84,6 +84,11 @@ export const AREA = {
   rimHeight: 0.04,
   rimWidth: 0.05,
   fillHeight: 0.02,
+  /**
+   * Areas larger than this (vision and aura spheres of 30 m and more) get only their rim: a fill that size would tint
+   * the whole street the friend-or-foe colour.
+   */
+  fillMaxRadius: 8,
   coneHalfAngleDeg: 30,
   boxWidthPerRadius: 0.7,
   boxLengthPerRadius: 1.7,

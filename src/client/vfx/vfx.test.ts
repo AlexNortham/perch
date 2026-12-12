@@ -252,6 +252,16 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
     expect(spheres[0]?.scale.x ?? 0).toBeLessThanOrEqual(HIT_FLASH.maxRadius + 1e-9);
   });
 
+  it('draws a street-sized aura (a 35 m vision sphere) as its rim only, never a fill over the street', () => {
+    const draw = createDraw(new Group());
+    const e = { ...ent(3, 'area', 'sphere', 'dawn'), radius: 35 };
+    new Bound(draw, new Transients()).frame({ prev: { entities: [e], seconds: 1 }, curr: { entities: [e], seconds: 1 }, alpha: 1, dt: 1 / 60 } as unknown as Frame, {
+      entity: () => e, entities: [e], statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+    });
+    expect(draw.layers.cylinder.n).toBe(0);
+    expect(draw.layers.band.n).toBe(1);
+  });
+
   it('draws every area as a footprint at most 25 % strong with a thin rim, and no standing volume', () => {
     const colour = new Color(ENEMY_RED);
     const brightest = Math.max(colour.r, colour.g, colour.b);
