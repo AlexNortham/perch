@@ -177,8 +177,8 @@ export const FIGHT = {
 /** Lane-time target priorities (higher first; each loses up to 1 with distance) and line-of-sight checks. */
 export const TARGET = {
   pod: 6,
-  /** An enemy tower busy with the own wave (the window to siege it). */
-  siege: 5.5,
+  /** An enemy tower busy with the own wave (the window to siege it): after pods and last hits, the lane's contest (D-AI-013). */
+  siege: 4.5,
   lastHit: 5,
   poke: 4,
   structure: 3,
