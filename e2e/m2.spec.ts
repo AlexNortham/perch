@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_BINDINGS } from '../src/client/app/bindings';
 
-import { CAMERA, TRAINING_TARGET } from '../src/sim/data/core';
+import { CAMERA, PREMATCH_S, TRAINING_TARGET } from '../src/sim/data/core';
 import { ECONOMY } from '../src/sim/data/economy';
 import { HEROES } from '../src/sim/heroes/registry';
 import { afterTicks, aimAtDummy, crouchKey, shot, hero, lockPointer, open, pickHero, READY_TIMEOUT_MS, VIEWPORT } from './game';
@@ -10,6 +10,7 @@ const LYRE_ABILITIES = HEROES.lyrebird.def.abilities;
 const INSPECT = DEFAULT_BINDINGS.upgradeModifier;
 const TARGET_RESET_TIMEOUT_MS = 25_000;
 const MAX_ACTION_TIMEOUT_MS = 5_000;
+const PASSIVE_MARGIN_S = 20;
 // Five ordinary Echo Lute hits exceed what the dummy's 2 HP/s passive regeneration could restore during the reset wait.
 const DAMAGE_FOR_RESET = 60;
 const AP = (page: Page) => page.locator('.pu-ap');
@@ -109,6 +110,7 @@ test('Practice Hub from the menu: Lyrebird shoots and heals twice with a reset b
 // The tap-to-open Ability Upgrades panel is gone (D-EP-038); hold-upgrade.spec.ts covers hold, click, 1-4, hover and release.
 
 test('ordinary Play starts siege progression with zero AP and a locked ultimate', async ({ page }) => {
+  test.setTimeout(READY_TIMEOUT_MS * 2 + (PREMATCH_S + ECONOMY.passiveFromS) * 1000);
   await open(page);
   await pickHero(page, 'Play', 'Lyrebird');
   const start = await hero(page);
@@ -129,7 +131,8 @@ test('ordinary Play starts siege progression with zero AP and a locked ultimate'
   await afterTicks(page, start.tick, 30);
   await expect(AP(page).first()).toHaveText('AP 0');
   await expect.poll(async () => Number((await seeds(page).innerText()).replace(/[^\d]/g, '')), {
-    message: 'ordinary siege earns passive Seeds while the upgrade key is held', timeout: 60_000,
+    // Passive income starts at 1:00 on the match clock, which starts after the pre-match (D-BAL-007, D-ARCH-036); wait for both.
+    message: 'ordinary siege earns passive Seeds while the upgrade key is held', timeout: (PREMATCH_S + ECONOMY.passiveFromS + PASSIVE_MARGIN_S) * 1000,
   }).toBeGreaterThan(ECONOMY.startSeeds);
   await page.keyboard.up(INSPECT);
 });
