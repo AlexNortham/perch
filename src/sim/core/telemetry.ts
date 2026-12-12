@@ -142,7 +142,8 @@ export function createTelemetry(
     score: (id) => scores.get(id),
     teamKills: (team) => kills[team],
     endTick() {
-      if (clock.tick % SAMPLE_TICKS !== 0) return;
+      // Curves start at 0:00: the pre-match (negative ticks, D-ARCH-036) is not sampled.
+      if (clock.tick < 0 || clock.tick % SAMPLE_TICKS !== 0) return;
       const sum: Record<PlayerTeam, number> = { dawn: 0, dusk: 0 };
       for (const [id, s] of scores) {
         const h = store.getKind(id, 'hero');

@@ -164,10 +164,15 @@ export interface TeamView {
   readonly rekindle?: { readonly until: Tick; readonly charges: number };
 }
 
+/** 'prematch' while the clock is below 0:00 (D-ARCH-036), then 'match'. */
+export type MatchPhase = 'prematch' | 'match';
+
 export interface SimView {
   readonly tick: Tick;
-  /** tick / TICK_RATE */
+  /** tick / TICK_RATE; negative during the pre-match, so the countdown to 0:00 is −seconds. */
   readonly seconds: number;
+  /** The shop is open and nothing else runs in 'prematch'; the HUD shows the countdown (WP-D). */
+  readonly phase: MatchPhase;
   readonly map: MapId;
   /** The human's hero, or null in an all-bot match. */
   readonly localHero: EntityId | null;
