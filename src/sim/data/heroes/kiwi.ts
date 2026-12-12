@@ -208,7 +208,7 @@ export const kiwiDef: HeroDef = {
     height: 1.2,
     radius: 0.4,
     head: { centre: { right: 0, up: 1, forward: 0 }, radius: 0.15 },
-    muzzle: { right: 0.22, up: 0.75, forward: 0.4 },
+    muzzle: { right: 0.55, up: 0.75, forward: 0.55 },
   },
   stats: {
     maxHealth: 560,

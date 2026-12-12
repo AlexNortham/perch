@@ -163,7 +163,7 @@ export const swiftDef: HeroDef = {
     height: 1.5,
     radius: 0.26,
     head: { centre: { right: 0, up: 1.35, forward: 0 }, radius: 0.15 },
-    muzzle: { right: 0.3, up: 1.05, forward: 0.35 },
+    muzzle: { right: 0.41, up: 1.05, forward: 0.5 },
   },
   stats: {
     maxHealth: 500,

@@ -33,6 +33,8 @@ import * as dmath from '../core/dmath';
 const HALF_TURN_DEG = 180;
 const DEG = Math.PI / HALF_TURN_DEG;
 const EPS = 1e-6;
+/** A shot from a muzzle in a wall starts this far short of the wall instead (D-ARCH-039). */
+const MUZZLE_WALL_GAP_M = 0.05;
 /** A returning projectile lives this many one-way flight times (out, back, and slack for a moving caster). */
 const RETURN_LIFE_MULT = 3;
 
@@ -289,6 +291,25 @@ export function createGuns(
     return n;
   };
 
+  const toMuzzle = { x: 0, y: 0, z: 0 };
+  /**
+   * The muzzle sits outside the body capsule (BodyPlan, D-ARCH-039), so a bird hugging a wall could hold it inside the
+   * wall: a shot then starts just short of the first world surface between the bird's own axis and the muzzle.
+   */
+  const clearMuzzle = (h: HeroEntity, muzzle: Vec3): Vec3 => {
+    const base = { x: h.pos.x, y: muzzle.y, z: h.pos.z };
+    const dx = muzzle.x - base.x;
+    const dz = muzzle.z - base.z;
+    const d = dmath.hypot(dx, dz);
+    if (d < EPS) return muzzle;
+    toMuzzle.x = dx / d;
+    toMuzzle.z = dz / d;
+    const wall = ctx.physics.raycast(base, toMuzzle, d, Layer.World);
+    if (!wall) return muzzle;
+    const back = Math.max(0, wall.distance - MUZZLE_WALL_GAP_M);
+    return { x: base.x + toMuzzle.x * back, y: muzzle.y, z: base.z + toMuzzle.z * back };
+  };
+
   const aimPoint = (s: HeroState): Vec3 => {
     const h = s.hero;
     const ray = heroAimRay(h, s.def.body);
@@ -332,7 +353,7 @@ export function createGuns(
     statuses.endOnAttack(h);
     const crouch = h.motor.crouching || h.motor.sliding;
     const target = aimPoint(s);
-    const muzzle = muzzlePoint(h.pos, h.yaw, s.def.body, crouch);
+    const muzzle = clearMuzzle(h, muzzlePoint(h.pos, h.yaw, s.def.body, crouch));
     dir.x = target.x - muzzle.x;
     dir.y = target.y - muzzle.y;
     dir.z = target.z - muzzle.z;
