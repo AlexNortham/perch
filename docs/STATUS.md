@@ -4120,8 +4120,8 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Next:** the EP routes the eight packages (§4 of the audit).
 
 ### W11 · Rendering & VFX · WP-I gun, ability and movement feel · 13/12/2026
-**Branch:** `worktree-agent-a32ff0e6baae3a597` from `integrate/w5` 83474bf, with the movement events 41f5dbe and
-008e3e1 cherry-picked from `worktree-agent-aa305ac1032f53a00`. D-RENDER-021, -022, -023. API: `docs/vfx-abilities.md`.
+**Branch:** `worktree-agent-a32ff0e6baae3a597` from `integrate/w5` 83474bf, with the movement events 41f5dbe
+cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-021, -022, -023. API: `docs/vfx-abilities.md`.
 **Done:**
 - **Gap 3, gun feel (D-DIR-018).** Tracers are a 3–6 px core at 10 m, a 3–6 m streak with a round head and a faint
   trail, on screen 0.12–0.15 s at any range. Gun classes come from `WeaponDef` (rifle, auto, shotgun, marksman), and
@@ -4172,6 +4172,8 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
   `abilities.test.ts` checks the spec API, batch 1's completeness and models, and area emits.
 **Verified:** see the `npm run check -- --release` line below.
 **Open:**
+- **For the movement package:** with all of 008e3e1, `src/sim/ai/ai.test.ts` "bots reach all three lanes and trade
+  shots … by 1:05" fails (no bot reaches Pinewood). It passes without it, so this branch carries only its contract.
 - Batch 2 and 3 specs (the other artists).
 - The HUD's crosshair hit marker and bloom are UI's (`ui/hud.ts`); this package drew the in-world hit and crit reads.
 - The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
