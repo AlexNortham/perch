@@ -2,9 +2,9 @@
  * Sim events → effect requests. Pure (no Three): it reads the world through `Lookup` and asks for effects through
  * `FxSink`, so the mapping is unit-tested without a GPU.
  */
-import type { EntityId, EntityView, HeroId, PlayerTeam, SimEvent, Team, Vec3, WeaponDef } from '../../sim/core/contracts';
+import type { EntityId, EntityView, HeroId, MovementEvent, PlayerTeam, SimEvent, Team, Vec3, WeaponDef } from '../../sim/core/contracts';
 import { ENEMY_RED, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
-import { CHEST, GUN, GUN_CLASS, LOCAL_MUZZLE_SCALE, MAPPING_DRAW, RANGED_DISTANCE, RANGED_TYPES, TRACER } from './constants';
+import { CHEST, GUN, GUN_CLASS, LAND_FX, LOCAL_MUZZLE_SCALE, MAPPING_DRAW, RANGED_DISTANCE, RANGED_TYPES, TRACER } from './constants';
 import type { BurstKind, GunClass, Part } from './constants';
 import { BEAM_LIFE } from './data/vocabulary';
 import { kitOf, signatureOf } from './signatures';
@@ -36,9 +36,12 @@ export interface FxSink {
   beam?(from: Vec3, to: Vec3, colour: number, width: number, life: number): void;
   hitFlash(target: EntityId): void;
   tether(source: EntityId, target: EntityId, on: boolean): void;
+  /** A bird started or stopped carrying momentum (speed lines), W11. */
+  carry?(hero: EntityId, on: boolean): void;
 }
 
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
+const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
 const WHITE = 0xffffff;
 
 /** Team colour for tints: the flock's light colour; neutral is grey. */
@@ -67,6 +70,95 @@ export function gunClass(w: WeaponDef): GunClass {
   if (w.fireRate >= GUN_CLASS.autoRate) return 'auto';
   if (w.fireRate <= GUN_CLASS.marksmanRate) return 'marksman';
   return 'rifle';
+}
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Movement techniques (W11, D-PHYS-003): each action its own effect, along the event's direction (the facing when it
+ * has none). Air moves draw pale streaks and rings, ground and wall moves dust and chips; landings scale with fall
+ * speed. The local bird's own dash bursts are drawn smaller, as its muzzle flash is.
+ */
+function movement(e: MovementEvent, h: EntityView, local: boolean, sink: FxSink): void {
+  const feet = h.pos;
+  const chest = chestOf(h);
+  const yaw = e.yaw ?? h.yaw;
+  const dir = e.dir ?? { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
+  const back = { x: -dir.x, y: 0, z: -dir.z };
+  const near = local ? LOCAL_MUZZLE_SCALE : 1;
+  switch (e.action) {
+    case 'dash':
+      sink.burst('dash', chest, dir, WHITE, near);
+      sink.burst('dashKick', feet, back, WHITE);
+      break;
+    case 'dashJump':
+      sink.burst('dash', chest, dir, WHITE, near);
+      sink.burst('jump', feet, UP, WHITE);
+      break;
+    case 'airDash': {
+      const s = e.speed ?? 1;
+      sink.burst('airDash', chest, normalised(dir.x * s, e.vy ?? 0, dir.z * s), WHITE, near);
+      break;
+    }
+    case 'dashEnd':
+      sink.burst('dashEnd', chest, dir, WHITE);
+      break;
+    case 'downDash':
+      sink.burst('downDash', chest, DOWN, WHITE, near);
+      break;
+    case 'jump':
+    case 'mantle':
+      sink.burst('jump', feet, UP, WHITE);
+      break;
+    case 'airJump':
+      sink.burst('airJump', feet, DOWN, WHITE);
+      break;
+    case 'bunnyHop':
+      sink.burst('bunnyHop', feet, dir, WHITE);
+      break;
+    case 'slideHop':
+      sink.burst('slideHop', feet, normalised(dir.x, 1, dir.z), WHITE);
+      break;
+    case 'wallJump':
+      // The wall is behind the push: the puff sits on it and blows out along the push.
+      sink.burst('wallJump', { x: chest.x - dir.x * h.radius, y: chest.y, z: chest.z - dir.z * h.radius }, dir, WHITE);
+      break;
+    case 'land':
+      sink.burst('dust', feet, UP, WHITE, clamp((e.fallSpeed ?? LAND_FX.ref) / LAND_FX.ref, LAND_FX.min, LAND_FX.max));
+      break;
+    case 'hardLand':
+      sink.burst('hardLand', feet, UP, WHITE, clamp((e.fallSpeed ?? LAND_FX.hardRef) / LAND_FX.hardRef, 1, LAND_FX.hardMax));
+      break;
+    case 'slide':
+    case 'mantleGlide':
+      sink.burst('slideStart', feet, back, WHITE);
+      sink.burst('slideSpark', feet, back, WHITE);
+      break;
+    case 'slideEnd':
+      sink.burst('slideEnd', feet, UP, WHITE);
+      break;
+    case 'carryStart':
+    case 'carryEnd':
+      sink.carry?.(e.hero, e.action === 'carryStart');
+      break;
+    case 'updraftOn':
+      if (!local) sink.burst('updraftOn', feet, UP, WHITE);
+      break;
+    case 'updraftBoost':
+      if (!local) sink.burst('updraftBoost', feet, UP, WHITE);
+      break;
+    case 'climbOn':
+      sink.burst('climbOn', { x: chest.x + dir.x * h.radius, y: chest.y, z: chest.z + dir.z * h.radius }, back, WHITE);
+      break;
+    case 'teleport':
+      sink.burst('teleport', chest, UP, WHITE);
+      break;
+    case 'wallSlam':
+      sink.burst('wallSlam', chest, UP, WHITE);
+      break;
+    default:
+      break;
+  }
 }
 
 /** A cast closer than this to the caster's feet (a self cast) aims along the caster's facing. */
@@ -188,34 +280,7 @@ export function mapEvents(events: readonly SimEvent[], lk: Lookup, sink: FxSink)
         break;
       case 'movement': {
         const h = lk.entity(e.hero);
-        if (!h) break;
-        const feet = h.pos;
-        switch (e.action) {
-          case 'dash':
-          case 'dashJump': {
-            const yaw = e.yaw ?? h.yaw;
-            sink.burst('dash', chestOf(h), { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, WHITE);
-            break;
-          }
-          case 'land':
-            sink.burst('dust', feet, UP, WHITE);
-            break;
-          case 'jump':
-          case 'mantle':
-            sink.burst('jump', feet, UP, WHITE);
-            break;
-          case 'updraftBoost':
-            if (e.hero !== lk.localHero) sink.burst('updraftBoost', feet, UP, WHITE);
-            break;
-          case 'teleport':
-            sink.burst('teleport', chestOf(h), UP, WHITE);
-            break;
-          case 'wallSlam':
-            sink.burst('wallSlam', chestOf(h), UP, WHITE);
-            break;
-          default:
-            break;
-        }
+        if (h) movement(e, h, e.hero === lk.localHero, sink);
         break;
       }
       case 'tether':

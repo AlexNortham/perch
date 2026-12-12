@@ -123,7 +123,9 @@ describe('event to effect mapping', () => {
   it('maps movement and tethers', () => {
     const h = harness(world);
     const move = (action: 'dash' | 'land' | 'updraftBoost' | 'slide'): SimEvent => ({ type: 'movement', hero: 1, action });
-    expect(h.run([move('dash'), move('land'), move('updraftBoost'), move('slide')])).toEqual(['burst:dash', 'burst:dust', 'burst:updraftBoost']);
+    expect(h.run([move('dash'), move('land'), move('updraftBoost'), move('slide')])).toEqual([
+      'burst:dash', 'burst:dashKick', 'burst:dust', 'burst:updraftBoost', 'burst:slideStart', 'burst:slideSpark',
+    ]);
     expect(h.run([{ type: 'tether', source: 1, target: 2, ability: null, stage: 'start' }, { type: 'tether', source: 1, target: 2, ability: null, stage: 'end' }])).toEqual(['tether', 'untether']);
   });
 
@@ -156,6 +158,51 @@ describe('event to effect mapping', () => {
     expect(shots[2]?.scale).toBe(1);
     expect(shots[3]?.width).toBeCloseTo(TRACER.width * GUN.shotgun.width);
     expect(shots[3]?.length).toBeCloseTo(TRACER.coreLength * GUN.shotgun.length);
+  });
+
+  it('gives every movement technique (W11, D-PHYS-003) its own effect', () => {
+    const actions = ['dash', 'airDash', 'dashEnd', 'dashJump', 'downDash', 'jump', 'airJump', 'bunnyHop', 'slideHop', 'wallJump', 'land', 'hardLand', 'slide', 'slideEnd', 'mantle', 'mantleGlide', 'updraftOn', 'updraftBoost', 'climbOn', 'teleport', 'wallSlam'] as const;
+    for (const action of actions) {
+      const h = harness(world);
+      expect(h.run([{ type: 'movement', hero: 1, action, dir: v(0, 0, 1), speed: 12, vy: 0 }]), action).not.toEqual([]);
+    }
+    const h = harness(world);
+    expect(h.run([{ type: 'movement', hero: 1, action: 'airDash', dir: v(1, 0, 0), speed: 14, vy: 4 }])).toEqual(['burst:airDash']);
+    expect(h.run([{ type: 'movement', hero: 1, action: 'wallJump', dir: v(1, 0, 0), speed: 8, vy: 6 }])).toEqual(['burst:wallJump']);
+    expect(h.run([{ type: 'movement', hero: 1, action: 'hardLand', dir: v(1, 0, 0), speed: 2, vy: 0, fallSpeed: 20 }])).toEqual(['burst:hardLand']);
+  });
+
+  it('scales a landing with its fall speed, and turns speed lines on and off with carried momentum', () => {
+    const scales: (number | undefined)[] = [];
+    const carried: boolean[] = [];
+    const lookup: Lookup = { entity: (id) => world.find((e) => e.id === id), hitscan: () => false, localTeam: 'dawn' };
+    const sink: FxSink = {
+      burst: (_k, _p, _a, _t, scale) => scales.push(scale), tracer: () => undefined, hitFlash: () => undefined, tether: () => undefined,
+      carry: (_hero, on) => carried.push(on),
+    };
+    const land = (fallSpeed: number): SimEvent => ({ type: 'movement', hero: 1, action: 'land', dir: v(0, 0, 1), speed: 0, vy: 0, fallSpeed });
+    mapEvents([land(4), land(8), land(11)], lookup, sink);
+    expect(scales[0]).toBeLessThan(scales[1] ?? 0);
+    expect(scales[1]).toBeLessThan(scales[2] ?? 0);
+    mapEvents([{ type: 'movement', hero: 1, action: 'carryStart', dir: v(0, 0, 1), speed: 11, vy: 0 }, { type: 'movement', hero: 1, action: 'carryEnd', dir: v(0, 0, 1), speed: 6, vy: 0 }], lookup, sink);
+    expect(carried).toEqual([true, false]);
+  });
+
+  it('streams a dash trail behind a dashing bird and speed lines behind one carrying momentum, never the local bird', () => {
+    const live = (local: number | null, flags: number, carry: boolean): number => {
+      const fx = new Transients();
+      const bound = new Bound(createDraw(new Group()), fx);
+      const bird = { ...ent(1, 'hero', 'swift', 'dawn', v(), flags), vel: v(0, 0, 14) };
+      if (carry) bound.carry(1, true);
+      const view = { entities: [bird], seconds: 1, localHero: local } as unknown as Frame['curr'];
+      const src: Source = { entity: () => bird, entities: [bird], statusBits: new Map(), barriers: new Set(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1 };
+      for (let i = 0; i < 12; i++) bound.frame({ prev: view, curr: view, alpha: 1, dt: 1 / 60 }, src);
+      return fx.liveCount;
+    };
+    expect(live(null, 0, false)).toBe(0);
+    expect(live(null, ViewFlag.Dashing, false)).toBeGreaterThan(0);
+    expect(live(null, 0, true)).toBeGreaterThan(0);
+    expect(live(1, ViewFlag.Dashing, true)).toBe(0);
   });
 
   it('ignores events about entities it cannot find', () => {

@@ -113,6 +113,7 @@ export const createVfx = (renderer: Renderer): Vfx => {
     beam: (from, to, colour, width, life) => fx.beam(from, to, colour, width, life),
     hitFlash: (id) => bound.hitFlash(id),
     tether: (source, target, on) => bound.tether(source, target, on),
+    carry: (hero, on) => bound.carry(hero, on),
   };
   const layers = Object.values(draw.layers);
 

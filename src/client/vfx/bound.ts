@@ -10,7 +10,7 @@ import type { Frame } from '../app/contracts';
 import { entityById } from '../app/loop';
 import { ALLY_TEAL, ENEMY_RED, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
 import {
-  AREA, BARRIER, MELEE, HEAD, HIT_FLASH, HIT_FLASH_CAPACITY, MARKER, MARKER_BITS, MAX_TETHERS, PROJECTILE, POD, SLIDE_SPARK_EVERY, SUMMON, TETHER,
+  AREA, BARRIER, CARRY_EVERY, CHEST, DASH_TRAIL_EVERY, SLIDE_DUST_EVERY, MELEE, HEAD, HIT_FLASH, HIT_FLASH_CAPACITY, MARKER, MARKER_BITS, MAX_TETHERS, PROJECTILE, POD, SLIDE_SPARK_EVERY, SUMMON, TETHER,
   TRACER, WIND_EVERY,
   AREA_DRAW, HALF_TURN_DEG, HIT_FLASH_DRAW, MARKER_DRAW, MELEE_DRAW, POD_DRAW, PROJECTILE_DRAW, SLIDE_SPARK, SUMMON_DRAW,
   TETHER_DRAW,
@@ -57,8 +57,10 @@ export class Bound {
   private readonly flashes: Flash[] = [];
   private flashNext = 0;
   private clock = 0;
-  private slideClock = 0;
-  private windClock = 0;
+  /** Seconds since each per-frame movement effect last spawned. */
+  private readonly since = { slide: 0, wind: 0, dust: 0, trail: 0, carry: 0 };
+  /** Birds carrying momentum (W11 carryStart/carryEnd): speed lines stream past them. */
+  private readonly carrying = new Set<EntityId>();
   // Interpolated position of the entity being drawn.
   private x = 0;
   private y = 0;
@@ -75,6 +77,7 @@ export class Bound {
   reset(): void {
     this.podSeen.clear();
     this.shotFrom.clear();
+    this.carrying.clear();
     this.tethers.length = 0;
     for (const f of this.flashes) f.live = false;
   }
@@ -84,6 +87,19 @@ export class Bound {
     if (!on) {
       if (i >= 0) this.tethers.splice(i, 1);
     } else if (i < 0 && this.tethers.length < MAX_TETHERS) this.tethers.push({ source, target });
+  }
+
+  carry(id: EntityId, on: boolean): void {
+    if (on) this.carrying.add(id);
+    else this.carrying.delete(id);
+  }
+
+  /** True once every `every` seconds for the named per-frame effect. */
+  private due(name: keyof Bound['since'], every: number, dt: number): boolean {
+    this.since[name] += dt;
+    if (this.since[name] < every) return false;
+    this.since[name] = 0;
+    return true;
   }
 
   hitFlash(id: EntityId): void {
@@ -120,12 +136,11 @@ export class Bound {
   frame(frame: Frame, src: Source): void {
     const dt = frame.dt;
     this.clock += dt;
-    this.slideClock += dt;
-    this.windClock += dt;
-    const slide = this.slideClock >= SLIDE_SPARK_EVERY;
-    const wind = this.windClock >= WIND_EVERY;
-    if (slide) this.slideClock = 0;
-    if (wind) this.windClock = 0;
+    const slide = this.due('slide', SLIDE_SPARK_EVERY, dt);
+    const wind = this.due('wind', WIND_EVERY, dt);
+    const dust = this.due('dust', SLIDE_DUST_EVERY, dt);
+    const trail = this.due('trail', DASH_TRAIL_EVERY, dt);
+    const lines = this.due('carry', CARRY_EVERY, dt);
 
     for (const e of src.entities) {
       if (drawnByVfx(e)) {
@@ -153,6 +168,9 @@ export class Bound {
         if (e.kind === 'hero') {
           if (slide && (e.flags & ViewFlag.Sliding) !== 0) this.fx.burst('slideSpark', { x: this.x - e.vel.x * SLIDE_SPARK.trail, y: this.y + SLIDE_SPARK.lift, z: this.z - e.vel.z * SLIDE_SPARK.trail }, UP, WHITE);
           if (wind && (e.flags & ViewFlag.OnUpdraft) !== 0 && e.id !== frame.curr.localHero) this.fx.burst('wind', { x: this.x, y: this.y, z: this.z }, UP, WHITE);
+          if (dust && (e.flags & ViewFlag.Sliding) !== 0) this.fx.burst('slideDust', { x: this.x, y: this.y + SLIDE_SPARK.lift, z: this.z }, UP, WHITE);
+          // Others' birds only: the local bird's dash has its burst and FOV kick, its speed lines are in screen space.
+          if (e.id !== frame.curr.localHero) this.moving(e, trail, lines);
         }
       }
     }
@@ -212,6 +230,19 @@ export class Bound {
     const k = BARRIER.alpha * (1 + BARRIER.pulseDepth * Math.sin(this.clock * BARRIER.pulseHz * TAU));
     this.put('band', identity(), this.x, this.y + BARRIER.chest, this.z, r, BARRIER.bandHeight, r, BARRIER.colour, k);
     this.put('band', identity(), this.x, this.y + BARRIER.shoulders, this.z, r, BARRIER.bandHeight, r, BARRIER.colour, k);
+  }
+
+  /** A dash trail while dashing and speed lines while carrying momentum, along the bird's travel. */
+  private moving(e: EntityView, trail: boolean, lines: boolean): void {
+    const dashing = trail && (e.flags & ViewFlag.Dashing) !== 0;
+    const carrying = lines && this.carrying.has(e.id);
+    if (!dashing && !carrying) return;
+    const speed = Math.hypot(e.vel.x, e.vel.y, e.vel.z);
+    if (speed < 1) return;
+    const at = { x: this.x, y: this.y + CHEST.hero, z: this.z };
+    const dir = { x: e.vel.x / speed, y: e.vel.y / speed, z: e.vel.z / speed };
+    if (dashing) this.fx.burst('dashTrail', at, dir, WHITE);
+    if (carrying) this.fx.burst('carry', at, dir, WHITE);
   }
 
   /** A seed pod rises, hangs ripe (pulsing), then withers; gold for the side that can secure it, grey-blue to deny. */

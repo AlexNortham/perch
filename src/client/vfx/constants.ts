@@ -208,6 +208,17 @@ export const MARKER_BITS = { stun: 1, silence: 2, disarm: 4, root: 8, slow: 16, 
 export const SLIDE_SPARK_EVERY = 0.04;
 export const WIND_EVERY = 0.05;
 export const WIND_RADIUS = 1.2;
+/**
+ * Movement techniques (W11 events, D-PHYS-003): dust puffs every SLIDE_DUST_EVERY while sliding, a streak trail every
+ * DASH_TRAIL_EVERY while dashing and speed lines every CARRY_EVERY while a bird carries momentum (others' birds; the
+ * local bird's are drawn in screen space by render/ride.ts at CARRY.level of a ride's strength).
+ */
+export const SLIDE_DUST_EVERY = 0.08;
+export const DASH_TRAIL_EVERY = 0.03;
+export const CARRY_EVERY = 0.06;
+export const CARRY = { level: 0.6, lineRadius: 0.7 } as const;
+/** Landings scale with fall speed: dust at fallSpeed / ref, clamped; hard landings from 1 up. */
+export const LAND_FX = { ref: 8, min: 0.5, max: 1.4, hardRef: 12, hardMax: 1.8 } as const;
 
 export const SELF_TEST = {
   /** Effects age at this fraction of real time in the self-test so a screenshot catches them alive. */
@@ -360,6 +371,65 @@ export const BURSTS = {
     { shape: 'sphere', count: 6, speed: 4, spread: 1, s0: 0.3, s1: 0.8, life: 0.4, colour: 0x8a826c },
     { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 2.5, life: 0.25, colour: 0xffe9a0 },
   ],
+  /**
+   * Movement techniques (W11): pale air streaks and rings for moves through the air, warm grey dust and chips for moves
+   * off the ground and walls; all short so a chain of moves never clutters the street.
+   */
+  /** Axis = backwards from the dash: dust kicked up behind a ground dash. */
+  dashKick: [{ shape: 'sphere', count: 4, speed: 3, spread: 0.5, s0: 0.2, s1: 0.55, life: 0.35, colour: 0x6e6858 }],
+  /** Axis = the dash direction (up or down included): streaks behind, a ring it bursts through, a flash. */
+  airDash: [
+    { shape: 'box', count: 7, speed: 0, spread: 0.12, s0: 0.08, s1: 0.02, len: 3, life: 0.28, colour: 0xe8f6ff, scatter: 0.5, back: true },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 1.6, life: 0.22, colour: 0xcfe8ff },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.5, s1: 0.1, life: 0.1, colour: 0xeaf6ff },
+  ],
+  dashEnd: [
+    { shape: 'sphere', count: 3, speed: 1.5, spread: 1, s0: 0.15, s1: 0.4, life: 0.3, colour: 0x7a8088 },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.2, s1: 0.9, life: 0.18, colour: 0xbfdfff },
+  ],
+  /** While dashing (axis = travel): two thin streaks behind. */
+  dashTrail: [{ shape: 'box', count: 2, speed: 0, spread: 0.05, s0: 0.05, s1: 0.01, len: 1.6, life: 0.16, colour: 0xdff6ff, scatter: 0.4, back: true }],
+  /** Axis = down: a ring of air under the feet and a little puff pushed down. */
+  airJump: [
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 1.4, life: 0.25, colour: 0xdfeeff },
+    { shape: 'sphere', count: 4, speed: 2, spread: 0.6, s0: 0.12, s1: 0.3, life: 0.35, colour: 0x8a96a8 },
+  ],
+  /** Axis = the hop's direction. */
+  bunnyHop: [
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.2, s1: 1, life: 0.2, colour: 0x8a826c },
+    { shape: 'box', count: 3, speed: 0, spread: 0.1, s0: 0.05, s1: 0.01, len: 1.2, life: 0.2, colour: 0xdfeeff, scatter: 0.3, back: true },
+  ],
+  slideHop: [
+    { shape: 'sphere', count: 5, speed: 3.5, spread: 0.5, s0: 0.15, s1: 0.45, life: 0.4, colour: 0x7a7260 },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 1.4, life: 0.25, colour: 0x8a826c },
+  ],
+  /** Axis = the push off the wall: a ring on the wall, a puff and chips blown out of it. */
+  wallJump: [
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.2, s1: 1.3, life: 0.25, colour: 0xcfd8e0 },
+    { shape: 'sphere', count: 6, speed: 2.5, spread: 0.7, s0: 0.18, s1: 0.5, life: 0.45, colour: 0x7a7466 },
+    { shape: 'box', count: 4, speed: 5, spread: 0.6, s0: 0.05, s1: 0.04, len: 0.12, life: 0.4, colour: 0xa89c80, gravity: 12 },
+  ],
+  /** Axis = down: streaks above the bird and a flash. */
+  downDash: [
+    { shape: 'box', count: 5, speed: 0, spread: 0.08, s0: 0.08, s1: 0.02, len: 2.4, life: 0.25, colour: 0xe8f6ff, scatter: 0.4, back: true },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.4, s1: 0.1, life: 0.1, colour: 0xeaf6ff },
+  ],
+  /** A touchdown at 12 m/s or more: a shockwave, a dust cloud and chips thrown out. */
+  hardLand: [
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.5, s1: 4, life: 0.4, colour: 0xd8ccb0 },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 2.4, life: 0.28, colour: 0xfff0d0 },
+    { shape: 'sphere', count: 10, speed: 4, spread: 1, s0: 0.3, s1: 0.8, life: 0.55, colour: 0x7a7260, gravity: 1 },
+    { shape: 'box', count: 8, speed: 7, spread: 0.8, s0: 0.07, s1: 0.05, len: 0.15, life: 0.5, colour: 0xb0a488, gravity: 16 },
+  ],
+  /** Axis = backwards from the slide. */
+  slideStart: [{ shape: 'sphere', count: 4, speed: 2, spread: 0.6, s0: 0.15, s1: 0.45, life: 0.4, colour: 0x7a7260 }],
+  slideEnd: [{ shape: 'sphere', count: 3, speed: 1.2, spread: 0.8, s0: 0.15, s1: 0.4, life: 0.35, colour: 0x7a7260 }],
+  slideDust: [{ shape: 'sphere', count: 1, speed: 0.8, spread: 0.6, s0: 0.12, s1: 0.4, life: 0.4, colour: 0x5e5a4c }],
+  /** Others' birds carrying momentum (axis = travel): faint air lines streaming past them. */
+  carry: [{ shape: 'box', count: 2, speed: 0, spread: 0.05, s0: 0.025, s1: 0.008, len: 1.8, life: 0.2, colour: 0xb8c8d8, scatter: CARRY.lineRadius, back: true }],
+  updraftOn: [{ shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 1.6, life: 0.25, colour: 0xdfeeff }],
+  /** Axis = off the wall toward the bird. */
+  climbOn: [{ shape: 'sphere', count: 3, speed: 1.5, spread: 0.6, s0: 0.12, s1: 0.3, life: 0.3, colour: 0x7a7466 }],
 } as const satisfies Record<string, readonly Part[]>;
 export type BurstKind = keyof typeof BURSTS;
 
