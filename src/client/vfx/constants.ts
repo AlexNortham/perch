@@ -54,7 +54,8 @@ export const PROJECTILE = {
   coreEnemy: 0xffb0a0,
 } as const;
 
-export const HIT_FLASH = { life: 0.1, colour: 0xffffff, scale: 1.6, minRadius: 0.5, lift: 0.9 } as const;
+/** A struck entity flashes white for a moment; at most maxRadius, so a structure never fills the view (§10.7). */
+export const HIT_FLASH = { life: 0.1, colour: 0xffffff, scale: 1.6, minRadius: 0.5, maxRadius: 1, lift: 0.9 } as const;
 
 /** Seed pods (GDD §8.2): rise 0.6 s, ripe 1.4 s, then wither. */
 export const POD = {

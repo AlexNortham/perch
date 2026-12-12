@@ -386,7 +386,8 @@ export class Bound {
         continue;
       }
       this.at(frame, e);
-      this.sphere(this.x, this.y + Math.max(HIT_FLASH.lift, e.radius * HIT_FLASH_DRAW.radiusScale), this.z, Math.max(HIT_FLASH.minRadius, e.radius * HIT_FLASH.scale), HIT_FLASH.colour, HIT_FLASH_DRAW.alpha * (1 - f.age / HIT_FLASH.life));
+      // Capped (§10.7): a struck structure flashes a small spark, never a white bubble its own size.
+      this.sphere(this.x, this.y + Math.max(HIT_FLASH.lift, e.radius * HIT_FLASH_DRAW.radiusScale), this.z, Math.min(HIT_FLASH.maxRadius, Math.max(HIT_FLASH.minRadius, e.radius * HIT_FLASH.scale)), HIT_FLASH.colour, HIT_FLASH_DRAW.alpha * (1 - f.age / HIT_FLASH.life));
     }
   }
 }

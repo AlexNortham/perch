@@ -6,7 +6,7 @@ import { ViewFlag } from '../../sim/core/contracts';
 import type { Frame } from '../app/contracts';
 import { Bound } from './bound';
 import type { Source } from './bound';
-import { AREA, CAPACITY, TRACER, TRANSIENT_CAPACITY } from './constants';
+import { AREA, CAPACITY, HIT_FLASH, TRACER, TRANSIENT_CAPACITY } from './constants';
 import { ENEMY_RED } from '../app/palette';
 import type { BurstKind } from './constants';
 import { drawnByVfx } from '../app/drawn';
@@ -237,6 +237,19 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
     expect(core?.scale.z).toBeCloseTo(TRACER.coreLength, 5);
     expect(core?.scale.x).toBeCloseTo(TRACER.width, 6);
     expect(trail?.colour ?? 0).toBeLessThan(core?.colour ?? 0);
+  });
+
+  it('flashes a struck structure with a small spark, not a white bubble its own size', () => {
+    const draw = createDraw(new Group());
+    const bound = new Bound(draw, new Transients());
+    const hawk = { ...ent(7, 'structure', 'hawk', 'dusk'), radius: 5 };
+    bound.hitFlash(hawk.id);
+    bound.frame({ prev: { entities: [hawk], seconds: 1 }, curr: { entities: [hawk], seconds: 1 }, alpha: 1, dt: 1 / 60 } as unknown as Frame, {
+      entity: () => hawk, entities: [hawk], statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+    });
+    const spheres = instances(draw.layers.sphere);
+    expect(spheres.length).toBe(1);
+    expect(spheres[0]?.scale.x ?? 0).toBeLessThanOrEqual(HIT_FLASH.maxRadius + 1e-9);
   });
 
   it('draws every area as a footprint at most 25 % strong with a thin rim, and no standing volume', () => {
