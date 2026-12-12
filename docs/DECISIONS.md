@@ -2797,3 +2797,17 @@ included, not GDD §8.10: per-hero net worth 1.7k at 3:00, 8k at 10:00, 15k at 1
 (`docs/reference/gap-audit-2.md`) ranks the work and splits it into nine packages.
 **Why:** the V6 top bar and level badge give a clean curve for one 33-minute match, and V1 agrees within 15 %. PERCH
 runs at about a quarter of it at every mark (seed 3 on f3ce867), which no other gap outweighs.
+
+### D-EP-055 · 12/12/2026 — Blue hour replaces golden hour; gap-audit decisions
+**Decision:** following D-EP-054 and gap audit 2 §6:
+1. **Lighting.** A blue-hour (deep dusk) preset replaces golden hour: dark blue ambient, warm practical lights, and
+   contrast that makes heroes and effects read. Style guide §10.1–§10.2 and §10.6 ("night is not in scope") are replaced
+   by it, in WP-E (wave 2).
+2. **The 25:00 lever (D-AI-010)** is removed by WP-A2 once the economy and tower pacing end matches on their own (D-DIR-017).
+3. **Net worth** on the top bar includes the starting purse, as the reference does (WP-D).
+
+The packages run in two waves (`docs/briefs/W10-packages.md`): gameplay and functionality first (D-EP-051), then lane
+dressing, light and effects, and characters.
+
+**Why:** the reference videos are all night or deep dusk, and the user's priority is closeness in aesthetics as well as
+gameplay. The pacing targets come from the reference's own scoreboard.
