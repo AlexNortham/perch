@@ -237,8 +237,8 @@ export function featherWing(k: Sculpt, o: WingOptions): void {
     // A flame-tipped primary: its outer third is a second blade in the flame colour, glowing.
     k.card({ at, dir: v3(dir), face: v3(up), len, wid: o.chord * 0.26, cell, root: o.root, tip: o.tip, curl: -0.18, sweep: s * 0.1, segs: o.rows + 1, cup: 0.1, ...(o.finish && { finish: o.finish }) });
     if (o.flame && finish) {
-      const tipAt = new Vector3(...at).addScaledVector(dir, len * 0.62).addScaledVector(up, o.chord * 0.01);
-      k.card({ at: v3(tipAt), dir: v3(dir), face: v3(up), len: len * 0.5, wid: o.chord * 0.2, cell: CARD.ragged, root: mix(o.tip, o.flame.hex, 0.6), tip: o.flame.hex, curl: -0.25, segs: 2, finish });
+      const tipAt = new Vector3(...at).addScaledVector(dir, len * 0.5).addScaledVector(up, o.chord * 0.01);
+      k.card({ at: v3(tipAt), dir: v3(dir), face: v3(up), len: len * 0.72, wid: o.chord * 0.3, cell: CARD.ragged, root: mix(o.tip, o.flame.hex, 0.6), tip: o.flame.hex, curl: -0.25, segs: 2, finish });
     }
   }
   // Coverts: a greater row over the secondaries' roots, a lesser row at the leading edge, and primary coverts.

@@ -3,7 +3,7 @@
  * fledglings, and the old team-coloured box for everything else (structures, Patrons, pickups, areas, projectiles
  * and the other units wait for their own models). Rigs and animation live in ../rigs. Owner: Technical Artist.
  */
-import type { Material, Object3D } from 'three';
+import type { BufferGeometry, Material, Object3D } from 'three';
 import { BoxGeometry, DoubleSide, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
 import { HERO_IDS, ViewFlag } from '../../../sim/core/contracts';
 import type { EntityId, EntityView, HeroId, PlayerTeam, SimView, StructureType } from '../../../sim/core/contracts';
@@ -13,7 +13,7 @@ import type { Frame, ModelKit } from '../../app/contracts';
 import { entityById, interpolate } from '../../app/loop';
 import { TEAM_COLOURS } from '../palette';
 import { BirdRig } from '../rigs/bird-rig';
-import { FledglingProxy, InstancedKind } from '../rigs/fledgling-rig';
+import { CreatureProxy, FledglingProxy, InstancedKind } from '../rigs/fledgling-rig';
 import { DomeGroup, StructureRig } from '../rigs/structure-rig';
 import type { Ruin } from '../rigs/structure-rig';
 import type { MaterialLibrary } from '../materials';
@@ -30,6 +30,10 @@ import type { BirdMaterials } from './bird-material';
 import { readDebugOptions } from './debug';
 import type { DebugOptions } from './debug';
 import { FLEDGLING_LOD, fledglingLevels } from './fledgling';
+import { CREATURE_LOD, CREATURE_RADIUS, CREATURE_TYPES, creatureLevels, emberGeometry, rocBody, rocHead, rocWing } from './creatures';
+import { EmberRig, RocRig } from '../rigs/roc-rig';
+import type { RocParts } from '../rigs/roc-rig';
+import type { CreatureType } from './creatures';
 import type { FledglingType } from './fledgling';
 import { genericBuild, HERO_BUILDS } from './heroes';
 import { hitboxOverlay } from './hitboxes';
@@ -60,6 +64,7 @@ const isHero = (id: string): id is HeroId => (HERO_IDS as readonly string[]).inc
 const STRUCTURE_TYPES: readonly string[] = ['hawk', 'heron', 'warden', 'shrine', 'patron'];
 const isStructure = (id: string): id is Exclude<StructureType, 'nest'> => STRUCTURE_TYPES.includes(id);
 const isFledgling = (id: string): id is FledglingType => id === 'scrapper' || id === 'slinger';
+const isCreature = (id: string): id is CreatureType => (CREATURE_TYPES as readonly string[]).includes(id);
 
 /** What the kit borrows from the renderer: the material library of the current quality (architecture on structures). */
 export interface KitOptions {
@@ -149,6 +154,22 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
     }
     return g;
   };
+  let rocParts: RocParts | null = null;
+  const rocOf = (): RocParts => (rocParts ??= {
+    body: ([0, 1, 2] as const).map((l) => rocBody(l)),
+    head: ([0, 1, 2] as const).map((l) => rocHead(l)),
+    wings: ([0, 1, 2] as const).map((l) => ([1, -1] as const).map((s) => [rocWing(s, false, l), rocWing(s, true, l)] as const)),
+  });
+  let ember: BufferGeometry | null = null;
+  const creatureKind = (type: CreatureType): InstancedKind => {
+    let g = groups.get(type);
+    if (!g) {
+      g = new InstancedKind(creatureLevels(type), unitMaterial(), CREATURE_RADIUS[type], CREATURE_LOD);
+      groups.set(type, g);
+    }
+    return g;
+  };
+
   /** Practice Hub targets (controller 'dummy'): rings on the real hitboxes, red for the enemy, teal for the ally. */
   const syncDummy = (rig: BirdRig, kind: DummyKind | null): void => {
     const existing = rig.squash.getObjectByName('dummyMarker');
@@ -224,6 +245,9 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
       if (entity.kind === 'unit' && isFledgling(entity.type) && entity.team !== 'neutral') {
         return new FledglingProxy(fledglingGroup(entity.type, entity.team));
       }
+      if (entity.kind === 'unit' && isCreature(entity.type)) return new CreatureProxy(creatureKind(entity.type));
+      if (entity.kind === 'unit' && entity.type === 'roc') return new RocRig(rocOf());
+      if (entity.kind === 'pickup' && entity.type === 'ember') return new EmberRig((ember ??= emberGeometry()));
       if (entity.kind === 'structure' && isStructure(entity.type) && entity.team !== 'neutral') {
         const body = entity.structure?.body ?? { radius: STRUCTURE_RADIUS[entity.type], height: STRUCTURE.hawkColumn };
         const key = `${entity.type}:${entity.team}:${body.radius}:${body.height}`;
@@ -261,6 +285,12 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
         if (liveIds.has(entity.id)) tracked.set(model, { e: entity, parent: model.parent ?? tracked.get(model)?.parent ?? null });
         model.animate(entity, frame.dt, t, frame.curr);
       } else if (model instanceof FledglingProxy) {
+        model.animate(entity, t);
+      } else if (model instanceof CreatureProxy) {
+        model.animate(entity, t, frame.dt);
+      } else if (model instanceof RocRig) {
+        model.animate(entity, frame.dt, t);
+      } else if (model instanceof EmberRig) {
         model.animate(entity, t);
       } else {
         const p = interpolate(frame, entity);
