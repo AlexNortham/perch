@@ -101,6 +101,11 @@ export const HUD_STYLES = `
 .pu-pip{position:relative;width:${u(16)};height:${u(16)};border-radius:50%;border:${u(2)} solid ${STAMINA_CSS};box-sizing:border-box;overflow:hidden}
 .pu-pip i{position:absolute;inset:0;background:${STAMINA_CSS};transform-origin:left;transform:scaleX(0)}
 .pu-wallet{position:absolute;left:22%;bottom:${u(24)};display:flex;align-items:baseline;gap:${u(14)};font-size:${f(18)};font-weight:700;text-shadow:0 1px 3px #000}
+.pu-ledger{position:absolute;left:${u(24)};bottom:${u(118)};display:flex;flex-direction:column;gap:${u(2)};font-size:${f(12)};font-weight:700}
+.pu-ledger .row{display:flex;justify-content:space-between;gap:${u(10)};min-width:${u(120)};padding:${u(1)} ${u(6)};background:${PANEL_BG};border-left:3px solid ${ALLY_CSS};border-radius:3px}
+.pu-ledger .row.bad{border-left-color:${ENEMY_CSS}}
+.pu-edge{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 ${u(90)} ${u(18)} rgba(255,40,40,.85)}
+.pu-allymark{position:absolute;width:${u(26)};height:${u(26)};margin:-${u(13)} 0 0 -${u(13)};display:flex;align-items:center;justify-content:center;border-radius:50%;background:${ALLY_CSS};color:#06222a;font-weight:800;font-size:${f(13)};border:2px solid #fff;pointer-events:none}
 .pu-badges{position:absolute;left:${u(24)};bottom:${u(24)};display:flex;gap:${u(6)};font-size:${f(13)};font-weight:700}
 .pu-badges .badge{padding:${u(3)} ${u(8)};background:${PANEL_BG};border-radius:${u(10)};text-shadow:0 1px 2px #000}
 .pu-grid{position:absolute;left:${u(24)};bottom:${u(54)};display:grid;grid-template-columns:repeat(6,${u(34)});grid-auto-rows:${u(34)};gap:${u(4)}}
