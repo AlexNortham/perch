@@ -21,6 +21,8 @@ import type { BirdBuild, BoneName, CastKind } from '../models/bird';
 import type { BirdMaterials } from '../models/bird-material';
 import { CAST_POSE, CROUCH_SQUASH, FACE, GAIT, HOLD, LEG_IK, MELEE, RIG } from '../models/constants';
 import { BIRD_LOD } from '../models/sculpted';
+import { RIDE, rideHook } from './ride';
+import type { Mesh } from 'three';
 
 const PIVOT_HEIGHT = 0.45;
 const EPS = 1e-5;
@@ -133,6 +135,11 @@ export class BirdRig extends Group {
   private dead = 0;
   /** Sink below ground while burrowed (m). */
   private sink = 0;
+  /** Riding an Updraft (0–1): the bird hangs from its hook under the drawn cable (ride.ts). */
+  private ride = 0;
+  private readonly hook: Mesh;
+  /** Where the hook meets the back, in the body bone's frame. */
+  private readonly harness = new Vector3();
   /** Gun held at the sim muzzle (1) or carried with the body (0); support wing free of the gun; gun lowered. */
   private lock = 1;
   private free = 0;
@@ -217,6 +224,10 @@ export class BirdRig extends Group {
       this.meshes = [this.mesh];
       this.squash.add(this.mesh);
     }
+    // The ride hang (gap 13): a strap from a hook between the shoulders up to a pulley on the drawn cable.
+    this.harness.set(0, build.at.wingL1.y + plan.height * RIDE.harnessUp, build.at.wingL1.z - plan.radius * RIDE.harnessBack);
+    this.hook = rideHook(RIDE.cableAbove - RIDE.wheel - this.harness.y);
+    this.add(this.hook);
   }
 
   /**
@@ -282,7 +293,9 @@ export class BirdRig extends Group {
 
     // Leg modes, landing and gait.
     // Falling feet reach for the ground (planted pose), so a landing is seamless; rising feet tuck.
-    const mode = dead || burrowed ? LEG.limp : sliding ? LEG.slide : climbing ? LEG.climb : dashing || updraft || gliding || flying || mantling || (airborne && e.vel.y > 0) ? LEG.tuck : LEG.planted;
+    // On an Updraft the legs dangle under the hanging bird (gap 13).
+    const mode = dead || burrowed || updraft ? LEG.limp : sliding ? LEG.slide : climbing ? LEG.climb : dashing || gliding || flying || mantling || (airborne && e.vel.y > 0) ? LEG.tuck : LEG.planted;
+    this.ride += ((updraft && !dead ? 1 : 0) - this.ride) * k;
     let sum = 0;
     for (let i = 0; i < this.legW.length; i++) {
       const w = (this.legW[i] ?? 0) + ((i === mode ? 1 : 0) - (this.legW[i] ?? 0)) * k;
@@ -346,7 +359,9 @@ export class BirdRig extends Group {
     rig.position.z = strike ? (lunge - back * strike.back * MELEE.pullBack) * strike.reach * H : 0;
     rig.position.x = 0;
     // Waddle, the charge-hold tremble and the death roll.
-    rig.rotation.z = Math.sin(this.phase) * this.build.sway * this.run + Math.sin(t * MELEE.charge.shakeRate) * MELEE.charge.shake * this.charge + this.dead * RIG.deathRoll;
+    rig.rotation.z =
+      Math.sin(this.phase) * this.build.sway * this.run + Math.sin(t * MELEE.charge.shakeRate) * MELEE.charge.shake * this.charge + this.dead * RIG.deathRoll +
+      Math.sin(t * RIDE.swingRate + e.id) * RIDE.swing * this.ride;
     rig.position.y = this.pivotY + bob - (sliding ? RIG.slideDrop * this.pivotY : 0) - this.dead * (this.pivotY - RIG.deadClearance * H) - this.sink - this.charge * MELEE.charge.drop * H;
     // A cast pulses through the torso, swelling it sideways (not the limbs, which must still reach the gun and the
     // ground, nor its height, which carries the head).
@@ -481,6 +496,37 @@ export class BirdRig extends Group {
         w[2] = blink;
       }
     }
+    this.poseHook(e);
+  }
+
+  /**
+   * The ride hang (gap 13): the strap runs from the hook on the bird's back straight up to its pulley, on the cable
+   * drawn RIDE.cableAbove over the ride line, the wheel turning in the direction of travel. Hidden on foot.
+   */
+  private poseHook(e: EntityView): void {
+    const hook = this.hook;
+    hook.visible = this.ride > RIDE.showAt;
+    if (!hook.visible) return;
+    // The harness in the root's frame (the body bone sits at the model origin).
+    part.copy(this.harness).applyMatrix4(M);
+    // The cable runs along the travel direction through the root's axis; the pulley sits on it over the harness.
+    const yaw = this.rotation.y;
+    const c = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    axisZ.set(c * e.vel.x - sn * e.vel.z, 0, sn * e.vel.x + c * e.vel.z);
+    if (axisZ.lengthSq() < EPS) axisZ.set(0, 0, 1);
+    axisZ.normalize();
+    tip.copy(axisZ).multiplyScalar(part.x * axisZ.x + part.z * axisZ.z);
+    tip.y = RIDE.cableAbove - RIDE.wheel;
+    axisY.subVectors(tip, part);
+    const len = axisY.length();
+    axisY.divideScalar(len || 1);
+    axisZ.addScaledVector(axisY, -axisZ.dot(axisY)).normalize();
+    normal.crossVectors(axisY, axisZ);
+    basis.makeBasis(normal, axisY, axisZ);
+    hook.quaternion.setFromRotationMatrix(basis);
+    hook.position.copy(part);
+    hook.scale.set(1, len / (hook.userData['length'] as number), 1);
   }
 
   /** Body-frame matrices now, and M = the body frame in the root's frame. */
