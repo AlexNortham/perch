@@ -17,17 +17,19 @@ import type { GlowMaterial } from '../models/world-mesh';
 export const ROC_POSE = {
   tuckYaw: 2.5, tuckPitch: 0.6, crouch: 0.55, ease: 2.5, breathe: 0.7, breatheAmp: 0.015, lungePitch: 0.16, lungeRate: 2.6,
   flapRate: 3.2, flapAmp: 0.45, look: 0.3, lookRate: 0.35, hysteresis: 0.1,
-  glowAsleep: 0.15, glowAwake: 0.6, glowEnraged: 1.1, flicker: 0.2, flickerRate: 11, smoulder: 0.3, smoulderRate: 1.3,
+  glowAsleep: 0.3, glowAwake: 0.85, glowEnraged: 1.3, flicker: 0.2, flickerRate: 11, smoulder: 0.3, smoulderRate: 1.3,
   /** Wings spread past this much of the way open, and beat at this share of the flap while only enraged. */
   spreadAt: 0.5, idleFlap: 0.25,
+  /** A mantled wing rises and settles with the Roc's breath. */
+  mantleSway: 0.04,
 } as const;
 
 /** One level of the Roc: body, head (pivot at the neck's base) and wings (pivot at the shoulder). */
 export interface RocLevel {
   readonly body: BufferGeometry;
   readonly head: BufferGeometry;
-  /** [side 0 left, 1 right][folded 0, spread 1]. */
-  readonly wings: readonly (readonly [BufferGeometry, BufferGeometry])[];
+  /** [side 0 left, 1 right][folded 0, mantled 1, spread 2]. */
+  readonly wings: readonly (readonly [BufferGeometry, BufferGeometry, BufferGeometry])[];
 }
 /** A level of the Roc, or null while it is still being built (the kit's sliced loader, D-ART-015). */
 export type RocSource = (level: number) => RocLevel | null;
@@ -109,11 +111,13 @@ export class RocRig extends Group {
     this.inner.position.y = -this.sleep * p.crouch;
     this.inner.rotation.x = attacking ? Math.max(0, Math.sin(t * p.lungeRate * Math.PI)) * p.lungePitch : 0;
     if (this.levels.some((l) => !l)) this.take();
+    // Folded while it sleeps, mantled (raised, half open) while it stands guard, spread and beating while it fights.
+    const pose = this.sleep > p.spreadAt ? 0 : this.spread > p.spreadAt ? 2 : 1;
     for (const w of this.wings) {
-      const spread = this.spread > p.spreadAt ? 1 : 0;
-      const g = this.levels[w.level]?.wings[w.side > 0 ? 0 : 1]?.[spread];
+      const g = this.levels[w.level]?.wings[w.side > 0 ? 0 : 1]?.[pose];
       if (g && w.mesh.geometry !== g) w.mesh.geometry = g;
-      w.pivot.rotation.z = spread ? w.side * Math.sin(t * p.flapRate) * p.flapAmp * (attacking ? 1 : p.idleFlap) : 0;
+      const beat = pose === 2 ? p.flapAmp * (attacking ? 1 : p.idleFlap) : pose === 1 ? p.mantleSway : 0;
+      w.pivot.rotation.z = w.side * Math.sin(t * (pose === 2 ? p.flapRate : p.breathe)) * beat;
     }
     const flame = asleep ? p.glowAsleep * (1 + p.smoulder * Math.sin(t * p.smoulderRate)) : enraged ? p.glowEnraged + p.flicker * Math.sin(t * p.flickerRate) : p.glowAwake;
     this.glow.glow.value = flame;

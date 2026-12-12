@@ -29,6 +29,8 @@ const DT = 1 / 60;
 const settle = num('t', 1.5);
 const quality = (q.get('quality') ?? 'medium') as Quality;
 const neutral = q.get('look') === 'neutral';
+// look=night: the game's blue hour (render/constants LIGHT, SUN): deep blue ambient, a cool low key, blue haze.
+const night = q.get('look') === 'night';
 
 const root = document.getElementById('frame') as HTMLDivElement;
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -40,17 +42,17 @@ renderer.shadowMap.type = PCFShadowMap;
 root.appendChild(renderer.domElement);
 
 const scene = new Scene();
-scene.background = new Color(neutral ? 0x8a8d93 : 0xa99bb0);
-if (!neutral) scene.fog = new FogExp2(0xa99bb0, 0.006);
-scene.add(neutral ? new HemisphereLight(0xffffff, 0x6a6a6a, Math.PI * 0.55) : new HemisphereLight(0x8fa6c9, 0x4a4a3a, Math.PI * 0.75));
-const sun = new DirectionalLight(neutral ? 0xffffff : 0xffd9a0, Math.PI * (neutral ? 1.3 : 1.6));
+scene.background = new Color(neutral ? 0x8a8d93 : night ? 0x1c2a48 : 0xa99bb0);
+if (!neutral) scene.fog = new FogExp2(night ? 0x2b3f63 : 0xa99bb0, 0.006);
+scene.add(neutral ? new HemisphereLight(0xffffff, 0x6a6a6a, Math.PI * 0.55) : night ? new HemisphereLight(0x5c86b6, 0x262c3a, Math.PI * 1.35 * 0.45) : new HemisphereLight(0x8fa6c9, 0x4a4a3a, Math.PI * 0.75));
+const sun = new DirectionalLight(neutral ? 0xffffff : night ? 0xa9c2ea : 0xffd9a0, Math.PI * (neutral ? 1.3 : night ? 0.55 : 1.6));
 const elev = (24 * Math.PI) / 180;
 sun.position.set(-Math.cos(elev) * 30, Math.sin(elev) * 30, Math.cos(elev) * 14);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
 Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 });
 scene.add(sun, sun.target);
-const ground = new Mesh(new PlaneGeometry(800, 800), new MeshLambertMaterial({ color: neutral ? 0x6c6f75 : 0x7d7262 }));
+const ground = new Mesh(new PlaneGeometry(800, 800), new MeshLambertMaterial({ color: neutral ? 0x6c6f75 : night ? 0x3a3c44 : 0x7d7262 }));
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);

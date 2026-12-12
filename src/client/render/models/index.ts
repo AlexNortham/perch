@@ -163,7 +163,7 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
     }
     return g;
   };
-  const rocLevel = (l: 0 | 1 | 2) => (): RocLevel => ({ body: rocBody(l), head: rocHead(l), wings: ([1, -1] as const).map((side) => [rocWing(side, false, l), rocWing(side, true, l)] as const) });
+  const rocLevel = (l: 0 | 1 | 2) => (): RocLevel => ({ body: rocBody(l), head: rocHead(l), wings: ([1, -1] as const).map((side) => [rocWing(side, 'folded', l), rocWing(side, 'mantled', l), rocWing(side, 'spread', l)] as const) });
   // Nests, Bell Feeders and small pickups: one level each, drawn to their cull distance.
   const propKind = (key: string, make: () => BufferGeometry, cull: number): InstancedKind => {
     let g = groups.get(key);

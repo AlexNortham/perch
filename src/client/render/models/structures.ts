@@ -1021,7 +1021,7 @@ function* patronArch(f: Flock, owl: boolean, lod: Lod, damage: Damage): Steps<Bu
 }
 
 /** Large carved feather plates laid over a body's surface in offset rows, tips down, root and tip colours apart. */
-function plates(k: Sculpt, surf: Surface, o: { t: readonly [number, number]; a: readonly [number, number]; rows: number; cols: number; len: number; wid: number; root: number; tip: number; finish: Finish; cell?: readonly [number, number]; rowsPer: number; seed: number }): void {
+export function plates(k: Sculpt, surf: Surface, o: { t: readonly [number, number]; a: readonly [number, number]; rows: number; cols: number; len: number; wid: number; root: number; tip: number; finish: Finish; cell?: readonly [number, number]; rowsPer: number; seed: number }): void {
   for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
     const j = r * o.cols + c;
     const t = o.t[1] - (o.t[1] - o.t[0]) * (o.rows === 1 ? 0.5 : r / (o.rows - 1));
@@ -1116,8 +1116,9 @@ function* patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Steps
     const plateRoot = owl ? dark(0x4e5262) : dark(0x16161e);
     const plateFinish: Finish = { gloss: owl ? 0.2 : 0.6, iri, ...((phase2 || !owl) && { glow: phase2 ? STATE(2.2) : STATE(0.8) }) };
     const n = lod === 0 ? 1 : 0.6;
-    plates(k, surf, { t: [0.3, 0.82], a: [-1.15, 1.15], rows: Math.round(6 * n), cols: Math.round(7 * n), len: 0.13 / Math.sqrt(n), wid: 0.1 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 7, ...(phase2 && { cell: CARD.ragged }) });
-    plates(k, surf, { t: [0.4, 0.88], a: [2.0, 4.3], rows: Math.round(5 * n), cols: Math.round(7 * n), len: 0.14 / Math.sqrt(n), wid: 0.11 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 9, ...(phase2 && { cell: CARD.ragged }) });
+    // On this surface angle 0 is the bird's left: the breast is centred on -π/2, the back on +π/2.
+    plates(k, surf, { t: [0.3, 0.82], a: [-Math.PI / 2 - 1.15, -Math.PI / 2 + 1.15], rows: Math.round(6 * n), cols: Math.round(7 * n), len: 0.13 / Math.sqrt(n), wid: 0.1 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 7, ...(phase2 && { cell: CARD.ragged }) });
+    plates(k, surf, { t: [0.4, 0.88], a: [Math.PI / 2 - 1.15, Math.PI / 2 + 1.15], rows: Math.round(5 * n), cols: Math.round(7 * n), len: 0.14 / Math.sqrt(n), wid: 0.11 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 9, ...(phase2 && { cell: CARD.ragged }) });
   }
   yield;
   skinInto(sm, owl ? 'greatOwl' : 'raven', lod, style, m);
@@ -1227,9 +1228,14 @@ const WEAVE: Finish = { tile: TILE.weave, size: 0.09, gloss: 0.05 };
 function bowl(k: Sculpt, r: number, h: number): void {
   const prof: [number, number][] = [[0.36, 0], [0.76, 0.2], [0.96, 0.6], [1.0, 0.85], [0.9, 1.0], [0.72, 0.9], [0.6, 0.6], [0.001, 0.5]];
   k.mesh(new LatheGeometry(prof.map(([x, y]) => new Vector2(x * r, y * h)), 10), { paint: (p) => mix(TWIG, 0x8a6a44, Math.min(1, p.y / h)), finish: WEAVE });
-  k.mesh(new TorusGeometry(r * 0.92, r * 0.13, 4, 10), { at: [0, h * 0.94, 0], rot: [Math.PI / 2, 0, 0], paint: 0x8a6a44, finish: WEAVE });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + 0.4;
+  k.mesh(new TorusGeometry(r * 0.92, r * 0.13, 3, 10), { at: [0, h * 0.94, 0], rot: [Math.PI / 2, 0, 0], paint: 0x8a6a44, finish: WEAVE });
+  // Tufts of down caught on the rim.
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.9;
+    k.card({ at: [Math.sin(a) * r * 0.95, h * 1.02, Math.cos(a) * r * 0.95], dir: [Math.sin(a) * 0.6, 0.7, Math.cos(a) * 0.6], face: [Math.sin(a), 0.3, Math.cos(a)], len: r * 0.28, wid: r * 0.2, cell: CARD.down, root: 0xe8dcc4, tip: 0xfff8ec, curl: 0.4, segs: 2 });
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
     k.mesh(new CylinderGeometry(0.006, 0.014, r * 0.8, 3), { at: [Math.sin(a) * r * 1.02, h * 0.95, Math.cos(a) * r * 1.02], rot: [Math.cos(a) * 1.1, 0, -Math.sin(a) * 1.1], paint: TWIG });
   }
 }
@@ -1241,7 +1247,7 @@ export function nestGeometry(kind: NestKind): BufferGeometry {
     bowl(k, 0.5, 0.42);
     if (kind === 'twig') {
       // Three eggs, speckled, in the bowl.
-      [[0.08, 0.06, 0xb8d4dc], [-0.1, 0.03, 0xece0c4], [0.0, -0.11, 0xb8d4dc]].forEach(([x, z, hex]) => k.mesh(new SphereGeometry(0.075, 6, 4), {
+      [[0.08, 0.06, 0xb8d4dc], [-0.1, 0.03, 0xece0c4], [0.0, -0.11, 0xb8d4dc]].forEach(([x, z, hex]) => k.mesh(new SphereGeometry(0.075, 5, 3), {
         at: [x as number, 0.3, z as number], scale: [1, 1.3, 1], paint: (p) => (Math.sin(p.x * 140) * Math.sin(p.y * 120) > 0.8 ? 0x5a4a3a : (hex as number)), finish: { gloss: 0.5 },
       }));
     } else {
@@ -1255,6 +1261,11 @@ export function nestGeometry(kind: NestKind): BufferGeometry {
     k.mesh(new CircleGeometry(0.17, 10), { at: [0, 0.55, 0.585], paint: 0x1a120a });
     k.mesh(new TorusGeometry(0.18, 0.04, 4, 10), { at: [0, 0.55, 0.57], paint: 0x9a7a50, finish: WEAVE });
     k.mesh(new CylinderGeometry(0.02, 0.025, 0.5, 4), { at: [0, 0.38, 0.72], rot: [Math.PI / 2, 0, 0], paint: TWIG });
+    // Moss gathered round its foot.
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.6;
+      k.mesh(new SphereGeometry(0.14, 6, 3), { at: [Math.sin(a) * 0.5, 0.08, Math.cos(a) * 0.5], scale: [1.3, 0.55, 1], paint: 0x5f7f4a, finish: { tile: TILE.mottle, size: 0.08 } });
+    }
   } else {
     // A Bell Feeder: a timber post and bracket, a brass bell-shaped seed feeder, a tray and its chime lamp.
     k.mesh(new CylinderGeometry(0.06, 0.08, 1.7, 6), { at: [0, 0.85, -0.25], paint: 0x6e4a31, finish: { tile: TILE.wood, size: 0.3 } });
