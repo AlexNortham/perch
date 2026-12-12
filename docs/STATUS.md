@@ -3726,22 +3726,25 @@ Commits 386d389, d0b22de, a780531, 51b0aba, then the merge f8c6818. D-RENDER-019
 **Interface requests:** none. **Blocked:** nothing.
 
 ### W10 wave 2 · Rendering & VFX · WP-E Light and effects · 12/12/2026
-**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` eb50737. Gap 6 is 929df0d, gap 5 is e094437. D-RENDER-020.
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` eb50737, with 31e7cf5 (lane dressing, sculpted
+creatures) merged. Gap 6 is 929df0d and d3a0a8b (hit flash), gap 5 is e094437. D-RENDER-020.
 **Done:**
 - **Gap 5, blue hour (G21):** a cool key from the bright south-western sky, a blue hemisphere, deep blue fog, and a
   sky with a warm afterglow low in the south-west. The scenery's albedo is scaled to 72 %; windows and lanterns keep
   full emissive and bloom.
 - **Gap 6, effects (G16, G17):** gun tracers are a flying 3 px core with a dim trail. Areas are a ground footprint
-  (≤ 25 %) with a thin friend-or-foe rim. The chimney shimmer is edge-only.
+  (≤ 25 %) with a thin friend-or-foe rim. The chimney shimmer is edge-only. A hit flash is capped at 1 m: a struck
+  Hawk had been flashing a 6 m white bubble over the view.
 - **Gap 18, team readability:** captured at 15, 40 and 80 m. Every enemy is identifiable at all three ranges (red
   outline), so no change was needed.
 - **Style guide:** §0, §10.1, §10.2, §10.5's value bands, §10.6, the canopy row and rubric E1 are rewritten for blue
   hour. V6 `t07140` is the lighting target.
 **Acceptance** (`out/wpe-capture.ts`, frames in `out/wpe/before|after/`, git-ignored):
-- **#5:** eight lane views have environment mean value 0.15–0.27 (≤ 0.35). Birds are 2.84×, 2.31× and 2.30× their
-  background at 15, 40 and 80 m (≥ 1.2×). Lit windows are 38–40 % (≥ 30 %).
+- **#5:** on the dressed map, the eight lane views have environment mean value 0.14–0.27 (≤ 0.35; 0.18–0.47
+  before). Birds are 3.03×, 2.39× and 2.53× their background at 15, 40 and 80 m (≥ 1.2×; 1.27×, 1.07× and 1.44×
+  before). Lit windows are 38–40 % (≥ 30 %).
 - **#6:** `vfx.test.ts` passes: tracer core 2.9 px at 10 m; every area shape has fill ≤ 25 % and stands no taller
-  than its 4 cm rim. The Practice Hub zone is now a ground rim, not a quarter-screen slab. The ride captures show no
+  than its 4 cm rim; a struck structure flashes at most 1 m. The Practice Hub zone is now a ground rim, not a quarter-screen slab. The ride captures show no
   wide element in the central 50 %.
 - **#18:** at 40 m every enemy shows the red outline (crop of `teams-40m-ui`).
 **Interface requests:** none. **Blocked:** nothing.

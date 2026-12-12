@@ -2975,13 +2975,15 @@ were never compiled ahead. Measured on this machine (dev server, second load of 
   - An area is a ground footprint at most 25 % strong plus a thin bright rim in the friend-or-foe colour: an open band
     layer for round areas, edge strips for boxes and cones. The 3 m standing volumes are gone.
   - The chimney shimmer adds light only at its silhouette. Its face-on body was the tall pale bars in the ride view.
+  - A hit flash is capped at a 1 m radius. A struck structure had flashed a white sphere its own size (6 m for a
+    Hawk) over the middle of the view.
 - **Team readability (gap 18):** no rendering change. On the capture of a 3v3 at 15, 40 and 80 m, every enemy carries
   the red outline and occluded allies the teal x-ray at all three ranges. The build has no overhead bars or names to
   retune; those would be UI (WP-D).
 **Why:** every reference video is night or deep dusk. Measured on the WP-E captures (`out/wpe-capture.ts`, eight lane
 views, a 3v3 on the river lane in the pre-match, the Practice Hub, the start ride):
-- **Environment mean value:** 0.18–0.47 before, 0.15–0.27 after (target ≤ 0.35).
-- **Birds against the background behind them:** 1.07–1.44× before (40 m failed), 2.3–2.8× after (target ≥ 1.2×).
+- **Environment mean value:** 0.18–0.47 before, 0.14–0.27 after on the dressed map (target ≤ 0.35).
+- **Birds against the background behind them:** 1.07–1.44× before (40 m failed), 2.4–3.0× after (target ≥ 1.2×).
 - **Lit windows:** 38–40 % of windows, from the Environment Artist's generator (target ≥ 30 %).
 - **Areas:** the Briar Patch went from a pale slab over about a quarter of the screen to a ground rim.
 - **Ride:** no element inside the central 50 % is over 3 px wide.
