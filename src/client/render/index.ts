@@ -91,6 +91,7 @@ import { getMaterialLibrary } from './materials';
 import { createModelKit } from './models';
 import { gradeOutput } from './grade';
 import { RideOverlay } from './ride';
+import { HealthBars } from './bars';
 import { identityResolution, rimStrength } from './identity';
 import { portraits, registerPortraitSource, uiPortraits } from './portraits';
 import { placeholderPortraits, setPortraitProvider } from '../ui/portraits';
@@ -355,6 +356,8 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     : null;
 
   const devTeams = dev?.has('renderTeams') ?? false;
+  // Dev captures only (?renderReveal): draw every entity and its bar whatever the fog of war.
+  const devReveal = dev?.has('renderReveal') ?? false;
   const kit: ModelKit = createModelKit({}, { library: () => lib, sliced: true });
   const entities = createEntityLayer(scene, kit);
   registerPortraitSource({ gl: () => gl, kit });
@@ -449,6 +452,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
   /** Draw calls and triangles of the last completed frame, all passes (the dev counters read this). */
   const lastFrame = { calls: 0, triangles: 0 };
   const ride = new RideOverlay();
+  const bars = new HealthBars();
 
   let shadowHalf = 0;
   const target = new Vector3();
@@ -549,7 +553,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       const pose = devPose ? { ...cameraPose, ...devPose } : cameraPose;
       gl.info.reset();
       host.beforeRender?.(frame);
-      const structures = entities.sync(devTeams ? withTeams(frame, pose) : frame, pose.position);
+      const structures = entities.sync(devTeams ? withTeams(frame, pose) : frame, pose.position, devReveal);
       poseAnchors(frame, !structures);
       if (off.includes('scenery')) {
         scene.background = null;
@@ -582,6 +586,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       if (held) return;
       if (composer) composer.render();
       else gl.render(scene, camera);
+      bars.render(gl, frame, camera, size.width, size.height, devReveal);
       ride.render(gl, frame, size.width, size.height);
       // The frame's own counts: one-off bakes between frames (portraits, the environment map) never count against it.
       lastFrame.calls = gl.info.render.calls;
@@ -624,6 +629,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       blockout?.dispose();
       layer?.dispose();
       ride.dispose();
+      bars.dispose();
       composer?.dispose();
       env?.dispose();
       gl.dispose();

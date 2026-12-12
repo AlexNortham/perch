@@ -4211,3 +4211,12 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
   - Measured: enemy heroes seen 71 % at 20–40 m, 28 % at 40–60 m, about 0 % beyond 100 m.
   - The reference shows them down the whole lane. Routed to the EP.
 **Interface requests:** a sight-range decision (gameplay). **Blocked:** nothing.
+
+### W11 · Rendering & VFX · world health bars · 12/12/2026
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 8a9aff2. D-RENDER-023.
+- **Bars:** fledglings in the flock colour, Thicket creatures neutral, the Roc larger, and other heroes with a
+  shield segment, a level badge and the name in the friend-or-foe colour. Fog-of-war filtered, culled off screen and
+  behind the camera, fading with distance. One instanced draw call.
+- **On screen:** at 5:00 in the Hedgerow lane, two allied heroes (Owl 5, Hornbill 4) and the fledglings show their
+  bars. At the Thicket camp at (−65, −22), the beetles carry neutral bars (`?renderReveal`).
+- **Tests:** `render/bars.test.ts` (6) covers the kinds, colours, names, fog of war, culling, fade and the shield share.
