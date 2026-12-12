@@ -14,7 +14,6 @@
 //   [data-field="flock-seeds"][data-side]     each flock's total Seeds; [data-field="clock"] the match timer
 import { expect, test, type Page } from '@playwright/test';
 import { matchConfig } from '../src/client/app/router';
-import { PREMATCH_S } from '../src/sim/data/core';
 import { createSim } from '../src/sim/index';
 import { open, pickHero, lockPointer, VIEWPORT, READY_TIMEOUT_MS } from './game';
 
@@ -94,8 +93,7 @@ test.describe('top scoreboard (D-EP-041)', () => {
     // first bird of the seed-1 match dies, and open the browser match there instead of waiting for a death in real time.
     const sim = await createSim(matchConfig({ seed: 1, hero: 'kingfisher', team: 'dawn', difficulty: 'normal', bots: PER_SIDE * 2 - 1 }));
     while (!sim.ctx.store.list('hero').some((h) => h.health.dead) && sim.view.seconds < 1_200) sim.step();
-    // The browser's fast-forward counts from the start of the pre-match, so it needs the pre-match's length added.
-    const diesAt = Math.ceil(sim.view.seconds) + PREMATCH_S + 1;
+    const diesAt = Math.ceil(sim.view.seconds) + 1;
     expect(diesAt, 'a bird dies in the first 20 minutes of the seeded bot match').toBeLessThan(1_200);
     await match(page, diesAt);
     await expect(portraits(page), 'the bar has its portraits').toHaveCount(PER_SIDE * 2);
