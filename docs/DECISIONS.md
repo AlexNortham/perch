@@ -2894,3 +2894,43 @@ The geometry that meets these rules:
 **Why:** the audit's reference frames show 4–8 storey fronts and paved streets, where PERCH had 1–2 storey terraces,
 long plain walls and lawns. The rules turn "closer to the reference" into numbers the next map change can't quietly
 undo.
+
+### D-RENDER-019 · 12/12/2026 — Start-up work runs in slices and workers; programs link before they are drawn
+**Decision:**
+- **Scheduler** (`app/stages.ts`, for the Architect): `deferWork(label, job)` is unchanged (a job may return a promise).
+  `runSliced(steps, budgetMs = SLICE_MS)` runs a generator in slices of about `SLICE_MS` (40 ms), giving the page a
+  task turn (`yieldToPage`, a MessageChannel task) between slices and awaiting any promise the generator yields (a
+  worker's answer, a shader link). `runNow(steps)` runs the same generator at once: tests, a quality change, a later
+  map. Usage: `deferWork('x', () => runSliced(steps()))`.
+- **Textures:** the material library paints its layers in Web Workers (`?worker&inline`, up to 4). It is usable at once
+  with 1-texel placeholder layers and swaps the real layers in at `lib.ready`; it falls back to main-thread slices.
+- **Stepped builds:** the renderer (`createRendererAsync`, the app's `renderer` job), the sky, the anchor structures
+  and the map layer (`blockoutSteps`, `CellBatch.buildSteps`, `bakeAOAllSteps`, `compactSteps`). The synchronous names
+  (`createRenderer`, `buildBlockout`, `build`, `bakeAOAll`, `compactGeometry`) drive the same steps with `runNow`. The
+  first map's job runs the Environment Artist's `buildEnvironmentSteps`, then the stepped dress, in one `runSliced`. A
+  dress that a newer map overtakes gives way.
+- **`relink()`** links every program the next frame needs off the main thread (`compileAsync`,
+  KHR_parallel_shader_compile) and holds draws until they are linked. It runs at the first frame, after a map is
+  dressed and after a quality change. Its keys match the frame's: the scene with the composer's target bound (the
+  RenderPass draws into it, so no tone mapping), the post passes' materials (OutputPass's defines set ahead, a quad
+  without normals), stand-in depth materials for shadow casters (drawn without fog) and a stand-in for the background
+  box. Instance colours exist from the first instance added. Each program's first use (three's synchronous checks and
+  uniform reads) then runs in relink's own task, not in the frame that uploads new textures and buffers.
+**Why:** QA measured a 3.1 s `renderer` block and a 7.3 s `environment` block, with the menu frozen. CPU profiles
+aligned to the long tasks showed four costs: texture painting 1.7 s, structure models 1.1 s, the map layer's AO bake
+and weld 1.3–1.9 s, and 0.5–1.4 s of synchronous shader links in the first frames. The scene's compile had run
+without the composer's target, so the RenderPass programs differed from it; the post, depth and background programs
+were never compiled ahead. Measured on this machine (dev server, second load of a fresh browser, alternating runs):
+- **Old path** (3361b95): two blocks, the renderer 2.4–2.5 s and the environment 4.8–5.0 s. World 8.0–8.3 s after boot,
+  median 8.2.
+- **This work with the old in-thread environment:** world 6.7 and 7.7 s.
+- **Merged with the environment worker** (edb5590): no block in Rendering's code over 100 ms except the map's first
+  frame, 95–119 ms, which uploads the map's vertex buffers (about 85 ms of `bufferData`). World 7.5–12.1 s, median 8.3.
+  The environment job spends about 3.3 s awaiting the worker bake, then 1.9 s on the blockout, which needs the bake's
+  `covered` list.
+**Left, for other owners:**
+- The first structure model takes 300–400 ms (the feather card atlas, `models/feathers.ts`) and an arch or statue
+  110–130 ms (`models/structures.ts`).
+- Pre-menu sim and navigation take 150–200 ms.
+- The world time follows the worker bake. Posting `covered` first would let the blockout overlap the rest of the bake
+  (up to about 1.9 s).

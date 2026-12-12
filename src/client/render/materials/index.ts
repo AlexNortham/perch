@@ -24,6 +24,7 @@ import {
   DataArrayTexture,
   DoubleSide,
   LinearFilter,
+  LinearSRGBColorSpace,
   LinearMipmapLinearFilter,
   MeshDepthMaterial,
   MeshLambertMaterial,
@@ -37,15 +38,17 @@ import {
 } from 'three';
 import type { BufferGeometry, Material, Object3D, Texture, WebGLProgramParametersWithUniforms } from 'three';
 import type { Quality } from '../../app/contracts';
-import { halve, renderLayer } from './generate';
+import { layerPixels } from './layers';
+import type { LayerBytes } from './layers';
+import { runNow, runSliced } from '../../app/stages';
 import { MATERIAL_IDS, RECIPES } from './data/recipes';
 import type { MaterialId, Recipe } from './data/recipes';
-import { MATERIAL_TIERS, MACRO_VARIATION, EMISSIVE_HDR, ENV_INTENSITY, WATER_FLOW, PIECE_VARIATION, AO, ALPHA_CUTOFF } from './constants';
+import { MATERIAL_TIERS, MACRO_VARIATION, PLACEHOLDER, TEXTURE_WORKERS, EMISSIVE_HDR, ENV_INTENSITY, WATER_FLOW, PIECE_VARIATION, AO, ALPHA_CUTOFF } from './constants';
 
 export { MATERIAL_IDS, RECIPES } from './data/recipes';
 export type { MaterialId, Recipe } from './data/recipes';
 export { MATERIAL_TIERS } from './constants';
-export { compactGeometry, geometryBytes } from './compact';
+export { compactGeometry, compactSteps, geometryBytes } from './compact';
 
 /** Which shared material a mesh uses: opaque surfaces or alpha-tested, double-sided cards. */
 export type MaterialKind = 'opaque' | 'cutout';
@@ -66,12 +69,16 @@ export interface MaterialLibrary {
   setEnvironment(env: Texture | null): void;
   /** Texture bytes on the GPU (all mips), for the §11.5 budget. */
   readonly textureBytes: number;
+  /**
+   * Resolves when the generated textures are in. In a browser the library is usable at once (each layer shows its base
+   * colour) while texture workers render the layers (D-RENDER-019); wait on this before calling a scene ready.
+   */
+  readonly ready: Promise<void>;
   dispose(): void;
 }
 
 export const layerOf = (id: MaterialId): number => MATERIAL_IDS.indexOf(id);
 
-const SEED_BASE = 7919;
 const RGBA = 4;
 /** A full mip chain adds a third. */
 const MIP_FACTOR = 1.3334;
@@ -96,16 +103,92 @@ export function generatePixels(size: number, ormSize: number, withNormal: boolea
   const orm = new Uint8Array(perOrm * ids.length);
   const normal = withNormal ? new Uint8Array(per * ids.length) : null;
   ids.forEach((id, k) => {
-    const l = renderLayer(RECIPES[id], size, SEED_BASE + MATERIAL_IDS.indexOf(id), withNormal);
+    const l = layerPixels(id, size, ormSize, withNormal);
     albedo.set(l.albedo, per * k);
-    let o = l.orm;
-    for (let s = size; s > ormSize; s /= 2) o = halve(o, s);
-    orm.set(o, perOrm * k);
+    orm.set(l.orm, perOrm * k);
     if (normal && l.normal) normal.set(l.normal, per * k);
   });
   const out = { size, albedo, orm, ormSize, normal };
   pixelCache.set(key, out);
   return out;
+}
+
+/**
+ * generatePixels off the main thread: a small pool of texture workers renders the layers in parallel (D-RENDER-019).
+ * Where workers can't start, the layers are generated on the main thread in slices (runSliced), never blocking the
+ * page for long. Same bytes either way.
+ */
+export async function generatePixelsAsync(size: number, ormSize: number, withNormal: boolean): Promise<Pixels> {
+  const key = `${size}:${ormSize}:${withNormal}:${MATERIAL_IDS.join(',')}`;
+  const cached = pixelCache.get(key);
+  if (cached) return cached;
+  const per = size * size * RGBA;
+  const perOrm = ormSize * ormSize * RGBA;
+  const albedo = new Uint8Array(per * MATERIAL_IDS.length);
+  const orm = new Uint8Array(perOrm * MATERIAL_IDS.length);
+  const normal = withNormal ? new Uint8Array(per * MATERIAL_IDS.length) : null;
+  const place = (id: MaterialId, l: LayerBytes): void => {
+    const k = layerOf(id);
+    albedo.set(l.albedo, per * k);
+    orm.set(l.orm, perOrm * k);
+    if (normal && l.normal) normal.set(l.normal, per * k);
+  };
+  try {
+    await inWorkers(size, ormSize, withNormal, place);
+  } catch {
+    // ponytail: no worker (blocked or unsupported): the same work in main-thread slices, slower but never a long block.
+    await runSliced(
+      (function* steps() {
+        for (const id of MATERIAL_IDS) {
+          place(id, layerPixels(id, size, ormSize, withNormal));
+          yield;
+        }
+      })(),
+    );
+  }
+  const out = { size, albedo, orm, ormSize, normal };
+  pixelCache.set(key, out);
+  return out;
+}
+
+async function inWorkers(size: number, ormSize: number, withNormal: boolean, place: (id: MaterialId, l: LayerBytes) => void): Promise<void> {
+  if (typeof Worker === 'undefined') throw new Error('no workers');
+  const { default: TextureWorker } = await import('./texture-worker?worker&inline');
+  const n = Math.max(1, Math.min(TEXTURE_WORKERS.max, (navigator.hardwareConcurrency || TEXTURE_WORKERS.fallbackCores) - 1));
+  const workers = Array.from({ length: n }, () => new TextureWorker());
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let left = MATERIAL_IDS.length;
+      workers.forEach((w, i) => {
+        w.onerror = (e): void => reject(new Error(e.message));
+        w.onmessage = (e: MessageEvent<{ id: MaterialId } & LayerBytes>): void => {
+          place(e.data.id, e.data);
+          if (--left === 0) resolve();
+        };
+        w.postMessage({ ids: MATERIAL_IDS.filter((_, k) => k % n === i), size, ormSize, normal: withNormal });
+      });
+    });
+  } finally {
+    for (const w of workers) w.terminate();
+  }
+}
+
+/** One texel per layer in the recipe's base colour (cards clear), shown until the generated layers arrive. */
+function placeholderPixels(withNormal: boolean): Pixels {
+  const n = MATERIAL_IDS.length;
+  const albedo = new Uint8Array(n * RGBA);
+  const orm = new Uint8Array(n * RGBA);
+  const normal = withNormal ? new Uint8Array(n * RGBA) : null;
+  MATERIAL_IDS.forEach((id, k) => {
+    // The hex's own sRGB components (read as if linear, so no conversion), for an sRGB texture.
+    const c = new Color().setHex(RECIPES[id].colour, LinearSRGBColorSpace);
+    albedo.set([c.r, c.g, c.b].map((v) => Math.round(v * PLACEHOLDER.byte)), k * RGBA);
+    albedo[k * RGBA + PLACEHOLDER.alpha] = RECIPES[id].card ? 0 : PLACEHOLDER.byte;
+    // Full AO, mid-rough, not metal; a normal pointing straight out.
+    orm.set([PLACEHOLDER.byte, PLACEHOLDER.roughness, 0, PLACEHOLDER.byte], k * RGBA);
+    normal?.set([PLACEHOLDER.flat, PLACEHOLDER.flat, PLACEHOLDER.byte, PLACEHOLDER.byte], k * RGBA);
+  });
+  return { size: 1, albedo, orm, ormSize: 1, normal };
 }
 
 function arrayTexture(data: Uint8Array, size: number, layers: number, srgb: boolean, anisotropy: number): DataArrayTexture {
@@ -253,7 +336,9 @@ export function getMaterialLibrary(quality: Quality): MaterialLibrary {
   const cached = libraries.get(quality);
   if (cached) return cached;
   const tier = MATERIAL_TIERS[quality];
-  const px = generatePixels(tier.size, tier.ormSize, tier.normal);
+  // In a browser the layers come from texture workers and fill in when `ready` resolves; elsewhere (tests) now.
+  const background = typeof window !== 'undefined' && typeof Worker !== 'undefined';
+  const px = background ? placeholderPixels(tier.normal) : generatePixels(tier.size, tier.ormSize, tier.normal);
   const layers = MATERIAL_IDS.length;
   const albedo = arrayTexture(px.albedo, px.size, layers, true, tier.anisotropy);
   const orm = tier.pbr ? arrayTexture(px.orm, px.ormSize, layers, false, tier.anisotropy) : null;
@@ -290,12 +375,28 @@ export function getMaterialLibrary(quality: Quality): MaterialLibrary {
   cutoutDepth.defines = { ...defines };
   inject(cutoutDepth, uniforms, `perch-mat:${quality}:depth`, true);
   const bytes = (t: DataArrayTexture | null): number => (t ? t.image.width * t.image.height * layers * RGBA * MIP_FACTOR : 0);
+  /** Swap in a texture's full-size layers: dispose first, so the GL texture is re-allocated at the new size. */
+  const fill = (t: DataArrayTexture, data: Uint8Array, size: number): void => {
+    t.dispose();
+    t.image = { data, width: size, height: size, depth: layers };
+    t.needsUpdate = true;
+  };
+  const ready = background
+    ? generatePixelsAsync(tier.size, tier.ormSize, tier.normal).then((full) => {
+        fill(albedo, full.albedo, full.size);
+        if (orm) fill(orm, full.orm, full.ormSize);
+        if (normal && full.normal) fill(normal, full.normal, full.size);
+      })
+    : Promise.resolve();
   const lib: MaterialLibrary = {
     quality,
     opaque,
     cutout,
     cutoutDepth,
-    textureBytes: Math.round(bytes(albedo) + bytes(orm) + bytes(normal)),
+    get textureBytes() {
+      return Math.round(bytes(albedo) + bytes(orm) + bytes(normal));
+    },
+    ready,
     layer: layerOf,
     tick(seconds) {
       (uniforms['uMatTime'] as { value: number }).value = seconds;
@@ -529,6 +630,11 @@ function gradients(geometry: BufferGeometry, opts: AoOptions): void {
  * voxelised once, every target traced against it.
  */
 export function bakeAOAll(targets: readonly BufferGeometry[], opts: AoOptions = {}): void {
+  runNow(bakeAOAllSteps(targets, opts));
+}
+
+/** bakeAOAll as a stepped job: it yields every few hundred triangles and vertices (runSliced, D-RENDER-019). */
+export function* bakeAOAllSteps(targets: readonly BufferGeometry[], opts: AoOptions = {}): Generator<unknown, void, void> {
   if (targets.length === 0) return;
   const reach = opts.reach ?? AO.reach;
   const strength = opts.strength ?? 1;
@@ -637,6 +743,7 @@ export function bakeAOAll(targets: readonly BufferGeometry[], opts: AoOptions = 
     for (let t = 0; t + TRI - 1 < count; t += TRI) {
       const [i, j, k] = idx ? [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)] : [t, t + 1, t + 2];
       voxelise(pos.getX(i), pos.getY(i), pos.getZ(i), pos.getX(j), pos.getY(j), pos.getZ(j), pos.getX(k), pos.getY(k), pos.getZ(k));
+      if (t % AO.stepEvery === 0) yield;
     }
   }
   const n = new Vector3();
@@ -676,6 +783,7 @@ export function bakeAOAll(targets: readonly BufferGeometry[], opts: AoOptions = 
     geometry.setAttribute('color', col);
   }
   for (let v = 0; v < pos.count; v++) {
+    if (v % AO.stepEvery === 0) yield;
     n.fromBufferAttribute(nor, v).normalize();
     o.fromBufferAttribute(pos, v).addScaledVector(n, voxel * AO.lift);
     let occ = 0;

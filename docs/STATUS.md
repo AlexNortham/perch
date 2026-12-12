@@ -3688,3 +3688,39 @@ Prims: 2,312 in all (2,278 solid), quarters 594 west and 528 east, against 600.
 **For the EP:** the denser fronts cost about 50k environment triangles at the Riverbank camera, spread over near,
 mid and far bands. Getting back under 560k would mean taking down Riverbank's fronts (median under 10 m). The guard
 is the Environment Artist's (`environment.perf.test.ts`): re-baseline it in WP-C2, or tell me to trim.
+
+### Stability · Rendering & VFX · load freezes · 12/12/2026
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 3361b95, with edb5590 (the environment worker) merged.
+Commits 386d389, d0b22de, a780531, 51b0aba, then the merge f8c6818. D-RENDER-019.
+**Scheduler API (`src/client/app/stages.ts`, changed for the Architect; the Environment Artist builds on it):**
+- `deferWork(label, job)` is unchanged; a job may return a promise.
+- `runSliced(steps, budgetMs = SLICE_MS)` runs a generator in slices of about 40 ms, with a page turn between them,
+  and awaits any promise the generator yields. Usage: `deferWork('x', () => runSliced(steps()))`.
+- `runNow(steps)` (new since 386d389) drives the same generator at once.
+- `yieldToPage()` gives the page one task turn; `SLICE_MS = 40`.
+- On merge, `stages.ts` from this branch is a superset of the 386d389 copy on `integrate/w5`.
+**Done:**
+- The material library's textures are painted in Web Workers, with placeholders until `lib.ready`.
+- The renderer (`createRendererAsync`, the app's `renderer` job), the sky, the anchor structures and the map layer
+  (blockout, batch, AO bake, weld) are stepped builds run in slices. The synchronous names stay, for tests and later
+  maps.
+- `relink()` links every program a frame uses off the main thread before it is drawn: first frame, new map, quality
+  change.
+**Measured** (dev server, second load, alternating runs on this machine, world time from boot):
+- **Old path:** blocks of 2.4–2.5 s (renderer) and 4.8–5.0 s (environment); world in 8.0–8.3 s.
+- **Now:** no block in Rendering's code over 100 ms, except the map's first frame at 95–119 ms (vertex upload).
+  World in 7.5–12.1 s, median 8.3. Before the environment worker merged it was 6.7 and 7.7 s; the environment job
+  now spends about 3.3 s awaiting the worker bake.
+**Verified:**
+- `npm run check -- --release`: typecheck, lint and test pass. Perf fails in `src/sim/world/world.perf.test.ts`: three
+  sim timing tests, the same on a rerun. This branch has no sim change from edb5590, and those tests import no client
+  code.
+- e2e run separately with `--workers=2`: 81 passed. All three draw budgets pass from the first frame. Two
+  `scoreboard-bar.spec.ts` tests fail: a portrait-to-HUD Seeds mismatch of 600, and no dead bird within 10 s. Both
+  fail the same way on edb5590, so they are already on `integrate/w5`.
+- The release check's skins and sim steps did not run, because it stops at perf. This branch changes neither
+  models/ nor sim.
+**For other owners:**
+- models/: the first structure model takes 300–400 ms (the feather card atlas) and an arch or statue 110–130 ms.
+- Environment Artist: posting the bake's `covered` list first would let the blockout overlap the bake (up to 1.9 s).
+**Interface requests:** none. **Blocked:** nothing.
