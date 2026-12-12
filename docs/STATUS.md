@@ -4180,3 +4180,20 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Notes:** `?scene=replay` ignores `t` and runs to the result. `npm run shots` times out at 60 s, which is too short
 for `t` ≥ about 1,000 s on a busy machine, so I used a git-ignored copy with a longer timeout. The recoil pose keeps
 its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/constants.ts`.
+### W10 · Balance & Data · side balance check · 12/12/2026
+**Question (EP):** is the release matches' Dawn 14, Dusk 6 split real?
+**Answer: no.** On 21137d1, 100 fresh seeds (21–120) with normal bots and `npm run sim`, 3 wide (130 min):
+- Dawn 47, Dusk 48, and 5 undecided at 60:00.
+- Dawn win rate 49.5%, 95% CI 39.6–59.4%, exact two-sided p 1.0.
+- With the release's 20 seeds added: 61 of 115 decided, 53% (44–62%).
+**Per side, all within noise:**
+- First Hawk taken by Dawn in 55 of 100 matches, first Heron in 56. Median first Hawk 12.8 against 13.8 min.
+- Net worth Dawn − Dusk at 10:00: +1.7k ± 1.8k.
+- Roc 70 against 59, Eggs delivered 203 against 173, kills 19.1 against 17.8 a match.
+- These move together (a flock ahead takes more of everything), and none of them shows in the win rate.
+**Two small mirror inconsistencies in bot code (Bot AI's), left as they are:**
+- `lanePoint` puts each flock on its own right of the lane, which on a z-mirrored map is opposite sides in x.
+- The siege fan in `siegeStand` tries +k before −k for both flocks, so their Shrine and Patron stands aren't mirror images.
+- A fix is the flock-independent offset for both and a mirrored fan order for Dusk, with a mirror test on lane and siege stands.
+**Also seen:** 5 of 100 matches went undecided at 60:00 (WP-A2's target is every match decided, none over 50 min).
+**Blocked:** nothing.
