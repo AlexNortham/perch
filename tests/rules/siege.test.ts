@@ -358,11 +358,12 @@ describe('W4 siege objectives', () => {
     const full = sb.hero(ally).stats.final.maxHealth;
     damage(sb, enemy, ally, full / 2, 'song');
     sb.step();
-    const initialAlly = sb.health(ally).hp;
     const initialEnemy = sb.health(enemy).hp;
     sb.clearEvents();
     sb.step(TICK_RATE);
-    expect(sb.health(ally).hp - initialAlly).toBeCloseTo(full * 0.2, -1);
+    // The Roost's own heals (passive income can level the hero up in this second, and its level-up heal is its own).
+    const roostHeal = sb.eventsOf('heal.applied').filter((e) => e.target === ally && e.source !== ally).reduce((s, e) => s + e.amount, 0);
+    expect(roostHeal).toBeCloseTo(full * 0.2, -1);
     const burns = sb.eventsOf('damage.applied').filter((e) => e.target === enemy && e.damageType === 'song');
     expect(burns.length).toBeGreaterThan(0);
     expect(sb.health(enemy).hp).toBeLessThan(initialEnemy);
