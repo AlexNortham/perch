@@ -406,14 +406,22 @@ describe('traversal', () => {
 
 // --- Nav graph -----------------------------------------------------------------------------------------------
 
+/** Links out of each node (and into it, for reverse searches). */
+const outLinks = map.nav.nodes.map(() => [] as (typeof map.nav.links)[number][]);
+const inLinks = map.nav.nodes.map(() => [] as (typeof map.nav.links)[number][]);
+for (const l of map.nav.links) {
+  outLinks[l.from]?.push(l);
+  inLinks[l.to]?.push(l);
+}
+
 function reach(start: number, kinds: ReadonlySet<NavLinkKind> | null, reverse = false): Set<number> {
   const seen = new Set([start]);
   const queue = [start];
   for (let i = 0; i < queue.length; i++) {
-    const at = queue[i];
-    for (const l of map.nav.links) {
-      const [from, to] = reverse ? [l.to, l.from] : [l.from, l.to];
-      if (from !== at || seen.has(to) || (kinds && !kinds.has(l.kind))) continue;
+    const at = queue[i] ?? -1;
+    for (const l of (reverse ? inLinks : outLinks)[at] ?? []) {
+      const to = reverse ? l.from : l.to;
+      if (seen.has(to) || (kinds && !kinds.has(l.kind))) continue;
       seen.add(to);
       queue.push(to);
     }

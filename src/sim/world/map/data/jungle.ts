@@ -325,10 +325,10 @@ function bellTower(): SpecPart {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Market Hall (GDD §6.8): arcade onto the market square, gallery at 4, roof at 8.4, undercroft at −4
+// Market Hall (GDD §6.8): arcade onto the market square, gallery at 4, roof at 10.5, undercroft at −4
 // ---------------------------------------------------------------------------------------------------------------
 
-export const MARKET = { x0: -30, x1: -16, z0: -41, z1: -25, top: 8.4, gallery: 4, under: -4 } as const;
+export const MARKET = { x0: -30, x1: -16, z0: -41, z1: -25, top: 10.5, gallery: 4, under: -4 } as const;
 /** The undercroft (10 × 12), its passage south to the street grate, and the stair down from the hall. */
 export const UNDERCROFT = rect(-27, -17, -39, -27);
 export const PASSAGE = rect(-24.5, -21.5, -45, -39);
@@ -422,13 +422,18 @@ function hide(id: string, zone: string, r: Rect, door: { face: 'w' | 'e'; at: nu
 // The quarter
 // ---------------------------------------------------------------------------------------------------------------
 
+/** Roof heights of the Riverbank's west front (D-EP-054): roof drops of 10.5–12 m into the lane. */
+const RIVER_FRONT = { lanternRow: 11, riverside: 12, house: 10.5 } as const;
+
 const fills = joinParts(
   // Its west face leaves a 3 m alley from Granary Lane north to Lantern Row: Granary Lane's dogleg, now that the
   // Riverbank bridge's abutment closes its straight run to the lane (D-EP-053).
-  fill({ id: 'lanternrow-block', archetype: 'block', zone: 'gatefields', r: rect(-25, -14, -88, -78), h: 8, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 's', 'e', 'w'], nestCrown: true }),
+  fill({ id: 'lanternrow-block', archetype: 'block', zone: 'gatefields', r: rect(-25, -14, -88, -78), h: RIVER_FRONT.lanternRow, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 's', 'e', 'w'], nestCrown: true }),
   // The gate lodge closes the strip along the base wall between the Hedgerow gate and the Granary.
   fill({ id: 'gate-lodge', archetype: 'block', zone: 'gatefields', r: rect(-32, -26, -114, -110), h: 6, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 'w'] }),
-  fill({ id: 'riverside-block', archetype: 'block', zone: 'lanternrow', r: rect(-28, -16, -70, -64), h: 7, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 's', 'e'] }),
+  fill({ id: 'riverside-block', archetype: 'block', zone: 'lanternrow', r: rect(-28, -16, -70, -64), h: RIVER_FRONT.riverside, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 's', 'e'] }),
+  // North of it, a lower house up against the beetle yard, its roof a step down from the block's (D-EP-054).
+  fill({ id: 'riverside-house', archetype: 'block', zone: 'lanternrow', r: rect(-24, -16, -64, -56), h: RIVER_FRONT.house, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 'e'] }),
   fill({ id: 'tavern-row', archetype: 'block', zone: 'lanternrow', r: rect(-52, -42, -56, -51), h: 9, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 's', 'w'] }),
   fill({ id: 'old-square-house', archetype: 'block', zone: 'oldsquare', r: rect(-52, -40, -42, -30), h: 11, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 's', 'e', 'w'], nestCrown: true }),
   fill({ id: 'plaza-house', archetype: 'block', zone: 'oldsquare', r: rect(-66, -58, -12, -5), h: 7, roof: 'flat', material: 'brick', style: 'jungle-brick', faces: ['n', 'e', 'w'] }),
@@ -468,7 +473,7 @@ const interactables: InteractableAnchor[] = [
   { ...at(-62.5, 12, -62), kind: 'lookout' },
   { ...at(-56, 13.5, -36), kind: 'berry', building: B.bell, storey: 3 },
   { ...at(-63, 12, -60), kind: 'berry' },
-  { ...at(-18, 8.4, -27), kind: 'berry' },
+  { ...at(-18, MARKET.top, -27), kind: 'berry' },
   { ...at(-30, 8, -80), kind: 'berry' },
 ];
 
@@ -487,6 +492,11 @@ const zones = part({
 });
 
 const STAND_Y = 4.5;
+/** A Bough Spring's apex this far over the roof it lands on (clear of the parapet). */
+const SPRING_LIFT = 2.5;
+/** The Hedgerow terrace roof the Bell Tower's rope walkway leaves from (lanes.ts ROOF_HIGH), and the balcony it reaches. */
+const TERRACE_ROOF = 11;
+const BELL_BALCONY = 9;
 
 /**
  * The Riverbank bridge (D-EP-053), west half (the quarter's x-mirror gives the east half): a 3 m deck at 6 m (8.5 m over
@@ -520,13 +530,13 @@ const grounds = joinParts(
       ...yard(-30, -52, 12, ['n', 'w'], 'stone'),
       ...yard(-65, -22, 12, ['n', 'e'], 'stone'),
       ...yard(-40, -12, 14, ['n', 'e'], 'stone'),
-      // From the Market Hall roof (8.4) up to the Old Square house (11).
-      ramp(-40, -30, -32, -30, 8.4, 11, 'w', 'wood'),
+      // From the Market Hall roof up to the Old Square house (11).
+      ramp(-40, -30, -32, -30, MARKET.top, 11, 'w', 'wood'),
       // Rope walkways (D-EP-048): Warehouse roof to the Lantern Row block, Tavern-row roof to the Old Square house,
       // and the Hedgerow terrace roofs to the Bell Tower balcony.
-      block(-28, -25, -84, -82.5, 7.7, 8, 'wood'),
+      ramp(-31, -25, -84, -82.5, WH.top, RIVER_FRONT.lanternRow, 'e', 'wood'),
       block(-47, -45.5, -51, -42, 8.7, 9, 'wood'),
-      ramp(-76, -64, -39.5, -38, 8, 9, 'e', 'wood'),
+      ramp(-76, -64, -39.5, -38, BELL_BALCONY, TERRACE_ROOF, 'w', 'wood'),
       // Roost stands on the Riverbank's west edge (east bank in the mirror): 4.5 m decks on stilts with a stair
       // each, and a deck over the Market Hall's south arch, so a stair to a raised spot comes every 40 m (G20).
       ...roostStand(rect(-12.5, -9, -106, -102), rect(-11.5, -9.5, -114, -106), 'n'),
@@ -535,16 +545,16 @@ const grounds = joinParts(
       block(-16, -14, -41, -38, 3.6, 4, 'wood'),
       ramp(-16, -14, -49, -41, 0, 4, 'n', 'wood'),
     ],
-    climbs: [vine(-22, -88, 8, 0, 1), vine(-52, -36, 11, 1, 0), vine(-58, -8, 7, -1, 0)],
+    climbs: [vine(-22, -88, RIVER_FRONT.lanternRow, 0, 1), vine(-52, -36, 11, 1, 0), vine(-58, -8, 7, -1, 0), vine(-20, -56, RIVER_FRONT.house, 0, -1)],
     nav: [
-      v(-50, 0, -92), v(-52, 0, -18), v(-27, 7.9, -83.2), v(-46.2, 9, -46.5), v(-70, 8.5, -38.7),
+      v(-50, 0, -92), v(-52, 0, -18), v(-27, 10, -83.2), v(-46.2, 9, -46.5), v(-70, (BELL_BALCONY + TERRACE_ROOF) / 2, -38.7),
       v(-10.75, STAND_Y, -104), v(-10.5, 0, -115), v(-12.25, STAND_Y, -22),
       v(-13, 0, -81.5), v(-13, RIVER_DECK / 2, -88.5), v(-13, 4.75, -92), v(-13, RIVER_DECK, -96), v(-7, RIVER_DECK, -96), v(-1.5, RIVER_DECK, -96),
       v(-13, 0, -33), v(-15, 4, -39.5), v(-15, 0, -50),
     ],
     springs: [
       { pad: v(-68, 0, -44), radius: 1.2, land: v(-63, 9, -38), apexY: 11 },
-      { pad: v(-20, 0, -52), radius: 1.2, land: v(-22, MARKET.top, -37), apexY: 11.5 },
+      { pad: v(-20, 0, -52), radius: 1.2, land: v(-22, MARKET.top, -37), apexY: MARKET.top + SPRING_LIFT },
     ],
   }),
   props('lanternrow', [

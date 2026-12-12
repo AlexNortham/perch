@@ -55,14 +55,18 @@ const SPACES: readonly Space[] = [
 /** The carved region: every space lies inside it; the rest of the half is solid ground. */
 const REGION = rect(-56, 56, -110, -26);
 const HALF = rect(-130, 130, -150, -22);
+/** Paved between the side lanes' inner edges, gate wall to centre (D-EP-054: streets and courtyards, not lawns). */
+export const PAVED = rect(-88, 88, -114, -22);
 
-/** The Dawn half's ground: solid outside the carve, floors and roofs over every space inside it. */
+/** The Dawn half's ground: solid outside the carve, floors and roofs over every space inside it; grass beyond the
+ * paving. */
 export const GROUND_HALF: BlockoutPrim[] = [
-  ...carve(HALF, [REGION]).map((r) => slabOf(r, BEDROCK, 0, 'grass')),
-  ...carve(REGION, SPACES.map((s) => s.r)).map((r) => slabOf(r, BEDROCK, 0, 'grass')),
+  ...carve(HALF, [PAVED]).map((r) => slabOf(r, BEDROCK, 0, 'grass')),
+  ...carve(PAVED, [REGION]).map((r) => slabOf(r, BEDROCK, 0, 'road')),
+  ...carve(REGION, SPACES.map((s) => s.r)).map((r) => slabOf(r, BEDROCK, 0, 'road')),
   ...SPACES.flatMap((s) => [
     slabOf(s.r, BEDROCK, s.floor, 'ground'),
-    ...(s.ceiling === null ? [] : carve(s.r, s.holes).map((r) => slabOf(r, s.ceiling ?? 0, 0, 'grass'))),
+    ...(s.ceiling === null ? [] : carve(s.r, s.holes).map((r) => slabOf(r, s.ceiling ?? 0, 0, 'road'))),
   ]),
 ];
 
