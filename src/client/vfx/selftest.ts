@@ -160,8 +160,8 @@ function build(frame: Frame, emit: boolean): SelfFrame {
     { type: 'movement', hero: B + 61, action: 'updraftBoost' },
     { type: 'movement', hero: B + 60, action: 'jump' },
     // Abilities and tethers.
-    { type: 'ability', caster: caster.id, slot: 1, ability: 'demo', stage: 'start', point: at(-5, 20) },
-    { type: 'ability', caster: caster.id, slot: 1, ability: 'demo', stage: 'land', point: at(-5, 26) },
+    { type: 'ability', caster: caster.id, slot: 1, ability: 'lyrebird.discord', stage: 'start', point: at(-5, 26) },
+    { type: 'ability', caster: caster.id, slot: 1, ability: 'lyrebird.discord', stage: 'land', point: at(-5, 26) },
     { type: 'tether', source: tetherA.id, target: tetherB.id, ability: null, stage: 'start' },
     { type: 'melee', attacker: dasher.id, heavy: true, target: null, parried: false },
     { type: 'parry', hero: lander.id, outcome: 'success', attacker: null },

@@ -152,8 +152,10 @@ interface Rec {
   age: number;
   life: number;
   gravity: number;
-  /** Tracers: m/s of the flying core (0 for everything else). */
+  /** Tracers: m/s of the flying head (0 for everything else). */
   speed: number;
+  /** Tracers: length of the bright streak. */
+  core: number;
 }
 
 export class Transients {
@@ -165,7 +167,7 @@ export class Transients {
 
   constructor() {
     for (let i = 0; i < TRANSIENT_CAPACITY; i++) {
-      this.recs.push({ live: false, shape: 'sphere', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 1, az: 0, s0: 0, s1: 0, len: 0, r: 0, g: 0, b: 0, age: 0, life: 1, gravity: 0, speed: 0 });
+      this.recs.push({ live: false, shape: 'sphere', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 1, az: 0, s0: 0, s1: 0, len: 0, r: 0, g: 0, b: 0, age: 0, life: 1, gravity: 0, speed: 0, core: 0 });
     }
   }
 
@@ -196,13 +198,13 @@ export class Transients {
     return r;
   }
 
-  /** A shot: a short bright core flies from `from` to `to` at TRACER.speed with a dim trail behind it (§10.7). */
-  tracer(from: Vec3, to: Vec3, colour: number, width: number): void {
+  /** A straight record from `from` to `to`, or null when they coincide. */
+  private line(from: Vec3, to: Vec3, colour: number, width: number): Rec | null {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
     const len = Math.hypot(dx, dy, dz);
-    if (len < FX_DRAW.minLength) return;
+    if (len < FX_DRAW.minLength) return null;
     const r = this.take();
     r.shape = 'box';
     r.x = from.x;
@@ -214,15 +216,40 @@ export class Transients {
     r.az = dz / len;
     r.s0 = r.s1 = width;
     r.len = len;
-    r.speed = TRACER.speed;
-    r.life = (len + TRACER.coreLength + TRACER.trailLength) / TRACER.speed;
     r.gravity = 0;
     rgb(colour, r);
+    return r;
   }
 
-  /** Spawn every part of a burst at `pos` around `axis` (null: up). */
-  burst(kind: keyof typeof BURSTS, pos: Vec3, axis: Vec3 | null, tint: number): void {
-    const parts: readonly Part[] = BURSTS[kind];
+  /**
+   * A shot (D-DIR-018): a bright streak `length` long with a round head flies from `from` to `to` with a faint trail
+   * behind it, timed so it is on screen TRACER.minLife–maxLife whatever the range.
+   */
+  tracer(from: Vec3, to: Vec3, colour: number, width: number, length: number = TRACER.coreLength): void {
+    const r = this.line(from, to, colour, width);
+    if (!r) return;
+    const run = r.len + length;
+    r.life = Math.min(TRACER.maxLife, Math.max(TRACER.minLife, run / TRACER.speed));
+    r.speed = run / r.life;
+    r.core = length;
+  }
+
+  /** A beam from `from` to `to` that holds and fades over `life` (ability links). */
+  beam(from: Vec3, to: Vec3, colour: number, width: number, life: number): void {
+    const r = this.line(from, to, colour, width);
+    if (!r) return;
+    r.speed = 0;
+    r.core = 0;
+    r.life = life;
+  }
+
+  /** Spawn every part of a named burst at `pos` around `axis` (null: up), sizes and speeds times `scale`. */
+  burst(kind: keyof typeof BURSTS, pos: Vec3, axis: Vec3 | null, tint: number, scale = 1): void {
+    this.parts(BURSTS[kind], pos, axis, tint, scale);
+  }
+
+  /** Spawn every part at `pos` around `axis` (null: up); `tint` parts take `tint` (ability signatures, bursts). */
+  parts(parts: readonly Part[], pos: Vec3, axis: Vec3 | null, tint: number, scale = 1): void {
     const ax = axis?.x ?? 0;
     const ay = axis ? axis.y : 1;
     const az = axis?.z ?? 0;
@@ -231,7 +258,7 @@ export class Transients {
         const r = this.take();
         r.shape = p.shape;
         r.speed = 0;
-        const sc = p.scatter ?? 0;
+        const sc = (p.scatter ?? 0) * scale;
         r.x = pos.x + (this.rand() - FX_DRAW.jitterCentre) * 2 * sc;
         r.y = pos.y + (this.rand() - FX_DRAW.jitterCentre) * 2 * sc * (p.shape === 'box' ? FX_DRAW.boxFlatten : 0);
         r.z = pos.z + (this.rand() - FX_DRAW.jitterCentre) * 2 * sc;
@@ -243,7 +270,7 @@ export class Transients {
         dx /= l;
         dy /= l;
         dz /= l;
-        const speed = p.speed * (FX_DRAW.speedFloor + FX_DRAW.speedRange * this.rand());
+        const speed = p.speed * scale * (FX_DRAW.speedFloor + FX_DRAW.speedRange * this.rand());
         r.vx = dx * speed;
         r.vy = dy * speed;
         r.vz = dz * speed;
@@ -257,15 +284,15 @@ export class Transients {
           r.ay = ay;
           r.az = az;
         }
-        // Dashes trail behind: their axis is the travel direction, the streak extends backwards.
-        if (kind === 'dash') {
+        // Trails (dashes) lie behind: their axis is the travel direction, the streak extends backwards.
+        if (p.back) {
           r.ax = -dx;
           r.ay = -dy;
           r.az = -dz;
         }
-        r.s0 = p.s0;
-        r.s1 = p.s1;
-        r.len = p.len ?? 0;
+        r.s0 = p.s0 * scale;
+        r.s1 = p.s1 * scale;
+        r.len = (p.len ?? 0) * scale;
         r.life = p.life * (FX_DRAW.lifeFloor + FX_DRAW.lifeRange * this.rand());
         r.gravity = p.gravity ?? 0;
         rgb(p.tint ? tint : p.colour, r);
@@ -273,14 +300,22 @@ export class Transients {
     }
   }
 
-  /** A tracer this frame: the core from its tail to its head, then the dim trail behind it, never past the target. */
-  private flight(r: Rec, box: Instances): void {
+  /**
+   * A tracer this frame: the bright streak from its tail to its head with a round head while it flies, then the faint
+   * trail behind it; never past the target, never within TRACER.skip of the muzzle.
+   */
+  private flight(r: Rec, box: Instances, sphere: Instances): void {
     const travelled = r.speed * r.age;
     const head = Math.min(r.len, travelled);
-    const coreFrom = Math.max(TRACER.skip, travelled - TRACER.coreLength);
+    const coreFrom = Math.max(TRACER.skip, travelled - r.core);
     const q = faceZ(this.q, r.ax, r.ay, r.az);
     along(box, q, r, coreFrom, head, r.s0, TRACER.coreGain);
-    along(box, q, r, Math.max(TRACER.skip, travelled - TRACER.coreLength - TRACER.trailLength), Math.min(coreFrom, r.len), r.s0, TRACER.trailDim);
+    along(box, q, r, Math.max(TRACER.skip, travelled - r.core - TRACER.trailLength), Math.min(coreFrom, r.len), r.s0, TRACER.trailDim);
+    if (travelled < r.len && travelled > TRACER.skip) {
+      const k = TRACER.coreGain;
+      const rad = r.s0 * TRACER.headScale;
+      sphere.push(identity(), r.x + r.ax * head, r.y + r.ay * head, r.z + r.az * head, rad, rad, rad, r.r * k, r.g * k, r.b * k);
+    }
   }
 
   /** Age every record by `dt` and draw the live ones. */
@@ -304,7 +339,7 @@ export class Transients {
       c.g = r.g * fade;
       c.b = r.b * fade;
       if (r.speed > 0) {
-        this.flight(r, box);
+        this.flight(r, box, sphere);
         continue;
       }
       switch (r.shape) {
