@@ -24,7 +24,7 @@ const scaleOps = (ops: readonly Op[], s: number, off: V3 = [0, 0, 0]): Op[] => o
 function chick(): Body {
   return {
     cell: 0.006,
-    tris: [430, 170, 80, 40],
+    tris: [320, 140, 70, 40],
     ops: [
       ell([0, 0.4, -0.02], [0.37, 0.35, 0.38], 'body', 'down'),
       ell([0, 0.33, 0.1], [0.3, 0.26, 0.27], 'body', 'belly', { k: 0.08 }),
@@ -64,7 +64,7 @@ function beetle(): Body {
 function weasel(): Body {
   return {
     cell: 0.006,
-    tris: [820, 280, 100, 50],
+    tris: [820, 260, 100, 50],
     ops: [
       ell([0, 0.33, 0.2], [0.14, 0.15, 0.2], 'body', 'fur'),
       cone([0, 0.32, 0.16], [0, 0.31, -0.3], 0.14, 0.13, 'body', 'fur', { k: 0.06 }),
@@ -145,7 +145,8 @@ function badger(cub: boolean): Body {
     ell([0, 0.5, 1.04], [0.055, 0.045, 0.035], 'head', 'nose', { k: 0.02 }),
     ...pair(ell([0.16, 0.8, 0.6], [0.06, 0.05, 0.03], 'head', 'ear', { k: 0.02, rot: [0, -0.4, -0.3] })),
     ...pair(ell([0.095, 0.66, 0.84], [0.035, 0.035, 0.03], 'head', 'face', { sub: true, k: 0.015 })),
-    ...pair(cone([0.09, 0.56, 1.0], [0.13, 0.78, 0.56], 0.035, 0.075, 'head', 'stripe', { mark: true, soft: 0.012 })),
+    ...pair(cone([0.055, 0.55, 1.0], [0.12, 0.8, 0.52], 0.05, 0.11, 'head', 'stripe', { mark: true, soft: 0.012 })),
+    ell([0, 0.46, 0.72], [0.17, 0.1, 0.28], 'head', 'dark', { mark: true, soft: 0.02 }),
     ...pair(cone([0.25, 0.45, 0.43], [0.27, 0.06, 0.52], 0.13, 0.095, 'body', 'dark', { k: 0.08 })),
     ...pair(ell([0.27, 0.05, 0.6], [0.1, 0.05, 0.12], 'body', 'dark', { k: 0.04 })),
     ...pair(ell([0.27, 0.48, -0.5], [0.15, 0.22, 0.2], 'body', 'back', { k: 0.08 })),
@@ -153,7 +154,7 @@ function badger(cub: boolean): Body {
     ...pair(ell([0.28, 0.05, -0.38], [0.1, 0.05, 0.12], 'body', 'dark', { k: 0.04 })),
     ell([0, 0.62, -0.74], [0.1, 0.08, 0.14], 'body', 'back', { k: 0.06, rot: [-0.4, 0, 0] }),
   ];
-  if (!cub) return { cell: 0.01, tris: [920, 300, 120, 60], ops };
+  if (!cub) return { cell: 0.01, tris: [920, 260, 120, 60], ops };
   // A cub: half size, a big head, shorter legs and a rounder body.
   const kid = ops.map((o) => (o.region === 'face' || o.region === 'stripe' || o.region === 'ear' || o.region === 'nose' ? scaleOps([o], 1.3, [0, -0.2, -0.28])[0]! : o));
   return { cell: 0.006, tris: [720, 240, 100, 50], ops: scaleOps(kid, 0.56) };

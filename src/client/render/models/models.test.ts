@@ -12,7 +12,7 @@ import { GUN_CAP } from './constants';
 import { STATES } from './debug';
 import { BIRD_LOD } from './sculpted';
 import { SCULPTED_IDS } from './heroes';
-import { fledglingGeometry } from './fledgling';
+import { fledglingLevels } from './fledgling';
 import { createModelKit } from './index';
 import { triangles } from './parts';
 import { TEAM_COLOURS } from '../palette';
@@ -28,7 +28,8 @@ const SCULPTED_DRAW_CALLS = 3;
 const SLOW_TEST_MS = 30_000;
 const HEAD_TOLERANCE = 0.02;
 const HERO_TRIANGLES = 1500;
-const FLEDGLING_TRIANGLES = 150;
+/** Style guide §11.3: a fledgling at ≤ 700 triangles to 30 m and ≤ 250 beyond. */
+const FLEDGLING_TRIANGLES = [700, 250] as const;
 /** One skinned mesh per hero (D-ART-003). */
 const HERO_DRAW_CALLS = 1;
 const FLEDGLING_DRAW_CALLS = 10;
@@ -208,8 +209,12 @@ describe('fledglings', () => {
   const fledgling = (id: number, type: 'scrapper' | 'slinger', team: PlayerTeam): EntityView =>
     entity(id, { kind: 'unit', type, team, radius: 0.45, flags: id % 3 === 0 ? ViewFlag.Attacking : 0, vel: { x: 0, y: 0, z: id % 2 ? 5 : 0 } });
 
-  it('stays within 150 triangles per chick', () => {
-    for (const type of ['scrapper', 'slinger'] as const) expect(triangles(fledglingGeometry(type, TEAM_COLOURS.dawn)), type).toBeLessThanOrEqual(FLEDGLING_TRIANGLES);
+  it('stays within 700 triangles per chick near and 250 far, for both types and flocks', () => {
+    for (const type of ['scrapper', 'slinger'] as const) {
+      for (const team of ['dawn', 'dusk'] as const) {
+        fledglingLevels(type, TEAM_COLOURS[team]).forEach((g, i) => expect(triangles(g), `${team} ${type} level ${i}`).toBeLessThanOrEqual(FLEDGLING_TRIANGLES[i] ?? 0));
+      }
+    }
   });
 
   it('holds 200 instanced fledglings of one kind, with a slot each, and reuses freed slots', () => {
@@ -231,12 +236,15 @@ describe('fledglings', () => {
     const slots = new Set(models.map((m) => slotOf(m)));
     expect(slots.size).toBe(200);
     expect(Math.min(...slots)).toBeGreaterThanOrEqual(0);
+    // One mesh per level of detail; every chick is in the near level (no camera has drawn yet).
     const instanced = scene.children.filter((o): o is InstancedMesh => o instanceof InstancedMesh);
-    expect(instanced).toHaveLength(1);
+    expect(instanced).toHaveLength(2);
     expect(instanced[0]?.count).toBe(200);
-    // Despawn 50, spawn 50: the count stays at the high-water mark and nobody is dropped.
+    // Despawn 50: the instances stay packed (no hidden instance is drawn); spawn 50: each takes a slot again.
     for (const m of models.slice(0, 50)) scene.remove(m);
+    expect(instanced[0]?.count).toBe(150);
     for (const m of models.slice(0, 50)) scene.add(m);
+    chicks.forEach((e, i) => models[i] && kit.pose(models[i], e, frame));
     expect(new Set(models.map((m) => slotOf(m))).size).toBe(200);
     expect(instanced[0]?.count).toBe(200);
   });

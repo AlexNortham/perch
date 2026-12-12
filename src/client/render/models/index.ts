@@ -13,11 +13,11 @@ import type { Frame, ModelKit } from '../../app/contracts';
 import { entityById, interpolate } from '../../app/loop';
 import { TEAM_COLOURS } from '../palette';
 import { BirdRig } from '../rigs/bird-rig';
-import { FledglingGroup, FledglingProxy } from '../rigs/fledgling-rig';
+import { FledglingProxy, InstancedKind } from '../rigs/fledgling-rig';
 import { DomeGroup, StructureRig } from '../rigs/structure-rig';
 import type { Ruin } from '../rigs/structure-rig';
 import type { MaterialLibrary } from '../materials';
-import { libraryOpaque } from './world-mesh';
+import { glowMaterial, libraryOpaque } from './world-mesh';
 import type { StructureMaterials } from '../rigs/structure-rig';
 import type { BirdBuild } from './bird';
 import { dummyMarker } from './dummy';
@@ -29,7 +29,7 @@ import { birdMaterials } from './bird-material';
 import type { BirdMaterials } from './bird-material';
 import { readDebugOptions } from './debug';
 import type { DebugOptions } from './debug';
-import { fledglingGeometry } from './fledgling';
+import { FLEDGLING_LOD, fledglingLevels } from './fledgling';
 import type { FledglingType } from './fledgling';
 import { genericBuild, HERO_BUILDS } from './heroes';
 import { hitboxOverlay } from './hitboxes';
@@ -73,7 +73,10 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   let sculptedMats: BirdMaterials | null = null;
   const builds = new Map<string, BirdBuild>();
-  const groups = new Map<string, FledglingGroup>();
+  const groups = new Map<string, InstancedKind>();
+  // Fledglings and creatures share one material: the bird solid surface with a per-instance glow (D-ART-014).
+  let instancedMat: ReturnType<typeof glowMaterial> | null = null;
+  const unitMaterial = (): Material => (instancedMat ??= glowMaterial('instance')).material;
   const rigs = new Set<BirdRig>();
   const boxGeometry = new BoxGeometry(1, 1, 1);
   const boxMaterials = {
@@ -136,17 +139,16 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
     return rig;
   };
 
-  const fledglingGroup = (type: FledglingType, team: PlayerTeam): FledglingGroup => {
+  const fledglingGroup = (type: FledglingType, team: PlayerTeam): InstancedKind => {
     const key = `${type}:${team}`;
     let g = groups.get(key);
     if (!g) {
       const scale = type === 'slinger' ? FLEDGLING.slingerScale : 1;
-      g = new FledglingGroup(fledglingGeometry(type, TEAM_COLOURS[team]), material, FLEDGLING.nominalRadius * scale);
+      g = new InstancedKind(fledglingLevels(type, TEAM_COLOURS[team]), unitMaterial(), FLEDGLING.nominalRadius * scale, FLEDGLING_LOD);
       groups.set(key, g);
     }
     return g;
   };
-
   /** Practice Hub targets (controller 'dummy'): rings on the real hitboxes, red for the enemy, teal for the ally. */
   const syncDummy = (rig: BirdRig, kind: DummyKind | null): void => {
     const existing = rig.squash.getObjectByName('dummyMarker');

@@ -67,6 +67,7 @@ interface Item {
   model?: Object3D;
 }
 const spacing = num('spacing', 14);
+const UNIT_RADIUS: Record<string, number> = { scrapper: 0.45, slinger: 0.4, beetle: 0.5, weasel: 0.45, rat: 0.3, toad: 0.6, badger: 0.9, cub: 0.5, roc: 3 };
 const tokens = (q.get('items') ?? 'structure:hawk:dawn').split(';').filter(Boolean);
 const items: Item[] = tokens.map((tok, i) => {
   const [kind = 'structure', type = 'hawk', team = 'dawn', ...flags] = tok.split(':');
@@ -77,7 +78,7 @@ const items: Item[] = tokens.map((tok, i) => {
   if (has('aggro') || has('attack')) bits |= ViewFlag.Attacking;
   if (has('asleep')) bits |= ViewFlag.Asleep;
   if (has('enraged')) bits |= ViewFlag.Enraged;
-  const radius = kind === 'unit' ? 0.5 : 2;
+  const radius = kind === 'unit' ? (UNIT_RADIUS[type] ?? 0.5) : 2;
   const e = {
     id: 100 + i, kind, team: team as Team, type, pos: { x, y: 0, z: 0 }, vel: { x: 0, y: 0, z: has('moving') ? 5 : 0 }, yaw: 0, pitch: 0, radius,
     hp: 1000 * hp, maxHp: 1000, shield: 0, flags: bits, mode: null, seenBy: 3,
@@ -106,7 +107,7 @@ const view = (tick: number, alive: (it: Item) => boolean): SimView => ({ tick, s
 const dieAt = Math.round(1 / DT);
 const total = Math.round(settle / DT) + (items.some((it) => it.dead) ? dieAt : 0);
 let prev = view(0, () => true);
-for (let tick = 1; tick <= total; tick++) {
+const step = (tick: number): void => {
   const curr = view(tick, (it) => !it.dead || tick < dieAt);
   const frame = { prev, curr, alpha: 1, dt: DT };
   kit.pose(markerModel, marker, frame);
@@ -121,7 +122,8 @@ for (let tick = 1; tick <= total; tick++) {
     kit.pose(it.model, it.e, frame);
   }
   prev = curr;
-}
+};
+for (let tick = 1; tick <= total; tick++) step(tick);
 
 const camera = new PerspectiveCamera(1, W / H, 0.05, 600);
 camera.fov = (2 * Math.atan(Math.tan((FOV_H * Math.PI) / 360) / camera.aspect) * 180) / Math.PI;
@@ -131,6 +133,9 @@ const yaw = (num('yaw', 20) * Math.PI) / 180;
 const lookY = num('at', 4);
 camera.position.set(Math.sin(yaw) * dist, num('h', 2), Math.cos(yaw) * dist);
 camera.lookAt(new Vector3(0, lookY, 0));
+renderer.render(scene, camera);
+// Instanced units pick their level of detail from the camera of the last render: pose once more, then draw.
+step(total + 1);
 renderer.render(scene, camera);
 renderer.info.reset();
 renderer.render(scene, camera);
