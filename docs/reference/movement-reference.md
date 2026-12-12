@@ -43,6 +43,10 @@ Decisions: D-PHYS-001 to D-PHYS-006.
 | Crouch walk | 190–196 hu/s = **4.8–5.0 m/s** | `vB` 697.4–697.5 | ±0.1 |
 | Gravity | **790 ± 60 hu/s² = 20.1 ± 1.5 m/s²**: 842 (height fit) and 737 (speed fit) on one dash-jump; 770–809 on a 1.25 s boost flight. The engine's usual 800 hu/s² (20.3 m/s²) fits. | `oA` 739.77–740.47; `vB` 688.6–689.85 | ±7% |
 | Ground dash | holds **578.97 hu/s = 14.71 m/s** for 0.6–0.7 s (the wiki: 0.68 s), so about **10 m (5.6 H)**. It sets the speed whatever came before (1,230 → 579 hu/s). | `vB` 694.4–695.0; `vID1` 595.4–595.8; `vID2` 634.2–634.8 | ±0.05 s |
+| Dash cooldown and charges | dashes chain back to back as long as stamina lasts (one every 0.6–0.8 s with extra pips); 3 pips | `vID1` 595.4–601.8 | — |
+| Plain jump | not isolated: every jump in the overlay windows is a dash-jump, a boost or a hop. The dash-jump's 7.4–8.0 m/s up bounds it (apex 1.35–1.6 m). | — | — |
+| Mantle | 157–177 hu/s (4.0–4.5 m/s) while pulling up, for about 0.3–0.4 s | `vD` 1180.6–1180.9, 1192.4–1192.5 | ±0.1 s |
+| Air control | the dash-jump flight turned 18° in 0.45 s at 12.8 m/s: at least 9 m/s² sideways, at constant speed | `oA` 739.8–740.47 | lower bound |
 | Dash-jump | jumped 0.4 s into the dash, at the wiki's "about two thirds"; **12.0–12.8 m/s forward, 7.4–8.0 m/s up**, apex 53 hu = **1.35 m**, about 0.7 s airborne, about 9 m from take-off; no air drag at this speed | `oA` 739.35–740.47; `vB` 705.55–706.75 | ±0.4 m/s |
 | Air dash | **adds about 580–596 hu/s (14.7–15.1 m/s)** to the current velocity (529 → 1,125 hu/s); from rest it starts at 580 and **bleeds about 110 hu/s² (2.8 m/s²)**. The wiki's older 17 m/s for 0.47 s is consistent in duration. | `vID2` 637.6–638.0; `vID1` 603.0–603.8, 604.4–605.2 | ±15% |
 | Instant air dash | Jump and Dash in the same tick: the air dash happens at ground height and gets no air drag (narration 8:30–8:54, 11:31–11:37, 12:11) | `vID1` and the 8:00–11:18 demo | qualitative |
