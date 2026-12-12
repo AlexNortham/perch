@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 import type { EffectCause, HeroEntity, Sim } from '../core/contracts';
 import { PERF_RUNS } from '../../../tests/helpers/perf';
 import { allBotRoster, createSim } from '../index';
+import { TICK_RATE } from '../data/core';
+import { WAVES } from '../data/world';
+
+/** The siege report's window, in match seconds. */
+const MATCH_S = 3 * 60;
 
 const FORCED_WAVES = 7;
 const WAVE_GAP_TICKS = 120;
@@ -110,7 +115,8 @@ describe('performance', () => {
     const firstMs = performance.now() - first;
     const samples: number[] = [];
     const spawns: number[] = [];
-    for (let i = 1; i < 3 * 60 * 60; i++) {
+    // Three minutes of match time: the pre-match (negative ticks, D-ARCH-036) comes first and spawns no waves.
+    while (sim.tick < MATCH_S * TICK_RATE) {
       const t = performance.now();
       sim.step();
       const events = sim.drainEvents();
@@ -123,7 +129,7 @@ describe('performance', () => {
     console.log(`world siege seed ${seed}, 12 bots, 3 min, ms: startup ${startupMs.toFixed(2)}, first tick ${firstMs.toFixed(2)}, ` +
       `warm wave ticks 1800..10800 ${spawns.map(ms => ms.toFixed(3)).join(', ')}, mean ${mean.toFixed(3)}, ` +
       `p99 ${samples[Math.floor(samples.length * 0.99)]!.toFixed(3)}, max ${samples.at(-1)!.toFixed(3)}`);
-    expect(spawns).toHaveLength(6);
+    expect(spawns).toHaveLength(Math.floor((MATCH_S - WAVES.firstS) / WAVES.everyS) + 1);
   }, 120_000);
 
   it('~150 fledglings marching and fighting, vision included, stay inside the world budget', async () => {
