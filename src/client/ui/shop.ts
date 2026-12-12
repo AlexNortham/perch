@@ -5,8 +5,10 @@
  */
 import type { ItemCategory, ItemDef, SimView } from '../../sim/core/contracts';
 import type { AppActions } from '../app/contracts';
-import { BASE_ITEM_SLOTS, ITEM_CATEGORY_CSS, MAX_FLEX_SLOTS } from './constants';
+import { BASE_ITEM_SLOTS, ITEM_CATEGORY_CSS, ITEM_TIERS, MAX_FLEX_SLOTS } from './constants';
 import { button, el, text } from './dom';
+import { shownWorth } from './hud-model';
+import { itemIcon } from './icons';
 import { quoteItem, refundSeconds } from './model';
 
 const CATEGORIES: readonly { id: ItemCategory; label: string }[] = [
@@ -35,7 +37,10 @@ export function createShop(actions: AppActions): Shop {
   const wallet = el('pu-shop-wallet', 'span', head);
   const banner = el('pu-shop-banner', 'div', root);
   const body = el('pu-shop-body', 'div', root);
-  const cols = el('pu-shop-cols', 'div', body);
+  const main = el('pu-shop-main', 'div', body);
+  const tabs = el('pu-shop-tabs', 'div', main);
+  tabs.setAttribute('role', 'tablist');
+  const cols = el('pu-shop-cols', 'div', main);
   const side = el('pu-shop-side', 'div', body);
   const tip = el('pu-shop-tip', 'div', side);
   const invTitle = el('', 'h3', side);
@@ -44,41 +49,68 @@ export function createShop(actions: AppActions): Shop {
 
   let catalogue: readonly ItemDef[] = [];
   let hovered: string | null = null;
+  let activeTab: ItemCategory = 'talon';
+  const tabButtons = new Map<ItemCategory, HTMLButtonElement>();
   let last: SimView | null = null;
   let lastTip = '';
   let lastSlots = '';
   const cards = new Map<string, { card: HTMLButtonElement; price: HTMLElement; tag: HTMLElement }>();
 
+  const showTab = (id: ItemCategory): void => {
+    activeTab = id;
+    for (const [cat, btn] of tabButtons) {
+      btn.setAttribute('aria-selected', String(cat === id));
+      btn.classList.toggle('on', cat === id);
+    }
+    cols.style.setProperty('--cat', ITEM_CATEGORY_CSS[id]);
+    for (const panel of cols.querySelectorAll<HTMLElement>('.pu-shop-panel')) panel.hidden = panel.dataset['cat'] !== id;
+  };
+
   const buildCards = (): void => {
     cols.replaceChildren();
+    tabs.replaceChildren();
+    tabButtons.clear();
     cards.clear();
     if (catalogue.length === 0) el('pu-shop-empty', 'p', cols, 'The Hoard is empty.');
     for (const cat of CATEGORIES) {
-      const col = el('pu-shop-col', 'div', cols);
-      col.style.setProperty('--cat', ITEM_CATEGORY_CSS[cat.id]);
-      el('', 'h3', col, cat.label);
-      for (const def of catalogue.filter((d) => d.category === cat.id).sort((a, b) => a.tier - b.tier || a.cost - b.cost)) {
-        const card = el('pu-item', 'button', col);
-        card.type = 'button';
-        card.dataset['item'] = def.id;
-        el('tier', 'small', card, `Tier ${def.tier}`);
-        el('nm', 'b', card, def.name);
-        const price = el('price', 'span', card);
-        const tag = el('tag', 'em', card);
-        card.addEventListener('click', () => {
-          const q = last && quote(def, last);
-          if (q?.canBuy) actions.submit({ buy: def.id });
-        });
-        card.addEventListener('contextmenu', (e) => {
-          e.preventDefault();
-          if (last && quote(def, last).owned) actions.submit({ sell: def.id });
-        });
-        const show = (): void => void (hovered = def.id);
-        card.addEventListener('mouseenter', show);
-        card.addEventListener('focus', show);
-        cards.set(def.id, { card, price, tag });
+      const tab = el('pu-shop-tab', 'button', tabs, cat.label);
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.dataset['tab'] = cat.id;
+      tab.style.setProperty('--cat', ITEM_CATEGORY_CSS[cat.id]);
+      tab.addEventListener('click', () => showTab(cat.id));
+      tabButtons.set(cat.id, tab);
+      const panel = el('pu-shop-panel', 'div', cols);
+      panel.dataset['cat'] = cat.id;
+      for (const tier of ITEM_TIERS) {
+        const box = el('pu-shop-tier', 'div', panel);
+        el('lbl', 'small', box, `Tier ${tier}`);
+        const row = el('row', 'div', box);
+        for (const def of catalogue.filter((d) => d.category === cat.id && d.tier === tier).sort((x, y) => x.cost - y.cost)) {
+          const card = el('pu-item', 'button', row);
+          card.type = 'button';
+          card.dataset['item'] = def.id;
+          const ico = el('ico', 'span', card);
+          ico.innerHTML = itemIcon(def);
+          el('nm', 'b', card, def.name);
+          const price = el('price', 'span', card);
+          const tag = el('tag', 'em', card);
+          card.addEventListener('click', () => {
+            const q = last && quote(def, last);
+            if (q?.canBuy) actions.submit({ buy: def.id });
+          });
+          card.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            if (last && quote(def, last).owned) actions.submit({ sell: def.id });
+          });
+          const show = (): void => void (hovered = def.id);
+          card.addEventListener('mouseenter', show);
+          card.addEventListener('focus', show);
+          cards.set(def.id, { card, price, tag });
+        }
       }
     }
+    showTab(activeTab);
   };
 
   const quote = (def: ItemDef, view: SimView) => {
@@ -121,7 +153,7 @@ export function createShop(actions: AppActions): Shop {
       const me = view.heroes.find((h) => h.id === view.localHero);
       if (!me) return;
       const team = view.teams[me.team];
-      wallet.textContent = `Wallet ${me.seeds.toLocaleString('en-GB')} Seeds   Net worth ${me.netWorth.toLocaleString('en-GB')}`;
+      wallet.textContent = `Wallet ${me.seeds.toLocaleString('en-GB')} Seeds   Net worth ${shownWorth(me.netWorth).toLocaleString('en-GB')}`;
       const inZone = me.shopZone !== null && me.shopZone !== undefined;
       banner.textContent = inZone ? 'In a shop zone: left click buys, right click sells.' : 'Visit a Magpie stall or your Home Roost to trade';
       banner.classList.toggle('away', !inZone);
@@ -156,7 +188,8 @@ export function createShop(actions: AppActions): Shop {
         const s = el(`slot${locked ? ' lock' : ''}${flex ? ' flex' : ''}`, 'div', slotsBox);
         if (owned) {
           const d = catalogue.find((x) => x.id === owned.item);
-          s.textContent = d?.name ?? owned.item;
+          if (d) el('ico', 'span', s).innerHTML = itemIcon(d);
+          el('nm', 'span', s, d?.name ?? owned.item);
           s.title = `Right click to sell for ${d ? quote(d, view).refund.toLocaleString('en-GB') : '?'} Seeds`;
           const secs = refundSeconds(owned.fullRefundUntil, view.tick);
           if (secs > 0) el('', 'small', s, `full refund ${secs}s`);

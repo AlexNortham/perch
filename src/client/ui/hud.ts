@@ -11,11 +11,12 @@ import { COMBAT } from '../../sim/data/combat';
 import { TICK_RATE } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import type { AppActions, Bindings, Frame } from '../app/contracts';
-import { ABILITY_SLOTS, ALLY_CSS, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
+import { ABILITY_SLOTS, ALLY_CSS, BASE_ITEM_SLOTS, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
 import { abilityDisplay, ammoText, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
 import { attr, cell, display, el, flag, pct, text } from './dom';
 import { entityName, FULL_CHUNK, meleeTargetNear, statusWord, stepChunk } from './hud-model';
 import type { Chunk } from './hud-model';
+import { abilityIcon, itemIcon } from './icons';
 import { dummies, upgradeDisplay } from './model';
 import type { Callout } from './streaks';
 
@@ -95,6 +96,13 @@ export function createHud(actions: AppActions): Hud {
   const keep = el('keep', 'span', wallet);
   const ap = el('pu-ap', 'span', wallet);
   const seeds = el('pu-seeds', 'span', wallet);
+  // Stat badges and the item grid (2 x 6 base slots, then the flex slots) at the bottom left (gap audit 2 #7).
+  const badges = el('pu-badges', 'div', root);
+  const setKda = text(el('badge', 'span', badges));
+  const setHits = text(el('badge', 'span', badges));
+  const setLevelBadge = text(el('badge', 'span', badges));
+  const grid = el('pu-grid', 'div', root);
+  let gridSig = '';
 
   // Ability row: round icons, cooldown inside, key under, tier pips under; hold the upgrade key to click one.
   const bottom = el('pu-bottom', 'div', root);
@@ -133,6 +141,7 @@ export function createHud(actions: AppActions): Hud {
     const ico = el('ico', 'button', s);
     ico.type = 'button';
     ico.tabIndex = -1;
+    const pic = el('pic', 'span', ico);
     const name = el('nm', 'div', ico);
     const sweep = el('sweep', 'div', ico);
     const cd = el('cd', 'div', ico);
@@ -163,6 +172,7 @@ export function createHud(actions: AppActions): Hud {
       s,
       ico,
       name: text(name),
+      pic,
       setKey: text(key),
       setSweep: style(sweep, 'transform'),
       setCd: text(cd),
@@ -384,6 +394,26 @@ export function createHud(actions: AppActions): Hud {
       setAp(`AP ${h.ap}`);
       setApOn(h.ap > 0 || upgrading);
       setSeeds(`Seeds ${h.seeds.toLocaleString('en-GB')}`);
+      setKda(`K/D/A ${h.kills}/${h.deaths}/${h.assists}`);
+      setHits(`Last hits ${h.lastHits}`);
+      setLevelBadge(`Level ${h.level}`);
+      const flex = curr.teams[h.team].flexSlots;
+      const sig = `${flex}|${h.items.map((o) => o.item).join(',')}`;
+      if (sig !== gridSig) {
+        gridSig = sig;
+        grid.replaceChildren();
+        for (let i = 0; i < BASE_ITEM_SLOTS + MAX_FLEX_SLOTS; i++) {
+          const flexSlot = i >= BASE_ITEM_SLOTS;
+          if (flexSlot && i - BASE_ITEM_SLOTS >= flex) break;
+          const cell = el(flexSlot ? 'cell flex' : 'cell', 'div', grid);
+          const owned = h.items[i];
+          const d = owned && catalogue.find((c) => c.id === owned.item);
+          if (d) {
+            cell.innerHTML = itemIcon(d);
+            cell.title = d.name;
+          }
+        }
+      }
       setUpHint(upgrading ? `Click an ability or press ${keys ? keyLabel(keys.ability1) : '1'}-${keys ? keyLabel(keys.ability4) : '4'} to upgrade. Unspent AP: ${h.ap}` : '');
 
       // Item actives.
@@ -469,6 +499,9 @@ export function createHud(actions: AppActions): Hud {
         heroKey = h.heroId;
         slots.forEach((s, i) => {
           s.name(def.abilities[i]?.name ?? '');
+          const ab = def.abilities[i];
+          s.pic.innerHTML = ab ? abilityIcon(ab) : '';
+          s.ico.setAttribute('aria-label', ab?.name ?? '');
           s.setKey(keys ? keyLabel(keys[SLOT_KEYS[i] ?? 'ability1']) : '');
         });
       }
