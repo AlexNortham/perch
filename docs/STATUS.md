@@ -3611,3 +3611,33 @@ machine light for the release check). `npm run sim -- --seed 3 --minutes 60`: 21
 - **Gap 19 (G14):** `CAMERA.boomMin` 2.6 to 3.2. Acceptance: `camera.test.ts` "a Hummingbird keeps a 3.2 m boom" passes (`aim.test.ts` still green).
 - **Gap 13 (N12), camera half:** the rig already builds the pose from `aimRay` with the shoulder offset in every state, including the start ride, so nothing centres the bird. Acceptance: `camera.test.ts` "on the start ride the camera keeps the shoulder offset" (OnUpdraft set, pose equals the aim ray origin) passes. The hang pose is WP-F's. Shrike's frame already matched the reference's left-of-centre offset (feel-reference §2, V1 `burst-start`).
 - No change to the dt clamp (D-RENDER-018).
+
+### W10 · Technical Architect · WP-B Match start · 12/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` e461fbf, with ede27b2 merged. D-ARCH-036; INTERFACES §18;
+GDD §3.7 and §6.6.
+**Contract (landed first, eea7654):** `SimOptions.prematchS` (default 30 with `structures`). The clock starts at −0:30,
+and `Clock.tick` and `SimView.seconds` are negative before 0:00. `SimView.phase` is `'prematch' | 'match'`, so the
+countdown for WP-D is −seconds.
+**Done:**
+- **Gap 2, pre-match.** Before 0:00 only the ai phase, the latch and the items shop run. Heroes stand at their Roost
+  spawn, which is in the shop zone. Bots only shop before 0:00 (a guard in `ai/bot.ts`, flagged for WP-A2: routing and stuck detection while frozen sent side-lane bots off the cable at 0:00).
+  Telemetry curves start at 0:00.
+- **Gap 2, start ride.** At 0:00 every lane rider launches. The ride drops it at the station by its own Hawk, never
+  past the cable's middle. A hands-off bird lands behind its own Hawk at about 0:06.
+- **Gap 12, sim half.** A dead bird trades as at its Roost.
+- **On foot:** `?scene=lane`, the replay, `?zipline=0` and the sandboxes have no pre-match.
+- **Tests that counted steps from creation now count match time:** determinism, `herob-bots` and the ai lane test.
+  The ride code is in `physics/controller.ts`, not `updrafts.ts`, and no other package edits that file.
+**Acceptance:**
+- Sim tests (`src/sim/index.test.ts`):
+  - an 800 item bought at −0:20;
+  - nobody moves before 0:00;
+  - **all 11 bots own an item at 0:00**, with an 800 purse;
+  - everyone rides their own lane at 0:00;
+  - **a hands-off bird is alive and off the cable in its own half at 1:00** (seeds 1 and 3);
+  - a dead bird buys and sells.
+- `e2e/lane-start.spec.ts`: Play → pre-match → riding at 0:00 → alive in its own half at 1:00.
+**Open, for WP-A1:** the cheapest item costs 800 and the purse is 600, so in a real match nobody can buy before 0:00.
+"Bots own an item at 0:00" needs `ECONOMY.startSeeds` ≥ 800.
+**Verified:** RELEASE_CHECK.
+**Interface requests:** none. **Blocked:** nothing.

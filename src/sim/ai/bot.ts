@@ -1100,6 +1100,14 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     cmd.forward = 0;
     cmd.right = 0;
     cmd.upgrade = apOrder ? nextUpgrade(h, apOrder) : null;
+    // The pre-match (negative ticks, D-ARCH-036): nothing moves, so only shop; deciding and routing wait for 0:00.
+    if (now < 0) {
+      shop(now);
+      cmd.yaw = aim.yaw;
+      cmd.pitch = aim.pitch;
+      h.command = cmd;
+      return;
+    }
     if (h.health.dead) {
       route = null;
       target = null;

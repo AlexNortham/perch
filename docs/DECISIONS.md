@@ -2820,8 +2820,9 @@ gameplay. The pacing targets come from the reference's own scoreboard.
   countdown for WP-D is −seconds.
 - **What runs before 0:00.** Core runs only the ai phase, the command latch (look) and the items shop. There is no
   movement, casting, combat, world, income or levelling, and no spatial rebuild. Heroes stand at their Roost spawn,
-  which is in the Roost's shop zone. Bots may shop from the first tick (`buyAt` starts at −∞), which is a one-line
-  change in Bot AI's file. Telemetry curves start sampling at 0:00, so `tools/pacing.ts` keeps its marks.
+  which is in the Roost's shop zone. Before 0:00 a bot only shops (`buyAt` starts at −∞). Its deciding and routing wait
+  for 0:00, because running them while frozen sent side-lane bots off the cable at once. That is a small guard in Bot
+  AI's `bot.ts`, flagged for WP-A2. Telemetry curves start sampling at 0:00, so `tools/pacing.ts` keeps its marks.
 - **Launch.** At 0:00 physics puts every lane rider on its Updraft (D-ARCH-035).
 - **The start ride stops** at the station by the rider's own Hawk (`MapData.structures` and the Updraft's stations,
   read through the map), and never past the cable's middle. Without a Hawk it stops at the middle. A hands-off bird

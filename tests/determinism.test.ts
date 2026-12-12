@@ -102,7 +102,7 @@ describe('determinism', () => {
       // Another seed must run without crashing and end somewhere else.
       const c = await start(OTHER_SEED);
       for (let tick = 1; tick <= OTHER_SEED_TICKS; tick++) stepOnce(c);
-      expect(c.sim.tick).toBe(OTHER_SEED_TICKS);
+      expect(c.sim.tick - first).toBe(OTHER_SEED_TICKS);
       expect(c.sim.hash()).not.toBe(checkpoints.get(OTHER_SEED_TICKS));
       expect(() => c.sim.telemetry()).not.toThrow();
     },
