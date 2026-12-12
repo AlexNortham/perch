@@ -3605,3 +3605,9 @@ machine light for the release check). `npm run sim -- --seed 3 --minutes 60`: 21
 449e35dabf97133a, winner none.
 **Interface requests:** Architect: a pre-match clock in `SimView` and a stop point for the start ride (WP-B).
 **Next:** the EP routes the nine packages (§5 of the audit).
+
+### W10 · Camera & Input · WP-G camera · 12/12/2026
+
+- **Gap 19 (G14):** `CAMERA.boomMin` 2.6 to 3.2. Acceptance: `camera.test.ts` "a Hummingbird keeps a 3.2 m boom" passes (`aim.test.ts` still green).
+- **Gap 13 (N12), camera half:** the rig already builds the pose from `aimRay` with the shoulder offset in every state, including the start ride, so nothing centres the bird. Acceptance: `camera.test.ts` "on the start ride the camera keeps the shoulder offset" (OnUpdraft set, pose equals the aim ray origin) passes. The hang pose is WP-F's. Shrike's frame already matched the reference's left-of-centre offset (feel-reference §2, V1 `burst-start`).
+- No change to the dt clamp (D-RENDER-018).
