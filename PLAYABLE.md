@@ -10,6 +10,9 @@ at <http://localhost:4173> and opens your browser on the main menu. Stop it with
 
 ## Stage 4 (M3 — Release 2, closer to the reference) · reached 13/12/2026
 
+**Hotfix 2.1:** Play now has its jungle camps, the Roc and its Embers, Feather runes, the Golden Egg, Nests and the
+other objectives. An old setting had switched them all off in Play, although bot-only test matches had them.
+
 **How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
 matching the reference game more closely in pacing, look and feel. The wiki (`wiki/index.html`) is regenerated.
 
