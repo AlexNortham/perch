@@ -67,4 +67,69 @@ const hornbill: Record<string, AbilitySpec> = {
   },
 };
 
-export const BATCH2: SpecTable = { ...hornbill };
+/** Flamingo (rose): pink water and plumes, with a coral accent from the wings. A support: pools, poise, dance, tide. */
+const FLAMINGO = { accent: 0xff8a5c } as const;
+
+const flamingo: Record<string, AbilitySpec> = {
+  /** Pink Pool: a splash crown where it lands, a ripple out to the pool's edge; inside, ripples and rising bubbles. */
+  'flamingo.pinkPool': {
+    palette: FLAMINGO,
+    cast: [
+      { fx: 'bloom', at: 'caster', size: 0.8 },
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'accent', size: 0.45 },
+    ],
+    release: [
+      { fx: 'streaks', at: 'point', axis: 'up', ink: 'core', count: 10, size: 1.4, life: 2 },
+      { fx: 'shockwave', at: 'point', ink: 'glow', reach: true, size: 1.2 },
+      { fx: 'sparks', at: 'point', axis: 'up', ink: 'glow', count: 14, size: 1.1 },
+      { fx: 'bloom', at: 'point', ink: 'glow', size: 2.4 },
+    ],
+    area: [
+      { fx: 'ring', at: 'point', ink: 'glow', size: 0.7, life: 3 },
+      { fx: 'motes', at: 'point', ink: 'core', count: 3, size: 0.7 },
+    ],
+  },
+  /** Poise: a fine line to the ally, a coral shell, rings rising up the body like a pirouette, plumes drifting off. */
+  'flamingo.poise': {
+    palette: FLAMINGO,
+    cast: [
+      { fx: 'flash', at: 'caster', ink: 'core', size: 0.6 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', ink: 'glow', count: 4, size: 0.6 },
+    ],
+    release: [
+      { fx: 'shell', at: 'target', ink: 'accent', size: 0.8 },
+      { fx: 'vortex', at: 'point', ink: 'glow', size: 0.9 },
+      { fx: 'feathers', at: 'target', ink: 'glow', count: 6, size: 0.8 },
+    ],
+    beam: { width: 0.05, life: 0.35, ink: 'glow' },
+  },
+  /** Flock Dance: a ring gathers at the feet, then a spin throws plumes out and a wave rolls to the dance's edge. */
+  'flamingo.flockDance': {
+    palette: FLAMINGO,
+    cast: [{ fx: 'implode', at: 'feet', ink: 'glow', size: 1.2 }],
+    release: [
+      { fx: 'shockwave', at: 'feet', ink: 'glow', reach: true, size: 1.1 },
+      { fx: 'shards', at: 'caster', axis: 'up', ink: 'glow', count: 10, size: 1.05 },
+      { fx: 'feathers', at: 'caster', ink: 'accent', count: 10, size: 1.3 },
+      { fx: 'flash', at: 'caster', ink: 'core', size: 1 },
+    ],
+  },
+  /** Tide Turn: a surge of pink water round the ally, rings climbing a bright column, a wide wave and coral motes. */
+  'flamingo.tideTurn': {
+    palette: FLAMINGO,
+    cast: [
+      { fx: 'implode', at: 'caster', ink: 'glow', size: 1.5 },
+      { fx: 'rise', at: 'feet', ink: 'glow', size: 0.8 },
+    ],
+    release: [
+      { fx: 'vortex', at: 'point', ink: 'glow', count: 5, size: 1.6 },
+      { fx: 'pillar', at: 'point', ink: 'core', size: 1.1 },
+      { fx: 'shockwave', at: 'point', ink: 'glow', size: 1.15 },
+      { fx: 'motes', at: 'target', ink: 'accent', count: 12, size: 1.2 },
+      { fx: 'flash', at: 'target', ink: 'core', size: 1.4 },
+    ],
+    beam: { width: 0.1, life: 0.45, ink: 'glow' },
+  },
+};
+
+export const BATCH2: SpecTable = { ...hornbill, ...flamingo };
