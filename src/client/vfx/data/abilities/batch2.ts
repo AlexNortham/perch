@@ -278,4 +278,82 @@ const puffin: Record<string, AbilitySpec> = {
   },
 };
 
-export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin, ...puffin };
+/**
+ * Peacock (storm): iridescent blue-violet, the train's green and the eyespots' gold. The kit's violet is lifted a
+ * step so it holds against blue hour. Spirit burst: eyes, fan, strut, display.
+ */
+const PEACOCK = { glow: 0x8a8cff, accent: 0xffc83a } as const;
+const TRAIN = 0x2ee0b0;
+
+const peacock: Record<string, AbilitySpec> = {
+  /**
+   * Hundred Eyes: the fan's eyes open and fly. Each dart is an eye: a gold iris in a violet rim with a white glint,
+   * trailing a green quill; it blinks shut where it hits and sheds a green plume.
+   */
+  'peacock.hundredEyes': {
+    palette: PEACOCK,
+    cast: [
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'accent', size: 0.6 },
+      { fx: 'feathers', at: 'caster', ink: TRAIN, count: 5, size: 0.8 },
+    ],
+    release: [
+      { fx: 'flash', at: 'caster', axis: 'aim', ink: 'core', size: 0.9 },
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'glow', size: 0.9 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', ink: 'accent', count: 5, size: 1.2 },
+    ],
+    impact: [
+      { fx: 'flash', at: 'point', ink: 'accent', size: 0.6 },
+      { fx: 'ring', at: 'point', axis: 'aim', ink: 'glow', size: 0.5 },
+      { fx: 'feathers', at: 'point', ink: TRAIN, count: 4, size: 0.6 },
+    ],
+    projectile: {
+      pieces: [
+        { shape: 'sphere', size: [0.13, 0.13, 0.13], ink: 'accent', gain: 1.5 },
+        { shape: 'sphere', size: [0.05, 0.05, 0.05], at: [0, 0.02, 0.1], ink: 'core', gain: 2 },
+        { shape: 'ring', size: [0.22, 0.22, 0.22], face: 'forward', ink: 'glow', gain: 1.4, pulse: 0.15 },
+        { shape: 'cone', size: [0.06, 0.06, 0.7], at: [0, 0, -0.75], ink: TRAIN, gain: 1.1 },
+      ],
+    },
+  },
+  /** Dazzle: the fan flashes: a white burst, a gold eyespot disc standing in front, white glints and gold glitter flung down the cone. */
+  'peacock.dazzle': {
+    palette: PEACOCK,
+    cast: [{ fx: 'implode', at: 'caster', axis: 'aim', ink: 'accent', size: 0.9 }],
+    release: [
+      { fx: 'flash', at: 'caster', axis: 'aim', ink: 'core', size: 2.2 },
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'accent', size: 1.6, life: 1.3 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', ink: 'core', count: 10, size: 1.5 },
+      { fx: 'sparks', at: 'caster', axis: 'aim', ink: 'accent', count: 8, size: 1.4 },
+    ],
+  },
+  /** Strut: gold eyespot feathers flick off, the green train fans open behind and green sparks lift the step. */
+  'peacock.strut': {
+    palette: PEACOCK,
+    cast: [{ fx: 'feathers', at: 'caster', ink: 'accent', count: 6, size: 1 }],
+    release: [
+      { fx: 'ring', at: 'caster', axis: 'back', ink: TRAIN, size: 1.1, life: 1.6 },
+      { fx: 'rise', at: 'feet', ink: TRAIN, size: 0.8 },
+      { fx: 'trail', at: 'feet', axis: 'aim', ink: 'glow', size: 0.6 },
+    ],
+  },
+  /**
+   * Full Display: the telegraph is the wind-up: for the 1 s root the green fan opens to 3 m, a gold ring closes at
+   * the feet and eyespots rise. Then the display goes off across the front: a huge fan, gold glints and a wide wave.
+   */
+  'peacock.fullDisplay': {
+    palette: PEACOCK,
+    cast: [
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: TRAIN, size: 2.4, life: 4 },
+      { fx: 'implode', at: 'feet', ink: 'accent', size: 2.5, life: 4 },
+      { fx: 'motes', at: 'caster', ink: 'accent', count: 10, size: 1.3, life: 1.2 },
+    ],
+    release: [
+      { fx: 'fan', at: 'caster', axis: 'aim', ink: 'glow', size: 2.2 },
+      { fx: 'shockwave', at: 'feet', ink: 'accent', size: 1.4 },
+      { fx: 'flash', at: 'caster', ink: 'core', size: 2.5 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', ink: 'accent', count: 12, size: 2 },
+    ],
+  },
+};
+
+export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin, ...puffin, ...peacock };
