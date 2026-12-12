@@ -4,7 +4,7 @@ import type { PlayerTeam, SimView } from '../../sim/core/contracts';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { ECONOMY } from '../../sim/data/economy';
-import { NUMBER_PX, PERCENT } from './constants';
+import { EDGE_MARKER, EDGE_PULSE, LEDGER_MAX_ROWS, NUMBER_PX, PERCENT } from './constants';
 import { clock } from './model';
 
 const PATRON_NAME: Readonly<Record<PlayerTeam, string>> = { dawn: 'Elder Raven', dusk: 'Great Owl' };
@@ -151,3 +151,35 @@ export function stepChunk(prev: Chunk, share: number, dt: number): Chunk {
   const drained = Math.min(1, Math.max(0, (t - CHUNK_HOLD_S) / CHUNK_DRAIN_S));
   return { shown: from - (from - share) * drained, from, to: share, t };
 }
+
+export interface LedgerRow {
+  readonly id: string;
+  readonly name: string;
+  readonly stacks: number;
+  readonly secs: number;
+  readonly negative: boolean;
+}
+
+/** The buff and debuff ledger (gap audit 2 #11): boons first, then harms, each soonest-ending first, at most LEDGER_MAX_ROWS. */
+export function ledgerRows(statuses: readonly { id: string; name: string; negative: boolean; stacks: number; expiresAt: number }[], tick: number): LedgerRow[] {
+  return statuses
+    .filter((st) => st.expiresAt > tick)
+    .map((st) => ({ id: st.id, name: st.name, stacks: st.stacks, secs: Math.ceil((st.expiresAt - tick) / TICK_RATE), negative: st.negative }))
+    .sort((a, b) => Number(a.negative) - Number(b.negative) || a.secs - b.secs)
+    .slice(0, LEDGER_MAX_ROWS);
+}
+
+/**
+ * Where an off-screen ally's marker sits: a point on an ellipse inside the screen edge (fractions 0 to 1, y down),
+ * in the direction of the ally from the viewer. Yaw 0 faces +z and the viewer's right is -x.
+ */
+export function edgeMarker(dx: number, dz: number, yaw: number): { readonly x: number; readonly y: number } {
+  const fwd = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+  const right = -dx * Math.cos(yaw) + dz * Math.sin(yaw);
+  const a = Math.atan2(right, fwd);
+  return { x: EDGE_MARKER.cx + EDGE_MARKER.rx * Math.sin(a), y: EDGE_MARKER.cy - EDGE_MARKER.ry * Math.cos(a) };
+}
+
+/** Opacity of the screen-edge pulse for a hit: harder hits (as a share of max HP) show stronger. */
+export const pulseAlpha = (amount: number, maxHp: number): number =>
+  Math.min(EDGE_PULSE.max, EDGE_PULSE.min + (maxHp > 0 ? (amount / maxHp) * EDGE_PULSE.perHpShare : 0));
