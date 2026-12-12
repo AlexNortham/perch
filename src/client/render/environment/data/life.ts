@@ -16,7 +16,7 @@ import { MOSS, ROPE, TWIG } from './styles';
 
 const BIRD_TINTS = [[0x8a7560, 0xc8b8a0], [0x6f6a64, 0xb8b4ac], [0x9a8a70, 0xd8ccb4], [0x5a5048, 0xa89a88], [0x7a6a58, 0xe0d0b8]] as const;
 const MIN_SPACING = 3.5;
-const MAX_BIRDS = 260;
+const MAX_BIRDS = 340;
 const SHARE = 0.4;
 
 export function dressLife(w: World): void {

@@ -36,7 +36,9 @@ describe('environment mesher', () => {
 
   it('builds the same layer in slices (no worker in Node: baked inline) as at once', async () => {
     const now = buildEnvironment(ARENA, 'low');
-    const later = await runSliced(buildEnvironmentSteps(ARENA, 'low'));
+    const { blockoutMap, steps } = buildEnvironmentSteps(ARENA, 'low');
+    const later = await runSliced(steps);
+    expect((await blockoutMap).prims.length).toBe(now.blockoutMap.prims.length);
     expect(later.stats).toEqual(now.stats);
     expect(later.blockoutMap.prims.length).toBe(now.blockoutMap.prims.length);
     now.dispose();

@@ -3785,3 +3785,120 @@ The siege Roost-heal case now sums the Roost's heals, because passive income can
   The default does it now.
 - Stage 5 balance: ability damage scales by Song power +5 a level; ability and combo time-to-kill are not measured yet.
 **Blocked:** nothing.
+
+### W10 · Technical Artist (ART-W) · WP-F part 1: units and creatures (gap-audit-2 gap 10) · 12/12/2026
+Branch `worktree-agent-a65b479d5b1ddffce`, from `integrate/w5` 5ee09f7. I took the fledglings and creatures from
+`wip/structures` (ee314cb) and finished them, then added the Roc, the Embers, Nests, Bell Feeders, the small pickups
+and decoys, so nothing in a match falls through to the kit's placeholder box any more. Decision: D-ART-015 (it was
+cited as D-ART-014 in code, which clashed with the Lyrebird's lyre; renumbered).
+
+**Commits:** fledglings c503c14 · creatures, the Roc and Embers 5f4b674 · Nests, Feeders and pickups dab70ab · decoys
+86c923f · decision and fixes 5c51025 · sliced builds 31d49ce; merged integrate/w5 at eb50737 (before the sliced work) and
+2c576f0 (after the check).
+
+| Model | LOD0 / LOD1 (/ LOD2) triangles | Draw calls | Score (§12.2) | Notes |
+|---|---|---|---|---|
+| Scrapper (both flocks) | 670 / 240 | 1 per flock and level | 3 | Chick body with a scalloped down rim; the flock colour runs over the head and shoulders as a hood; wing-fists in flock wraps; bead eyes with catchlights; feet planted |
+| Slinger (both flocks) | 700 / 195 | 1 per flock and level | 3 | Knitted cap in the flock colour with brim and pompom; sling with cords and a pebble; flock strap to a hip pouch |
+| Beetle | 908 / 334 | 1 per level | 3 | Stag beetle: antler mandibles with tines, six jointed legs, antennae, iridescent wing cases; the seam glows while it fights |
+| Weasel | 1,106 / 386 | 1 per level | 3 | Long body, cream belly, dark tail tip, whiskers; eyes glow amber while it fights |
+| Rat | 1,054 / 400 | 1 per level | 3 | Hunched, pink ears and ringed tail, whiskers; eyes glow sickly green while it fights |
+| Toad | 1,192 / 360 | 1 per level | 3 | Warty mottled skin, parotoid glands, gold slot-pupil eyes; the throat glows while it fights |
+| Badger | 1,188 / 388 | 1 per level | 2.5 | Grizzled back, black stripes through the eyes, digging claws that glow; the stripe edges are jagged at LOD0 |
+| Cub | 942 / 368 | 1 per level | 2.5 | The badger at half size with a big head |
+| The Roc | 13,300 / 6,900 / 2,968 | 4 (body, head, two wings) | 2.5 | 9 m eagle; flame crest, flame-tipped tail and primaries (#FF7A2E, glow); sleeps with its head tucked, wakes, lunges and beats spread wings, flickers when enraged. The folded wing reads as a dark panel from the side |
+| Phoenix Ember | 448 | 1 each | 2.5 | A glowing core in curled flame feathers with sparks; bobs, turns, flickers. No fall from the sky: the view has no `claimableAt` |
+| Nests (twig, woven, keepsake), Bell Feeder | 400, 226, 352, 340 | 1 per kind | 2.5 | Woven bowls with eggs or a gold keepsake token, an enclosed woven nest with a doorway, a brass bell feeder whose chime lamp glows while lit; drawn to 45 m (Feeders 80 m) |
+| Pickups (rune, Egg, Berry, sprig, crumb, keepsake) | 72–312 | 1 per kind | 2.5 | Rune stone with a glowing feather glyph, speckled Golden Egg, berry cluster, millet sprig, seed-cake crumb, gold token; drawn to 35–120 m |
+| Decoy | the Lyrebird's | 3 | — | Drawn as the Lyrebird in its flock's colours (the only hero that summons one) |
+
+**Images** (git-ignored, `out/world/`): `fledglings-10m.png`, `fledglings-40m.png`, `creatures-10m.png`,
+`roc-states.png` (asleep, awake, enraged and attacking), `roc-close.png`, `roc-back.png`, `ember.png`,
+`nests-pickups.png`, and in game at 2:07 on Hedgerow `lane-hedge.png` (both flocks' chicks in a lane fight beside a
+Pelican and a Flamingo: amber hoods against violet hoods and caps read at a glance).
+
+**Acceptance (gap 10):** every entity the model kit is given now has a model. The VFX layer still draws traps, walls
+and turrets as its own placeholder shapes (`app/drawn.ts`); those are Rendering's, not the kit's. I could not capture
+`view-hollow`: `?renderCam` is ignored in `scene=match` (my two captures came out as the player camera), so the Roc is
+shown in its review frames. The gap-2 capture script (`out/gap2-capture.ts`, in the auditor's worktree) should take it.
+
+**Load (EP's added item):** the first structure model built all its pieces in one block (about 200 ms in Node for a
+Hawk; Rendering measured 300–400 ms in the browser). In the game the kit now builds every model piece in the deferred
+queue with `runSliced` (`ModelLoader` in `world-mesh.ts`; the renderer passes `sliced: true`). Each piece is one step,
+and the structures' architecture and statues are step-wise builds that yield between their parts. The map's
+structures go first; fledglings, creatures, the Roc, Embers, Nests and pickups are built after them, before a match
+needs them. A rig shows nothing until its pieces arrive, and a structure keeps its old damage stage until the new one
+is built, so a crack never stalls a fight. `npx tsx tests/anim/world-timing.ts` prints the longest single step:
+**26 ms in Node** (the first Hawk's architecture, 75 ms in all, is now 16 ms at most per step), so about 45 ms in the
+browser at the 1.7× this machine shows. Tests and tools still build at once (`sliced` is off by default). Note for
+Rendering: `stages.ts` opens a MessageChannel at import, so a Node tool that imports the materials or the kit no longer
+exits by itself. My tools now end with `process.exit`.
+
+**Checks** (`npm run check -- --release` on 31d49ce, with the later steps run by hand after the first failure): PASS
+typecheck, lint. Unit tests: 1,534 of 1,535 pass. The one failure is `lanes.test.ts` "less lawn", a 5 s timeout under load that
+passes alone; the earlier run's concession timeout is fixed upstream (96a5893). Perf: the four sim and world timing budgets
+fail under machine load. `environment.perf.test.ts` fails with 589,819 against 560k at the Riverbank camera, the
+environment-only overrun the Level Designer's WP-C1 entry hands to the Environment Artist. PASS sim (seed 1, 3 min, hash
+031807f6d33e707e). e2e: 81 passed, 2 failed, both in `scoreboard-bar.spec.ts` (the purse in the portrait total, and a
+wait for a death), which upstream e997edb rewrites for D-EP-055. **draw-budget 3/3** (lane Low and Medium, match Medium,
+from the first frame), all scenes, match and play pass. `npx vitest run src/client/render`: 103 of 103.
+
+**Left for the art round:** the Roc's folded wings (they should lie against the flank) and a body pass; the Ember's fall
+(needs `claimableAt` in the view, a contract request); the badger's stripe edges; chips falling from structures on heavy
+hits (W7). The world's bakes add about 1 MB of base64 to the bundle.
+### W10 · Environment Artist · WP-C2 lane dressing (gap-audit-2 gap 4, art half) · 12/12/2026
+**Branch:** `worktree-agent-a347043346bfb584a`, built on WP-C1 (`integrate/w5` 5ee09f7), with Rendering's eb50737 merged.
+**Done:**
+- **Budget under the 560k guard.** The guard was not raised. Changes:
+  - Ivy leaves, nest twigs, eggs and down are in the mid band. They are sub-pixel past 70 m.
+  - Deck planks are mid-band relief over a boards top.
+  - Stair treads and roof courses drop faces nobody sees.
+  - Interior furniture is near-band.
+  - The forest edge is a little sparser and larger.
+  - Riverbank camera: 590k → 489k before dressing.
+- **Lane dressing** (`data/lanes.ts`, from `MapData` only):
+  - Feather bunting is strung between facing lane fronts every ~24 m, 5.6 m over the lane. It sits under the Updraft
+    riders and clear of bridges and stations, with birds on the lines.
+  - A big woven feeder hangs from each line's middle: every line on Hedgerow, every other line elsewhere.
+  - Bridges over lanes (the W8 bridges included) get joists, bearers, lanterns, hanging baskets, and bunting and
+    birds on the rails.
+  - Lane-front parapets and ridges carry rows of birds.
+  - Hedgerow statements: a 7.5–9 m perch mast stands on every flat lane front's lane corner. Each has a nest platform,
+    two big birds and a pennant, and the masts stand over the steep roofs as a skyline. Elsewhere about one front in
+    three gets a mast. Giant ridge nests stand where no nest crown does.
+  - Street birds: cap raised from 260 to 340.
+- **Load:**
+  - The worker posts the covered prims first, so the blockout builds in slices while the worker packs the geometry.
+  - Longest main-thread block: 180–190 ms, at the first screen (Rendering's). No block over 100 ms in the environment
+    job.
+  - World ready at 10.5 s on the dev server.
+**Budgets** (Medium, perf-test cameras): lane 318k, Hedgerow street 521k, Riverbank 499k, Pinewood 330k (guard
+560k). Generation 1.2–1.3 s cold, of which lanes take 40 ms.
+**Scores (0–4, my read; forms and density only, since WP-E moves the light to blue hour):**
+
+| Area | Score | Note |
+|---|---|---|
+| Hedgerow | 3.5 | Bunting, a slung feeder at eye level every ~24 m, the mast skyline, dressed bridges |
+| Riverbank | 3 | Market-street bunting, the dressed z ±96 bridge; the riverside block's lane face is still plain |
+| Pinewood | 2.5 | Fronts face open ground or trees, so no bunting pairs; little street bird life beyond the rope walkway |
+| Bridges | 3 | Joists, lanterns, baskets, rail bunting and birds |
+| Map edge, jungle, interiors | 3 | Unchanged apart from the LOD trims |
+
+Overall about 3.1.
+
+**Shots:** `out/env/c2final/` (hedge-street, hedge-lanecam, river-street, river-bridge, pine-street, overview);
+before: `out/env/c2a/`.
+**Verified:** `npm run check -- --release` on 5933d70 (`integrate/w5` 4d88c8f merged), on a heavily loaded machine.
+- **Passed:** typecheck, lint, and test (1,526).
+- **Perf stopped the check.**
+  - My load-time test took 8.9 s against 6 s under load; it passes on rerun (6/6, spawn clearance included). A
+    quiet run takes 1.2–1.3 s.
+  - The sim objectives and world budgets fail in the same run; this branch changes no sim code.
+- **Remaining steps, run one by one:**
+  - skins: 22 passed. The run fails on `tests/rules/bot-shopping.slow.test.ts`, a 900 s hook timeout (sim bots,
+    not mine).
+  - sim seed 1: hash 031807f6d33e707e.
+  - e2e (2 workers): 82 passed, 1 failed, 30 did not run. All three draw budgets pass from the first frame. The
+    failure is `m2.spec.ts:111`: passive Seeds stay at 600 while the upgrade key is held. That is sim or app
+    behaviour; this branch changes only `environment/**` and the render hook.
+**Next:** Pinewood bunting anchored to lane-edge poles where no front faces another; the riverside block's lane face.

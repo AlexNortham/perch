@@ -3,7 +3,7 @@
  * fledglings, and the old team-coloured box for everything else (structures, Patrons, pickups, areas, projectiles
  * and the other units wait for their own models). Rigs and animation live in ../rigs. Owner: Technical Artist.
  */
-import type { Material, Object3D } from 'three';
+import type { BufferGeometry, Material, Object3D } from 'three';
 import { BoxGeometry, DoubleSide, Mesh, MeshBasicMaterial, MeshLambertMaterial } from 'three';
 import { HERO_IDS, ViewFlag } from '../../../sim/core/contracts';
 import type { EntityId, EntityView, HeroId, PlayerTeam, SimView, StructureType } from '../../../sim/core/contracts';
@@ -13,23 +13,30 @@ import type { Frame, ModelKit } from '../../app/contracts';
 import { entityById, interpolate } from '../../app/loop';
 import { TEAM_COLOURS } from '../palette';
 import { BirdRig } from '../rigs/bird-rig';
-import { FledglingGroup, FledglingProxy } from '../rigs/fledgling-rig';
+import { CreatureProxy, FledglingProxy, InstancedKind, PropProxy } from '../rigs/fledgling-rig';
 import { DomeGroup, StructureRig } from '../rigs/structure-rig';
 import type { Ruin } from '../rigs/structure-rig';
 import type { MaterialLibrary } from '../materials';
-import { libraryOpaque } from './world-mesh';
+import { glowMaterial, libraryOpaque, ModelLoader, placeholderGeometry } from './world-mesh';
+import type { PieceMake } from './world-mesh';
 import type { StructureMaterials } from '../rigs/structure-rig';
 import type { BirdBuild } from './bird';
 import { dummyMarker } from './dummy';
 import type { DummyKind } from './dummy';
 import { FLEDGLING, STRUCTURE } from './constants';
-import { buildStructure } from './structures';
+import { buildStructure, NEST_CULL, NEST_KINDS, nestGeometry } from './structures';
+import type { NestKind } from './structures';
 import type { StructureBuild } from './structures';
 import { birdMaterials } from './bird-material';
 import type { BirdMaterials } from './bird-material';
 import { readDebugOptions } from './debug';
 import type { DebugOptions } from './debug';
-import { fledglingGeometry } from './fledgling';
+import { FLEDGLING_LOD, fledglingLevels } from './fledgling';
+import { CREATURE_LOD, CREATURE_RADIUS, CREATURE_TYPES, creatureLevels, emberGeometry, PICKUP_CULL, PICKUP_KINDS, PICKUP_MOTION, pickupGeometry, rocBody, rocHead, rocWing } from './creatures';
+import type { PickupKind } from './creatures';
+import { EmberRig, RocRig } from '../rigs/roc-rig';
+import type { RocLevel } from '../rigs/roc-rig';
+import type { CreatureType } from './creatures';
 import type { FledglingType } from './fledgling';
 import { genericBuild, HERO_BUILDS } from './heroes';
 import { hitboxOverlay } from './hitboxes';
@@ -60,10 +67,15 @@ const isHero = (id: string): id is HeroId => (HERO_IDS as readonly string[]).inc
 const STRUCTURE_TYPES: readonly string[] = ['hawk', 'heron', 'warden', 'shrine', 'patron'];
 const isStructure = (id: string): id is Exclude<StructureType, 'nest'> => STRUCTURE_TYPES.includes(id);
 const isFledgling = (id: string): id is FledglingType => id === 'scrapper' || id === 'slinger';
+const isCreature = (id: string): id is CreatureType => (CREATURE_TYPES as readonly string[]).includes(id);
+const isNest = (v: string): v is NestKind => (NEST_KINDS as readonly string[]).includes(v);
+const isPickup = (id: string): id is PickupKind => (PICKUP_KINDS as readonly string[]).includes(id);
 
 /** What the kit borrows from the renderer: the material library of the current quality (architecture on structures). */
 export interface KitOptions {
   readonly library?: () => MaterialLibrary | null;
+  /** Build model pieces in slices in the deferred queue (the game), not at once (tests, tools): D-ART-015. */
+  readonly sliced?: boolean;
 }
 
 export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions: KitOptions = {}): ModelKitDebug {
@@ -73,7 +85,11 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   let sculptedMats: BirdMaterials | null = null;
   const builds = new Map<string, BirdBuild>();
-  const groups = new Map<string, FledglingGroup>();
+  const groups = new Map<string, InstancedKind>();
+  // Fledglings and creatures share one material: the bird solid surface with a per-instance glow (D-ART-015).
+  const loader = new ModelLoader(kitOptions.sliced ?? false);
+  let instancedMat: ReturnType<typeof glowMaterial> | null = null;
+  const unitMaterial = (): Material => (instancedMat ??= glowMaterial('instance')).material;
   const rigs = new Set<BirdRig>();
   const boxGeometry = new BoxGeometry(1, 1, 1);
   const boxMaterials = {
@@ -136,16 +152,45 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
     return rig;
   };
 
-  const fledglingGroup = (type: FledglingType, team: PlayerTeam): FledglingGroup => {
+  const fledglingMake = (type: FledglingType, team: PlayerTeam) => (): BufferGeometry[] => fledglingLevels(type, TEAM_COLOURS[team]);
+  const fledglingGroup = (type: FledglingType, team: PlayerTeam): InstancedKind => {
     const key = `${type}:${team}`;
     let g = groups.get(key);
     if (!g) {
       const scale = type === 'slinger' ? FLEDGLING.slingerScale : 1;
-      g = new FledglingGroup(fledglingGeometry(type, TEAM_COLOURS[team]), material, FLEDGLING.nominalRadius * scale);
+      g = new InstancedKind([placeholderGeometry(), placeholderGeometry()], unitMaterial(), FLEDGLING.nominalRadius * scale, FLEDGLING_LOD, FLEDGLING.capacity, Infinity, () => loader.get(`fledgling:${key}`, fledglingMake(type, team)));
       groups.set(key, g);
     }
     return g;
   };
+  const rocLevel = (l: 0 | 1 | 2) => (): RocLevel => ({ body: rocBody(l), head: rocHead(l), wings: ([1, -1] as const).map((side) => [rocWing(side, false, l), rocWing(side, true, l)] as const) });
+  // Nests, Bell Feeders and small pickups: one level each, drawn to their cull distance.
+  const propKind = (key: string, make: () => BufferGeometry, cull: number): InstancedKind => {
+    let g = groups.get(key);
+    if (!g) {
+      g = new InstancedKind([placeholderGeometry()], unitMaterial(), 1, [0], FLEDGLING.capacity, cull, () => loader.get(key, () => [make()]));
+      groups.set(key, g);
+    }
+    return g;
+  };
+  const creatureKind = (type: CreatureType): InstancedKind => {
+    let g = groups.get(type);
+    if (!g) {
+      g = new InstancedKind([placeholderGeometry(), placeholderGeometry()], unitMaterial(), CREATURE_RADIUS[type], CREATURE_LOD, FLEDGLING.capacity, Infinity, () => loader.get(type, () => creatureLevels(type)));
+      groups.set(type, g);
+    }
+    return g;
+  };
+
+  // In the game, build what a match will need ahead of it, in slices after what the map needs now.
+  if (loader.sliced) {
+    for (const team of ['dawn', 'dusk'] as const) for (const type of ['scrapper', 'slinger'] as const) loader.prewarm(`fledgling:${type}:${team}`, fledglingMake(type, team));
+    for (const type of CREATURE_TYPES) loader.prewarm(type, () => creatureLevels(type));
+    for (const l of [0, 1, 2] as const) loader.prewarm(`roc:${l}`, rocLevel(l));
+    loader.prewarm('ember', emberGeometry);
+    for (const v of NEST_KINDS) loader.prewarm(`nest:${v}`, () => [nestGeometry(v)]);
+    for (const t of PICKUP_KINDS) loader.prewarm(`pickup:${t}`, () => [pickupGeometry(t)]);
+  }
 
   /** Practice Hub targets (controller 'dummy'): rings on the real hitboxes, red for the enemy, teal for the ally. */
   const syncDummy = (rig: BirdRig, kind: DummyKind | null): void => {
@@ -222,6 +267,20 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
       if (entity.kind === 'unit' && isFledgling(entity.type) && entity.team !== 'neutral') {
         return new FledglingProxy(fledglingGroup(entity.type, entity.team));
       }
+      if (entity.kind === 'unit' && isCreature(entity.type)) return new CreatureProxy(creatureKind(entity.type));
+      // A decoy is 'a decoy of you' (GDD Lyrebird, the only hero that summons one): the Lyrebird in its flock's colours.
+      if (entity.kind === 'unit' && entity.type === 'decoy' && entity.team !== 'neutral') return heroRig('lyrebird', entity.team);
+      if (entity.kind === 'unit' && entity.type === 'roc') return new RocRig((l) => loader.get(`roc:${l}`, rocLevel(l as 0 | 1 | 2)));
+      if (entity.kind === 'pickup' && entity.type === 'ember') return new EmberRig(() => loader.get('ember', emberGeometry));
+      if (entity.kind === 'structure' && entity.type === 'nest' && isNest(entity.variant ?? '')) {
+        const v = entity.variant as NestKind;
+        return new PropProxy(propKind(`nest:${v}`, () => nestGeometry(v), NEST_CULL[v]), { bob: 0, spin: 0, glow: v === 'feeder' ? 'lit' : v === 'keepsake' ? 'always' : 'none' });
+      }
+      if (entity.kind === 'pickup' && isPickup(entity.type)) {
+        const m = PICKUP_MOTION[entity.type];
+        const type = entity.type;
+        return new PropProxy(propKind(`pickup:${type}`, () => pickupGeometry(type), PICKUP_CULL[type]), { bob: m.bob, spin: m.spin, glow: m.glow ? 'always' : 'none' });
+      }
       if (entity.kind === 'structure' && isStructure(entity.type) && entity.team !== 'neutral') {
         const body = entity.structure?.body ?? { radius: STRUCTURE_RADIUS[entity.type], height: STRUCTURE.hawkColumn };
         const key = `${entity.type}:${entity.team}:${body.radius}:${body.height}`;
@@ -230,7 +289,7 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
           build = buildStructure(entity.type, entity.team, TEAM_COLOURS[entity.team], body);
           structureBuilds.set(key, build);
         }
-        return new StructureRig(build, structureMats, domes);
+        return new StructureRig(build, structureMats, domes, <T,>(k: string, make: PieceMake<T>): T | null => loader.get(`${key}:${k}`, make));
       }
       const mesh = new Mesh(boxGeometry, boxMaterials[entity.team]);
       const size = Math.max(MIN_SIZE, entity.radius * 2);
@@ -259,6 +318,14 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
         if (liveIds.has(entity.id)) tracked.set(model, { e: entity, parent: model.parent ?? tracked.get(model)?.parent ?? null });
         model.animate(entity, frame.dt, t, frame.curr);
       } else if (model instanceof FledglingProxy) {
+        model.animate(entity, t);
+      } else if (model instanceof CreatureProxy) {
+        model.animate(entity, t, frame.dt);
+      } else if (model instanceof RocRig) {
+        model.animate(entity, frame.dt, t);
+      } else if (model instanceof EmberRig) {
+        model.animate(entity, t);
+      } else if (model instanceof PropProxy) {
         model.animate(entity, t);
       } else {
         const p = interpolate(frame, entity);

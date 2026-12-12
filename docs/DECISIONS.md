@@ -1866,6 +1866,28 @@ smooth S-curve each), not chained cards. On a cast the whole lyre swings forward
 **Why:** a lyre filled edge to edge with filaments hid the bird's back and head from its own player. The camera offset
 keeps the aim line clear only while the lyre stays narrower than that offset.
 
+### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+**Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
+bird pipeline without touching its shared files.
+- **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
+  into `models/data/world/` (byte-checked by `world-skins.test.ts`). Eyes, bills, talons and feathers come from the
+  anatomy helpers. Nothing is skinned: `world-mesh.ts` merges a skin and its Sculpt parts into one static geometry, and
+  doubles the feather blades back to back so the single-sided solid material draws them from both sides.
+- **Materials:** statues and units use the bird solid material with a state glow. A finish glow above 1 is scaled by a
+  uniform per structure (eyes and cores at 30 % idle and 100 % while targeting, the Roc's flames) or by a per-instance
+  attribute (each creature family's tell while it fights). Architecture uses the material library's opaque material,
+  which the kit takes from the renderer (`createModelKit(…, { library })`). That makes two draw calls per structure.
+- **Instancing:** fledglings, creatures, Nests, Feeders and pickups are instanced per kind, packed (a despawn moves the
+  last instance into its slot, so no hidden instance is drawn or counted). Each picks its level from the camera of the
+  last render: fledglings and creatures change level at 30 m (≤ 700 / 250 and ≤ 1,200 / 400 triangles), so they cost
+  two draw calls per kind rather than the guide's one. Nests and small pickups are culled past 45 m, Feeders past 80 m.
+- **States the view cannot show:** a destroyed structure despawns as it dies, so the kit leaves a ruin where a tracked
+  structure vanished from the view; a new match clears ruins. The view has no summon owner, so a decoy is drawn as the
+  Lyrebird, the only hero that summons one.
+
+**Why:** D-EP-047 and gap-audit-2 gap 10 retire every placeholder shape, and §11.3 caps fledglings and creatures. At
+LOD0 alone, 150 fledglings would exceed the 90k Medium row, which is why they need a far level.
+
 ### D-SYS-006 · 19/11/2026 — The Updraft latch, read exactly (GDD §3.7, D-EP-039)
 **Decision:** `updraftInReach` is the nearer of two tests per segment: the column (feet within 2.5 m of the cable's
 ground line, the cable 0.5–14 m above them, at the point straight above the feet's nearest spot) and a 1.5 m sphere

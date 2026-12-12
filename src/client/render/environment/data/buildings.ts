@@ -774,7 +774,8 @@ function bayFiller(c: Ctx, f: Face, u: number, bw: number, fy: number, ceil: num
 export function ivyPatch(c: Ctx, f: Face, u: number, bw: number, y0: number, y1: number, seed: number): void {
   // Wandering stems climbing from one root, fanning out as they rise; leaves (10–15 cm, in clusters) along them,
   // thinning toward the tips so the patch has a ragged, grown edge.
-  const g = c.M(2, f.frame, 'cutout');
+  // Leaves are 10–15 cm: sub-pixel past the mid band, so they stop there (§11.4).
+  const g = c.M(1, f.frame, 'cutout');
   const gs = c.M(1, f.frame);
   gs.paint({ mat: 'bark', tint: 0x8a8060 }, seed);
   const stems = Math.max(3, Math.round(bw / 0.6));
@@ -787,7 +788,9 @@ export function ivyPatch(c: Ctx, f: Face, u: number, bw: number, y0: number, y1:
       const t = (y - root.y) / Math.max(0.5, top - root.y);
       pts.push(new Vector3(root.x + spread * Math.sqrt(t) + Math.sin(y * 2.3 + k) * 0.12, y, 0.045));
     }
-    if (pts.length > 1) gs.tube(pts, 0.012, 3);
+    // The stem bends every metre; leaves sit every half metre along it.
+    const stem = pts.filter((_, j) => j % 2 === 0 || j === pts.length - 1);
+    if (stem.length > 1) gs.tube(stem, 0.012, 3);
     pts.forEach((p, j) => {
       const t = j / Math.max(1, pts.length - 1);
       const n = t > 0.8 ? 1 : 2;
@@ -875,7 +878,8 @@ function pitched(c: Ctx): void {
       const odd = hash2(c.seed + side, k) < 0.06 ? 0.8 : 1;
       g2.paint({ mat: kit.roof.mat, tint: mixTint(kit.roof.tint ?? 0xffffff, moss), shade: odd }, c.seed + k * 3 + side);
       // A touch shallower than the roof, so each course's lower edge stands proud of the next.
-      g2.within(oriented(0, y, z, 0, side * (pitch - 0.045)), () => g2.box(0, 0, 0, len + go * 2, 0.05, course + 0.1, 0, ''));
+      // Only the eaves course's underside shows from the street.
+      g2.within(oriented(0, y, z, 0, side * (pitch - 0.045)), () => g2.box(0, 0, 0, len + go * 2, 0.05, course + 0.1, 0, k === 0 ? '' : '-y'));
     }
   }
   // Ridge: round cap tiles with a slight sag (§4.4).
@@ -891,7 +895,7 @@ function pitched(c: Ctx): void {
   }
   if (d.roof.nestCrown) {
     const x = (hash2(c.seed, 60) - 0.5) * len * 0.4;
-    nest(c.M(2, rf), x, d.roof.top - 0.45, 0, 1.0 + hash2(c.seed, 61) * 0.6, 0.85, c.seed + 62, Math.floor(hash2(c.seed, 63) * 3));
+    nest(c.M(2, rf), x, d.roof.top - 0.45, 0, 1.0 + hash2(c.seed, 61) * 0.6, 0.85, c.seed + 62, Math.floor(hash2(c.seed, 63) * 3), 14, c.M(1, rf));
   }
   void rise;
 }
@@ -933,7 +937,7 @@ function flatRoof(c: Ctx): void {
   const start = Math.floor(hash2(c.seed, 70) * 4);
   const pick = (k: number): [number, number] => corners[(start + k) % 4]!;
   const [nx, nz] = pick(0);
-  if (d.roof.nestCrown) nest(c.M(2, f), nx * 0.92, top, nz * 0.92, 0.9 + hash2(c.seed, 71) * 0.5, 0.75, c.seed + 72, 1 + Math.floor(hash2(c.seed, 73) * 2));
+  if (d.roof.nestCrown) nest(c.M(2, f), nx * 0.92, top, nz * 0.92, 0.9 + hash2(c.seed, 71) * 0.5, 0.75, c.seed + 72, 1 + Math.floor(hash2(c.seed, 73) * 2), 14, c.M(1, f));
   const [cx, cz] = pick(1);
   if (d.style !== 'woven-reed' && d.style !== 'hollow-trunk' && hash2(c.seed, 74) < 0.7) chimney(c, f, cx + Math.sign(cx) * 0.4, cz + Math.sign(cz) * 0.4, top, top + 2 + hash2(c.seed, 75) * 0.6, c.seed + 76);
   const area = c.sx * c.sz;
