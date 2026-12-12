@@ -3082,3 +3082,14 @@ and `speed`, its vertical `vy` and, on touchdowns, `fallSpeed` on every hero mov
 **Why:** the user wants an effect and a sound for every technique the reference shows. One event per technique lets
 the client switch on the action alone, and the speed and direction size and point the effect. Additive only, at the
 EP's request (acting for the Architect, D-EP-018).
+### D-ARCH-038 · 12/12/2026 — Play has the neutral objectives (hotfix)
+**Decision:** `matchConfig` (Play, and through it the zipline-start matches) sets `neutrals: true`, so Thicket camps,
+Nests, Feeders, Berries, runes, the Egg and the Roc spawn in Play. `onFoot` (`?scene=lane`, the replay, `?zipline=0`)
+sets `neutrals: false`, because those suites measure walks, shops and sieges from the base. `__perch.state.creatures`
+counts the neutral units in the view, by type, for e2e.
+**Why:** the user saw no jungle camps in the release. The cause was not the pre-match clock, the vision eye grid or
+the creature models: with neutrals on, every objective appears at its first time and renders without errors.
+`matchConfig` had carried `neutrals: false` since W3.5, from before the Stage 4 objectives existed. Headless matches
+(the CLI, release matches, the Build Lab) default neutrals to on, so every sim measure had them while Play never did.
+Two tests now cover it: a Play config steps through every objective's first time, pre-match included
+(`app.test.ts`), and `e2e/camps.spec.ts` checks beetles in the view at 2:40 with no page errors.
