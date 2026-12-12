@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored anatomy: the numbers are the sculpture */
 /**
- * Implicit bodies for the world's models (D-ART-008 pipeline, D-ART-014): fledglings, Thicket creatures, the Roc and the
+ * Implicit bodies for the world's models (D-ART-008 pipeline, D-ART-015): fledglings, Thicket creatures, the Roc and the
  * bird statues of the structures and Patrons. Each is signed-distance masses in its own frame (+z forward, +y up, feet
  * or base at y = 0), baked offline by `npx tsx tests/anim/bake-world.ts` into `data/world/<name>.ts` and painted per
  * region at runtime. Nothing here is skinned: every vertex rides the root bone.

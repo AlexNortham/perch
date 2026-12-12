@@ -1,5 +1,5 @@
 /**
- * Instanced units (style guide §11.3, §11.4; D-ART-014): fledglings per (type, team) and Thicket creatures per family.
+ * Instanced units (style guide §11.3, §11.4; D-ART-015): fledglings per (type, team) and Thicket creatures per family.
  * Each kind is one InstancedMesh per level of detail, its instances packed (a despawn moves the last instance into the
  * freed slot), so no hidden instance is ever drawn or counted. An entity's model is a bare proxy Object3D (the entity
  * layer sets its position and yaw); each frame it picks a level from its distance to the camera (with 10 % hysteresis)

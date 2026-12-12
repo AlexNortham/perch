@@ -1,4 +1,4 @@
-// Art review frames for the world's models (style guide §9, §8.8; D-ART-014): structures, Patrons, fledglings, Thicket
+// Art review frames for the world's models (style guide §9, §8.8; D-ART-015): structures, Patrons, fledglings, Thicket
 // creatures, the Roc and Embers, posed through the real model kit and rigs, in golden-hour light at 1920 × 1080 with the
 // game's 90° horizontal field of view. Captured by tests/anim/world-shots.ts.
 //   items=<kind>:<type>:<team>[:flag…];…   a row of entities, spaced along x (structure, unit or pickup kinds)

@@ -18,13 +18,13 @@ const CREATURE_TRIANGLES = [1200, 400] as const;
 const ROC_TRIANGLES = [24_000, 9_000, 3_500] as const;
 
 const tris = (g: BufferGeometry): number => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
-const unit = (id: number, type: string, flags = ViewFlag.Grounded, kind: EntityView['kind'] = 'unit', team: Team = 'neutral'): EntityView => ({
+const unit = (id: number, type: string, flags: number = ViewFlag.Grounded, kind: EntityView['kind'] = 'unit', team: Team = 'neutral'): EntityView => ({
   id, kind, team, type, pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, radius: 0.5, hp: 100, maxHp: 100, shield: 0, flags, mode: null, seenBy: 3,
 }) as EntityView;
 const view = (tick: number, entities: readonly EntityView[]): SimView => ({ tick, seconds: tick / 60, entities, heroes: [], localHero: null }) as unknown as SimView;
 const frame = (tick: number, entities: readonly EntityView[]): Frame => ({ prev: view(tick, entities), curr: view(tick, entities), alpha: 1, dt: 1 / 60 });
 
-describe('Thicket creatures, the Roc and the Embers (style guide §8.8, D-ART-014)', () => {
+describe('Thicket creatures, the Roc and the Embers (style guide §8.8, D-ART-015)', () => {
   it('keeps every creature family within 1,200 triangles near and 400 far', () => {
     for (const type of CREATURE_TYPES) creatureLevels(type).forEach((g, i) => expect(tris(g), `${type} level ${i}`).toBeLessThanOrEqual(CREATURE_TRIANGLES[i] ?? 0));
   });

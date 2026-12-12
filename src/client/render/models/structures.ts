@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored proportions: the numbers are the sculpture */
 /**
- * Structure models (GDD §7.2–§7.7, style guide §9; D-ART-014): monuments the town built for its flock.
+ * Structure models (GDD §7.2–§7.7, style guide §9; D-ART-015): monuments the town built for its flock.
  * - Sentinel Hawk: a bronze hawk, wings half open, on a feather-fluted column with a capital of wing plates, a
  *   stepped base with offerings, lanterns and banners.
  * - Stilt Heron: a pale stone heron with jointed timber legs in a braced timber frame with rope lashings and metal caps,

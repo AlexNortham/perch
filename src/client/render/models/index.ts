@@ -83,7 +83,7 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
   let sculptedMats: BirdMaterials | null = null;
   const builds = new Map<string, BirdBuild>();
   const groups = new Map<string, InstancedKind>();
-  // Fledglings and creatures share one material: the bird solid surface with a per-instance glow (D-ART-014).
+  // Fledglings and creatures share one material: the bird solid surface with a per-instance glow (D-ART-015).
   let instancedMat: ReturnType<typeof glowMaterial> | null = null;
   const unitMaterial = (): Material => (instancedMat ??= glowMaterial('instance')).material;
   const rigs = new Set<BirdRig>();

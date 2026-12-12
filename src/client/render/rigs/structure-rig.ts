@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- shader text and animation curves: the numbers are the look */
 /**
- * A structure's model (style guide §9.2; D-ART-014). Owner: Technical Artist (ART-W).
+ * A structure's model (style guide §9.2; D-ART-015). Owner: Technical Artist (ART-W).
  * - A three.js LOD of three levels (0, 40 and 90 m, 10 % hysteresis); each level is the architecture (the material
  *   library's opaque material) and the statue (its own glow material: one program shared by every structure), plus a
  *   Shrine's turning rings. Two draw calls per structure.

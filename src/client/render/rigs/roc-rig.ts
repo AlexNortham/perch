@@ -1,5 +1,5 @@
 /**
- * The Roc and the Phoenix Embers (GDD §7.12; D-ART-014). Owner: Technical Artist (ART-W).
+ * The Roc and the Phoenix Embers (GDD §7.12; D-ART-015). Owner: Technical Artist (ART-W).
  * - The Roc: three levels of detail (0, 50 and 110 m), each a body, a head on a neck pivot and two wings on shoulder
  *   pivots (four draw calls; there is one Roc). Asleep it crouches with its head tucked back onto its shoulder and its
  *   embers smoulder; awake it stands and looks round; attacking it lunges and beats its wings (spread); enraged its
