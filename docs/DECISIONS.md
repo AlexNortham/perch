@@ -3069,3 +3069,6 @@ After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–
   §10.7 projectile line, which made shots too faint to see in Release 2.
 **Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
 play is how often birds fight and kill, and how shooting feels.
+
+### D-AUDIO-006 · 12/12/2026 — Movement sound set
+**Decision:** `data/movement.ts` gives each technique its own cue (jump, airJump, wallJump, dash, dashJump, airDash, downDash, slide start, slideHop, mantle, mantleGlide, climb grip and release). Landing weight comes from the hero's downward speed on the previous frame (events carry none), 0 to 1 between 4 and 20 m/s. The wind of speed is a band-passed noise bed on the local hero's speed, from 10 to 32 m/s. Unknown actions (airDash, slideHop) are wired already and play when the Movement engineer emits them.
