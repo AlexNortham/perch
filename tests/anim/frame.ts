@@ -97,8 +97,11 @@ const label = (text: string, x: number, y: number, size = 22): void => {
   root.appendChild(d);
 };
 
-/** Share of the screen covered by the given rigs, optionally only their gun bones (other bones collapsed). */
-function coverage(rigs: readonly BirdRig[], gunOnly: boolean): number {
+/**
+ * Share of the screen covered by the given rigs: all of them, only their gun bones (other bones collapsed), or all but
+ * the gun (gun bones collapsed). Everything minus no-gun is the gun the camera actually sees past the bird.
+ */
+function coverage(rigs: readonly BirdRig[], gunOnly: boolean | 'noGun'): number {
   const target = new WebGLRenderTarget(W, H);
   const white = new MeshBasicMaterial({ color: 0xffffff });
   const cut = new MeshBasicMaterial({ color: 0xffffff, map: cardAtlas(), alphaTest: 0.5 });
@@ -111,9 +114,13 @@ function coverage(rigs: readonly BirdRig[], gunOnly: boolean): number {
       o.material = o.name.startsWith('feathers') ? cut : white;
     }
   });
-  if (gunOnly) for (const r of rigs) for (const [name, b] of Object.entries(r.bones)) if (!['gun', 'slide', 'spin'].includes(name) && b.parent?.type !== 'Bone') {
+  if (gunOnly === true) for (const r of rigs) for (const [name, b] of Object.entries(r.bones)) if (!['gun', 'slide', 'spin'].includes(name) && b.parent?.type !== 'Bone') {
     scales.set(b, b.scale.clone());
     b.scale.setScalar(1e-6);
+  }
+  if (gunOnly === 'noGun') for (const r of rigs) {
+    scales.set(r.bones.gun, r.bones.gun.scale.clone());
+    r.bones.gun.scale.setScalar(1e-6);
   }
   const bg = scene.background;
   const fog = scene.fog;
@@ -141,6 +148,12 @@ if (mode === 'player') {
   const hero = q.get('hero') ?? 'peacock';
   if (!isHero(hero)) throw new Error(`unknown hero ${hero}`);
   const team = teamParam === 'dusk' ? 'dusk' : 'dawn';
+  // muzzle=right,up,forward: a what-if for this page only (the game's data is untouched), to size a muzzle request.
+  const what = (q.get('muzzle') ?? '').split(',').map(Number);
+  if (what.length === 3 && what.every(Number.isFinite)) {
+    const [right = 0, up = 0, forward = 0] = what;
+    (HEROES[hero].def.body as { muzzle: unknown }).muzzle = { right, up, forward };
+  }
   const rig = place(hero, 0, team, 0, 0, 0);
   const plan = HEROES[hero].def.body;
   const ray = aimRay({ x: 0, y: 0, z: 0 }, 0, Number(q.get('pitch')) || 0, 1, plan, false);
@@ -148,11 +161,18 @@ if (mode === 'player') {
   camera.lookAt(ray.origin.x + ray.dir.x * 10, ray.origin.y + ray.dir.y * 10, ray.origin.z + ray.dir.z * 10);
   // A few figures down range for scale.
   ['shrike', 'kingfisher', 'owl'].forEach((id, i) => isHero(id) && place(id, 10 + i, team === 'dawn' ? 'dusk' : 'dawn', -4 + i * 4, 18 + i * 6, Math.PI));
+  // hide=a,b collapses those bones first (a diagnostic: what hides the gun).
+  for (const name of (q.get('hide') ?? '').split(',')) {
+    const b = rig.bones[name as keyof typeof rig.bones];
+    if (b) b.scale.setScalar(1e-6);
+  }
   renderer.render(scene, camera);
   stats['bird'] = coverage([rig], false);
   stats['gun'] = coverage([rig], true);
+  // The gun the player actually sees: what disappears when the gun alone is taken away (gap-audit-3 gap 10).
+  stats['gunSeen'] = Math.max(0, stats['bird'] - coverage([rig], 'noGun'));
   renderer.render(scene, camera);
-  label(`${HEROES[hero].def.name} from the player camera (${stateName}): bird ${(stats['bird'] * 100).toFixed(1)} % of the screen, gun ${(stats['gun'] * 100).toFixed(2)} %`, 16, 12);
+  label(`${HEROES[hero].def.name} from the player camera (${stateName}): bird ${(stats['bird'] * 100).toFixed(1)} % of the screen, gun ${(stats['gun'] * 100).toFixed(2)} %, ${Math.round((100 * stats['gunSeen']) / Math.max(1e-9, stats['gun']))} % of it seen`, 16, 12);
 } else if (mode === 'cost') {
   // The feather surface's GPU cost (§11.1–11.2): the player-camera view of `hero` with 11 more birds (`ids`, cycled)
   // from 4 to 20 m (near=<k> scales that), drawn `frames` times each way, alternating: with the feather surface, with it compiled out, and
