@@ -32,8 +32,17 @@ export const EMISSIVE_HDR = 8;
 export const ENV_INTENSITY = 0.4;
 /** Water scrolls this many tiles per second along u and v. */
 export const WATER_FLOW = { u: 0.02, v: 0.013 } as const;
+/** Texture workers: at most this many, one fewer than the cores (this many cores assumed when unknown). */
+export const TEXTURE_WORKERS = { max: 4, fallbackCores: 4 } as const;
+/**
+ * Placeholder layers (one texel each) until the generated ones arrive: the base colour as sRGB bytes, the alpha
+ * index, neutral ORM and a flat normal.
+ */
+export const PLACEHOLDER = { byte: 255, alpha: 3, roughness: 204, flat: 128 } as const;
 /** compactGeometry: weld keys (positions to 1 mm, other attributes to 1/1000), hash constants, packing ranges. */
 export const COMPACT = {
+  /** A stepped weld may pause every this many vertices. */
+  stepEvery: 8192,
   positionSteps: 1000,
   attributeSteps: 1000,
   hashSeed: -2128831035,
@@ -66,6 +75,8 @@ export const AO = {
   leafVoxels: 2.5,
   /** The mask of space near baked vertices is this many voxels per cell (and never finer than the reach). */
   coarseVoxels: 4,
+  /** A stepped bake may pause every this many triangles or vertices. */
+  stepEvery: 384,
   /** Sample points that agree to 1 cm share one trace; keys pack x, y, z (±200 m) into one safe integer. */
   keyScale: 100,
   keyOffset: 20_000,
