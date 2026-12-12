@@ -133,6 +133,8 @@ const BACKGROUND = ((): Mesh => {
 /** The shadow pass's side for each material side (three's WebGLShadowMap). */
 const SHADOW_SIDE: Record<Side, Side> = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
 const TO_SUN = new Vector3(SUN.azimuth.x * Math.cos(SUN.elevationDeg * DEG), Math.sin(SUN.elevationDeg * DEG), SUN.azimuth.z * Math.cos(SUN.elevationDeg * DEG)).normalize();
+/** Horizontal direction of the afterglow (the sun has set there). */
+const TO_GLOW = new Vector3(SKY.glowAzimuth.x, 0, SKY.glowAzimuth.z).normalize();
 const MB = 1_048_576;
 /** The ?renderTeams demo: three a side, 3 m apart, each side this far either side of the target. */
 const TEAM_DEMO = { size: 3, spacing: 3, depth: 2, firstId: 9001 } as const;
@@ -141,10 +143,10 @@ const TRI = 3;
 const MB_STEPS = 10;
 
 /**
- * Equirectangular sky (§10.2): peach over Dawn's side (−z), violet over Dusk's (+z), a soft glow and halo around
- * the sun, thin cloud bands lit from the sun side, and the lavender haze below the horizon.
+ * Equirectangular blue-hour sky (§10.2): deep blue overhead, a warm afterglow low over the sunset side, dark cloud
+ * bands lit from below on that side, and the blue haze below the horizon. Painted a column per step (a stepped job:
+ * about 100 ms in one piece).
  */
-/** The sky, painted a column per step (a stepped job: about 100 ms in one piece). */
 function* skyTexture(): Generator<unknown, CanvasTexture, void> {
   const { width, height } = SKY;
   const canvas = document.createElement('canvas');
@@ -157,34 +159,34 @@ function* skyTexture(): Generator<unknown, CanvasTexture, void> {
   // Raw sRGB components (no conversion to linear): the canvas is sRGB.
   const c = (hex: number): Color => new Color().setHex(hex, LinearSRGBColorSpace);
   const fog = c(LIGHT.fog);
-  const glow = c(SKY.sunGlow);
+  const zenith = c(SKY.zenith);
+  const glow = c(SKY.afterglow);
   const cloud = c(SKY.cloud);
+  const cloudLit = c(SKY.cloudLit);
   const out = new Color();
-  const dir = new Vector3();
+  const lit = new Color();
   for (let x = 0; x < width; x++) {
     yield;
     // Three's equirect lookup: u = atan2(z, x) / 2π + ½.
     const theta = ((x + 1 / 2) / width - 1 / 2) * 2 * Math.PI;
-    const north = (Math.sin(theta) + 1) / 2;
-    const horizon = c(SKY.southHorizon).lerp(c(SKY.northHorizon), north).lerp(fog, SKY.horizonHaze);
-    const zenith = c(SKY.southZenith).lerp(c(SKY.northZenith), north);
+    // How far round toward the sunset this column faces: 1 under the afterglow, 0 opposite it.
+    const toward = Math.max(0, Math.cos(theta) * TO_GLOW.x + Math.sin(theta) * TO_GLOW.z) ** SKY.glowPower;
+    const horizon = c(SKY.horizon).lerp(c(SKY.duskHorizon), toward).lerp(fog, SKY.horizonHaze);
     for (let y = 0; y < height; y++) {
       const alt = (1 / 2 - (y + 1 / 2) / height) * Math.PI;
       const up = Math.sin(alt);
-      dir.set(Math.cos(theta) * Math.cos(alt), up, Math.sin(theta) * Math.cos(alt));
       if (up <= 0) {
         out.copy(fog);
       } else {
         out.copy(horizon).lerp(zenith, up ** SKY.curve);
-        const sun = Math.max(0, dir.dot(TO_SUN));
         let band = 0;
         for (let b = 0; b < SKY.cloudBands; b++) {
           const centre = SKY.cloudLow + ((SKY.cloudHigh - SKY.cloudLow) * (b + 1 / 2)) / SKY.cloudBands;
           const streak = 1 / 2 + Math.sin(theta * (SKY.cloudWaves + b * 2) + b * SKY.cloudPhase) / 2;
           band += Math.exp(-(((up - centre) / SKY.cloudWidth) ** 2)) * streak * streak;
         }
-        out.lerp(cloud.clone().lerp(glow, sun), Math.min(1, band) * SKY.cloudStrength * (1 + sun));
-        out.lerp(glow, Math.min(1, sun ** SKY.glowPower * SKY.glowStrength + sun ** SKY.haloPower * SKY.haloStrength));
+        out.lerp(lit.copy(cloud).lerp(cloudLit, toward), Math.min(1, band) * SKY.cloudStrength);
+        out.lerp(glow, Math.min(1, toward * Math.exp(-up / SKY.glowHeight) * SKY.glowStrength));
       }
       img.data.set([out.r * BYTE, out.g * BYTE, out.b * BYTE, BYTE], (y * width + x) * RGBA);
     }
@@ -273,7 +275,8 @@ export function createRendererAsync(container: HTMLElement, map: MapData, qualit
 
 function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality): Generator<unknown, Renderer, void> {
   let preset = QUALITY_PRESETS[quality];
-  // Dev builds only, for frame-time diagnosis: ?renderOff=post,shadow,backdrop,cards switches parts off.
+  // Dev builds only, for frame-time diagnosis: ?renderOff=post,shadow,backdrop,cards switches parts off; scenery leaves
+  // only the birds and units on black (masks for the readability captures).
   const off = import.meta.env.DEV ? (new URLSearchParams(location.search).get('renderOff') ?? '').split(',') : [];
   let lib = getMaterialLibrary(quality);
   let size = { width: Math.max(1, container.clientWidth), height: Math.max(1, container.clientHeight) };
@@ -540,6 +543,13 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       host.beforeRender?.(frame);
       const structures = entities.sync(devTeams ? withTeams(frame, pose) : frame, pose.position);
       poseAnchors(frame, !structures);
+      if (off.includes('scenery')) {
+        scene.background = null;
+        anchors.visible = false;
+        if (layer) layer.root.visible = false;
+        if (blockout) blockout.root.visible = false;
+        for (const o of scene.children) if (o.userData['budget'] && o.userData['budget'] !== 'birds') o.visible = false;
+      }
 
       // Haze thins with height: the player camera gets the full density, the overview cameras see the whole map.
       fog.density = preset.fogDensity * Math.min(1, FOG_HEIGHT_REF / Math.max(1, pose.position.y));

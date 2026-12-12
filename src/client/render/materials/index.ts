@@ -43,7 +43,7 @@ import type { LayerBytes } from './layers';
 import { runNow, runSliced } from '../../app/stages';
 import { MATERIAL_IDS, RECIPES } from './data/recipes';
 import type { MaterialId, Recipe } from './data/recipes';
-import { MATERIAL_TIERS, MACRO_VARIATION, PLACEHOLDER, TEXTURE_WORKERS, EMISSIVE_HDR, ENV_INTENSITY, WATER_FLOW, PIECE_VARIATION, AO, ALPHA_CUTOFF } from './constants';
+import { DUSK_ALBEDO, MATERIAL_TIERS, MACRO_VARIATION, PLACEHOLDER, TEXTURE_WORKERS, EMISSIVE_HDR, ENV_INTENSITY, WATER_FLOW, PIECE_VARIATION, AO, ALPHA_CUTOFF } from './constants';
 
 export { MATERIAL_IDS, RECIPES } from './data/recipes';
 export type { MaterialId, Recipe } from './data/recipes';
@@ -230,6 +230,7 @@ const FRAG_DECL = /* glsl */ `
 uniform sampler2DArray tMatAlbedo;
 uniform float uMatEmissive[ MAT_LAYERS ];
 uniform float uMatMacro;
+uniform float uMatDusk;
 uniform float uMatTime;
 uniform float uMatWater;
 uniform vec2 uMatFlow;
@@ -256,7 +257,7 @@ diffuseColor *= matTex;
 {
   vec2 mp = vec2( vMatWorld.x + vMatWorld.y * 0.7, vMatWorld.z - vMatWorld.y * 0.5 );
   float macro = 0.6 * matNoise( mp / MAT_MACRO_FAR ) + 0.4 * matNoise( mp / MAT_MACRO_NEAR + 17.0 );
-  diffuseColor.rgb *= 1.0 + uMatMacro * ( 2.0 * macro - 1.0 );
+  diffuseColor.rgb *= ( 1.0 + uMatMacro * ( 2.0 * macro - 1.0 ) ) * uMatDusk;
 }
 `;
 const FRAG_DEPTH_MAP = /* glsl */ `
@@ -349,6 +350,7 @@ export function getMaterialLibrary(quality: Quality): MaterialLibrary {
     tMatNormal: { value: normal },
     uMatEmissive: { value: MATERIAL_IDS.map((id) => (RECIPES[id].emissive ?? 0) * EMISSIVE_HDR) },
     uMatMacro: { value: MACRO_VARIATION.strength },
+    uMatDusk: { value: DUSK_ALBEDO },
     uMatTime: { value: 0 },
     uMatWater: { value: layerOf('water') },
     uMatFlow: { value: [WATER_FLOW.u, WATER_FLOW.v] },

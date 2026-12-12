@@ -26,8 +26,9 @@ Contents: [0 The look](#0-the-look-in-one-paragraph) · [1 Somewhere birds would
 
 ## 0. The look in one paragraph
 
-**Old Mossmarket at golden hour.** A storybook market town built by and for birds, grown through by an ancient
-forest, seen in low, warm late-afternoon sun with cool lavender shade and haze. Forms are chunky, softly bevelled and
+**Old Mossmarket at blue hour.** A storybook market town built by and for birds, grown through by an ancient
+forest, seen in deep dusk after the sun has set: a dark blue sky with a warm afterglow low in the south-west, cool
+blue light on every surface and blue haze in the distance (D-EP-055). Forms are chunky, softly bevelled and
 slightly hand-made. Surfaces look painted: soft gradients, crisp shapes, darkened crevices, worn light edges. Every
 street is dressed and every wall has depth. Lit windows and lanterns make warm pools against the cool ambient. The
 birds, their flock trims and their effects are the brightest, crispest and most saturated things on screen. The
@@ -141,7 +142,8 @@ capture browser's profile data (`.profile*`), not frames.
 
 | Frame | What to take from it (our words) |
 |---|---|
-| `IXU64ax4IAY\t0030.jpg` | **The lighting and dressing target.** Low sun, lavender haze, distant blocks fading to pastel. A path edged by kerbs, small lawns, a clipped round tree, urns on plinths, steps with cheek walls, bay windows, pediments over windows, cables overhead. Every metre of the frame is dressed and nothing shouts |
+| `twitch-2923707869\t07140.jpg` (V6) | **The lighting target** (D-EP-055). Deep dusk: blue-teal ambient on every surface, warm windows and lamps, the hero brighter than everything behind it, effects brighter still |
+| `IXU64ax4IAY\t0030.jpg` | **The dressing target** (its golden light is no longer ours). Distant blocks fading into haze. A path edged by kerbs, small lawns, a clipped round tree, urns on plinths, steps with cheek walls, bay windows, pediments over windows, cables overhead. Every metre of the frame is dressed and nothing shouts |
 | `IXU64ax4IAY\t2310.jpg` | Raking warm sun across big gridded shop windows; a lamp on a curled bracket; brick blocks in shade behind. A lane guardian with carved relief swirls on every surface: structures are sculpted, not boxed |
 | `IXU64ax4IAY\t0570.jpg` | Backlit skyline at sunset: warm rim on upper storeys, cool blue shadow below; a parapet balustrade pierced with circles; a statue on the parapet. Rim light and skyline silhouettes |
 | `IXU64ax4IAY\t1230.jpg` | A plaza: retaining walls with cap mouldings, a domed kiosk the size of a small room, boulders, a giant planter, a wall lamp, steps, poles with pulleys and cables. Prop scale and zipline hardware |
@@ -655,25 +657,32 @@ Structures are monuments the town has built for its flock: sculpted statues on d
 
 ## 10. Lighting and atmosphere
 
-### 10.1 Time and sun
+### 10.1 Time and light
+
+Blue hour (deep dusk), D-EP-055. It replaces the late golden hour of earlier versions: every reference video is
+night or deep dusk, and that contrast is what makes birds and effects read.
 
 | Element | Value (replaces GDD §14.5 where different) |
 |---|---|
-| Time | Late golden hour |
-| Sun | Directional, #FFD9A0, elevation 24°, azimuth from the south-west; one shadow caster (GDD) |
-| Ambient | Hemisphere: sky #8FA6C9, ground #4A4A3A |
-| Key to fill | About 3 : 1 outdoors: lit faces warm, shadow faces cool blue-violet at 25–35 % value |
-| Canopy | Dappled sun under trees: the scrolling cookie on High; a baked dapple pattern on the ground at Medium; none at Low |
+| Time | Blue hour: the sun has set in the south-west and the sky is the light |
+| Key | Directional, cool #A9C2EA from the bright south-western sky, elevation 30°; the one shadow caster (GDD). Shadows are soft: a shadow removes about 60 % of the key |
+| Ambient | Hemisphere: sky #5C86B6, ground #262C3A. It carries most of the light |
+| Key to fill | About 1.5 : 1: lit faces cool blue-grey, shadow faces deep blue at 15–25 % value |
+| Practical lights | Lit windows (about 40 % of windows), lanterns and hearths: warm emissive #FFB866 that blooms (§10.3, §10.4). They are the warmest things in the scene |
+| Scenery value | The scenery's albedo is scaled to 72 % (the material library), so under the same light it sits below birds, structures and effects (§10.5) |
+| Canopy | No sun dapple at blue hour; the jungle floor keeps its baked leaf shade |
 
 ### 10.2 Sky, fog and depth
 
-- **Sky:** the GDD gradient (south peach #F6C9A0 → zenith #9CC3D9; north violet #8C86C9 → zenith #5E6FA8), plus a soft
-  sun glow and 3–5 thin procedural cloud bands, and the forest wall of giant trees as fogged silhouettes beyond the
-  map edge.
-- **Fog:** exponential squared, colour #A99BB0 (warm lavender haze) blending into the sky at the horizon; density
-  0.0060 at Medium (about 30 % fogged at 100 m, 60 % at 160 m).
-- **Aerial perspective:** buildings at 80–150 m lose 40–60 % of their contrast and shift toward the fog colour
-  (`IXU64ax4IAY\t0030.jpg`).
+- **Sky:** deep blue overhead (#0C1636) down to a horizon of #2F4A78, lifting to #6C6F9C under a warm afterglow
+  (#E39A6C) that sits low over the south-west. 3–5 thin cloud bands, dark (#26324F) and warmed from below (#8A6A78)
+  toward the afterglow. The forest wall of giant trees stands as dark silhouettes beyond the map edge.
+- **Fog:** exponential squared, colour #2B3F63 (deep blue haze) blending into the sky at the horizon; density 0.0060
+  at Medium (about 30 % fogged at 100 m, 60 % at 160 m).
+- **Aerial perspective:** buildings at 80–150 m sink into the blue haze and lose 40–60 % of their contrast; their lit
+  windows stay visible through it.
+- **Mood targets (gap audit 2, #5):** at the eight lane views the environment's mean value is at most 35 %, birds are at
+  least 20 % brighter than the background behind them, and at least 30 % of windows are lit.
 
 ### 10.3 Interiors and lights
 
@@ -694,16 +703,16 @@ Structures are monuments the town has built for its flock: sculpted statues on d
 
 ### 10.5 How characters pop
 
-- **Value:** birds' lit faces at least 20 % brighter than the background region behind them; environment at 25–60 %
-  lit value, birds 45–90 %.
+- **Value:** birds' lit faces at least 20 % brighter than the background region behind them; environment at 15–45 %
+  lit value (mean at most 35 %), birds 30–80 %.
 - **Saturation:** environment near lanes ≤ 50 %; bird accents and flock trim ≥ 60 %.
 - **Edges:** rim term on birds (§8.7); no rim on the environment.
 - **Busy backgrounds:** surfaces seen at 20–60 m from a lane have no high-contrast patterns (stripes, checkers, strong
   grids); window grids and brick read as texture, not pattern, at that range.
 
-### 10.6 Night is not in scope
+### 10.6 One time of day
 
-One time of day. A dusk or night variant needs an EP decision.
+Blue hour is the one time of day (D-EP-055). Another time of day, or a day–night cycle, needs an EP decision.
 
 ### 10.7 Effects (Stage 5 owns the production pass)
 
@@ -808,7 +817,7 @@ All maps mipmapped; anisotropic filtering 4× at Medium and 8× at High on groun
 | Shadows | none | 1024, PCF | 2048, soft PCF |
 | Bevels | texture only | geometry at LOD0 | geometry + normal |
 | Decals | base circles and light pools | all, to 40 m | all, to 60 m |
-| Canopy dapple | none | baked | animated cookie |
+| Canopy shade | none | baked | baked |
 | Point lights | 0 | 0 | 4 nearest |
 | SSAO | no | no | half resolution |
 | Bloom and grade | no | half resolution | full |
@@ -840,7 +849,7 @@ A "no" on any item marked **hard** blocks the gate.
 | C4 | Is the local bird ≤ 18 % of the screen and its gun ≤ 4 %? | **hard** |
 | D1 | Is each structure sculpted and dressed (§9.1), with idle, targeting, ward, damaged and destroyed states? | **hard** |
 | D2 | Does the Patron's phase two read at 40 m, weak point brightest? | **hard** |
-| E1 | Is the light golden hour with cool shade and lavender haze, interiors warm, bases tinted? | |
+| E1 | Is the light blue hour: cool blue ambient, a warm afterglow low in the south-west, lit windows and lanterns warm, blue haze in the distance, bases tinted? | |
 | E2 | Do materials show three scales of detail with no visible tiling from a lane? | |
 | F1 | Do the §11.3 triangle and draw-call budgets hold on the budget scenes, and 60 FPS on the reference machine? | **hard** |
 | F2 | Do LOD switches pop visibly at normal play speed? (must be no) | |
