@@ -9,7 +9,7 @@ import { AP_COSTS } from '../../sim/data/abilities';
 import { CONCEDE_AFTER_SECONDS, TEAM_SIZE } from '../../sim/data/core';
 import { button, el } from './dom';
 import { shownWorth } from './hud-model';
-import { itemIcon } from './icons';
+import { abilityIcon, itemIcon } from './icons';
 import { clock } from './model';
 
 /** Play is the full 6v6: the player and eleven bots (M3). */
@@ -35,6 +35,16 @@ export const menuScreen = (actions: AppActions, openOptions: () => void): HTMLEl
 function describeHero(box: HTMLElement, id: HeroId): void {
   const { def } = HEROES[id];
   box.replaceChildren();
+  // A large portrait of the hovered bird with its four ability icons (gap audit 3 #13).
+  const hero = el('pu-hero-big', 'div', box);
+  const bigFace = el('face', 'div', hero);
+  bigFace.append(portraitFace(id, 'dawn'));
+  const icons = el('icons', 'div', hero);
+  for (const a of def.abilities) {
+    const ic = el('ico', 'span', icons);
+    ic.innerHTML = abilityIcon(a);
+    ic.title = a.name;
+  }
   el('', 'h3', box, `${def.name}, ${ARCHETYPE_LABEL[def.archetype]}`);
   const w = def.weapon;
   const mag = def.stats.magazine;
@@ -79,7 +89,10 @@ export function heroSelectScreen(actions: AppActions, seed: number, mode: 'siege
         face.append(portraitFace(id, 'dawn'));
         el('', 'h2', loading, `Loading ${def.name}`);
         el('', 'p', loading, ARCHETYPE_LABEL[def.archetype]);
-        actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) });
+        const start = (): void => actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) });
+        // The card holds at least LOADING_MIN_MS in a Play pick; the Practice Hub and swap start at once.
+        if (mode === 'siege' && !swap) setTimeout(start, LOADING_MIN_MS);
+        else start();
       });
     } else {
       card.append(el('', 'em', undefined, 'Coming soon'));
@@ -121,6 +134,8 @@ export function pauseScreen(actions: AppActions, openOptions: () => void, second
   );
 }
 
+/** A Play pick shows its loading card at least this long before the match builds. */
+const LOADING_MIN_MS = 2000;
 const FLOCK: Readonly<Record<PlayerTeam, string>> = { dawn: 'Dawn Flock', dusk: 'Dusk Flock' };
 
 function netWorthGraph(t: MatchTelemetry): SVGElement {
