@@ -3,18 +3,19 @@ import type { PingKind, SimEvent, SimView, Vec3 } from '../../sim/core/contracts
 import type { AppActions, Frame, Settings } from '../app/contracts';
 import {
   DAMAGE_NUMBER_MERGE_S,
+  MAX_DAMAGE_NUMBERS,
   DAMAGE_NUMBER_RISE_M,
   DAMAGE_NUMBER_S,
   HEALTH_CSS,
   HEAL_NUMBER_LIFT_M,
   MIN_HEAL_SHOWN,
-  NUMBER_FONT_PX,
   NUMBER_CSS,
   PING_CSS,
   PING_LABEL,
   PING_S,
 } from './constants';
 import { el } from './dom';
+import { numberPx } from './hud-model';
 import { damageNumberStyle, dummies } from './model';
 
 export interface PingMark {
@@ -28,6 +29,7 @@ interface FloatingNumber {
   readonly node: HTMLElement;
   readonly pos: Vec3;
   readonly target: number;
+  readonly scale: number;
   amount: number;
   age: number;
 }
@@ -59,13 +61,15 @@ export function createWorldLayer(actions: AppActions): WorldLayer {
     if (merged) {
       merged.amount += amount;
       merged.node.textContent = String(Math.round(merged.amount));
+      merged.node.style.fontSize = `${numberPx(merged.amount, merged.scale)}px`;
       return;
     }
     void view;
     const node = el('pu-num', 'div', root, String(Math.round(amount)));
     node.style.color = colour;
-    node.style.fontSize = `${Math.round(NUMBER_FONT_PX * scale)}px`;
-    floats.push({ node, pos, target, amount, age: 0 });
+    node.style.fontSize = `${numberPx(amount, scale)}px`;
+    floats.push({ node, pos, target, scale, amount, age: 0 });
+    while (floats.length > MAX_DAMAGE_NUMBERS) floats.shift()?.node.remove();
   };
 
   return {

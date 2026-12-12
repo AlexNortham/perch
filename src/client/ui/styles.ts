@@ -24,6 +24,8 @@ export const STYLES = `
 .pu-grid{display:grid;grid-template-columns:repeat(6,140px);gap:10px}
 .pu-card{position:relative;display:flex;flex-direction:column;gap:3px;height:84px;padding:10px 10px 8px 16px;text-align:left;font:inherit;color:${TEXT};background:${PANEL_BG};border:1px solid rgba(255,255,255,.18);border-radius:6px;cursor:pointer;overflow:hidden;text-shadow:none}
 .pu-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--sw)}
+.pu-card-face{position:absolute;right:10px;top:10px;width:56px;height:56px;border-radius:50%;overflow:hidden;border:2px solid var(--sw)}
+.pu-card:disabled .pu-card-face{filter:grayscale(.7)}
 .pu-card b{font-size:18px}
 .pu-card span{font-size:13px;color:${TEXT_DIM}}
 .pu-card em{margin-top:auto;font-style:normal;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${TEAM_CSS.dawn}}

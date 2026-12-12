@@ -34,10 +34,21 @@ export const MATCH_STYLES = `
 .pu-shop-banner{padding:6px 10px;border-radius:4px;background:rgba(79,207,106,.15);font-size:14px}
 .pu-shop-banner.away{background:rgba(255,138,61,.18);color:${TALON_CSS}}
 .pu-shop-body{display:flex;gap:20px;flex:1;min-height:0}
-.pu-shop-cols{display:flex;gap:14px;flex:1}
+.pu-shop-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.pu-shop-tabs{display:flex;gap:8px}
+.pu-shop-tab{font:inherit;font-weight:700;padding:6px 18px;color:${TEXT};background:rgba(30,34,42,.9);border:1px solid rgba(255,255,255,.25);border-bottom:4px solid var(--cat);border-radius:5px 5px 0 0;cursor:pointer}
+.pu-shop-tab.on{background:rgba(60,66,80,.95);border-color:var(--cat)}
+.pu-shop-cols{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;overflow:auto;border-top:4px solid var(--cat)}
+.pu-shop-panel{display:flex;flex-direction:column;gap:8px}
+.pu-shop-panel[hidden]{display:none}
+.pu-shop-tier{display:flex;gap:10px;align-items:flex-start;padding:6px;background:rgba(30,34,42,.5);border-radius:5px}
+.pu-shop-tier .lbl{width:44px;color:${TEXT_DIM}}
+.pu-shop-tier .row{display:flex;flex-wrap:wrap;gap:6px}
+.pu-item .ico,.pu-shop-slots .ico{display:block;line-height:0}
+.pu-shop-slots .slot{display:flex;align-items:center;gap:6px}
 .pu-shop-col{flex:1;display:flex;flex-direction:column;gap:6px;border-top:4px solid var(--cat)}
 .pu-shop-col h3{margin:4px 0;color:var(--cat);font-size:18px}
-.pu-item{position:relative;display:flex;flex-direction:column;gap:1px;text-align:left;font:inherit;color:${TEXT};background:rgba(30,34,42,.9);border:1px solid rgba(255,255,255,.25);border-left:5px solid var(--cat);border-radius:5px;padding:5px 10px;cursor:pointer}
+.pu-item{position:relative;display:flex;flex-direction:column;align-items:center;width:104px;gap:2px;text-align:center;font:inherit;color:${TEXT};background:rgba(30,34,42,.9);border:1px solid rgba(255,255,255,.25);border-radius:5px;padding:6px 4px;cursor:pointer}
 .pu-item .tier{color:${TEXT_DIM};font-size:11px}
 .pu-item .nm{font-size:14px}
 .pu-item .price{font-weight:700;color:${SEEDS_CSS}}

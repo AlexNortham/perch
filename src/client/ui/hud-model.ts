@@ -3,7 +3,8 @@ import { ViewFlag } from '../../sim/core/contracts';
 import type { PlayerTeam, SimView } from '../../sim/core/contracts';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
-import { PERCENT } from './constants';
+import { ECONOMY } from '../../sim/data/economy';
+import { NUMBER_PX, PERCENT } from './constants';
 import { clock } from './model';
 
 const PATRON_NAME: Readonly<Record<PlayerTeam, string>> = { dawn: 'Elder Raven', dusk: 'Great Owl' };
@@ -17,6 +18,19 @@ export function entityName(e: Pick<EntityView, 'kind' | 'team' | 'type'>): strin
   if (e.kind === 'structure' && isFlock(e.team)) return e.type === 'patron' ? PATRON_NAME[e.team] : `${FLOCK_LABEL[e.team]} ${STRUCTURE_LABEL[e.type] ?? 'Nest'}`;
   return e.type.length > 0 ? `${e.type.slice(0, 1).toUpperCase()}${e.type.slice(1)}` : 'The world';
 }
+
+/** Pixel size of a floating damage number: bigger for bigger hits, 18 to 40 px, times the hit kind's scale (capped). */
+export const numberPx = (amount: number, scale = 1): number => {
+  const base = NUMBER_PX.min + (NUMBER_PX.max - NUMBER_PX.min) * Math.min(1, Math.max(0, amount) / NUMBER_PX.fullAt);
+  return Math.round(Math.min(NUMBER_PX.max, base * scale));
+};
+
+/** Net worth as the top bar shows it: the starting purse counts (D-EP-055), as in the reference. */
+export const shownWorth = (netWorth: number): number => netWorth + ECONOMY.startSeeds;
+
+/** A flock's total as the top bar shows it: each of its birds carries the starting purse. */
+export const shownTeamWorth = (view: Pick<SimView, 'teams' | 'heroes'>, team: PlayerTeam): number =>
+  view.teams[team].netWorth + ECONOMY.startSeeds * view.heroes.filter((h) => h.team === team).length;
 
 /** Below this trailing total a percentage lead is noise (a few Seeds against none reads "+6700%"), so none is shown. */
 export const LEAD_MIN_BASE = 1000;

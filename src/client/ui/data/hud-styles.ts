@@ -46,15 +46,6 @@ export const HUD_STYLES = `
 .pu-mid .rekindle{font-size:${f(13)};font-weight:700;color:${ALLY_CSS}}
 .pu-mid .rekindle.warn{color:${ENEMY_CSS};animation:pu-pulse .8s ease-in-out infinite}
 .pu-mid .window{font-size:${f(13)};color:${TEXT_DIM}}
-.pu-strip{display:flex;align-items:center;gap:${u(12)};padding:${u(2)} ${u(10)};background:${PANEL_BG};border-radius:${u(6)};font-size:${f(12)}}
-.pu-strip .patron{display:flex;align-items:center;gap:${u(6)}}
-.pu-strip .patron .nm{font-weight:700}
-.pu-strip .patron .bar{width:${u(90)};height:${u(7)};background:rgba(255,255,255,.16);border-radius:3px;overflow:hidden}
-.pu-strip .patron .bar i{display:block;height:100%;width:100%;background:${HEALTH_CSS}}
-.pu-strip .patron .ph{color:${TEXT_DIM}}
-.pu-strip .lanes{display:flex;gap:${u(10)}}
-.pu-strip .lane{color:${TEXT_DIM}}
-.pu-strip .lane .nm{margin-right:${u(4)};font-weight:700;color:${TEXT}}
 .pu-bars{display:flex;gap:${u(16)};justify-content:center}
 .pu-bars .obj{display:flex;flex-direction:column;gap:${u(3)};width:${u(380)}}
 .pu-bars .obj.wide{width:${u(600)}}
@@ -110,6 +101,15 @@ export const HUD_STYLES = `
 .pu-pip{position:relative;width:${u(16)};height:${u(16)};border-radius:50%;border:${u(2)} solid ${STAMINA_CSS};box-sizing:border-box;overflow:hidden}
 .pu-pip i{position:absolute;inset:0;background:${STAMINA_CSS};transform-origin:left;transform:scaleX(0)}
 .pu-wallet{position:absolute;left:22%;bottom:${u(24)};display:flex;align-items:baseline;gap:${u(14)};font-size:${f(18)};font-weight:700;text-shadow:0 1px 3px #000}
+.pu-badges{position:absolute;left:${u(24)};bottom:${u(24)};display:flex;gap:${u(6)};font-size:${f(13)};font-weight:700}
+.pu-badges .badge{padding:${u(3)} ${u(8)};background:${PANEL_BG};border-radius:${u(10)};text-shadow:0 1px 2px #000}
+.pu-grid{position:absolute;left:${u(24)};bottom:${u(54)};display:grid;grid-template-columns:repeat(6,${u(34)});grid-auto-rows:${u(34)};gap:${u(4)}}
+.pu-grid .cell{width:${u(34)};height:${u(34)};border:1px solid rgba(255,255,255,.25);border-radius:${u(6)};background:rgba(12,14,18,.6);overflow:hidden;line-height:0}
+.pu-grid .cell.flex{border-style:dashed}
+.pu-grid .cell svg{width:100%;height:100%}
+.pu-slot .pic{position:absolute;inset:0;line-height:0}
+.pu-slot .pic svg{width:100%;height:100%}
+.pu-slot .nm{display:none}
 .pu-wallet .keep{color:${SEEDS_CSS}}
 .pu-ap{color:${BEAK_CSS};display:none}
 .pu-ap.on{display:inline;animation:pu-pulse 1s ease-in-out infinite}
