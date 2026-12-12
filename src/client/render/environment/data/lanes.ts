@@ -55,7 +55,7 @@ export function dressLanes(w: World): void {
 }
 
 /** The nearest point of a lane path to (x, z): distance across, distance along, height there and direction. */
-function onLane(lane: Lane, x: number, z: number): { d: number; along: number; y: number; dx: number; dz: number } {
+export function onLane(lane: Lane, x: number, z: number): { d: number; along: number; y: number; dx: number; dz: number } {
   let best = { d: Infinity, along: 0, y: 0, dx: 0, dz: 1 };
   let run = 0;
   for (let k = 0; k + 1 < lane.path.length; k++) {
@@ -193,7 +193,7 @@ function mast(w: World, f: Front, u: number, roof: number, seed: number): void {
   g.poly(flag, new Vector3(0, 0, -1));
 }
 
-interface Deck {
+export interface Deck {
   readonly q: BlockoutPrim & { shape: 'box' };
   readonly lane: Lane;
   /** Along the lane at the crossing. */
@@ -201,7 +201,7 @@ interface Deck {
 }
 
 /** Bridge decks: thin raised boxes whose long axis crosses a lane that runs under them. */
-function bridgeDecks(w: World): Deck[] {
+export function bridgeDecks(w: World): Deck[] {
   const out: Deck[] = [];
   for (const q of w.map.prims) {
     if (q.shape !== 'box' || q.size.y > 0.9 || q.centre.y < 2.5 || Math.max(q.size.x, q.size.z) < 4) continue;

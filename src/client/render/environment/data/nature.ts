@@ -533,7 +533,7 @@ function mossPatch(w: World, p: PropAnchor, seed: number): void {
   }
 }
 
-function mushrooms(g: Mesher, x: number, y: number, z: number, spread: number, seed: number): void {
+export function mushrooms(g: Mesher, x: number, y: number, z: number, spread: number, seed: number): void {
   for (let k = 0; k < 4; k++) {
     const px = x + (hash2(seed, k) - 0.5) * spread;
     const pz = z + (hash2(seed, k + 4) - 0.5) * spread;
@@ -774,7 +774,7 @@ function tuft(g: Mesher, x: number, y: number, z: number, h: number, seed: numbe
   }
 }
 
-function fern(g: Mesher, x: number, y: number, z: number, h: number, seed: number): void {
+export function fern(g: Mesher, x: number, y: number, z: number, h: number, seed: number): void {
   for (let k = 0; k < 5; k++) {
     const a = (k / 5) * Math.PI * 2 + hash2(seed, k) * 0.5;
     const out = new Vector3(Math.cos(a), 0, Math.sin(a));
