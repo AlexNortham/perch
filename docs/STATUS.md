@@ -4129,3 +4129,10 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 - **Tests:** `app.test.ts` steps a Play config through every objective's first time (camps 2/5/8 min, runes 5, Feeders 8,
   the Egg 10, the Roc 20), pre-match included. `e2e/camps.spec.ts`: beetles in the view at 2:40, no page errors, 1/1.
 **Verified:** RELEASE_CHECK.
+### D-AUDIO-005 · 12/12/2026 — Announcer and barks are formant-synthesised text, not speech engine or samples
+**Decision:** `data/voice.ts` turns a line of text into syllables (a sawtooth through two vowel formants, plus a noise burst for hard consonants). `data/announcer.ts` holds 19 match lines (first blood, towers, Egg taken/delivered by side, Roc woke/felled, Embers, runes, victory, defeat) voiced low and flat, one at a time, ducking music to 60% while it speaks. `data/barks.ts` gives each of the 24 birds ready, kill and ultimate lines on its own timbre, played after its call. Guns gained a per-family body layer (thump and room tail); hits, kill confirm and heavy melee gained low weight.
+**Why:** closeness to the reference game (D-EP-054) within D-EP-002: original, generated, deterministic, testable offline. The speech API would vary by browser and could not be tested.
+
+### W6 · Audio Engineer (WP-J) · 12/12/2026
+**Done:** voice, announcer and weight (D-AUDIO-005), in `src/client/audio/**`, with unit data tests (every bird three barks, every objective announced or deliberately silent) and e2e renders (each announcer line non-silent and distinct, result line on match end, a bark per bird).
+**Listening note:** not heard by a human; levels set by measurement only. Expect to tune announcer pace and bark pitch by ear (`ANNOUNCER_TIMBRE`, `BARKS[...].timbre`).

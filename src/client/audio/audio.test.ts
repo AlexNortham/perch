@@ -2,6 +2,9 @@
 // that need a real OfflineAudioContext live in e2e/audio.spec.ts.
 import { describe, expect, it } from 'vitest';
 import type { SimEvent, SimView } from '../../sim/core/contracts';
+import { HERO_IDS } from '../../sim/core/contracts';
+import { BARKS } from './data/barks';
+import { LINES, OBJECTIVE_LINE } from './data/announcer';
 import { createAudio, MAX_DISTANCE, MAX_VOICES } from './index';
 
 interface FakeNode { connect(): void; disconnect(): void; gain: { value: number; setTargetAtTime: (v: number) => void; setValueAtTime(): void; linearRampToValueAtTime(): void; exponentialRampToValueAtTime(): void }; [k: string]: unknown }
@@ -101,5 +104,25 @@ describe('non-finite values', () => {
     a.update(frame, { position: { x: 1, y: 2, z: 3 }, target: { x: 1, y: 2, z: 3 }, fovDeg: 90 }); // zero-length look vector
     expect(writes.length).toBeGreaterThan(0);
     expect(writes.every(Number.isFinite)).toBe(true);
+  });
+});
+
+describe('announcer and barks (data)', () => {
+  it('every hero has three non-empty bark lines and a distinct timbre', () => {
+    const timbres = new Set<string>();
+    for (const h of HERO_IDS) {
+      for (const k of ['ready', 'kill', 'ult'] as const) expect(BARKS[h].lines[k].trim().length, `${h} ${k}`).toBeGreaterThan(2);
+      timbres.add(JSON.stringify(BARKS[h].timbre));
+    }
+    expect(timbres.size).toBe(HERO_IDS.length);
+  });
+
+  it('every objective action is either announced with a written line or deliberately silent', () => {
+    for (const [action, line] of Object.entries(OBJECTIVE_LINE)) {
+      if (line === null) continue;
+      const ids = line === 'team' ? (action === 'eggTaken' ? ['eggTakenAlly', 'eggTakenEnemy'] : ['eggDeliveredAlly', 'eggDeliveredEnemy']) : [line];
+      for (const id of ids) expect(LINES[id as keyof typeof LINES]?.length, `${action} -> ${id}`).toBeGreaterThan(2);
+    }
+    expect(Object.values(OBJECTIVE_LINE).filter(Boolean).length).toBeGreaterThanOrEqual(8);
   });
 });
