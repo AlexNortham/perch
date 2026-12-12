@@ -67,6 +67,8 @@ export interface StructureBuild {
   /** The same two builds as steps for `runSliced` (D-ART-015): each yields between its parts and caches its result. */
   archSteps(lod: Lod, damage: Damage): Steps<BufferGeometry>;
   statueSteps(lod: Lod, variant: number): Steps<BufferGeometry>;
+  /** Drop and dispose a cached arch (no rig shows that damage stage any more); asking again rebuilds it. */
+  forgetArch(lod: Lod, damage: Damage): void;
   /** A Shrine's turning rings (library material). */
   readonly rings?: (lod: Lod) => BufferGeometry;
   /** Patron heart-feather (centred on its own origin, fits a sphere of radius 1), drawn unlit. */
@@ -1197,6 +1199,11 @@ export function buildStructure(type: StructureType, team: 'dawn' | 'dusk', colou
     return g;
   }
   return {
+    forgetArch(lod, damage) {
+      const key = lod * 4 + damage;
+      arches.get(key)?.dispose();
+      arches.delete(key);
+    },
     arch: (lod, damage) => runNow(archSteps(lod, damage)),
     statue: (lod, variant) => runNow(statueSteps(lod, variant)),
     archSteps,

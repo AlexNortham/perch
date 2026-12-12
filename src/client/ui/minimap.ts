@@ -3,13 +3,14 @@
  * bottom. Enemies follow the map-visibility bits (mapSeenBy), last-seen enemy heroes fade as ghosts, pings pulse.
  */
 import { ViewFlag } from '../../sim/core/contracts';
-import type { LaneId, MapData, PlayerTeam, SimView } from '../../sim/core/contracts';
+import type { LaneId, MapData, PickupType, PlayerTeam, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { loadMap } from '../../sim/world/map';
 import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
 import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S } from './constants';
 import { el } from './dom';
+import { drawGlyph, pickupGlyph, shopGlyph } from './mapglyphs';
 import { createGhosts, laneName, mapPoint, mapVisible, mapWorld, startLane } from './model';
 import type { PingMark } from './world';
 
@@ -148,6 +149,17 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
         ctx.globalAlpha = 1;
       };
       const teamCss = (t: string): string => (t === 'dawn' || t === 'dusk' ? hex(TEAM_COLOURS[t].primary) : hex(NEUTRAL_COLOUR));
+      // Shops (own flock's Roost and stalls, the neutral Den) and Updraft stations, under the units.
+      for (const shop of map.shops) {
+        if (shop.neutral !== true && shop.team !== team) continue;
+        const q = P(shop.pos);
+        drawGlyph(ctx, shopGlyph(shop), q.x, q.y, MAP_STYLE.glyph * k * (shop.kind === 'roost' ? MAP_STYLE.roost : 1));
+      }
+      for (const ud of map.updrafts)
+        for (const st of ud.stations) {
+          const q = P(st);
+          drawGlyph(ctx, 'station', q.x, q.y, MAP_STYLE.glyph * k);
+        }
       for (const e of mapMarks(view.entities)) {
         if (!mapVisible(e, team) && e.kind !== 'structure') continue;
         const ring = e.team === team ? hex(ALLY_TEAL) : e.team === 'neutral' ? undefined : hex(ENEMY_RED);
@@ -173,7 +185,13 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
             dot(e.pos, e.type === 'roc' ? MAP_STYLE.roc : MAP_STYLE.unit, teamCss(e.team));
             break;
           case 'pickup':
-            if (e.type !== 'pod') dot(e.pos, MAP_STYLE.pickup, e.type === 'egg' ? '#ffe9a0' : e.type === 'ember' ? '#ff8a3d' : '#7fd6ff', '#000');
+            {
+              const g = pickupGlyph(e.type as PickupType);
+              if (g) {
+                const q = P(e.pos);
+                drawGlyph(ctx, g, q.x, q.y, MAP_STYLE.glyph * k);
+              }
+            }
             break;
           default:
             break;

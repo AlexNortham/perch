@@ -4,7 +4,7 @@ import { clampPitch } from '../../sim/core/aim';
 import { DEFAULT_AIM_ZOOM } from '../../sim/data/core';
 import { DEFAULT_BINDINGS } from '../app/bindings';
 import type { BindAction, Bindings, InputController, Look, Settings, UiAction } from '../app/contracts';
-import { DEGREES_PER_COUNT, ESC_DEDUPE_MS, LOCKED_CROUCH, PING_TAP_MS, RADIANS_PER_DEGREE, SAFE_CROUCH } from './constants';
+import { DEGREES_PER_COUNT, ESC_DEDUPE_MS, LOCKED_CROUCH, LOCK_SETTLE_EVENTS, LOCK_SETTLE_MAX_COUNTS, OUTLIER_FACTOR, OUTLIER_MIN_COUNTS, OUTLIER_WINDOW, PING_TAP_MS, RADIANS_PER_DEGREE, SAFE_CROUCH } from './constants';
 
 export { DEFAULT_BINDINGS, rebind } from '../app/bindings';
 
@@ -104,6 +104,8 @@ export function createInput(
   const capturedAux = new Set<number>();
   let resolvePing: (() => Ping | null) | null = null;
   let lockLostAt = -Infinity;
+  let settling = 0;
+  const recent: number[] = [];
   const keyboard = keyboardOf(doc.defaultView?.navigator);
   let keysLocked = false;
 
@@ -240,15 +242,29 @@ export function createInput(
   const onMouseMove = (ev: Event): void => {
     if (!enabled || !locked()) return;
     const e = ev as MouseEvent;
+    const raw = Math.max(Math.abs(e.movementX), Math.abs(e.movementY));
+    if (settling > 0) {
+      settling--;
+      if (raw > LOCK_SETTLE_MAX_COUNTS) return; // the browser's re-centre jump, not the player's hand
+    }
+    const median = recent.length ? [...recent].sort((a, b) => a - b)[recent.length >> 1] : 0;
+    if (raw > OUTLIER_MIN_COUNTS && raw > OUTLIER_FACTOR * median) return; // a lone spike, not a flick: a flick builds up
+    recent.push(raw);
+    if (recent.length > OUTLIER_WINDOW) recent.shift();
+    const dx = e.movementX;
+    const dy = e.movementY;
     const k = DEGREES_PER_COUNT * RADIANS_PER_DEGREE * cfg.sensitivity * (down.has('aim') ? cfg.aimSensitivity * aimZoom : 1);
-    look.yaw = wrap(look.yaw - e.movementX * k);
-    look.pitch = clampPitch(look.pitch - e.movementY * k * (cfg.invertY ? -1 : 1));
+    look.yaw = wrap(look.yaw - dx * k);
+    look.pitch = clampPitch(look.pitch - dy * k * (cfg.invertY ? -1 : 1));
   };
   const onClickToLock = (): void => {
     if (enabled && !locked()) lock();
   };
   const onLockChange = (ev: Event): void => {
-    if (locked()) return;
+    if (locked()) {
+      settling = LOCK_SETTLE_EVENTS;
+      return;
+    }
     if (!enabled || upgradeHold) return;
     lockLostAt = ev.timeStamp;
     onUiAction('pause', true);
@@ -260,6 +276,9 @@ export function createInput(
   const onAuxClick = (ev: Event): void => {
     const e = ev as MouseEvent;
     if (capturedAux.delete(e.button) || (enabled && locked())) e.preventDefault();
+  };
+  const onFocus = (): void => {
+    settling = LOCK_SETTLE_EVENTS;
   };
   const onBlur = (): void => {
     capturedMouse.clear();
@@ -325,6 +344,7 @@ export function createInput(
   doc.addEventListener('fullscreenchange', onFullscreenChange);
   target.addEventListener('mousedown', onClickToLock);
   doc.defaultView?.addEventListener('blur', onBlur);
+  doc.defaultView?.addEventListener('focus', onFocus);
 
   return {
     look,
@@ -399,6 +419,7 @@ export function createInput(
       doc.removeEventListener('fullscreenchange', onFullscreenChange);
       target.removeEventListener('mousedown', onClickToLock);
       doc.defaultView?.removeEventListener('blur', onBlur);
+      doc.defaultView?.removeEventListener('focus', onFocus);
       clearTimeout(pingTimer);
     },
   };

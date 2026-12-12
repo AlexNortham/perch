@@ -289,7 +289,7 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
           build = buildStructure(entity.type, entity.team, TEAM_COLOURS[entity.team], body);
           structureBuilds.set(key, build);
         }
-        return new StructureRig(build, structureMats, domes, <T,>(k: string, make: PieceMake<T>): T | null => loader.get(`${key}:${k}`, make));
+        return new StructureRig(build, structureMats, domes, <T,>(k: string, make: PieceMake<T>): T | null => loader.get(`${key}:${k}`, make), (k) => loader.forget(`${key}:${k}`));
       }
       const mesh = new Mesh(boxGeometry, boxMaterials[entity.team]);
       const size = Math.max(MIN_SIZE, entity.radius * 2);
