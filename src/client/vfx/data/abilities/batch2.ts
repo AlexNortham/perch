@@ -559,4 +559,4 @@ const hummingbird: Record<string, AbilitySpec> = {
   },
 };
 
-export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin, ...puffin, ...peacock, ...vulture, ...swift };
+export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin, ...puffin, ...peacock, ...vulture, ...swift, ...hummingbird };
