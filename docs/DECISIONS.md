@@ -3069,3 +3069,42 @@ After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–
   §10.7 projectile line, which made shots too faint to see in Release 2.
 **Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
 play is how often birds fight and kill, and how shooting feels.
+
+### D-SYS-018 · 13/12/2026 — Updraft ownership: 4 m stretches, fledglings claim and ride them, heroes ride only their own
+**Decision:** (user request; mechanics from `docs/reference/zipline-reference.md`.)
+- **State (additive contract change, Architect-style):** `ObjectiveState.updrafts?: (PlayerTeam | null)[][]`, per
+  `MapData.updrafts` index the owner of each `UPDRAFT_CLAIM.segmentM` (4 m) stretch from the cable's first point,
+  written by world, copied into the view, hashed with `ctx.objectives`. `UnitInfo.updraft?: number | null` marks a
+  fledgling riding out; `ViewFlag.OnUpdraft` now also means that for units. Pure helpers (`makeLine`, `pointOnLine`,
+  `arcLengthAt` moved from physics, plus `segmentAt`, `ownedTo`, `mayRide`, `projectFlat`) live in
+  `core/updrafts.ts`, for physics, world, ai and the client (ARCHITECTURE §5). On only with waves and structures; off,
+  the field is absent and every cable is open to everyone, as before.
+- **Start:** each flock owns its end up to its Hawk's station (the start ride's drop, D-ARCH-036); the middle is no
+  one's. The start ride is unchanged.
+- **Claiming:** every tick (world phase, after the fledglings) each fledgling on foot within 6 m of its lane's cable
+  line claims the stretch over it at once; a stretch with both flocks under it stays as it is; the 12 m at each
+  flock's end is its base hold. Heroes don't claim.
+- **Heroes:** latching needs the stretch in reach to be the hero's flock's (the HUD prompt and bots follow, since
+  `Motor.updraftInReach` is null elsewhere); a ride stops where the flock's run of stretches ends and sets the bird
+  down as the line's end does (`controller.ts`, two small edits).
+- **Fledglings ride:** a new fledgling boards at its spawn on the gate end, rides its flock's stretches at the
+  reference's zipline speed (18 m/s Riverbank, 21 m/s outer lanes) to 6 m short of the front, then drops and marches;
+  it walks when the ride would be under 12 m. Damage, a stun or a root drops it early. Riding, it doesn't pick targets
+  and doesn't claim; it can be shot. It hangs 0.6 m over the ride line, a strap's length under the drawn cable.
+- **Bots:** latch only with at least `RIDE.minM` of their own cable ahead toward the goal; the lane stand ignores
+  fledglings still riding.
+- **Show:** an instanced sleeve per stretch and lamp per pulley in the owner's colour (rope where no one's) and an
+  instanced strap per riding fledgling: three draw calls in all. Both maps draw each flock's stretches bold over a dark
+  edge with a white bar at each front.
+
+**Assumed (the reference doesn't say):** a stretch changes hands at once; the start split; a rider is set down at the
+boundary and can't latch on another flock's stretch. **Not built:** the Express Line after base guardians fall,
+boosted trooper waves, nearby riders dismounting together, per-lane hero ride speeds.
+
+**Cost:** the claim pass is about 13 µs a tick with 150 lane units on a loaded machine; a rider's step scans at most a
+cable's 73 stretches.
+
+**Why:** the user: "minions can claim the zipline of the other team by walking under a zipline part claimed by the
+other team, and minions can travel down the zipline up to the point where you dont own it any more", then "the ziplines
+sections should be small and there should be lots", and that minions riding "allows teams who have control of the map
+to apply pressure". The reference splits each lane's line by trooper push, in nodes, and its troopers ride the lines.

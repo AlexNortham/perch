@@ -4126,3 +4126,44 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 ### W6 · Audio Engineer (WP-J) · 12/12/2026
 **Done:** voice, announcer and weight (D-AUDIO-005), in `src/client/audio/**`, with unit data tests (every bird three barks, every objective announced or deliberately silent) and e2e renders (each announcer line non-silent and distinct, result line on match end, a bark per bird).
 **Listening note:** not heard by a human; levels set by measurement only. Expect to tune announcer pace and bark pitch by ear (`ANNOUNCER_TIMBRE`, `BARKS[...].timbre`).
+
+### W11 · Systems engineer · zipline ownership and claiming (SYS) · 13/12/2026
+**Done (branch `worktree-agent-a0342759b4129fd5c` from `integrate/w5` 193e9eb):** D-SYS-018, mechanics summary in
+`docs/reference/zipline-reference.md`.
+- **Sim:** each lane's Updraft owned in 4 m stretches (`ObjectiveState.updrafts`, an additive contract change;
+  `UnitInfo.updraft`; `core/updrafts.ts`). Fledglings on foot claim the stretch over them; each flock's 12 m base hold
+  can't be claimed; the match starts with each flock owning up to its Hawk's station. New fledglings ride their flock's
+  stretches out from the gate at the reference's speeds (18 m/s Riverbank, 21 m/s outer) to 6 m short of the front,
+  then drop and march; damage, stun or root drops them early. Heroes latch and ride only on their own stretches and are
+  set down where they end (`controller.ts`, two small edits; the hold-Jump latch and ride pose are unchanged).
+- **Bots (small, for Bot AI):** `bot.ts` rides only with `RIDE.minM` of own cable ahead, and the lane stand ignores
+  fledglings still riding. The siege agent (`siege-proof.testkit.ts`) now steps onto the bank above the Riverbank
+  cutting for its Shrine stand: the stand was unreachable from the lane floor since D-LEVEL-010 and the proof had
+  passed on timing alone.
+- **Client:** `render/updraft-owners.ts`: an instanced sleeve per stretch, a lamp per pulley and a strap per riding
+  fledgling, three draw calls in all; riding fledglings swing under the cable (`fledgling-rig.ts`, three lines). Both
+  maps draw each flock's stretches bold over a dark edge with a white bar at each front (`minimap.ts`).
+- **Tests:** `world/updrafts.test.ts` (helpers, start split, claims, contest and base hold, rider boundary and latch,
+  fledgling rides and drops), `render/updraft-owners.test.ts`, `ui/minimap.test.ts` (colours and fronts follow
+  ownership). Checked on screen: cable colours, hanging riders, minimap and big map.
+- **Release matches** (`PERCH_MATCH_WORKERS=5 npm run release-matches`, 7422229): 20 completed, 0 crashed, all decided;
+  Dawn 11, Dusk 9; 25.6–41.9 min.
+- **Tempo** (`tools/pacing.ts`, 20 normal-bot matches, ownership on against the same build with it switched off):
+
+| Measure (medians) | Off | On | Target |
+|---|---|---|---|
+| Net worth 10:00 / 16:00 | 6,427 / 12,309 | 6,034 / 11,475 | 8,000 / 15,000 (both miss either way) |
+| Net worth 24:00 / 30:00 | 24,113 / 33,135 | 23,894 / 32,769 | 25,000 / 33,000 ok |
+| Level 10:00 / 16:00 | 10 / 16 | 9 / 15 | 13 / 19 |
+| First Hawk / Heron / Warden / Shrine, min | 8.3 / 21.0 / 23.0 / 23.9 | 9.6 / 19.3 / 23.5 / 25.3 | Hawk 8–14, Heron 15–25 |
+| Length | 34.2 (25.3–55.0) | 31.2 (25.1–41.4) | 33–40, none over 50 |
+
+  Waves that ride to the front turn a lead into pressure, as the user wanted: matches end about 3 minutes sooner and
+  the long tail is gone (no match over 42 min), but the median is now under the 33-minute floor and mid-game earnings
+  are 6–7 % lower. **For the EP / Balance:** the levers are `UPDRAFT_CLAIM` (`dropShortM`, `baseHoldM`, ride speeds)
+  or the tower and wave numbers; I left them at the reference's values.
+- **Cost:** the claim pass is about 13 µs a tick with 150 lane units (loaded machine); rendering adds three draw calls.
+**Interface change (additive, D-SYS-018):** `ObjectiveState.updrafts`, `UnitInfo.updraft`, `ViewFlag.OnUpdraft` on
+riding units; `core/updrafts.ts` is a pure helper the client may import (ARCHITECTURE §5).
+**Queued for me after this merge (EP, user):** fledgling types with a healer, and the range gate on lane structures.
+Not started.

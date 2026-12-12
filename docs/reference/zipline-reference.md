@@ -32,18 +32,24 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
   flock at once. A stretch with both flocks' fledglings under it stays as it is. The 12 m at each flock's end of the
   cable is its base hold: the other flock can't claim it. Heroes don't claim.
 - **Heroes ride** only their own flock's stretches: they can't latch elsewhere (and the HUD prompt doesn't show), and a
-  ride ends where the flock's stretches end, setting the bird down as the start ride does.
-- **Fledglings ride.** A new fledgling boards the cable at its gate and rides its flock's stretches at the riders'
-  speed to 6 m short of the front, then drops and marches. Damage, a stun or a root drops it early.
+  ride ends where the flock's stretches end, setting the bird down as the start ride does. Their speed stays PERCH's
+  11 m/s (boost 18, D-EP-039, movement's data); aligning it with the reference's is the movement owner's call.
+- **Fledglings ride.** A new fledgling boards the cable at its gate and rides its flock's stretches at the reference's
+  zipline speed (18 m/s on Riverbank, 21 m/s on the outer lanes) to 6 m short of the front, then drops and marches.
+  Damage, a stun or a root drops it early. It hangs from the cable by a strap while riding.
 - **Shows.** The cable carries a sleeve coloured per stretch (amber, violet, or the rope's own colour for no one's),
-  and each pulley a lamp in its stretch's colour; the minimap draws each flock's part of each cable.
-- **Bots** ride only when their flock owns at least `RIDE.minM` of cable ahead of them toward their goal.
+  and each pulley a lamp in its stretch's colour. The minimap and the big map draw each flock's stretches bold down its
+  lanes over a dark edge, with a white bar across the lane at each front. The reference's map shows the same with thin
+  lines: own lanes in their colour, the enemy's pushed part in red (`HP8-yBieQK8/t1020.jpg`, 17:20).
+- **Bots** ride only when their flock owns at least `RIDE.minM` of cable ahead of them toward their goal, and judge
+  the wave's front from fledglings on foot.
 - **Not built:** the Express Line and boosted trooper waves after base guardians fall; the "nearby troopers dismount
-  too" rule; the reference's per-lane ride speeds, knock-off and boost numbers (PERCH keeps its own, D-EP-039).
+  too" rule; the reference's knock-off and boost numbers (PERCH keeps its own, D-EP-039).
 
 ## Sources
 
 - The reference wiki: Ziplines, Lanes, Troopers and Trooper/Update history pages (deadlock.wiki).
 - Zipline patch history: deadlog.io/mechanic/ziplines (44 changes, May 2024 – May 2026).
 - A zipline guide: guides-factory.com/guides/deadlock-zipline-guide.
-- Reference frames: `out/reference/HP8-yBieQK8/burst-start.jpg`, `out/reference/7zjBAwpUeBU/burst-zip.jpg`.
+- Reference frames: `out/reference/HP8-yBieQK8/burst-start.jpg`, `out/reference/HP8-yBieQK8/t1020.jpg` (the map),
+  `out/reference/7zjBAwpUeBU/burst-zip.jpg`. The `twitch-2923707869` frames are 360p and too small to read the map.
