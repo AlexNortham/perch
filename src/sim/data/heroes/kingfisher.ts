@@ -184,8 +184,8 @@ export const kingfisherDef: HeroDef = {
   },
   growth: [
     { stat: 'maxHealth', op: 'add', value: 37 },
-    { stat: 'weaponDamage', op: 'pct', value: 0.07 },
-    { stat: 'songPower', op: 'add', value: 2 },
+    { stat: 'weaponDamage', op: 'pct', value: 0.17 },
+    { stat: 'songPower', op: 'add', value: 5 },
     { stat: 'meleeDamage', op: 'add', value: 6 },
   ],
   weapon: {

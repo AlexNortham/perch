@@ -1,7 +1,8 @@
 /**
  * Economy tuning (GDD §8). Owner: Economy & Items (Balance & Data from W7).
  * Units: metres, seconds; fractions where 0.5 means 50%.
- * D-BAL-007 (WP-A1): every Seed source is about four times the GDD's (fledglings ×3.75 growing faster, passive ×3, the rest ×4), so
+ * D-BAL-007 (WP-A1): Seed income is about four times the GDD's (fledglings ×3 at 0:00, growing 10% a minute to triple by
+ * 20:00; passive ×3 from 1:00; the rest ×4), so
  * a bot match follows the reference's net-worth curve (D-DIR-017). `npx tsx tools/pacing.ts` measures it.
  */
 export const ECONOMY = {
@@ -12,7 +13,7 @@ export const ECONOMY = {
   startSeeds: 800,
   /** GDD §8.4: passive income, Seeds per second per hero from `passiveFromS` (D-BAL-007: ×3 for the reference's curve). */
   passivePerSecond: 3,
-  passiveFromS: 30,
+  passiveFromS: 60,
   secondsPerMinute: 60,
   /**
    * Level L needs baseCost × (L − 1) + costGrowth × (L − 1) × (L − 2) earned Seeds (D-BAL-007: about levels 3, 13, 19,
@@ -28,8 +29,8 @@ export const ECONOMY = {
   flexAwards: { hawk: 2, heron: 1, warden: 0, shrine: 1 },
   fledgling: {
     /** GDD §8.2: base value by type; V = base × min(growthCap, 1 + growthPerMin × minutes). */
-    base: { scrapper: 150, slinger: 190 },
-    growthPerMin: 0.06,
+    base: { scrapper: 120, slinger: 150 },
+    growthPerMin: 0.1,
     growthCap: 3,
     /** Fraction of V paid at once to the last hitter (or split among enemy heroes in range). */
     instantShare: 0.5,

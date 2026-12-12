@@ -183,8 +183,8 @@ export const pelicanDef: HeroDef = {
   },
   growth: [
     { stat: 'maxHealth', op: 'add', value: 46 },
-    { stat: 'weaponDamage', op: 'pct', value: 0.09 },
-    { stat: 'songPower', op: 'add', value: 2 },
+    { stat: 'weaponDamage', op: 'pct', value: 0.19 },
+    { stat: 'songPower', op: 'add', value: 5 },
     { stat: 'meleeDamage', op: 'add', value: 6 },
   ],
   weapon: {

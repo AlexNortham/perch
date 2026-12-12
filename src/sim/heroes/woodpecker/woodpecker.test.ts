@@ -53,7 +53,7 @@ describe('Woodpecker', () => {
       reloadS: 3,
       falloff: { start: 16, end: 36 },
     });
-    expect(woodpeckerDef.growth).toContainEqual({ stat: 'weaponDamage', op: 'pct', value: 0.09 }); // D-BAL-007 growth
+    expect(woodpeckerDef.growth).toContainEqual({ stat: 'weaponDamage', op: 'pct', value: 0.19 }); // D-BAL-007 growth
   });
 
   describe('Drum Drill (hitscan, 7 Talon, 60 rounds, spins up 6 to 14 shots/s over 1.5 s, 3 s reload)', () => {
