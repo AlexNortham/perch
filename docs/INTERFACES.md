@@ -634,3 +634,28 @@ For WP-D (the countdown) and Bot AI. D-ARCH-036. All additive.
 | `Clock.tick`, `Clock.seconds`, `SimView.tick`, `SimView.seconds` | Negative during the pre-match; 0:00 is tick 0; the countdown is −seconds | core / everyone |
 | `SimView.phase: MatchPhase` | `'prematch'` below 0:00, then `'match'` | core / ui |
 | Behaviour | Before 0:00 only ai, the latch and the items shop run; heroes stand at their Roost spawn; at 0:00 lane riders launch and the start ride stops by their own Hawk; a dead hero trades as at its Roost | core, physics, items |
+
+## 19. Movement technique events (W11, 13/12/2026)
+
+For the VFX and Audio engineers (the user: every movement technique gets its own effect and sound). Physics acted for
+the Architect at the EP's request (D-EP-018); D-PHYS-003. All additive: new `MovementAction` members and optional
+`MovementEvent` fields. Emitter: sim/physics (`controller.ts`); every hero action below carries `dir`, `speed` and `vy`.
+
+| Contract | What | Writer / reader |
+|---|---|---|
+| `MovementEvent.dir?: Vec3` | Horizontal unit direction of the move (velocity after it; the facing when standing still). Absent on `displaced` and `teleport` | physics / vfx, audio |
+| `MovementEvent.speed?: number` | Horizontal speed (m/s) just after the action | physics / vfx, audio |
+| `MovementEvent.vy?: number` | Vertical speed (m/s, up positive) just after the action: the launch speed for jumps | physics / vfx, audio |
+| `MovementEvent.fallSpeed?: number` | `land` and `hardLand`: downward speed (m/s) at touchdown | physics / vfx, audio |
+| `'airDash'` | An airborne dash started (was `'dash'`) | physics / vfx, audio |
+| `'dashEnd'` | A dash ran its full length; `speed` is what it carries out (D-PHYS-002) | physics / vfx, audio |
+| `'hardLand'` | Touchdown at `AIR.hardLandSpeed` (12 m/s) or more, instead of `'land'` | physics / vfx, audio |
+| `'slideEnd'` | A slide ended (crouch let go, too slow, a jump, a dash, a mantle); `speed` at the end | physics / vfx, audio |
+| `'slideHop'` | A jump out of a slide, keeping its speed (was `'jump'`) | physics / vfx, audio |
+| `'bunnyHop'` | A ground jump within `AIR.hopWindowS` (0.1 s) of landing, faster than run speed (was `'jump'`) | physics / vfx, audio |
+| `'carryStart'`, `'carryEnd'` | Speed lines on above `MOVE_FX.carryStartFactor` (1.25) × run speed, off below `carryEndFactor` (1.1) × run speed, or on a ride, climb, mantle, displacement, death or reseat | physics / vfx, audio |
+| Unchanged, now with `dir`/`speed`/`vy` | `jump`, `airJump`, `wallJump`, `downDash`, `dash`, `dashJump`, `land`, `slide`, `mantle`, `mantleGlide`, `updraftOn`, `updraftOff`, `updraftBoost`, `climbOn`, `climbOff`, `wallSlam` | physics / vfx, audio |
+
+Order within a tick: `slideEnd` comes before the jump or dash that ended the slide; `dash`/`airDash` before
+`carryStart`. Consumers that mapped `'dash'`, `'jump'` or `'land'` should add `'airDash'`, `'slideHop'`, `'bunnyHop'`
+and `'hardLand'` (the client's audio and VFX tables do not yet).

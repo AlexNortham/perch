@@ -3,15 +3,17 @@
  * bottom. Enemies follow the map-visibility bits (mapSeenBy), last-seen enemy heroes fade as ghosts, pings pulse.
  */
 import { ViewFlag } from '../../sim/core/contracts';
-import type { LaneId, MapData, PlayerTeam, SimView, Vec3 } from '../../sim/core/contracts';
+import type { LaneId, MapData, PickupType, PlayerTeam, SimView, Vec3 } from '../../sim/core/contracts';
 import { makeLine, pointOnLine, segmentCount } from '../../sim/core/updrafts';
 import type { Line } from '../../sim/core/updrafts';
+import { TICK_RATE } from '../../sim/data/core';
 import { UPDRAFT_CLAIM } from '../../sim/data/world';
 import { loadMap } from '../../sim/world/map';
 import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
-import { hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
+import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
 import { el } from './dom';
+import { drawGlyph, pickupGlyph, shopGlyph } from './mapglyphs';
 import { createGhosts, laneName, mapPoint, mapVisible, mapWorld, startLane } from './model';
 import type { PingMark } from './world';
 
@@ -99,6 +101,9 @@ export function cableMarks(owners: readonly (PlayerTeam | null)[], line: Line, p
     }),
   };
 }
+
+/** A camp is up when its respawn tick is unset or passed (`campAt`: next spawn tick, null while up). */
+export const campUp = (at: number | null | undefined, tick: number): boolean => at === null || at === undefined || at <= tick;
 
 export interface MapView {
   readonly canvas: HTMLCanvasElement;
@@ -243,6 +248,17 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
         ctx.globalAlpha = 1;
       };
       const teamCss = (t: string): string => (t === 'dawn' || t === 'dusk' ? hex(TEAM_COLOURS[t].primary) : hex(NEUTRAL_COLOUR));
+      // Shops (own flock's Roost and stalls, the neutral Den) and Updraft stations, under the units.
+      for (const shop of map.shops) {
+        if (shop.neutral !== true && shop.team !== team) continue;
+        const q = P(shop.pos);
+        drawGlyph(ctx, shopGlyph(shop), q.x, q.y, MAP_STYLE.glyph * k * (shop.kind === 'roost' ? MAP_STYLE.roost : 1));
+      }
+      for (const ud of map.updrafts)
+        for (const st of ud.stations) {
+          const q = P(st);
+          drawGlyph(ctx, 'station', q.x, q.y, MAP_STYLE.glyph * k);
+        }
       for (const e of mapMarks(view.entities)) {
         if (!mapVisible(e, team) && e.kind !== 'structure') continue;
         const ring = e.team === team ? hex(ALLY_TEAL) : e.team === 'neutral' ? undefined : hex(ENEMY_RED);
@@ -268,7 +284,13 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
             dot(e.pos, e.type === 'roc' ? MAP_STYLE.roc : MAP_STYLE.unit, teamCss(e.team));
             break;
           case 'pickup':
-            if (e.type !== 'pod') dot(e.pos, MAP_STYLE.pickup, e.type === 'egg' ? '#ffe9a0' : e.type === 'ember' ? '#ff8a3d' : '#7fd6ff', '#000');
+            {
+              const g = pickupGlyph(e.type as PickupType);
+              if (g) {
+                const q = P(e.pos);
+                drawGlyph(ctx, g, q.x, q.y, MAP_STYLE.glyph * k);
+              }
+            }
             break;
           default:
             break;
@@ -292,7 +314,56 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
         ctx.stroke();
       };
       map.runeSpots.forEach((spot, i) => timer(`r${i}`, spot.pos, view.objectives.runeAt?.[i], MAP_STYLE.runeColour));
-      map.thickets.forEach((camp, i) => timer(`c${i}`, camp.pos, view.objectives.campAt?.[i], MAP_STYLE.campColour));
+      // Thicket camps: tier by shape, size, colour and pips; up = solid, cleared = hollow with a ring timer.
+      map.thickets.forEach((camp, i) => {
+        const st = CAMP_TIER_STYLE[camp.tier];
+        const at = view.objectives.campAt?.[i];
+        const left = campUp(at, view.tick) ? 0 : (at ?? 0) - view.tick;
+        const key = `c${i}`;
+        if (left > 0) waits.set(key, Math.max(waits.get(key) ?? 0, left));
+        const q = P(camp.pos);
+        const r = st.r * k;
+        ctx.beginPath();
+        if (st.shape === 'circle') ctx.arc(q.x, q.y, r, 0, Math.PI * 2);
+        else if (st.shape === 'diamond') {
+          ctx.moveTo(q.x, q.y - r * MAP_STYLE.diamond);
+          ctx.lineTo(q.x + r * MAP_STYLE.diamond, q.y);
+          ctx.lineTo(q.x, q.y + r * MAP_STYLE.diamond);
+          ctx.lineTo(q.x - r * MAP_STYLE.diamond, q.y);
+          ctx.closePath();
+        } else ctx.rect(q.x - r, q.y - r, r * 2, r * 2);
+        ctx.fillStyle = '#0b0e13';
+        ctx.fill();
+        if (left > 0) {
+          ctx.strokeStyle = st.colour;
+          ctx.globalAlpha = MAP_STYLE.campWaitAlpha + MAP_STYLE.campWaitAlpha;
+          ctx.lineWidth = MAP_STYLE.ring * k;
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = '#fff';
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, r * MAP_STYLE.campRing, -Math.PI / 2, -Math.PI / 2 + timerFraction(left, waits.get(key) ?? 0) * Math.PI * 2);
+          ctx.stroke();
+          if (width >= BIG_MAP_MIN_PX) {
+            ctx.font = `bold ${MAP_STYLE.timerFont * k}px system-ui`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#fff';
+            ctx.fillText(String(Math.ceil(left / TICK_RATE)), q.x, q.y + r * MAP_STYLE.campRing + MAP_STYLE.timerFont * k);
+          }
+        } else {
+          ctx.fillStyle = st.colour;
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = MAP_STYLE.ring * k * MAP_STYLE.campOutline;
+          ctx.stroke();
+          ctx.fillStyle = '#0b0e13';
+          for (let n = 0; n < st.pips; n++) {
+            ctx.beginPath();
+            ctx.arc(q.x + (n - (st.pips - 1) / 2) * r * MAP_STYLE.pipGap, q.y, r * MAP_STYLE.pip, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      });
       for (const g of ghosts.update(view, team)) dot(g.pos, MAP_STYLE.ghost, hex(ENEMY_RED), '#000', g.alpha * MAP_STYLE.ghostAlpha);
       // Camera cone: the local hero's facing (yaw 0 faces +z, north).
       const meEnt = view.entities.find((e) => e.id === view.localHero);

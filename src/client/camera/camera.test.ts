@@ -8,6 +8,7 @@ import { loadMap } from '../../sim/world/map';
 import type { Frame, Look, Settings } from '../app/contracts';
 import { DEFAULT_SETTINGS } from '../app/settings';
 import { freeDistance, rayWorldPoint } from './collide';
+import { RECOIL } from '../vfx/constants';
 import { createCamera } from './index';
 
 const settings: Settings = DEFAULT_SETTINGS;
@@ -197,6 +198,98 @@ describe('dash kick, death camera, presets', () => {
       const pose = cam.update(frame(), null, { yaw: 0, pitch: 0 }, preset);
       expect(pose.position.y).toBeGreaterThan(10);
       expect(pose.fovDeg).toBe(settings.fovDeg);
+    }
+  });
+});
+
+describe('recoil (gap audit 3 #3, D-DIR-018)', () => {
+  const dir = (p: { position: { x: number; y: number; z: number }; target: { x: number; y: number; z: number } }) => {
+    const d = { x: p.target.x - p.position.x, y: p.target.y - p.position.y, z: p.target.z - p.position.z };
+    const n = Math.hypot(d.x, d.y, d.z);
+    return { x: d.x / n, y: d.y / n, z: d.z / n };
+  };
+
+  it('kicks on a shot without turning the aim ray, and is back at rest within RECOIL.recoverS', async () => {
+    const { sb, hero } = await setup();
+    const cam = createCamera(settings, () => fixture([]));
+    const look = { yaw: 0.4, pitch: 0.1 };
+    const at = (dt: number) => cam.update({ prev: sb.view, curr: sb.view, alpha: 1, dt }, 'shrike', look, 'player');
+    at(1 / 60);
+    const ammo = sb.view.heroes[0]?.ammo ?? 0;
+    sb.fire(hero);
+    sb.step(1);
+    sb.fire(hero, false);
+    expect(sb.view.heroes[0]?.ammo).toBeLessThan(ammo);
+    const rest = createCamera(settings, () => fixture([])).update({ prev: sb.view, curr: sb.view, alpha: 1, dt: 1 / 60 }, 'shrike', look, 'player');
+    const kicked = at(1 / 60);
+    expect(Math.hypot(kicked.position.x - rest.position.x, kicked.position.y - rest.position.y, kicked.position.z - rest.position.z)).toBeGreaterThan(0.05);
+    expect(kicked.fovDeg).toBeLessThan(rest.fovDeg);
+    const a = dir(kicked);
+    const b = dir(rest);
+    expect(a.x).toBeCloseTo(b.x, 9);
+    expect(a.y).toBeCloseTo(b.y, 9);
+    expect(a.z).toBeCloseTo(b.z, 9);
+    let pose = kicked;
+    for (let t = 1 / 60; t < RECOIL.recoverS + 1e-9; t += 1 / 60) pose = at(1 / 60);
+    expect(pose.position.x).toBeCloseTo(rest.position.x, 9);
+    expect(pose.position.y).toBeCloseTo(rest.position.y, 9);
+    expect(pose.position.z).toBeCloseTo(rest.position.z, 9);
+    expect(pose.fovDeg).toBeCloseTo(rest.fovDeg, 9);
+  });
+
+  it('a reload (ammo rising) never kicks; a drop does', async () => {
+    const { sb } = await setup();
+    const cam = createCamera(settings, () => fixture([]));
+    const look = { yaw: 0, pitch: 0 };
+    const withAmmo = (d: number): Frame => {
+      const v = { ...sb.view, heroes: sb.view.heroes.map((h) => ({ ...h, ammo: h.ammo + d })) };
+      return { prev: v, curr: v, alpha: 1, dt: 1 / 60 };
+    };
+    const rest = cam.update(withAmmo(-5), 'shrike', look, 'player');
+    expect(cam.update(withAmmo(0), 'shrike', look, 'player').fovDeg).toBe(rest.fovDeg);
+    expect(cam.update(withAmmo(-1), 'shrike', look, 'player').fovDeg).toBeLessThan(rest.fovDeg);
+  });
+
+  it('heavier gun classes kick harder, and every class recovers in the same time', () => {
+    expect(RECOIL.shotgun.push).toBeGreaterThan(RECOIL.rifle.push);
+    expect(RECOIL.marksman.push).toBeGreaterThan(RECOIL.rifle.push);
+    expect(RECOIL.rifle.push).toBeGreaterThan(RECOIL.auto.push);
+    expect(RECOIL.recoverS).toBeLessThanOrEqual(0.25);
+  });
+});
+
+describe('no single-frame snap in the camera (hotfix)', () => {
+  it('walking past a wall corner with a fixed look never turns the view, only moves the camera', async () => {
+    const { sb, hero } = await setup({ x: -6, y: 0, z: -20 });
+    const camera = createCamera(settings, () => fixture([wall(0, -20, 2, 12)]));
+    const look: Look = { yaw: Math.PI / 2, pitch: 0.1 };
+    let prev: { x: number; y: number; z: number } | null = null;
+    sb.move(hero, 1, 0);
+    for (let i = 0; i < 200; i++) {
+      sb.look(hero, look.yaw, look.pitch);
+      sb.step();
+      const pose = camera.update({ prev: sb.view, curr: sb.view, alpha: 1, dt: 1 / 60 }, 'shrike', look, 'player');
+      const d = { x: pose.target.x - pose.position.x, y: pose.target.y - pose.position.y, z: pose.target.z - pose.position.z };
+      const n = Math.hypot(d.x, d.y, d.z);
+      const dir = { x: d.x / n, y: d.y / n, z: d.z / n };
+      if (prev) expect(dir.x * prev.x + dir.y * prev.y + dir.z * prev.z).toBeGreaterThan(1 - 1e-9);
+      prev = dir;
+    }
+    void hero;
+  });
+
+  it('a shoulder swap, dash kick and death-to-respawn cut keep the view direction within a small step per frame', async () => {
+    const { sb, hero } = await setup();
+    const camera = createCamera(settings);
+    const look: Look = { yaw: 0.4, pitch: 0 };
+    sb.press(hero, Button.ShoulderSwap);
+    let last: number | null = null;
+    for (let i = 0; i < 30; i++) {
+      sb.step();
+      const pose = camera.update({ prev: sb.view, curr: sb.view, alpha: 1, dt: 1 / 60 }, 'shrike', look, 'player');
+      const yaw = Math.atan2(pose.target.x - pose.position.x, pose.target.z - pose.position.z);
+      if (last !== null) expect(Math.abs(yaw - last)).toBeLessThan(0.01);
+      last = yaw;
     }
   });
 });

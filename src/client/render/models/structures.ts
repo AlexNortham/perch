@@ -67,10 +67,14 @@ export interface StructureBuild {
   /** The same two builds as steps for `runSliced` (D-ART-015): each yields between its parts and caches its result. */
   archSteps(lod: Lod, damage: Damage): Steps<BufferGeometry>;
   statueSteps(lod: Lod, variant: number): Steps<BufferGeometry>;
+  /** Drop and dispose a cached arch (no rig shows that damage stage any more); asking again rebuilds it. */
+  forgetArch(lod: Lod, damage: Damage): void;
   /** A Shrine's turning rings (library material). */
   readonly rings?: (lod: Lod) => BufferGeometry;
   /** Patron heart-feather (centred on its own origin, fits a sphere of radius 1), drawn unlit. */
   readonly heart?: BufferGeometry;
+  /** Patron: the flock's glow colour for the phase-two arena light, the dais top (height, radius) and the statue (rig frame). */
+  readonly arena?: { readonly colour: number; readonly floor: number; readonly radius: number; readonly statue: V3 };
   readonly fall: Fall;
   /** Topmost point of the visible geometry (m above the base). */
   readonly height: number;
@@ -1086,7 +1090,9 @@ function* patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Steps
         const a = -1.3 + (i / 8) * 2.6;
         k.card({ at: [side * (0.12 + Math.cos(a) * 0.17), 1.0 + Math.sin(a) * 0.17, 0.26], dir: [side * Math.cos(a), Math.sin(a), 0.15], face: [0, 0, 1], len: 0.06, wid: 0.05, cell: CARD.down, root: dark(0x3e4250), tip: dark(0x6a6e7e), segs: 2 });
       }
-      featherWing(k, { side, shoulder: [side * 0.27, 0.86, -0.04], span: 0.62, chord: 0.36, raise: -0.9, sweep: 0.15, open: 0.12, roll: 1.25, root, tip, covert: dark(0x666a7a), finish: plateFin, rows: d.rows, ragged: phase2, primaries: lod === 2 ? 4 : 7, secondaries: lod === 2 ? 4 : 8 });
+      // Phase two's second form: the folded wings rise and spread wide over the arena (gap-audit-3 gap 15).
+      const owlWing = phase2 ? { span: 0.95, chord: 0.42, raise: 0.72, sweep: -0.3, open: 0.95, roll: 0.3 } : { span: 0.62, chord: 0.36, raise: -0.9, sweep: 0.15, open: 0.12, roll: 1.25 };
+      featherWing(k, { side, shoulder: [side * 0.27, 0.86, -0.04], ...owlWing, root, tip, covert: dark(0x666a7a), finish: plateFin, rows: d.rows, ragged: phase2, primaries: lod === 2 ? 4 : 7, secondaries: lod === 2 ? 4 : 8 });
       limb(k, [side * 0.12, 0.12, 0.12], [side * 0.12, 0.05, 0.1], 0.04, 0.034, dark(0xb8bcc6), { tile: TILE.wood, size: 0.02 }, lod);
       if (lod < 2) talons(sm, m, [side * 0.12, 0.045, 0.11], 0.95, dark(0x8a8a90), f.gild, lod, side);
     }
@@ -1095,7 +1101,8 @@ function* patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Steps
   } else {
     for (const side of [1, -1] as const) {
       glowEye(k, [side * 0.064, 1.115, 0.414], [side * 0.6, 0.05, 0.8], 0.034, f.glow, glowK, seg(14, lod, 6));
-      featherWing(k, { side, shoulder: [side * 0.24, 0.9, -0.02], span: 0.95, chord: 0.46, raise: 0.38, sweep: -0.15, open: 0.62, roll: 0.55, root, tip: phase2 ? tip : mix(0x2a2a36, f.glow, 0.18), covert: dark(0x22222e), finish: phase2 ? plateFin : { gloss: 0.6, iri }, rows: d.rows, ragged: phase2, primaries: lod === 2 ? 5 : 9, secondaries: lod === 2 ? 5 : 10 });
+      const ravenWing = phase2 ? { span: 1.15, chord: 0.5, raise: 0.85, sweep: -0.35, open: 1, roll: 0.25 } : { span: 0.95, chord: 0.46, raise: 0.38, sweep: -0.15, open: 0.62, roll: 0.55 };
+      featherWing(k, { side, shoulder: [side * 0.24, 0.9, -0.02], ...ravenWing, root, tip: phase2 ? tip : mix(0x2a2a36, f.glow, 0.18), covert: dark(0x22222e), finish: phase2 ? plateFin : { gloss: 0.6, iri }, rows: d.rows, ragged: phase2, primaries: lod === 2 ? 5 : 9, secondaries: lod === 2 ? 5 : 10 });
       limb(k, [side * 0.12, 0.18, 0.1], [side * 0.12, 0.05, 0.1], 0.032, 0.026, dark(0x22222a), { tile: TILE.rings, size: 0.02, gloss: 0.4 }, lod);
       if (lod < 2) talons(sm, m, [side * 0.12, 0.045, 0.11], 1.0, dark(0x2a2a32), f.gild, lod, side);
     }
@@ -1112,9 +1119,9 @@ function* patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Steps
   // split along glowing seams in the flock colour.
   if (lod < 2) {
     const surf = new Field(WORLD_BODIES[owl ? 'greatOwl' : 'raven']()).only('back', 'breast').surface([0, 0.15, 0.02], [0, 1.0, 0.08]);
-    const plateTip = phase2 ? f.light : owl ? dark(0xc8ccd6) : mix(0x2a2a36, f.glow, 0.55);
+    const plateTip = phase2 ? f.glow : owl ? dark(0xc8ccd6) : mix(0x2a2a36, f.glow, 0.55);
     const plateRoot = owl ? dark(0x4e5262) : dark(0x16161e);
-    const plateFinish: Finish = { gloss: owl ? 0.2 : 0.6, iri, ...((phase2 || !owl) && { glow: phase2 ? STATE(2.2) : STATE(0.8) }) };
+    const plateFinish: Finish = { gloss: owl ? 0.2 : 0.6, iri, ...((phase2 || !owl) && { glow: phase2 ? STATE(1.3) : STATE(0.8) }) };
     const n = lod === 0 ? 1 : 0.6;
     // On this surface angle 0 is the bird's left: the breast is centred on -π/2, the back on +π/2.
     plates(k, surf, { t: [0.3, 0.82], a: [-Math.PI / 2 - 1.15, -Math.PI / 2 + 1.15], rows: Math.round(6 * n), cols: Math.round(7 * n), len: 0.13 / Math.sqrt(n), wid: 0.1 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 7, ...(phase2 && { cell: CARD.ragged }) });
@@ -1144,6 +1151,7 @@ interface Design {
   statue(lod: Lod, variant: number): Steps<BufferGeometry>;
   rings?: (lod: Lod) => BufferGeometry;
   heart?: BufferGeometry;
+  arena?: StructureBuild['arena'];
   fall: Fall;
   height: number;
 }
@@ -1160,7 +1168,7 @@ function design(type: StructureType, f: Flock, body: StructureBody, owl: boolean
     case 'nest':
       return { arch: (l, d) => shrineArch(f, l, d), statue: (l) => shrineStatue(f, l), rings: (l) => shrineRings(f, l), height: SHRINE.top + 1.6, fall: { to: [0, -3.4, 0], rot: [0, 0, 0], pivot: [0, 0, 0], time: 1.0 } };
     case 'patron':
-      return { arch: (l, d) => patronArch(f, owl, l, d), statue: (l, v) => patronStatue(f, owl, l, v === 1), heart: heartFeather(), height: PATRON.feet + 1.3 * PATRON.s, fall: { to: [0, -1.2, 1.6], rot: [0.45, 0, 0.12], pivot: [0, PATRON.feet, PATRON.perchZ], time: 2.2 } };
+      return { arch: (l, d) => patronArch(f, owl, l, d), statue: (l, v) => patronStatue(f, owl, l, v === 1), heart: heartFeather(), arena: { colour: f.glow, floor: PATRON.dais.reduce((y, [, h]) => y + h, 0), radius: PATRON.dais[PATRON.dais.length - 1]?.[0] ?? 0, statue: [0, PATRON.feet, PATRON.z] }, height: PATRON.feet + 1.3 * PATRON.s, fall: { to: [0, -1.2, 1.6], rot: [0.45, 0, 0.12], pivot: [0, PATRON.feet, PATRON.perchZ], time: 2.2 } };
   }
 }
 
@@ -1191,6 +1199,11 @@ export function buildStructure(type: StructureType, team: 'dawn' | 'dusk', colou
     return g;
   }
   return {
+    forgetArch(lod, damage) {
+      const key = lod * 4 + damage;
+      arches.get(key)?.dispose();
+      arches.delete(key);
+    },
     arch: (lod, damage) => runNow(archSteps(lod, damage)),
     statue: (lod, variant) => runNow(statueSteps(lod, variant)),
     archSteps,
@@ -1206,6 +1219,7 @@ export function buildStructure(type: StructureType, team: 'dawn' | 'dusk', colou
       },
     }),
     ...(d.heart && { heart: d.heart }),
+    ...(d.arena && { arena: d.arena }),
     fall: d.fall,
     height: d.height,
     dome: dome(body, Math.min(d.height, type === 'patron' ? 11 : d.height)),

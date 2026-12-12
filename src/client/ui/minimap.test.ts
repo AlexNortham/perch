@@ -5,8 +5,9 @@ import { shownTeamWorth, shownWorth } from './hud-model';
 import { UPDRAFT_CLAIM } from '../../sim/data/world';
 import { makeLine } from '../../sim/core/updrafts';
 import type { PlayerTeam } from '../../sim/core/contracts';
-import { TEAM_CSS } from './constants';
-import { cableMarks, mapMarks, ownedFronts, ownedRuns, timerFraction } from './minimap';
+import { CAMP_TIER_STYLE, TEAM_CSS } from './constants';
+import { LEGEND, pickupGlyph, shopGlyph } from './mapglyphs';
+import { cableMarks, campUp, mapMarks, ownedFronts, ownedRuns, timerFraction } from './minimap';
 
 const structure = (id: number, type: string): EntityView => ({ id, kind: 'structure', type, structure: { type } }) as unknown as EntityView;
 
@@ -58,5 +59,40 @@ describe('net worth on the top bar (D-EP-055)', () => {
     const view = { teams: { dawn: { netWorth: 100 }, dusk: { netWorth: 0 } }, heroes: [{ team: 'dawn' }, { team: 'dawn' }, { team: 'dusk' }] } as unknown as Pick<SimView, 'teams' | 'heroes'>;
     expect(shownTeamWorth(view, 'dawn')).toBe(100 + 2 * ECONOMY.startSeeds);
     expect(shownTeamWorth(view, 'dusk')).toBe(ECONOMY.startSeeds);
+  });
+});
+
+describe('Thicket camp marks (user request)', () => {
+  it('the three tiers differ in shape, size, colour and pips, and a camp is up when its spawn tick is unset or past', () => {
+    const t = [CAMP_TIER_STYLE[1], CAMP_TIER_STYLE[2], CAMP_TIER_STYLE[3]];
+    expect(new Set(t.map((x) => x.shape)).size).toBe(3);
+    expect(new Set(t.map((x) => x.colour)).size).toBe(3);
+    expect(t.map((x) => x.pips)).toEqual([1, 2, 3]);
+    expect(t[0]!.r).toBeLessThan(t[2]!.r);
+    expect(campUp(null, 100)).toBe(true);
+    expect(campUp(undefined, 100)).toBe(true);
+    expect(campUp(100, 100)).toBe(true);
+    expect(campUp(101, 100)).toBe(false);
+  });
+});
+
+describe('map glyphs and legend', () => {
+  it('each pickup kind has its own glyph, sprigs and crumbs have none, and shops map to roost, stall and den', () => {
+    const kinds = ['berry', 'rune', 'keepsake', 'egg', 'ember'] as const;
+    const ids = kinds.map((k) => pickupGlyph(k));
+    expect(new Set(ids).size).toBe(kinds.length);
+    expect(ids.every((g) => g !== null && !g.startsWith('camp'))).toBe(true);
+    expect(pickupGlyph('sprig')).toBeNull();
+    expect(pickupGlyph('crumb')).toBeNull();
+    expect(pickupGlyph('pod')).toBeNull();
+    expect(shopGlyph({ kind: 'roost' })).toBe('roost');
+    expect(shopGlyph({ kind: 'stall' })).toBe('stall');
+    expect(shopGlyph({ kind: 'stall', neutral: true })).toBe('den');
+  });
+
+  it('the legend names every glyph once', () => {
+    const ids = LEGEND.map((l) => l.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const g of ['berry', 'rune', 'keepsake', 'roost', 'stall', 'den', 'station', 'camp1', 'camp2', 'camp3'] as const) expect(ids).toContain(g);
   });
 });

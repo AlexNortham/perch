@@ -7,15 +7,20 @@
 export const DEGREES_PER_HALF_TURN = 180;
 const DEG = Math.PI / DEGREES_PER_HALF_TURN;
 
-/** GDD §3.2. */
+/** GDD §3.2; measured against the reference in docs/reference/movement-reference.md (D-PHYS-002). */
 export const GROUND = {
   accel: 50,
   /** Deceleration with no input. */
   decel: 40,
+  /**
+   * Faster than run speed with the input held along the motion (a dash's end, a landing), the excess bleeds off at this
+   * rate instead of `accel`: the reference sheds a dash's speed at about 25 m/s².
+   */
+  overspeedDecel: 25,
   /** Step-up height: stairs and kerbs need no jump. */
   stepUp: 0.45,
   maxSlope: 45 * DEG,
-  crouchSpeed: 3.5,
+  crouchSpeed: 4.8,
   /** Sprint ramps in over this long once out of combat (the bonus itself is the sprintSpeed stat). */
   sprintRampS: 0.5,
   sprintDelayS: 5,
@@ -38,6 +43,10 @@ export const AIR = {
   accel: 15,
   /** A 'land' movement event needs at least this much airtime (no event for kerbs). */
   landEventMinAirS: 0.1,
+  /** A touchdown at this downward speed or more is a 'hardLand' (about a 3.6 m drop), D-PHYS-003. */
+  hardLandSpeed: 12,
+  /** A ground jump this soon after landing, faster than run speed, is a 'bunnyHop' (the jump buffer makes it easy). */
+  hopWindowS: 0.1,
   /** GDD §9 Toboggan: Jump ends the toboggan mode with a hop this high, keeping its horizontal speed. */
   tobogganHopApex: 1.2,
 } as const;
@@ -46,9 +55,15 @@ export const AIR = {
 export const DASH = {
   groundDistance: 5.5,
   airDistance: 4.5,
+  /** Ground dash duration; the air dash has its own. */
   durationS: 0.2,
-  /** Exit speed = run speed + this. */
+  airDurationS: 0.2,
+  /** A dash leaves at least at run speed + this (ability dashes: exactly this, D-SYS-003). */
   exitBonus: 1,
+  /** Fraction of the ground dash's speed carried out of it (the excess then bleeds at GROUND.overspeedDecel). */
+  exitKeep: 1,
+  /** Fraction of the air dash's speed carried out of it (no drag in the air). */
+  airExitKeep: 0.75,
   lockoutS: 0.4,
   cost: 1,
   jumpWindowOpenS: 0.1,
@@ -69,7 +84,10 @@ export const SLIDE = {
   minSpeed: 5,
   boost: 2,
   maxStartSpeed: 10,
-  /** Flat-ground friction takes the slide down to crouch-walk speed in this long. */
+  /**
+   * A slide started at maxStartSpeed slows to crouch-walk speed in this long on flat ground. The friction is constant
+   * (D-PHYS-001), so a faster entry (a dash-jump landing, a mantle-glide) carries further.
+   */
   decayS: 1,
   /** Downhill slopes steeper than this add gravity along the slope. */
   minSlope: 8 * DEG,
@@ -77,6 +95,12 @@ export const SLIDE = {
   steerPerS: 45 * DEG,
   boostCooldownS: 1,
 } as const;
+
+/**
+ * Movement event thresholds for effects (D-PHYS-003): 'carryStart' once horizontal speed is above carryStartFactor ×
+ * run speed (sprint included), 'carryEnd' once it is back under carryEndFactor × run speed.
+ */
+export const MOVE_FX = { carryStartFactor: 1.25, carryEndFactor: 1.1 } as const;
 
 /** GDD §3.6. Heights are above the ground the hero last stood on (or its feet, if lower). */
 export const MANTLE = {
@@ -202,6 +226,10 @@ export const CONTROLLER = {
   stepMinWidth: 0.2,
   /** Cell size of the cached ground heights units move on (moveCharacter without a controller). */
   unitGroundCell: 0.25,
+  /** The unit ground cache is a fixed table of 2^this slots (about 1.9 MB with unitGroundTops), never a growing map. */
+  unitGroundSlotBits: 15,
+  /** Surfaces kept per cached column; a column with more (rare: stacked floors) is cast every time. */
+  unitGroundTops: 6,
   /**
    * A hero standing still on the ground ignores controller moves smaller than this (sum of |x|, |y|, |z|): Rapier's
    * contact tolerance moves the feet ~1e-4 m a tick, while one tick of free fall from rest is 3.5e-3 m.

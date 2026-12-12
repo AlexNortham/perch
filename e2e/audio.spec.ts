@@ -29,7 +29,7 @@ const setup = async (page: Page): Promise<void> => {
     const settings = (v: Partial<{ master: number; sfx: number; music: number }> = {}) => ({ volume: { master: 1, sfx: 1, music: 0, ...v } });
     const hero = (id: number, heroId: string, team: string) => ({ id, heroId, team });
     const ent = (id: number, kind: string, type: string, team: string, x: number, hp = 100) =>
-      ({ id, kind, type, team, pos: { x, y: 0, z: 0 }, hp, maxHp: 100 });
+      ({ id, kind, type, team, pos: { x, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, hp, maxHp: 100 });
     const viewOf = (over: Record<string, unknown> = {}) => ({
       tick: 0, seconds: 5, localHero: 1, over: false, winner: null,
       heroes: [hero(1, 'owl', 'dawn'), hero(2, 'kingfisher', 'dusk')],
@@ -298,6 +298,49 @@ const CASES: Record<string, string> = {
   previewHero: `a.previewHero('owl');`,
 };
 
+test.describe('movement sounds', () => {
+  const mv = (action: string) => `a.onEvents([{ type: 'movement', hero: 2, action: '${action}' }], v);`;
+  const frame = (vel: string) => `v.entities[1].vel = ${vel}; a.update({ curr: v, prev: v, alpha: 1, dt: 0.016 }, { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: -1 }, fovDeg: 90 });`;
+  const prep = `{ prep: (v) => { v.entities.forEach((e) => { e.flags = 0; e.seenBy = 3; }); } }`;
+  test('each technique has its own non-silent sound', async ({ page }) => {
+    test.setTimeout(120_000);
+    await setup(page);
+    const bed = await run(page, '', prep);
+    const sigs = new Set<number>([bed.sig]);
+    for (const action of ['jump', 'airJump', 'wallJump', 'dash', 'dashJump', 'airDash', 'downDash', 'slide', 'slideHop', 'mantle', 'mantleGlide', 'climbOn', 'climbOff', 'dashEnd', 'slideEnd', 'bunnyHop', 'hardLand', 'carryStart', 'carryEnd']) {
+      const r = await run(page, mv(action), prep);
+      expect(Math.sqrt(Math.max(0, r.rms ** 2 - bed.rms ** 2)), action).toBeGreaterThan(5e-4);
+      expect(sigs.has(r.sig), action + ' duplicates another sound').toBe(false);
+      sigs.add(r.sig);
+    }
+  });
+  test('speed and fall speed in the event scale the sound', async ({ page }) => {
+    await setup(page);
+    const bed = await run(page, '', prep);
+    const net = (r: Out) => Math.sqrt(Math.max(0, r.rms ** 2 - bed.rms ** 2));
+    const ev = (action: string, extra: string) => run(page, `a.onEvents([{ type: 'movement', hero: 2, action: '${action}', ${extra} }], v);`, prep);
+    expect(net(await ev('slideHop', 'speed: 36'))).toBeGreaterThan(net(await ev('slideHop', 'speed: 6')) * 1.3);
+    expect(net(await ev('hardLand', 'fallSpeed: 30'))).toBeGreaterThan(net(await ev('hardLand', 'fallSpeed: 12')));
+    const carry = await run(page, `a.onEvents([{ type: 'movement', hero: 1, action: 'carryStart' }], v); a.update({ curr: v, prev: v, alpha: 1, dt: 0.016 }, { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: -1 }, fovDeg: 90 });`, prep);
+    expect(carry.second).toBeGreaterThan(bed.second * 1.1); // the wind bed holds while the sim says the hero carries speed
+  });
+  test('a landing is heavier the faster the fall', async ({ page }) => {
+    await setup(page);
+    const bed = await run(page, '', prep);
+    const land = (fall: number) => run(page, `${frame(`{ x: 0, y: -${fall}, z: 0 }`)} a.onEvents([{ type: 'movement', hero: 2, action: 'land' }], v);`, prep);
+    const net = (r: Out) => Math.sqrt(Math.max(0, r.rms ** 2 - bed.rms ** 2));
+    const [soft, hard] = [await land(2), await land(24)];
+    expect(net(soft)).toBeGreaterThan(1e-4);
+    expect(net(hard)).toBeGreaterThan(net(soft) * 1.5);
+  });
+  test('the wind of speed rises with the local hero\'s speed and is silent at a walk', async ({ page }) => {
+    await setup(page);
+    const at = (x: number) => run(page, `v.entities[0].vel = { x: ${x}, y: 0, z: 0 }; a.update({ curr: v, prev: v, alpha: 1, dt: 0.016 }, { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: -1 }, fovDeg: 90 });`, prep);
+    const [walk, fast] = [await at(6), await at(35)];
+    expect(fast.second).toBeGreaterThan(walk.second * 1.5);
+  });
+});
+
 test.describe('announcer and barks', () => {
   const died = (victim: number, kind: string, type: string, team: string, credit: number | null) =>
     `{ type: 'entity.died', victim: ${victim}, victimKind: '${kind}', victimTeam: '${team}', victimType: '${type}', killer: ${credit}, creditHero: ${credit}, assisters: [], via: 'weapon', pos: { x: 8, y: 0, z: 0 } }`;
@@ -345,6 +388,7 @@ test.describe('announcer and barks', () => {
 
 test.describe('stage 4 cues', () => {
   test('each new cue is non-silent above the wind bed and all differ', async ({ page }) => {
+    test.setTimeout(120_000); // about 45 offline renders in one page
     await setup(page);
     await page.evaluate(() => {
       const E = (window as Loose).ev;

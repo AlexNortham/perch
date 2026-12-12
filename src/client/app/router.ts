@@ -60,7 +60,8 @@ export function parseScene(search: string): SceneRequest {
 export function matchConfig(setup: MatchSetup): SimConfig {
   const { seed, hero, team, difficulty, bots = 0 } = setup;
   const roster = humanRoster(seed, hero, { team, difficulty, bots });
-  return { seed, map: 'main', roster, options: { structures: true, waves: true, neutrals: false } };
+  // Every Stage 4 objective is on in Play (Thickets, Nests, Feeders, runes, the Egg, the Roc); it was off from W3.5 (hotfix).
+  return { seed, map: 'main', roster, options: { structures: true, waves: true, neutrals: true } };
 }
 
 /** The Practice Hub; `start` puts the player there instead of the spawn (Swap bird, D-EP-040). */
@@ -97,6 +98,7 @@ export function sceneConfig(req: SceneRequest): SimConfig {
 
 /**
  * Play and `?scene=match` have the 30 s pre-match and the zipline start (D-ARCH-035, D-ARCH-036). `?scene=lane` (the
- * browser suites' base start), the replay (the siege-proof Owl walks from the base) and `?zipline=0` start at 0:00 on foot.
+ * browser suites' base start), the replay (the siege-proof Owl walks from the base) and `?zipline=0` start at 0:00 on foot,
+ * without the neutral objectives (the suites measure walks, shops and sieges from the base).
  */
-export const onFoot = (c: SimConfig): SimConfig => ({ ...c, options: { ...c.options, laneStart: false, prematchS: 0 } });
+export const onFoot = (c: SimConfig): SimConfig => ({ ...c, options: { ...c.options, laneStart: false, prematchS: 0, neutrals: false } });

@@ -8,6 +8,8 @@ import { ARCHETYPE_LABEL, GRAPH, hex, PERCENT, TEAM_CSS, ULTIMATE_SLOT } from '.
 import { AP_COSTS } from '../../sim/data/abilities';
 import { CONCEDE_AFTER_SECONDS, TEAM_SIZE } from '../../sim/data/core';
 import { button, el } from './dom';
+import { shownWorth } from './hud-model';
+import { abilityIcon, itemIcon } from './icons';
 import { clock } from './model';
 
 /** Play is the full 6v6: the player and eleven bots (M3). */
@@ -33,6 +35,16 @@ export const menuScreen = (actions: AppActions, openOptions: () => void): HTMLEl
 function describeHero(box: HTMLElement, id: HeroId): void {
   const { def } = HEROES[id];
   box.replaceChildren();
+  // A large portrait of the hovered bird with its four ability icons (gap audit 3 #13).
+  const hero = el('pu-hero-big', 'div', box);
+  const bigFace = el('face', 'div', hero);
+  bigFace.append(portraitFace(id, 'dawn'));
+  const icons = el('icons', 'div', hero);
+  for (const a of def.abilities) {
+    const ic = el('ico', 'span', icons);
+    ic.innerHTML = abilityIcon(a);
+    ic.title = a.name;
+  }
   el('', 'h3', box, `${def.name}, ${ARCHETYPE_LABEL[def.archetype]}`);
   const w = def.weapon;
   const mag = def.stats.magazine;
@@ -77,7 +89,10 @@ export function heroSelectScreen(actions: AppActions, seed: number, mode: 'siege
         face.append(portraitFace(id, 'dawn'));
         el('', 'h2', loading, `Loading ${def.name}`);
         el('', 'p', loading, ARCHETYPE_LABEL[def.archetype]);
-        actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) });
+        const start = (): void => actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) });
+        // The card holds at least LOADING_MIN_MS in a Play pick; the Practice Hub and swap start at once.
+        if (mode === 'siege' && !swap) setTimeout(start, LOADING_MIN_MS);
+        else start();
       });
     } else {
       card.append(el('', 'em', undefined, 'Coming soon'));
@@ -119,6 +134,8 @@ export function pauseScreen(actions: AppActions, openOptions: () => void, second
   );
 }
 
+/** A Play pick shows its loading card at least this long before the match builds. */
+const LOADING_MIN_MS = 2000;
 const FLOCK: Readonly<Record<PlayerTeam, string>> = { dawn: 'Dawn Flock', dusk: 'Dusk Flock' };
 
 function netWorthGraph(t: MatchTelemetry): SVGElement {
@@ -155,23 +172,28 @@ export function endScreen(actions: AppActions, c: ScreenContext): HTMLElement {
     kids.push(el('pu-sub', 'p', undefined, `Match length ${clock(t.seconds)}   seed ${t.seed}`));
     const table = el('pu-endtable', 'table');
     const hr = el('', 'tr', table);
-    for (const h of ['Hero', 'K/D/A', 'Hero dmg', 'Structure dmg', 'Healing', 'LH/Deny', 'Pods', 'Beak %', 'Items bought']) el('', 'th', hr, h);
+    for (const h of ['Hero', 'K/D/A', 'Hero dmg', 'Structure dmg', 'Healing', 'Net worth', 'LH/Deny', 'Pods', 'Beak %', 'Items']) el('', 'th', hr, h);
     for (const h of t.heroes) {
       const tr = el(h.slot === me?.slot ? 'me' : '', 'tr', table);
       tr.style.setProperty('--team', TEAM_CSS[h.team]);
-      const items = h.itemsBought.map((b) => `${catalogueName(c.catalogue, b.item)} ${clock(b.s)}`).join(', ');
-      for (const v of [
-        `${HEROES[h.heroId].def.name} (${h.team === 'dawn' ? 'Dawn' : 'Dusk'})`,
+      const owned = ownedItems(h.itemsBought, h.itemsSold);
+      const cells: (string | HTMLElement)[] = [
+        heroCell(h.heroId, h.team, `${HEROES[h.heroId].def.name} (${h.team === 'dawn' ? 'Dawn' : 'Dusk'})`),
         `${h.kills}/${h.deaths}/${h.assists}`,
         Math.round(h.damageToHeroes).toLocaleString('en-GB'),
         Math.round(h.damageToStructures).toLocaleString('en-GB'),
         Math.round(h.healing).toLocaleString('en-GB'),
+        shownWorth(h.netWorth).toLocaleString('en-GB'),
         `${h.lastHits}/${h.denies}`,
         String(h.podsSecured),
         h.gunHits > 0 ? `${Math.round((h.beakShots / h.gunHits) * PERCENT)}%` : '0%',
-        items,
-      ])
-        el('', 'td', tr, v);
+        itemIcons(owned, c.catalogue),
+      ];
+      for (const v of cells) {
+        const td = el('', 'td', tr);
+        if (typeof v === 'string') td.textContent = v;
+        else td.append(v);
+      }
     }
     kids.push(table, netWorthGraph(t));
   }
@@ -181,4 +203,33 @@ export function endScreen(actions: AppActions, c: ScreenContext): HTMLElement {
   return screen('pu-select pu-end', ...kids);
 }
 
-const catalogueName = (items: readonly ItemDef[], id: string): string => items.find((i) => i.id === id)?.name ?? id;
+/** What a bird ended with: every purchase minus a sale of the same item (oldest sale cancels the oldest copy). */
+export function ownedItems(bought: readonly { item: string }[], sold: readonly { item: string }[]): string[] {
+  const out = bought.map((b) => b.item);
+  for (const s of sold) {
+    const i = out.indexOf(s.item);
+    if (i >= 0) out.splice(i, 1);
+  }
+  return out;
+}
+
+const heroCell = (hero: HeroId, team: PlayerTeam, label: string): HTMLElement => {
+  const box = el('pu-endhero', 'span');
+  const face = el('pu-endface', 'span', box);
+  face.append(portraitFace(hero, team));
+  el('', 'b', box, label);
+  return box;
+};
+
+const itemIcons = (ids: readonly string[], catalogue: readonly ItemDef[]): HTMLElement => {
+  const box = el('pu-enditems', 'span');
+  for (const id of ids) {
+    const def = catalogue.find((i) => i.id === id);
+    const ic = el('ico', 'span', box);
+    if (def) {
+      ic.innerHTML = itemIcon(def);
+      ic.title = def.name;
+    }
+  }
+  return box;
+};

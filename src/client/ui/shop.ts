@@ -6,9 +6,12 @@
 import type { ItemCategory, ItemDef, SimView } from '../../sim/core/contracts';
 import type { AppActions } from '../app/contracts';
 import { BUILDS } from '../../sim/data/builds';
-import { BASE_ITEM_SLOTS, ITEM_CATEGORY_CSS, ITEM_TIERS, MAX_FLEX_SLOTS } from './constants';
+import { PERCENT, TENTH, BASE_ITEM_SLOTS, ITEM_CATEGORY_CSS, ITEM_TIERS, MAX_FLEX_SLOTS } from './constants';
 import { button, el, text } from './dom';
-import { recommendedRows, shownWorth } from './hud-model';
+import { nextQueued, recommendedRows, shownWorth, statSheet } from './hud-model';
+import { portraitFace } from './portraits';
+import { HEROES } from '../../sim/heroes/registry';
+import { HERO_IDS } from '../../sim/core/contracts';
 import { itemIcon } from './icons';
 import { quoteItem, refundSeconds } from './model';
 
@@ -17,11 +20,16 @@ const CATEGORIES: readonly { id: ItemCategory; label: string }[] = [
   { id: 'plumage', label: 'Plumage' },
   { id: 'song', label: 'Song' },
 ];
+/** The purchase toast stays up this long (view seconds); the queue buys at most once per this many ticks. */
+const TOAST_S = 2.5;
+const AUTO_BUY_GAP_TICKS = 15;
 const REC_CSS = '#f2d46b';
 const FLEX_UNLOCKS = ['first enemy Hawk', 'second enemy Hawk', 'first enemy Heron', 'first enemy Shrine'] as const;
 
 export interface Shop {
   readonly root: HTMLElement;
+  /** A purchase toast that shows in play, with the shop closed; the UI mounts it. */
+  readonly toast: HTMLElement;
   open(): void;
   close(release?: boolean): void;
   isOpen(): boolean;
@@ -44,7 +52,21 @@ export function createShop(actions: AppActions): Shop {
   tabs.setAttribute('role', 'tablist');
   const cols = el('pu-shop-cols', 'div', main);
   const side = el('pu-shop-side', 'div', body);
+  const birdBox = el('pu-shop-bird', 'div', side);
+  const sheetBox = el('pu-shop-sheet', 'div', side);
   const tip = el('pu-shop-tip', 'div', side);
+  const queueTitle = el('', 'h3', side, 'Buy queue');
+  const queueBox = el('pu-shop-queue', 'div', side);
+  const toast = el('pu-toast', 'div');
+  toast.style.display = 'none';
+  toast.setAttribute('role', 'status');
+  let toastUntil = 0;
+  let queue: string[] = [];
+  let queueSig = '';
+  let ownedBefore: Set<string> | null = null;
+  let lastAutoBuy = -Infinity;
+  let sheetSig = '';
+  let browseHero = '';
   const invTitle = el('', 'h3', side);
   const slotsBox = el('pu-shop-slots', 'div', side);
   head.append(button('Close (B)', () => api.close(true), 'pu-btn pu-quiet'));
@@ -85,7 +107,12 @@ export function createShop(actions: AppActions): Shop {
     el('nm', 'b', card, def.name);
     const price = el('price', 'span', card);
     const tag = el('tag', 'em', card);
-    card.addEventListener('click', () => {
+    card.addEventListener('click', (e) => {
+      if (e.shiftKey) {
+        // Shift+click queues the item: it is bought on the next visit to a shop zone with enough Seeds.
+        queue = queue.includes(def.id) ? queue.filter((x) => x !== def.id) : [...queue, def.id];
+        return;
+      }
       const q = last && quote(def, last);
       if (q?.canBuy) actions.submit({ buy: def.id });
     });
@@ -104,6 +131,14 @@ export function createShop(actions: AppActions): Shop {
     if (!recPanel) return;
     for (const list of cards.values()) for (const c of list.filter((x) => recPanel?.contains(x.card))) list.splice(list.indexOf(c), 1);
     recPanel.replaceChildren();
+    const pick = el('pu-shop-browse', 'label', recPanel, 'Browse builds: ');
+    const sel = el('', 'select', pick);
+    for (const id of HERO_IDS) if (HEROES[id].implemented) sel.append(new Option(HEROES[id].def.name, id, false, id === heroId));
+    sel.value = heroId;
+    sel.addEventListener('change', () => {
+      browseHero = sel.value;
+      buildRecommended(sel.value);
+    });
     const build = BUILDS.builds[heroId as keyof typeof BUILDS.builds];
     const rows = recommendedRows(build, catalogue);
     if (rows.length === 0) el('pu-shop-empty', 'p', recPanel, 'No recommended build for this bird yet.');
@@ -174,6 +209,7 @@ export function createShop(actions: AppActions): Shop {
 
   const api: Shop = {
     root,
+    toast,
     open() {
       root.hidden = false;
     },
@@ -189,8 +225,32 @@ export function createShop(actions: AppActions): Shop {
     },
     update(view) {
       last = view;
-      if (root.hidden) return;
       const me = view.heroes.find((h) => h.id === view.localHero);
+      if (me) {
+        // Purchase toast and buy queue work with the shop closed.
+        const ownedNow = new Set(me.items.map((o) => o.item));
+        if (ownedBefore) {
+          for (const id of ownedNow)
+            if (!ownedBefore.has(id)) {
+              toast.textContent = `Bought ${catalogue.find((d) => d.id === id)?.name ?? id}`;
+              toastUntil = view.seconds + TOAST_S;
+            }
+        }
+        ownedBefore = ownedNow;
+        queue = queue.filter((id) => !ownedNow.has(id));
+        if (view.tick - lastAutoBuy > AUTO_BUY_GAP_TICKS) {
+          const id = nextQueued(queue, (x) => {
+            const d = catalogue.find((c) => c.id === x);
+            return d !== undefined && quote(d, view).canBuy;
+          });
+          if (id !== null) {
+            lastAutoBuy = view.tick;
+            actions.submit({ buy: id });
+          }
+        }
+        toast.style.display = view.seconds < toastUntil ? '' : 'none';
+      }
+      if (root.hidden) return;
       if (!me) return;
       const team = view.teams[me.team];
       wallet.textContent = `Wallet ${me.seeds.toLocaleString('en-GB')} Seeds   Net worth ${shownWorth(me.netWorth).toLocaleString('en-GB')}`;
@@ -199,6 +259,7 @@ export function createShop(actions: AppActions): Shop {
       banner.classList.toggle('away', !inZone);
       if (recHero !== me.heroId) {
         recHero = me.heroId;
+        browseHero = me.heroId;
         buildRecommended(me.heroId);
       }
       for (const def of catalogue) {
@@ -219,6 +280,38 @@ export function createShop(actions: AppActions): Shop {
       if (tipSig !== lastTip) {
         lastTip = tipSig;
         tip.replaceChildren(...lines.map((l, i) => el(i === 0 ? 'hd' : '', 'p', undefined, l)));
+      }
+      const qs = queue.join(',');
+      if (qs !== queueSig) {
+        queueSig = qs;
+        queueBox.replaceChildren();
+        queueTitle.hidden = queue.length === 0;
+        for (const id of queue) {
+          const d = catalogue.find((c) => c.id === id);
+          const row = el('row', 'div', queueBox);
+          el('', 'span', row, d?.name ?? id);
+          const rm = el('', 'button', row, 'x');
+          rm.type = 'button';
+          rm.setAttribute('aria-label', `Remove ${d?.name ?? id} from the queue`);
+          rm.addEventListener('click', () => void (queue = queue.filter((x) => x !== id)));
+        }
+      }
+      // The bird and its stat sheet.
+      const ownedDefs = me.items.flatMap((o) => catalogue.find((c) => c.id === o.item) ?? []);
+      const ssig = `${me.heroId}|${me.items.map((o) => o.item).join(',')}`;
+      if (ssig !== sheetSig) {
+        sheetSig = ssig;
+        birdBox.replaceChildren();
+        const face = el('face', 'span', birdBox);
+        face.append(portraitFace(me.heroId, me.team));
+        el('', 'b', birdBox, `${HEROES[me.heroId].def.name}  Lv ${me.level}`);
+        sheetBox.replaceChildren();
+        for (const r of statSheet(me.heroId, ownedDefs)) {
+          const f = (v: number): string => (r.percent ? `${Math.round(v * PERCENT)}%` : String(Math.round(v * TENTH) / TENTH));
+          const row = el(r.value > r.base ? 'row up' : 'row', 'div', sheetBox);
+          el('', 'span', row, r.label);
+          el('', 'b', row, f(r.value));
+        }
       }
       invTitle.textContent = `Inventory ${me.items.length} / ${BASE_ITEM_SLOTS + team.flexSlots}`;
       const sig = `${team.flexSlots}|${me.items.map((o) => `${o.item}:${refundSeconds(o.fullRefundUntil, view.tick)}`).join(',')}`;
@@ -246,5 +339,6 @@ export function createShop(actions: AppActions): Shop {
     },
   };
   void text;
+  void browseHero;
   return api;
 }

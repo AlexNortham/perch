@@ -248,16 +248,46 @@ export interface HeroRespawnedEvent {
   readonly revived?: boolean;
 }
 
+/**
+ * One action per movement technique (W11, D-PHYS-003). Every hero action carries `dir` and `speed` (MovementEvent).
+ * Since W11 a jump out of a slide is 'slideHop', a jump on landing that keeps speed is 'bunnyHop', an airborne dash is
+ * 'airDash' and a touchdown at AIR.hardLandSpeed or more is 'hardLand'; each was 'jump', 'jump', 'dash' and 'land'.
+ */
 export type MovementAction =
+  /** A ground or coyote jump. */
   | 'jump'
+  /** The once-per-airtime jump in the air (1 pip). */
   | 'airJump'
+  /** A push off a near-vertical wall; `dir` is the push direction. */
   | 'wallJump'
+  /** Two crouch taps in the air: straight down at DASH.down.speed. */
   | 'downDash'
+  /** A mantle that ends in a slide (crouch held). */
   | 'mantleGlide'
+  /** Jump in the dash-jump window of a ground dash (2 pips in all). */
   | 'dashJump'
+  /** A ground dash started. */
   | 'dash'
+  /** An airborne dash started; `dir` may point up or down (W11). */
+  | 'airDash'
+  /** A dash (ground or air) ran its full length; `speed` is what the hero carries out of it (W11). */
+  | 'dashEnd'
+  /** Touchdown; `fallSpeed` is the downward speed it ended (W11). */
   | 'land'
+  /** Touchdown at AIR.hardLandSpeed or faster (instead of 'land'); `fallSpeed` as for 'land' (W11). */
+  | 'hardLand'
+  /** A slide started. */
   | 'slide'
+  /** A slide ended (crouch released, too slow, a jump, a wall); `speed` is the speed it ended at (W11). */
+  | 'slideEnd'
+  /** A jump out of a slide, keeping the slide's speed (instead of 'jump', W11). */
+  | 'slideHop'
+  /** A jump within AIR.hopWindowS of landing that keeps speed above run speed (instead of 'jump', W11). */
+  | 'bunnyHop'
+  /** Horizontal speed rose above MOVE_FX.carryStartFactor × run speed: speed lines on (W11). */
+  | 'carryStart'
+  /** Horizontal speed fell back below it, or the hero stopped moving freely: speed lines off (W11). */
+  | 'carryEnd'
   | 'mantle'
   | 'updraftOn'
   | 'updraftOff'
@@ -279,6 +309,14 @@ export interface MovementEvent {
   readonly type: 'movement';
   readonly hero: EntityId;
   readonly action: MovementAction;
+  /** Horizontal unit direction of the move (W11). Physics sets it on every hero action but 'displaced' and 'teleport'. */
+  readonly dir?: Vec3;
+  /** Horizontal speed in m/s just after the action (W11); set alongside `dir`. */
+  readonly speed?: number;
+  /** Vertical speed in m/s just after the action, up positive (W11): launch speed for jumps, 0 on landing. */
+  readonly vy?: number;
+  /** 'land' and 'hardLand': the downward speed in m/s at touchdown (W11). */
+  readonly fallSpeed?: number;
   /**
    * Set when the move turned the hero (a teleport with face 'target'). Core re-latches yaw from the command every
    * tick, so the hero's controller adopts it: the client's input (src/client/app does this) and sim/ai for bots.

@@ -4119,6 +4119,20 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Interface requests:** Architect, only if WP-I needs it: a recoil field in the weapon data.
 **Next:** the EP routes the eight packages (§4 of the audit).
 
+### Hotfix · Technical Architect · no jungle camps in Play · 12/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 83474bf. D-ARCH-038.
+- **Cause (app layer):** `matchConfig` had `neutrals: false` since W3.5, so Play had no Thicket camps, Nests,
+  Feeders, Berries, runes, Egg or Roc.
+- **Ruled out:** the sim and its pre-match clock (with neutrals on: 9 camps at 2:30, 21 at 5:30, 25 at 8:20, runes,
+  Nests and Feeders on time); vision; the creature models (they render without errors).
+- **Fix:** Play sets `neutrals: true`. The on-foot test starts keep them off.
+- **Tests:** `app.test.ts` steps a Play config through every objective's first time (camps 2/5/8 min, runes 5, Feeders 8,
+  the Egg 10, the Roc 20), pre-match included. `e2e/camps.spec.ts`: beetles in the view at 2:40, no page errors, 1/1.
+**Verified:**
+- `npm run check -- --release`: typecheck, lint and test (1,562) PASS.
+- perf FAILED: every timing test, while about 30 node processes loaded the machine (the world "without" baseline
+  read 0.041 ms against 0.001 quiet). None of those tests uses the Play config, the only code this changes.
+- sim and e2e by hand: sim PASS (3 min, 12 bots); **e2e 116 passed, 0 failed**, including `camps.spec`.
 ### D-AUDIO-005 · 12/12/2026 — Announcer and barks are formant-synthesised text, not speech engine or samples
 **Decision:** `data/voice.ts` turns a line of text into syllables (a sawtooth through two vowel formants, plus a noise burst for hard consonants). `data/announcer.ts` holds 19 match lines (first blood, towers, Egg taken/delivered by side, Roc woke/felled, Embers, runes, victory, defeat) voiced low and flat, one at a time, ducking music to 60% while it speaks. `data/barks.ts` gives each of the 24 birds ready, kill and ultimate lines on its own timbre, played after its call. Guns gained a per-family body layer (thump and room tail); hits, kill confirm and heavy melee gained low weight.
 **Why:** closeness to the reference game (D-EP-054) within D-EP-002: original, generated, deterministic, testable offline. The speech API would vary by browser and could not be tested.
@@ -4173,3 +4187,83 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 riding units; `core/updrafts.ts` is a pure helper the client may import (ARCHITECTURE §5).
 **Queued for me after this merge (EP, user):** fledgling types with a healer, and the range gate on lane structures.
 Not started.
+### W11 · Technical Artist · WP-L Animation and the Patron (gap-audit-3 gaps 10, 15) · 12/12/2026
+**Done (branch `worktree-agent-ae2834bbf29365e8d` from `integrate/w5` 83474bf):** a1350eb, f2b823e, 8a7156c.
+- **Gap 10, poses:** run lean 0.10 → 0.22 rad (sprint 0.22 → 0.36), shot kick 4 → 6.5 cm with a 0.2 rad climb and
+  the chest giving, hit flinch −0.30 → −0.42 rad over 0.26 s plus a head snap back (0.4 rad). New
+  `rigs/poses.test.ts` (16 tests, four body plans): run and sprint lean, kick back and up then settle, flinch and
+  recover, death fall to the side and down. I tried a
+  sideways hit jolt and dropped it: it pulled the support wing 3–8 cm off the fore-end on 13 birds (D-EP-035).
+- **Gap 10, the gun from the player camera:** the player frame (`tests/anim/frame.ts`, a small change to the shared
+  pose tool) now reports how much of the gun is seen (depth-tested) and how much stands clear of the bird's
+  silhouette. All 24 birds firing: 36–95 % of each gun is drawn, so none is hidden, but only 0–19 % is clear. The gun
+  sits end-on against the flank in the body's colours, because the rig puts the muzzle on the sim's muzzle point
+  (right 0.20–0.50 m), which is inside the capsule for 18 of 24 birds. With the new `muzzle=right,up,forward`
+  what-if (page only), right = capsule radius + 0.15 and forward + 0.15 holds the gun out to the right of the body,
+  wings on its grips, like the reference (checked on Shrike, Owl, Kiwi, Pelican and Hummingbird). Raising the trigger
+  elbow instead made the hold read, but not the gun, so I reverted it.
+- **Gap 15, the Patron:** captured first in a real match: seed 1, `?scene=match&t=1786`. The Dawn Patron enters
+  phase two at 29:39 with the idle human 12.5 m away, so the named "ELDER RAVEN" bar shows. Phase two now:
+  - both Patrons raise and spread their wings (the second form)
+  - the breast plates glow in the flock colour instead of near-white
+  - scale 1.05 → 1.1
+  - an arena light in the flock colour: a pool on the dais top and a column of light around the statue. It is
+    unlit additive, because the renderer has no point lights. It eases in through the transition and pulses with
+    the heart.
+
+  Art rubric 3 against V5 `t2280`: the reference's second form floats in a lit hall; ours rises in a column of light.
+  Frames in `out/art/wpl/` (git-ignored): `p2-match-15m.png`, `p2-match-player.png`, `dawn-p2-15m-b.png`,
+  `dusk-p2-15m-b.png`, `owl-p1-15m.png`, and `crop/` and `wide/` for the guns.
+
+**Interface requests (EP):**
+- **Muzzle points for gap 10.** Owner: `src/sim/data/heroes/**` (WP-N or the Architect). Set `body.muzzle.right` to
+  capsule radius + 0.15 and `forward` to its current value + 0.15 for the 24 birds. This moves the shot origin, so
+  expect more peeking round right-hand corners, and the determinism and siege hashes will change. The rig and the
+  muzzle test follow the data with no further art change.
+- **The bar at range (WP-K).** The contextual bar shows only within 40 m, but the replay's Owl shoots the heart from
+  43.8 m, so the replay never shows it. The reference shows the boss bar across the arena.
+
+**Verified:** `npm run check`: typecheck, lint and test PASS. Perf FAILS only on the sim timing budgets, which swing with machine load: objectives 0.38, then 0.55 ms against 0.3, and the world step 0.74 against 0.5 when run alone. This branch changes no file under `src/sim`. Targeted runs: models, rigs and anim 193/193, structures 12/12, world skins and creatures pass. Checked in game: seed 1 match at 29:52 (phase two, named bar), sandbox Patrons at 15 m, and player-camera frames of all 24 birds firing.
+**Notes:** `?scene=replay` ignores `t` and runs to the result. `npm run shots` times out at 60 s, which is too short
+for `t` ≥ about 1,000 s on a busy machine, so I used a git-ignored copy with a longer timeout. The recoil pose keeps
+its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/constants.ts`.
+### W10 · Balance & Data · side balance check · 12/12/2026
+**Question (EP):** is the release matches' Dawn 14, Dusk 6 split real?
+**Answer: no.** On 21137d1, 100 fresh seeds (21–120) with normal bots and `npm run sim`, 3 wide (130 min):
+- Dawn 47, Dusk 48, and 5 undecided at 60:00.
+- Dawn win rate 49.5%, 95% CI 39.6–59.4%, exact two-sided p 1.0.
+- With the release's 20 seeds added: 61 of 115 decided, 53% (44–62%).
+**Per side, all within noise:**
+- First Hawk taken by Dawn in 55 of 100 matches, first Heron in 56. Median first Hawk 12.8 against 13.8 min.
+- Net worth Dawn − Dusk at 10:00: +1.7k ± 1.8k.
+- Roc 70 against 59, Eggs delivered 203 against 173, kills 19.1 against 17.8 a match.
+- These move together (a flock ahead takes more of everything), and none of them shows in the win rate.
+**Two small mirror inconsistencies in bot code (Bot AI's), left as they are:**
+- `lanePoint` puts each flock on its own right of the lane, which on a z-mirrored map is opposite sides in x.
+- The siege fan in `siegeStand` tries +k before −k for both flocks, so their Shrine and Patron stands aren't mirror images.
+- A fix is the flock-independent offset for both and a mirrored fan order for Dusk, with a mirror test on lane and siege stands.
+**Also seen:** 5 of 100 matches went undecided at 60:00 (WP-A2's target is every match decided, none over 50 min).
+**Blocked:** nothing.
+### W11 · Rendering & VFX · soak heap climb and render distance · 12/12/2026
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 21137d1. D-RENDER-021 and D-RENDER-022.
+- **Heap climb (0.65 MB/min):** structure damage-stage arches were cached for the whole match (f96733b, in the
+  Technical Artist's rig and loader). The unit ground cache grew with every cell crossed (53ab370, in the Character
+  Controller's physics; the sim hash is unchanged).
+  - Soak, 30 minutes, least squares: 0.17 MB/min (≤ 0.2, the new gate in `tools/soak.ts`). Frame p95 ×1.39,
+    0 page errors.
+  - `structures.test.ts` checks that an unshown stage is freed; `src/sim/physics` 72 tests pass.
+- **Render distance:** the renderer draws heroes and fledglings a full lane away (`render/distance.test.ts`; a 3v3
+  at 160 m reads at 1.84× its background). Enemies vanish past about 40 m because of the sim's vision:
+  - VISION is hero 40 m, fledgling 20 m, structure 30 m.
+  - Measured: enemy heroes seen 71 % at 20–40 m, 28 % at 40–60 m, about 0 % beyond 100 m.
+  - The reference shows them down the whole lane. Routed to the EP.
+**Interface requests:** a sight-range decision (gameplay). **Blocked:** nothing.
+
+### W11 · Rendering & VFX · world health bars · 12/12/2026
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 8a9aff2. D-RENDER-023.
+- **Bars:** fledglings in the flock colour, Thicket creatures neutral, the Roc larger, and other heroes with a
+  shield segment, a level badge and the name in the friend-or-foe colour. Fog-of-war filtered, culled off screen and
+  behind the camera, fading with distance. One instanced draw call.
+- **On screen:** at 5:00 in the Hedgerow lane, two allied heroes (Owl 5, Hornbill 4) and the fledglings show their
+  bars. At the Thicket camp at (−65, −22), the beetles carry neutral bars (`?renderReveal`).
+- **Tests:** `render/bars.test.ts` (6) covers the kinds, colours, names, fog of war, culling, fade and the shield share.
