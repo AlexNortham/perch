@@ -66,16 +66,17 @@ export const EMITTERS = {
    */
   converge: [{ shape: 'ring', count: 1, speed: 0, spread: 0, s0: 1, s1: 0.1, life: 1 }],
   /**
-   * A ring hidden for the first half of its life, then opening to `size` metres: a pulse that arrives later. Its
-   * scale is negative until then, so the one-sided ring faces away; fire it with axis 'up', seen from above. It shows
-   * at half its life (life 2 shows at 1 s).
+   * Debris that bursts out of the ground about `size` seconds later (0.55–1 × size), within about `size` metres of
+   * its site: fired down into the floor (negative speed along the default 'up' axis), which hides it until it turns
+   * and comes back up. Fire it at a ground site.
    */
-  wave: [{ shape: 'ring', count: 1, speed: 0, spread: 0, s0: -1, s1: 1, life: 1 }],
+  erupt: [{ shape: 'sphere', count: 8, speed: -3, spread: 0.2, s0: 0.12, s1: 0.3, life: 1.6, gravity: -6, scatter: 1, ink: 'core' }],
   /**
-   * Debris that bursts out of the ground about `size` seconds later (0.55–1 × size): fire it with axis 'down' at a
-   * ground site; the floor hides it until it turns and comes back up.
+   * A ring that bursts up out of the ground about `size` seconds later (0.6–1 × size), already about 3 × size m
+   * across, and opens as it lifts: the blast of a delayed burst (`reach` sizes it to the ability's area). Like
+   * erupt, at a ground site with the default axis (a one-sided ring faces up, seen from above).
    */
-  erupt: [{ shape: 'sphere', count: 8, speed: 3, spread: 0.2, s0: 0.12, s1: 0.3, life: 1.6, gravity: -6, scatter: 0.4, ink: 'core' }],
+  upheave: [{ shape: 'ring', count: 1, speed: -1.5, spread: 0, s0: 0.4, s1: 5.6, life: 1.6, gravity: -3, ink: 'core' }],
 } as const satisfies Record<string, readonly EmitterPart[]>;
 export type EmitterName = keyof typeof EMITTERS;
 
