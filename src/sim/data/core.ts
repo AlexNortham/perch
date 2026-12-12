@@ -54,7 +54,7 @@ export const CAMERA = {
   /** Boom length behind the pivot for a hero of `referenceHeight`; scaled by height, clamped to boomMin..boomMax. */
   boom: 3.2,
   referenceHeight: 1.8,
-  boomMin: 2.6,
+  boomMin: 3.2,
   boomMax: 4.0,
   /** Shoulder offset applied at the pivot: right (left after a swap) and up. */
   shoulderRight: 0.75,
