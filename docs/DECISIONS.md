@@ -3069,3 +3069,15 @@ After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–
   §10.7 projectile line, which made shots too faint to see in Release 2.
 **Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
 play is how often birds fight and kill, and how shooting feels.
+
+### D-ARCH-038 · 12/12/2026 — Play has the neutral objectives (hotfix)
+**Decision:** `matchConfig` (Play, and through it the zipline-start matches) sets `neutrals: true`, so Thicket camps,
+Nests, Feeders, Berries, runes, the Egg and the Roc spawn in Play. `onFoot` (`?scene=lane`, the replay, `?zipline=0`)
+sets `neutrals: false`, because those suites measure walks, shops and sieges from the base. `__perch.state.creatures`
+counts the neutral units in the view, by type, for e2e.
+**Why:** the user saw no jungle camps in the release. The cause was not the pre-match clock, the vision eye grid or
+the creature models: with neutrals on, every objective appears at its first time and renders without errors.
+`matchConfig` had carried `neutrals: false` since W3.5, from before the Stage 4 objectives existed. Headless matches
+(the CLI, release matches, the Build Lab) default neutrals to on, so every sim measure had them while Play never did.
+Two tests now cover it: a Play config steps through every objective's first time, pre-match included
+(`app.test.ts`), and `e2e/camps.spec.ts` checks beetles in the view at 2:40 with no page errors.

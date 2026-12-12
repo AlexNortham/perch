@@ -4118,3 +4118,14 @@ and V6 frames re-read, including V6's end scoreboard. Telemetry: the 20 WP-A2 ac
 machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Interface requests:** Architect, only if WP-I needs it: a recoil field in the weapon data.
 **Next:** the EP routes the eight packages (§4 of the audit).
+
+### Hotfix · Technical Architect · no jungle camps in Play · 12/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 83474bf. D-ARCH-038.
+- **Cause (app layer):** `matchConfig` had `neutrals: false` since W3.5, so Play had no Thicket camps, Nests,
+  Feeders, Berries, runes, Egg or Roc.
+- **Ruled out:** the sim and its pre-match clock (with neutrals on: 9 camps at 2:30, 21 at 5:30, 25 at 8:20, runes,
+  Nests and Feeders on time); vision; the creature models (they render without errors).
+- **Fix:** Play sets `neutrals: true`. The on-foot test starts keep them off.
+- **Tests:** `app.test.ts` steps a Play config through every objective's first time (camps 2/5/8 min, runes 5, Feeders 8,
+  the Egg 10, the Roc 20), pre-match included. `e2e/camps.spec.ts`: beetles in the view at 2:40, no page errors, 1/1.
+**Verified:** RELEASE_CHECK.
