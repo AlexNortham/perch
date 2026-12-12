@@ -355,6 +355,11 @@ export class ModelLoader {
     return null;
   }
 
+  /** Drop a built piece from the cache (its owner disposes it); asking for it again builds it again. */
+  forget(key: string): void {
+    this.done.delete(key);
+  }
+
   /** Build a piece ahead of need, after everything wanted now. */
   prewarm(key: string, make: PieceMake<unknown>): void {
     if (!this.sliced || this.done.has(key) || this.now.has(key)) return;
