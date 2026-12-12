@@ -41,8 +41,17 @@ export function gun(hero: string, n = 0): Voice {
         tone(c, out, t + 0.005, { f: 260 * p * (n % 2 ? 1.12 : 1), f2: 120 * p, dur: 0.09 + tail, type: 'square', g: 0.2 });
         break;
     }
+    // Body layer under the signature: a low thump that drops in pitch, and a short low-passed tail like a room.
+    const [thump, weight, room] = BODY[recipe];
+    tone(c, out, t, { f: thump / Math.sqrt(p), f2: thump / 3, dur: 0.07 + tail / 2, g: weight });
+    hiss(c, out, t + 0.01, { f: 900, f2: 250, dur: room + tail, g: weight * 0.5, type: 'lowpass' });
   };
 }
+
+/** Per recipe: [thump Hz, thump gain, room tail seconds]. Heavier families get more body. */
+const BODY: Record<Recipe, readonly [number, number, number]> = {
+  reed: [170, 0.25, 0.1], blunder: [80, 0.55, 0.3], rattle: [220, 0.14, 0.05], sling: [140, 0.28, 0.12], bone: [160, 0.32, 0.08],
+};
 
 // ---- Hero calls: [wave, f0, f1, repeats, gap, dur, gain] ----
 const CALLS: Record<HeroId, readonly [OscillatorType, number, number, number, number, number, number]> = {

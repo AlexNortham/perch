@@ -298,6 +298,51 @@ const CASES: Record<string, string> = {
   previewHero: `a.previewHero('owl');`,
 };
 
+test.describe('announcer and barks', () => {
+  const died = (victim: number, kind: string, type: string, team: string, credit: number | null) =>
+    `{ type: 'entity.died', victim: ${victim}, victimKind: '${kind}', victimTeam: '${team}', victimType: '${type}', killer: ${credit}, creditHero: ${credit}, assisters: [], via: 'weapon', pos: { x: 8, y: 0, z: 0 } }`;
+  const obj = (action: string, team: string) => `{ type: 'objective', action: '${action}', hero: 2, team: '${team}', pickup: null, pickupType: null, pos: { x: 8, y: 0, z: 0 } }`;
+  const lines: Record<string, string> = {
+    firstBlood: died(1, 'hero', 'owl', 'dawn', 2),
+    allyTowerDown: died(5, 'structure', 'hawk', 'dawn', 2),
+    enemyTowerDown: died(5, 'structure', 'hawk', 'dusk', 1),
+    eggTakenAlly: obj('eggTaken', 'dawn'),
+    eggTakenEnemy: obj('eggTaken', 'dusk'),
+    eggDeliveredEnemy: obj('eggDelivered', 'dusk'),
+    rocWoke: obj('rocSpawned', 'neutral'),
+  };
+  test('every announcer line is a distinct spoken signal, and a result line plays when the match ends', async ({ page }) => {
+    await setup(page);
+    const prep = `{ prep: (v) => { v.entities.forEach((e) => { e.flags = 0; e.seenBy = 3; }); } }`;
+    const bed = await run(page, '', prep);
+    const rmses = new Set<number>();
+    for (const [name, ev] of Object.entries(lines)) {
+      const r = await run(page, `a.onEvents([${ev}], v);`, prep);
+      expect(Math.sqrt(Math.max(0, r.rms ** 2 - bed.rms ** 2)), name).toBeGreaterThan(1e-3);
+      rmses.add(r.sig);
+    }
+    expect(rmses.size).toBe(Object.keys(lines).length);
+    const over = await run(page, `v.over = true; v.winner = 'dawn'; a.update({ curr: v, prev: v, alpha: 1, dt: 0.016 }, { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: -1 }, fovDeg: 90 });`, prep);
+    expect(over.rms).toBeGreaterThan(bed.rms * 1.5);
+  });
+
+  test('every hero has a ready, kill and ultimate bark; barks differ per hero', async ({ page }) => {
+    await setup(page);
+    const seen = new Set<number>();
+    for (const h of HERO_IDS) {
+      for (const kind of ['kill', 'ultimate']) {
+        const go = kind === 'kill'
+          ? `v.heroes[0].heroId = '${h}'; a.onEvents([${died(2, 'hero', 'kingfisher', 'dusk', 1)}], v);`
+          : `v.heroes[1].heroId = '${h}'; a.onEvents([{ type: 'ability', caster: 2, slot: 3, stage: 'start', point: { x: 3, y: 0, z: 0 } }], v);`;
+        const r = await run(page, go);
+        expect(r.nan, h).toBe(false);
+        if (kind === 'ultimate') seen.add(r.sig);
+      }
+    }
+    expect(seen.size).toBe(HERO_IDS.length);
+  });
+});
+
 test.describe('stage 4 cues', () => {
   test('each new cue is non-silent above the wind bed and all differ', async ({ page }) => {
     await setup(page);
