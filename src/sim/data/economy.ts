@@ -25,7 +25,8 @@ export const ECONOMY = {
     base: 480, worthFraction: 0.03, freeKills: 2, perStreakKill: 240, streakCap: 1440,
     comebackRate: 2, comebackCap: 0.5, shareRange: 40,
   },
-  objective: { hawk: 1200, heron: 2400, warden: 1000, shrine: 2000 },
+  /** Tower bounties ×3 (D-BAL-007): at ×4 the curve overshot the reference after 20:00, when towers fall. */
+  objective: { hawk: 900, heron: 1800, warden: 750, shrine: 1500 },
   flexAwards: { hawk: 2, heron: 1, warden: 0, shrine: 1 },
   fledgling: {
     /** GDD §8.2: base value by type; V = base × min(growthCap, 1 + growthPerMin × minutes). */

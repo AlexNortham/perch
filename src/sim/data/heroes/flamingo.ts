@@ -201,7 +201,7 @@ export const flamingoDef: HeroDef = {
   },
   growth: [
     { stat: 'maxHealth', op: 'add', value: 39 },
-    { stat: 'weaponDamage', op: 'pct', value: 0.17 },
+    { stat: 'weaponDamage', op: 'pct', value: 0.16 },
     { stat: 'songPower', op: 'add', value: 5 },
     { stat: 'meleeDamage', op: 'add', value: 6 },
   ],

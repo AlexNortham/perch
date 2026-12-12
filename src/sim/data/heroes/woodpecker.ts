@@ -176,7 +176,7 @@ export const woodpeckerDef: HeroDef = {
   },
   growth: [
     { stat: 'maxHealth', op: 'add', value: 43 },
-    { stat: 'weaponDamage', op: 'pct', value: 0.19 },
+    { stat: 'weaponDamage', op: 'pct', value: 0.16 },
     { stat: 'songPower', op: 'add', value: 5 },
     { stat: 'meleeDamage', op: 'add', value: 6 },
   ],
