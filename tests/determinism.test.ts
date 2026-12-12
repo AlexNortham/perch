@@ -85,6 +85,7 @@ describe('determinism', () => {
       const b = await start(SEED);
       expect(a.sim.hash()).toBe(b.sim.hash());
       const checkpoints = new Map<number, string>();
+      const first = a.sim.tick; // below 0 when the match has a pre-match (D-ARCH-036)
       for (let tick = 1; tick <= TICKS; tick++) {
         stepOnce(a);
         stepOnce(b);
@@ -94,7 +95,7 @@ describe('determinism', () => {
         expect(b.events.value(), `event stream diverged by tick ${tick}`).toBe(a.events.value());
         checkpoints.set(tick, ha);
       }
-      expect(a.sim.tick).toBe(TICKS);
+      expect(a.sim.tick - first).toBe(TICKS);
       expect(b.sim.telemetry()).toEqual(a.sim.telemetry());
       expect(b.sim.view).toEqual(a.sim.view);
 
