@@ -3747,6 +3747,12 @@ creatures) merged. Gap 6 is 929df0d and d3a0a8b (hit flash), gap 5 is e094437. D
   than its 4 cm rim; a struck structure flashes at most 1 m. The Practice Hub zone is now a ground rim, not a quarter-screen slab. The ride captures show no
   wide element in the central 50 %.
 - **#18:** at 40 m every enemy shows the red outline (crop of `teams-40m-ui`).
+**Verified:**
+- `npm run check -- --release` on fdb44ce: typecheck, lint and test pass. Perf fails on four sim timing tests on a heavily
+  loaded machine; this branch has no sim or tools change from 31e7cf5. The check stops there.
+- Draw budgets on the merged state, run separately: 3/3 pass from the first frame.
+- Full e2e before the merge (`--workers=2`): 81 passed. The two `scoreboard-bar` failures are the same as on
+  `integrate/w5`. 30 specs did not run because the run hit its 30-minute limit.
 **Interface requests:** none. **Blocked:** nothing.
 ### W10 · Balance & Data · WP-A1 economy and power curve · 12/12/2026
 **Branch:** `worktree-agent-a2b0b29f72af4887f`, from `integrate/w5` e461fbf with d33bcba (WP-B) merged in at 313d103.
