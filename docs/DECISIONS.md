@@ -3124,3 +3124,19 @@ These are fixes in the Technical Artist's and the Character Controller's code (D
 
 That is VISION (hero 40 m, fledgling 20 m, structure 30 m, with line of sight). The reference shows enemies and
 troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the EP to route.
+
+### D-RENDER-023 · 12/12/2026 — World health bars: one instanced screen-space layer, fog-of-war filtered
+**Decision:** `render/bars.ts` draws health bars over other entities after the scene, before the ride overlay.
+- **Fledglings, both flocks:** compact (34 × 4 px at 1080 lines) in the flock colour; they fade out at 40–55 m.
+- **Thicket creatures:** 42 × 5 px, neutral colour.
+- **The Roc:** 140 × 9 px, to 120 m. Its HUD boss bar was already there.
+- **Every other hero:** 76 × 7 px in the flock colour, with a pale shield segment after the health, a level badge
+  and the bird's name in the friend-or-foe colour; to 100 m.
+- **When they show:** always, for what the local flock sees (the same fog of war as the models), never the local bird
+  (the HUD has it). Nothing is drawn behind the camera or off screen. Identity rims and outlines are unchanged.
+- **Cost:** every quad samples one canvas atlas (a white cell, digits, the 24 names), so the whole layer is one
+  instanced draw call, and none when no bar shows.
+- **Dev:** `?renderReveal` shows every entity and its bar whatever the fog of war, for captures.
+**Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
+compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
+at any distance; they fade out instead of shrinking.
