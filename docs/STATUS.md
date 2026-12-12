@@ -3996,3 +3996,12 @@ about 0.5 m over its head). At 80 m the Swan's far level had dropped its neck; 1
 **Interface requests:** EP, please confirm the two cross-path edits (`blockout.ts`, `environment/data/objectives.ts`) with
 their owners. Both are needed for the cable to run over the riders.
 **Blocked:** nothing.
+
+### W10 wave 2 · Rendering & VFX · teal lane floor · 12/12/2026
+- **Cause:** an ally Owl's `owl.nightEyes` is a 35 m sphere area. WP-E's ground footprint (D-RENDER-020) drew it as a
+  35 m additive teal disc over the lane. The paving was fine: `flagstone`, layer 5, with a warm vertex tint; the env map
+  was ruled out. Fix 19fe280: areas over 8 m draw their rim only. `vfx.test.ts` covers it. On screen (`npm run shots --
+  --scene match --hero kingfisher --t 120`) the Hedgerow floor is dark grey flagstone, like the base.
+- **Ally markers:** the UI shows them only for allies outside the viewport (`ui/world.ts`), on an ellipse inset to 45 %
+  by 40 % of the screen; occlusion is not a trigger. The four markers in the shot are allies behind and to the left.
+- integrate/w5 8789fcb is merged (the zipline hang pose in `blockout.ts` is kept).
