@@ -2853,3 +2853,17 @@ can buy in the pre-match, so "all 12 bots own an item at 0:00" and "buy an 800 i
   4 s, go to the Architect and Rendering (the `menu` stage does not answer input while a job runs).
 - `practice-swap` taps Alt+1 with a 50 ms hold. A 0 ms tap (the old call) reads as the player leaving the game and pauses
   it, because Alt's pointer-lock release arrives after Alt is up; nobody taps faster than 30 ms.
+
+### D-QA-020 · 12/12/2026 — The full skin re-bake is slow tier; the quick run keeps a smoke bake
+**Decision:** `skins.test.ts` re-baked every sculpted bird (21, 5 to 75 s each; the Cassowary alone exceeds 60 s even on a
+quiet machine). The re-bake of all skins moved to `src/client/render/models/skins.slow.test.ts` (300 s each, about 9
+minutes). The quick file keeps the committed-skin structure checks for every bird (four levels, within target, weights
+sum to 1), a smoke re-bake of Swift, and the mesher tests (27 s). `npm run check -- --release` runs the slow file as its
+own step after perf (`npm run slow -- skins.slow`); bot shopping stays a manual slow run. **Why:** a stale bake is worth
+catching, but not in every unit run.
+
+### D-QA-021 · 12/12/2026 — `match.spec` survives its hero being killed
+**Decision:** the damage-number failure was a dead player, not the damage-number grouping, the 3.2 m boom or the zipline
+(the failing screenshot shows "Respawning in 8" at 15:50; the run used `zipline=0`). An idle human walking the lane
+against 11 bots can die, and a dead bird fires nothing. The spec now waits out the respawn and walks the lane again, up to
+three tries. **Why:** the bots are stronger since Bot AI; the test must not depend on the human surviving.
