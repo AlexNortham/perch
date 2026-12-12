@@ -141,7 +141,7 @@ export class Bound {
             this.area(e, src.localTeam);
             break;
           default:
-            this.summon(e);
+            this.summon(e, src.localTeam);
         }
       }
       if (e.kind === 'hero' || e.kind === 'unit') {
@@ -319,7 +319,7 @@ export class Bound {
   }
 
   /** Trap, turret and wall placeholders until the Technical Artist models them. */
-  private summon(e: EntityView): void {
+  private summon(e: EntityView, local: PlayerTeam): void {
     const col = teamColour(e);
     switch (e.type) {
       case 'trap':
@@ -330,8 +330,16 @@ export class Bound {
         this.put('cylinder', identity(), this.x, this.y + SUMMON.turret.height / 2, this.z, e.radius * SUMMON.turret.radiusScale, SUMMON.turret.height, e.radius * SUMMON.turret.radiusScale, col, SUMMON.fill);
         this.sphere(this.x, this.y + SUMMON.turret.height, this.z, e.radius, col, SUMMON_DRAW.turretAlpha);
         break;
-      default:
-        this.put('box', faceZ(this.q, Math.sin(e.yaw), 0, Math.cos(e.yaw)), this.x, this.y + SUMMON.wall.height / 2, this.z, SUMMON.wall.width, SUMMON.wall.height, SUMMON.wall.depth, col, SUMMON.fill);
+      default: {
+        // A wall: a faint pane with a bright top and sides in the friend-or-foe colour.
+        const rim = e.team === local ? ALLY_TEAL : ENEMY_RED;
+        const { width, height, depth } = SUMMON.wall;
+        const ax = (Math.cos(e.yaw) * width) / 2;
+        const az = (-Math.sin(e.yaw) * width) / 2;
+        this.put('box', faceZ(this.q, Math.sin(e.yaw), 0, Math.cos(e.yaw)), this.x, this.y + height / 2, this.z, width, height, depth * SUMMON_DRAW.wallPane, rim, SUMMON_DRAW.wallFill);
+        this.edge(this.x - ax, this.y + height, this.z - az, this.x + ax, this.z + az, rim, AREA.rim);
+        for (const s of [-1, 1]) this.put('box', identity(), this.x + ax * s, this.y + height / 2, this.z + az * s, AREA.rimWidth, height, AREA.rimWidth, rim, AREA.rim);
+      }
     }
   }
 

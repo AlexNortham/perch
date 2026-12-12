@@ -29,10 +29,10 @@ export const TRACER = {
   trailDim: 0.22,
   /**
    * Nominal m/s of the head. The flight is then stretched or squeezed so the streak is on screen for minLife–maxLife
-   * whatever the range (D-DIR-018: 0.1–0.15 s): a 10 m shot slows to 145 m/s, a 60 m miss speeds up to 430 m/s.
+   * whatever the range (D-DIR-018: 0.1–0.15 s): a 10 m shot slows to 121 m/s, a 60 m miss speeds up to 430 m/s.
    */
   speed: 300,
-  minLife: 0.1,
+  minLife: 0.12,
   maxLife: 0.15,
   /** The core starts this far past the muzzle, so the first frame is not a wide bar beside the camera. */
   skip: 1.5,
@@ -370,7 +370,8 @@ export const SLIDE_SPARK = { trail: 0.05, lift: 0.1 } as const;
 export const PROJECTILE_DRAW = { glowAlpha: 0.45, trailThickness: 0.9, trailAlpha: 0.7 } as const;
 export const POD_DRAW = { witherShrink: 0.6, haloAlpha: 0.22 } as const;
 export const AREA_DRAW = { innerScale: 0.9 } as const;
-export const SUMMON_DRAW = { trapCore: 0.5, trapAlpha: 0.6, turretAlpha: 0.7 } as const;
+/** Walls are a faint pane with bright edges in the friend-or-foe colour, never a solid slab (§10.7, gap audit 3). */
+export const SUMMON_DRAW = { trapCore: 0.5, trapAlpha: 0.6, turretAlpha: 0.7, wallFill: 0.1, wallPane: 0.2 } as const;
 export const MELEE_DRAW = {
   chargeSwell: 0.3, chargeAt: 0.5, heavyWidth: 0.5, lightWidth: 0.25, thickness: 0.12, alpha: 0.7, guardAt: 0.6,
 } as const;

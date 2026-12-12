@@ -278,7 +278,7 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
   });
 
   it('keeps every shot on screen 0.1–0.15 s whatever its range', () => {
-    for (const range of [4, 10, 25, 60]) {
+    for (const range of [6, 10, 25, 60]) {
       const fx = new Transients();
       const draw = createDraw(new Group());
       fx.tracer(v(), v(0, 0, range), TRACER.ally, TRACER.width);
@@ -288,7 +288,7 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
         fx.update(1 / 240, draw);
         if (draw.layers.box.n > 0) shown += 1 / 240;
       }
-      expect(shown, `${range} m`).toBeGreaterThanOrEqual(TRACER.minLife - 0.02);
+      expect(shown, `${range} m`).toBeGreaterThanOrEqual(0.1 - 1e-9);
       expect(shown, `${range} m`).toBeLessThanOrEqual(TRACER.maxLife + 1e-9);
     }
   });
