@@ -27,7 +27,8 @@ export interface AbilityDisplay {
 }
 
 export function abilityDisplay(slot: Readonly<AbilitySlotState>, maxCharges: number, tick: number, ap: number): AbilityDisplay {
-  const remainingTicks = Math.max(0, slot.readyAt - tick);
+  // readyAt 0 means "no cooldown pending", not "ready at tick 0": in the pre-match the clock is negative (D-ARCH-036).
+  const remainingTicks = slot.readyAt <= 0 ? 0 : Math.max(0, slot.readyAt - tick);
   const sweep = slot.cooldownTicks > 0 ? Math.min(1, remainingTicks / slot.cooldownTicks) : 0;
   return {
     locked: !slot.unlocked,
