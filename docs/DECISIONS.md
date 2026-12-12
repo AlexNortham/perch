@@ -3043,3 +3043,19 @@ against 8k at 10:00), heroes were level 4 at 10:00 against 13, and max HP grew �
    - Base stands are searched all round the structure.
    - In a base race, the flock with more enemy Shrines down keeps attacking. It defends only inner structures, and only when behind or when its own Patron is open.
 **Why:** on the final economy with the old towers, matches ran 28.3 min (median) and the first Hawk fell at 4.0 min. The tower HP was searched on WP-A1's passes 2–4 in 8- and 20-seed runs. On the final curve (20 seeds, before the base-race rule): first Hawk median 8.3 min (target 8–14), first Heron 21.0 (15–25), length median 33.8 min (33–40), 20 of 20 decided by the Patron, one match at 54.4 min. Release matches with the base-race rule (seeds 1–20): 20 of 20 decided by the Patron, length median 34.2 min (25.3–55.0), first Hawk 8.3, first Heron 21.0, one match over 50 (seed 1, 55.0 min: the second Shrine and the Patron fell 28 minutes after the base opened, against respawns and the long walk between bases); the side behind on net worth at 20:00 won 6 of 20. Even stomps stalled at a flock's last Shrine until bots learned to shoot through the Ward when no defender was in sight.
+
+### D-ARCH-037 · 12/12/2026 — Vision buckets its proximity eyes; the objectives budget back to +0.1 ms
+**Decision:** every tick, world vision puts each flock's fledgling and structure eyes on a grid whose cell
+(`EYE_CELL`, 30 m) is at least the widest eye radius. An entity is then tested only against the eyes in the 3 × 3
+cells around it, instead of against every eye. The answer is the same (the sim hash is unchanged:
+`3bb00c4de15f4ac3`, seed 1, 3 min). The rarer invisible and fog path keeps the full scan. Cell keys are clamped
+small integers, as in `core/spatial.ts`. The siege report perf test counts three minutes of match time and derives
+its wave count from `WAVES`, because the 30 s pre-match had cut it to five.
+**Why:** the objectives budget test had regressed to +0.30–0.35 ms. Measured on a quiet machine:
+- It was not the pre-match (+0.28 without it), the towers, the Roc or the creatures. The per-system and
+  per-world-part timings put the growth in vision.
+- With waves off it read +0.12. WP-A1's larger waves meant more fledgling eyes, and vision scanned every one of a
+  flock's eyes for each of the about 50 entities it checks each tick, creatures included.
+
+After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–0.32), and the fledgling world test
++0.148 and +0.133 against 0.5 (it was +0.44).

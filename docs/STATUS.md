@@ -4058,3 +4058,20 @@ Patron (dawn 14, dusk 6).
   passive income now starts at 1:00 (WP-A1), as WP-C2 also saw.
 **Next:** the seed-1 base siege (above); the two perf tests and `m2.spec.ts:111` need their owners' updates for the
 pre-match and the new economy.
+
+### W10 · Technical Architect · the two perf blockers · 12/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 7f546eb. D-ARCH-037.
+- **Objectives cost (+0.30 to 0.35 against 0.3):**
+  - The cause was vision's proximity scan. Every entity it checked was tested against every fledgling and structure
+    eye of each flock, and WP-A1's larger waves multiplied the eyes.
+  - Ruled out on a quiet run: the pre-match (+0.28 without it); towers, Roc and creatures (per-world-part timings).
+    With waves off it read +0.12.
+  - Fix: eyes are bucketed per tick on a 30 m grid, and an entity is tested against the 3 × 3 cells around it. Same
+    results and sim hash.
+  - Quiet, two runs: **objectives +0.106 and +0.085 ms** (bound 0.3); fledgling world +0.148 and +0.133 (bound 0.5;
+    was +0.44).
+- **Six waves expected, five seen:** the test stepped three minutes from creation, which with the pre-match is only
+  2.5 minutes of match time. It now steps to 3:00 match time and derives the count from `WAVES`. Wave spawning is
+  correct: six waves at 0:30 to 3:00.
+**Verified:** RELEASE_CHECK.
+**Blocked:** nothing.
