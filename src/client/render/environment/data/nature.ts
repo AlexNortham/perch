@@ -146,7 +146,7 @@ function giant(w: World, q: CylinderPrim, seed: number): void {
     const tip = mid.clone().addScaledVector(dir, 6).setY(y + 4.5);
     g.paint(BARK, seed + k).tube([base, mid, tip], [1.1, 0.7, 0.3], 9);
     clumps(w, tip.x, tip.y + 2, tip.z, 7, 6, seed + 40 + k, 2);
-    if (k === 0) nest(m(w, 2, mid.x, mid.z), mid.x, mid.y + 0.4, mid.z, 1.6, 1.0, seed + 50, 2);
+    if (k === 0) nest(m(w, 2, mid.x, mid.z), mid.x, mid.y + 0.4, mid.z, 1.6, 1.0, seed + 50, 2, 14, m(w, 1, mid.x, mid.z));
   }
   // The crown above the top.
   clumps(w, q.centre.x, y1 + 2, q.centre.z, R + 7, 8, seed + 60, 2);
@@ -584,7 +584,7 @@ function hollow(w: World, p: PropAnchor, seed: number): void {
 function branchNest(w: World, p: PropAnchor, seed: number): void {
   const { x: sx, y: sy } = p.size;
   const g = m(w, 2, p.pos.x, p.pos.z, 'opaque', 0);
-  nest(g, p.pos.x, p.pos.y, p.pos.z, sx / 2, sy, seed, 1 + Math.floor(hash2(seed, 1) * 2), 16);
+  nest(g, p.pos.x, p.pos.y, p.pos.z, sx / 2, sy, seed, 1 + Math.floor(hash2(seed, 1) * 2), 16, m(w, 1, p.pos.x, p.pos.z, 'opaque', 0));
   g.paint(BARK, seed).tube([new Vector3(p.pos.x - sx, p.pos.y - 0.4, p.pos.z), new Vector3(p.pos.x, p.pos.y - 0.1, p.pos.z), new Vector3(p.pos.x + sx * 0.9, p.pos.y + 0.2, p.pos.z + 0.3)], [0.32, 0.25, 0.08], 6);
 }
 

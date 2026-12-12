@@ -253,7 +253,8 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
       let kind = choose(archetype, pick);
       const tall = TALL[kind];
       if (tall !== undefined && !free(x, z, 0.6, floor + Math.min(tall, height - 0.3))) kind = low(archetype, pick);
-      const g1 = M(pick < 0.5 ? 0 : 1);
+      // Seen through a window past 30 m, a room's furniture is a few pixels: it stays in the near band.
+      const g1 = M(0);
       g1.within(placed(...pos3(wall.at(u, 0), floor), wall.yaw), () => wallPiece(g1, kind, height, s, M));
     }
   }
