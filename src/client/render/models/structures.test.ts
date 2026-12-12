@@ -6,6 +6,7 @@ import type { EntityView, SimView, StructureInfo, StructureType } from '../../..
 import { STRUCTURE_RADIUS } from '../../../sim/data/world';
 import { loadMap } from '../../../sim/world/map';
 import type { Frame } from '../../app/contracts';
+import { runDeferred } from '../../app/stages';
 import { TEAM_COLOURS } from '../palette';
 import { Ruin, StructureRig, STRUCTURE_GLOW } from '../rigs/structure-rig';
 import { STRUCTURE } from './constants';
@@ -16,6 +17,8 @@ import type { Lod } from './structures';
 const TYPES = ['hawk', 'heron', 'warden', 'shrine', 'patron'] as const;
 const TOWERS = ['hawk', 'heron', 'warden', 'shrine'] as const;
 const UPDRAFT_Y = 12;
+/** Building all ten structures at three levels takes a few seconds under a loaded test run. */
+const BUILD_MS = 60_000;
 const matrix = new Matrix4();
 
 const info = (type: StructureType, over: Partial<StructureInfo> = {}): StructureInfo => ({
@@ -49,7 +52,7 @@ const lodOf = (model: Object3D): LOD => {
   return lod;
 };
 
-describe('structure models (style guide §9, D-ART-014)', () => {
+describe('structure models (style guide §9, D-ART-015)', { timeout: BUILD_MS }, () => {
   const kit = createModelKit();
 
   it('gives every structure type a rig for both flocks: three levels of detail of two draw calls (three with the Shrine rings)', () => {
@@ -84,7 +87,7 @@ describe('structure models (style guide §9, D-ART-014)', () => {
         expect(level(2) / full, `${team} ${type} LOD2`).toBeLessThanOrEqual(0.17);
       }
     }
-  });
+  }, BUILD_MS);
 
   it('keeps every tower at or below 10 m, even with the Heron mid-stomp', () => {
     for (const type of TOWERS) {
@@ -190,4 +193,15 @@ describe('structure models (style guide §9, D-ART-014)', () => {
     k.pose(keep, other, frame(0, [other]));
     expect(scene.children.some((c) => c instanceof Ruin)).toBe(false);
   });
+
+  it('builds in slices in the game: the rig shows nothing until its pieces arrive from the deferred queue', async () => {
+    const k = createModelKit({}, { sliced: true });
+    const e = structure('heron', 'dusk');
+    const model = k.create(e);
+    const arch = (): BufferGeometry => (lodOf(model).levels[0]?.object.children[0] as Mesh).geometry;
+    expect(arch().getAttribute('position').count, 'nothing built at create').toBe(0);
+    await runDeferred();
+    k.pose(model, e, frame(1));
+    expect(arch().getAttribute('position').count, 'built in the queue').toBeGreaterThan(0);
+  }, BUILD_MS);
 });

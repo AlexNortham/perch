@@ -355,7 +355,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     : null;
 
   const devTeams = dev?.has('renderTeams') ?? false;
-  const kit: ModelKit = createModelKit({}, { library: () => lib });
+  const kit: ModelKit = createModelKit({}, { library: () => lib, sliced: true });
   const entities = createEntityLayer(scene, kit);
   registerPortraitSource({ gl: () => gl, kit });
   setPortraitProvider(uiPortraits);
@@ -381,9 +381,10 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     current = next;
     const mine = ++dressed;
     /** Dresses the map with its environment; sliced, it yields between pieces and gives way to a newer map. */
-    function* dress(env: Environment, sliced: boolean): Generator<unknown, void, void> {
+    function* dress(env: Environment, sliced: boolean, ready?: Blockout): Generator<unknown, void, void> {
       if (mine !== dressed) {
         env.dispose();
+        ready?.dispose();
         return;
       }
       if (blockout) {
@@ -395,7 +396,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       layer?.dispose();
       layer = env;
       yield;
-      const made = yield* blockoutSteps(env.blockoutMap, lib);
+      const made = ready ?? (yield* blockoutSteps(env.blockoutMap, lib));
       if (mine !== dressed) {
         made.dispose();
         return;
@@ -413,9 +414,16 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     // The first map's scenery starts baking in a worker now and is batched, then dressed, in slices in its job, so the
     // first screen stays responsive.
     if (dressLater) {
-      const steps = buildEnvironmentSteps(next, layerQuality);
+      const { blockoutMap, steps } = buildEnvironmentSteps(next, layerQuality);
       const first = function* (): Generator<unknown, void, void> {
-        yield* dress(yield* steps, true);
+        // The blockout needs only what the layer covers, which the worker posts before it packs the geometry: it
+        // builds in slices meanwhile.
+        const known: { map?: MapData } = {};
+        yield blockoutMap.then((m) => {
+          known.map = m;
+        });
+        const ready = yield* blockoutSteps(known.map!, lib);
+        yield* dress(yield* steps, true, ready);
       };
       deferWork('environment', () => runSliced(first()));
     } else runNow(dress(buildEnvironment(next, layerQuality), false));

@@ -48,8 +48,8 @@ export const createEconomySystem: SystemFactory = (ctx) => {
       p.molts++;
       const growth = ctx.heroes[h.hero.heroId].def.growth;
       ctx.stats.set(h.id, 'economy:molts', { stats: growth.map((g) => ({ ...g, value: g.value * p.molts })) });
-      bus.emit({ type: 'hero.level', hero: h.id, level: p.level, ap: p.level % rules.doubleApEvery === 0 ? 2 : 1,
-        unlockSlot: p.level === rules.ultimate ? rules.ultimateSlot : null });
+      const ap = p.level > rules.apUntil ? 0 : p.level % rules.doubleApEvery === 0 ? 2 : 1;
+      bus.emit({ type: 'hero.level', hero: h.id, level: p.level, ap, unlockSlot: p.level === rules.ultimate ? rules.ultimateSlot : null });
     }
   };
 

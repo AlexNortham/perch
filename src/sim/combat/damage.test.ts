@@ -309,13 +309,13 @@ describe('kill credit and assists', () => {
 });
 
 describe('death and respawn (GDD §8.9)', () => {
-  it('respawn time = min(55, 8 + 1.2 × minutes), rounded to 0.1 s, halved by the Ember', () => {
-    expect(respawnSeconds(0, false)).toBe(8);
-    expect(respawnSeconds(600, false)).toBeCloseTo(20);
-    expect(respawnSeconds(1200, false)).toBeCloseTo(32);
-    expect(respawnSeconds(10 * 60 + 30, false)).toBeCloseTo(20.6);
-    expect(respawnSeconds(2350, false)).toBe(55);
-    expect(respawnSeconds(600, true)).toBeCloseTo(10);
+  it('respawn time = min(75, 4.5 + 1.5 × minutes), rounded to 0.1 s, halved by the Ember (D-BAL-007)', () => {
+    expect(respawnSeconds(0, false)).toBe(4.5);
+    expect(respawnSeconds(600, false)).toBeCloseTo(19.5);
+    expect(respawnSeconds(1200, false)).toBeCloseTo(34.5);
+    expect(respawnSeconds(10 * 60 + 30, false)).toBeCloseTo(20.3);
+    expect(respawnSeconds(3600, false)).toBe(75);
+    expect(respawnSeconds(600, true)).toBeCloseTo(9.75);
   });
 
   const killAt = (seconds: number, ember: boolean) => {
@@ -333,7 +333,7 @@ describe('death and respawn (GDD §8.9)', () => {
   };
 
   it('a dead hero waits its respawn time, then respawns at its Home Roost with full HP and magazine', () => {
-    for (const [minutes, ember, expectS] of [[0, false, 8], [10, false, 20], [20, false, 32], [10, true, 10]] as const) {
+    for (const [minutes, ember, expectS] of [[0, false, 4.5], [10, false, 19.5], [20, false, 34.5], [10, true, 9.75]] as const) {
       const { k, v, diedAt } = killAt(minutes * 60, ember);
       expect(v.health.dead).toBe(true);
       expect(v.health.respawnAt).toBe(diedAt + expectS * 60);

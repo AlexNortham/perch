@@ -1866,6 +1866,28 @@ smooth S-curve each), not chained cards. On a cast the whole lyre swings forward
 **Why:** a lyre filled edge to edge with filaments hid the bird's back and head from its own player. The camera offset
 keeps the aim line clear only while the lyre stays narrower than that offset.
 
+### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+**Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
+bird pipeline without touching its shared files.
+- **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
+  into `models/data/world/` (byte-checked by `world-skins.test.ts`). Eyes, bills, talons and feathers come from the
+  anatomy helpers. Nothing is skinned: `world-mesh.ts` merges a skin and its Sculpt parts into one static geometry, and
+  doubles the feather blades back to back so the single-sided solid material draws them from both sides.
+- **Materials:** statues and units use the bird solid material with a state glow. A finish glow above 1 is scaled by a
+  uniform per structure (eyes and cores at 30 % idle and 100 % while targeting, the Roc's flames) or by a per-instance
+  attribute (each creature family's tell while it fights). Architecture uses the material library's opaque material,
+  which the kit takes from the renderer (`createModelKit(…, { library })`). That makes two draw calls per structure.
+- **Instancing:** fledglings, creatures, Nests, Feeders and pickups are instanced per kind, packed (a despawn moves the
+  last instance into its slot, so no hidden instance is drawn or counted). Each picks its level from the camera of the
+  last render: fledglings and creatures change level at 30 m (≤ 700 / 250 and ≤ 1,200 / 400 triangles), so they cost
+  two draw calls per kind rather than the guide's one. Nests and small pickups are culled past 45 m, Feeders past 80 m.
+- **States the view cannot show:** a destroyed structure despawns as it dies, so the kit leaves a ruin where a tracked
+  structure vanished from the view; a new match clears ruins. The view has no summon owner, so a decoy is drawn as the
+  Lyrebird, the only hero that summons one.
+
+**Why:** D-EP-047 and gap-audit-2 gap 10 retire every placeholder shape, and §11.3 caps fledglings and creatures. At
+LOD0 alone, 150 fledglings would exceed the 90k Medium row, which is why they need a far level.
+
 ### D-SYS-006 · 19/11/2026 — The Updraft latch, read exactly (GDD §3.7, D-EP-039)
 **Decision:** `updraftInReach` is the nearer of two tests per segment: the column (feet within 2.5 m of the cable's
 ground line, the cable 0.5–14 m above them, at the point straight above the feet's nearest spot) and a 1.5 m sphere
@@ -2963,3 +2985,23 @@ views, a 3v3 on the river lane in the pre-match, the Practice Hub, the start rid
 - **Lit windows:** 38–40 % of windows, from the Environment Artist's generator (target ≥ 30 %).
 - **Areas:** the Briar Patch went from a pale slab over about a quarter of the screen to a ground rim.
 - **Ride:** no element inside the central 50 % is over 3 px wide.
+### D-BAL-007 · 12/12/2026 — WP-A1: the economy and power curve follow the reference's scoreboard (D-DIR-017)
+**Decision:** measured with `npx tsx tools/pacing.ts` (20 seeded normal-bot matches, medians per hero at the D-DIR-017
+marks, start purse included; also gun time-to-kill per archetype pair against feel-reference §6):
+- **Purse 800** (was 600): the cheapest tier-1 item is 800, so every bird can buy one in the 30 s pre-match, as in the
+  reference; tier-1 prices stay. Sim net worth still counts only earned Seeds (levels come from earnings), so the UI
+  keeps adding the purse on the top bar.
+- **Income about ×4:** fledglings 120 / 150 at 0:00 (were 40 / 50), growing 10% a minute to a cap of ×3 at 20:00; passive
+  3 Seeds a second from 1:00 (was 1 from 0:30); hero bounty base 480, streak 240 a kill to 1,440; tower bounties ×3
+  (×4 overshot the curve after 20:00, when towers fall); Thicket
+  creatures, Nest sprigs, Bell Feeders, the Roc and Embers ×4.
+- **Levels:** the same quadratic with base 460 and growth 18 (was 400 and 50), so the reference's net worth lands
+  within two levels of its level at every mark; the cap rises from 30 to 36. AP comes with levels up to 30 only, so
+  the 32-AP total is unchanged (G25).
+- **Growth per level:** max HP ×1.22 (about 7% of base), weapon damage +16% (gun carries +13%; were 3% and 4%: their
+  items already carry them, and at +16% they killed tanks in half the window),
+  Song power +5 (was +1), melee +6 (was +3), so gun time-to-kill falls from lane to late as the reference's does.
+- **Respawn:** min(75, 4.5 + 1.5 × minutes): 33 s at 19:00 and 60 s at 37:00, as the reference shows (gap 15).
+Tests that hard-coded the GDD's economy numbers now read the data, so later tuning moves one file.
+**Why:** D-EP-054 and D-DIR-017. Before this, net worth was about a quarter of the reference's at every mark (2.3k
+against 8k at 10:00), heroes were level 4 at 10:00 against 13, and max HP grew ×1.8 by 30:00 against ×4.8.

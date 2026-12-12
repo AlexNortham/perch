@@ -7,6 +7,7 @@ import { canSee, canSeeOnMap } from '../../src/sim/core/vision';
 import { type EntityId, type BoxPrim, type InteractableAnchor, type RampPrim, type PickupEntity, type StatId, type StructureEntity, type Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { COMBAT } from '../../src/sim/data/combat';
+import { ECONOMY } from '../../src/sim/data/economy';
 import type { Sandbox } from '../helpers/sandbox';
 import { advanceTo, dist, earned, flat, heavyMelee, lightMelee, minutes, mmss, pickupsOf, seconds, standBeside, world } from '../helpers/world';
 
@@ -122,7 +123,7 @@ async function feederWorld() {
   sb.modify(hero, 'qa-hp', BIG_HP);
   sb.modify(ally, 'qa-hp', BIG_HP);
   standBeside(sb, hero, feeder.pos);
-  return { sb, hero, ally, foe, feeder, F: 300 + 3 * minutes(sb) };
+  return { sb, hero, ally, foe, feeder, F: ECONOMY.feeder.base + ECONOMY.feeder.perMinute * minutes(sb) };
 }
 
 describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
@@ -173,7 +174,7 @@ describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
     expect(sb.eventsOf('damage.applied').filter((e) => e.target === hero && e.damageType === 'song'), 'no swing-back while it chimes').toHaveLength(0);
   });
 
-  it('§7.14 seeds: F = 300 + 3 × minutes set at the first hit; a light hit pays F/16, a heavy hit F/8', async () => {
+  it('§7.14 seeds: F = base + perMinute × minutes (economy data, D-BAL-007) set at the first hit; a light hit pays F/16, a heavy hit F/8', async () => {
     const { sb, hero, F } = await feederWorld();
     sb.clearEvents();
     lightMelee(sb, hero);

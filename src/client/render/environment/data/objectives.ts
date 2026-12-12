@@ -312,7 +312,7 @@ function eggPerch(w: World, p: Vec3, seed: number): void {
     g.lathe([[2.9, 0], [2.9, 0.4], [2.75, 0.45], [2.6, 0.45], [2.55, 0.1], [1.75, 0.1], [1.7, 0.18], [1.6, 0.2]], 24);
   });
   g.paint({ mat: 'water' }, seed).within(placed(p.x, p.y + 0.32, p.z, 0), () => g.lathe([[2.58, 0], [1.72, 0]], 24));
-  nest(g, p.x, p.y + 0.02, p.z, 1.15, 0.45, seed, 0, 16);
+  nest(g, p.x, p.y + 0.02, p.z, 1.15, 0.45, seed, 0, 16, m(w, 1, p));
   // A circle of eight carved feathers standing round the basin, and the plinth's kerb.
   g.paint({ mat: 'ashlar' }, seed + 1);
   for (let k = 0; k < 8; k++) {

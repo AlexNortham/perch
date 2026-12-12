@@ -279,7 +279,9 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       const drive = replay && hero !== null ? siegeAgent(sim, hero) : null;
       // A long fast-forward yields to the browser every slice, so the page keeps answering clicks while it runs.
       let sliceStart = performance.now();
-      for (let i = 0, n = Math.round(fastForwardS * TICK_RATE); i < n && !sim.isOver; i++) {
+      // `?t=N` is match-clock seconds (0:00 is the start), so the pre-match (negative ticks) is run on top of it.
+      const target = fastForwardS > 0 ? Math.round(fastForwardS * TICK_RATE) - sim.view.tick : 0;
+      for (let i = 0; i < target && !sim.isOver; i++) {
         sim.step(drive && hero !== null ? [{ hero, command: drive() }] : undefined);
         if (performance.now() - sliceStart > FAST_FORWARD_SLICE_MS) {
           await new Promise((resolve) => setTimeout(resolve, 0));

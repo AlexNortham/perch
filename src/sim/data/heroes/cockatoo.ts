@@ -197,10 +197,10 @@ export const cockatooDef: HeroDef = {
     meleeDamage: 50,
   },
   growth: [
-    { stat: 'maxHealth', op: 'add', value: 32 },
-    { stat: 'weaponDamage', op: 'pct', value: 0.03 },
-    { stat: 'songPower', op: 'add', value: 1 },
-    { stat: 'meleeDamage', op: 'add', value: 3 },
+    { stat: 'maxHealth', op: 'add', value: 39 },
+    { stat: 'weaponDamage', op: 'pct', value: 0.16 },
+    { stat: 'songPower', op: 'add', value: 5 },
+    { stat: 'meleeDamage', op: 'add', value: 6 },
   ],
   weapon: {
     name: 'Screech Horn',
