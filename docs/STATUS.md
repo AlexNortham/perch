@@ -4095,3 +4095,18 @@ pre-match and the new economy.
 - `main` is fast-forwarded to this commit and pushed to GitHub, which also deploys the Pages site.
 - It carries gap audit 2's wave 1 and wave 2, the loading-freeze fixes and the docs.
 - It passed three green `--release` runs, 20/20 decided release matches with 0 crashes, and a stable 30-minute soak.
+
+### W11 · Rendering & VFX · soak heap climb and render distance · 12/12/2026
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 21137d1. D-RENDER-021 and D-RENDER-022.
+- **Heap climb (0.65 MB/min):** structure damage-stage arches were cached for the whole match (f96733b, in the
+  Technical Artist's rig and loader). The unit ground cache grew with every cell crossed (53ab370, in the Character
+  Controller's physics; the sim hash is unchanged).
+  - Soak, 30 minutes, least squares: 0.17 MB/min (≤ 0.2, the new gate in `tools/soak.ts`). Frame p95 ×1.39,
+    0 page errors.
+  - `structures.test.ts` checks that an unshown stage is freed; `src/sim/physics` 72 tests pass.
+- **Render distance:** the renderer draws heroes and fledglings a full lane away (`render/distance.test.ts`; a 3v3
+  at 160 m reads at 1.84× its background). Enemies vanish past about 40 m because of the sim's vision:
+  - VISION is hero 40 m, fledgling 20 m, structure 30 m.
+  - Measured: enemy heroes seen 71 % at 20–40 m, 28 % at 40–60 m, about 0 % beyond 100 m.
+  - The reference shows them down the whole lane. Routed to the EP.
+**Interface requests:** a sight-range decision (gameplay). **Blocked:** nothing.
