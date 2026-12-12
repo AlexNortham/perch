@@ -4095,3 +4095,26 @@ pre-match and the new economy.
 - `main` is fast-forwarded to this commit and pushed to GitHub, which also deploys the Pages site.
 - It carries gap audit 2's wave 1 and wave 2, the loading-freeze fixes and the docs.
 - It passed three green `--release` runs, 20/20 decided release matches with 0 crashes, and a stable 30-minute soak.
+
+### W11 · Game Director · gap audit 3 · 13/12/2026
+**Done:** `docs/reference/gap-audit-3.md` on `worktree-agent-a5d7eaed6ced3d9b7` from `integrate/w5` 28a9f19. The build captured is Release 2
+(21137d1); the later merges are the movement brief and Roc and Pinewood art. D-DIR-018. Every gap-audit-2 item is marked: of the top 20, 15 done and 5 partial,
+none open. 14 remaining gaps (A1–A14), a top 15 with owner, change, acceptance test, size and type, and eight
+packages on disjoint paths with a model each. Movement is gap 1, owned by the running W11 package; V7 is theirs and
+its frames had not appeared, so this audit does not use them.
+**How:** the real Play path as Hornbill (menu, select, pre-match, shop, launch, ride, landing, 1:50 of lane), Play
+fast-forwarded to 10:00 and 20:00 with the shop and a concede to the end screen, the Practice Hub (firing, three
+abilities, melee) and four fixed map views; frames in this worktree's `out/gap3/` (git-ignored). Reference: V1, V5
+and V6 frames re-read, including V6's end scoreboard. Telemetry: the 20 WP-A2 acceptance matches.
+**Findings for the EP:**
+- **Fights run at about half the reference's intensity:** 0.83 hero kills a minute against about 1.4, and 331 hero
+  damage a hero a minute against about 760.
+- **Shots barely read:** no tracer, muzzle flash or recoil shows in any firing frame. Audit 2's thin-tracer target
+  over-corrected; D-DIR-018 replaces it.
+- **Every ability casts the same team-tinted flash** (`vfx/mapping.ts`), so kits don't read on screen.
+- **The end of a match** is a dim text table; the reference holds Victory over the scene and shows an icon scoreboard.
+- **Nest breaks now flood the kill feed** ("<bird> → Nest").
+**Verified:** `npm ci` (145 packages). No source change, so no `npm run check` (four other agents were running; the
+machine sat at 100 % CPU, so captures were kept to one browser at a time).
+**Interface requests:** Architect, only if WP-I needs it: a recoil field in the weapon data.
+**Next:** the EP routes the eight packages (§4 of the audit).

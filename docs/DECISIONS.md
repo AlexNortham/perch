@@ -3059,3 +3059,13 @@ its wave count from `WAVES`, because the 30 s pre-match had cut it to five.
 
 After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–0.32), and the fledgling world test
 +0.148 and +0.133 against 0.5 (it was +0.44).
+### D-DIR-018 · 13/12/2026 — Fight intensity targets; tracers must read
+**Decision:** for D-EP-054, gap audit 3 adds two targets from the reference's own scoreboard and frames.
+- **Fights:** a median of 1.2–1.6 hero kills a minute and at least 600 hero damage a hero a minute over 20 seeded
+  normal-bot matches, with D-DIR-017's pacing still met. The reference's 33-minute match had about 47 kills and about
+  25k player damage a hero; PERCH bots make 0.83 kills a minute and 331 damage.
+- **Tracers:** a gun's shot reads as a bright streak with a round head, 3–6 px near, 3–6 m long, on screen for
+  0.1–0.15 s, with a muzzle flash and a recoil kick. This replaces the "2–4 px core" of D-DIR-014 and the style guide's
+  §10.7 projectile line, which made shots too faint to see in Release 2.
+**Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
+play is how often birds fight and kill, and how shooting feels.
