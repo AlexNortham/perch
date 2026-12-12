@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { EntityView, SimView } from '../../sim/core/contracts';
 import { ECONOMY } from '../../sim/data/economy';
 import { shownTeamWorth, shownWorth } from './hud-model';
-import { mapMarks, timerFraction } from './minimap';
+import { UPDRAFT_CLAIM } from '../../sim/data/world';
+import { mapMarks, ownedRuns, timerFraction } from './minimap';
 
 const structure = (id: number, type: string): EntityView => ({ id, kind: 'structure', type, structure: { type } }) as unknown as EntityView;
 
@@ -17,6 +18,17 @@ describe('minimap content', () => {
     expect(timerFraction(0, 60)).toBe(0);
     expect(timerFraction(5, 0)).toBe(0);
     expect(timerFraction(90, 60)).toBe(1);
+  });
+
+  it('draws each flock\'s runs of cable, not the stretches no one owns (D-SYS-018)', () => {
+    const seg = UPDRAFT_CLAIM.segmentM;
+    expect(ownedRuns(['dawn', 'dawn', null, 'dusk', 'dawn', 'dusk'], seg * 5.5)).toEqual([
+      { team: 'dawn', from: 0, to: seg * 2 },
+      { team: 'dusk', from: seg * 3, to: seg * 4 },
+      { team: 'dawn', from: seg * 4, to: seg * 5 },
+      { team: 'dusk', from: seg * 5, to: seg * 5.5 },
+    ]);
+    expect(ownedRuns([null, null], seg * 2)).toEqual([]);
   });
 });
 
