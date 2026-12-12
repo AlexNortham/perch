@@ -155,6 +155,16 @@ describe('structure models (style guide §9, D-ART-015)', { timeout: BUILD_MS },
     expect(Math.abs((feather()?.position.x ?? 0) - 3 / STRUCTURE.phase2Scale)).toBeLessThan(0.1);
   });
 
+  it('lights the arena only in phase two, and only around a Patron (gap-audit-3 gap 15)', () => {
+    const model = kit.create(structure('patron', 'dawn'));
+    const arena = (): Object3D | undefined => model.getObjectByName('patronArena');
+    for (let i = 0; i < 60; i++) kit.pose(model, structure('patron', 'dawn'), frame(i));
+    expect(arena()?.visible, 'phase one: dark').toBe(false);
+    for (let i = 0; i < 240; i++) kit.pose(model, structure('patron', 'dawn', { phase: 2, weakPoint: { centre: { x: 0, y: 9, z: 4 }, radius: 1 } }), frame(100 + i));
+    expect(arena()?.visible, 'phase two: lit').toBe(true);
+    expect(kit.create(structure('hawk', 'dawn')).getObjectByName('patronArena')).toBeUndefined();
+  });
+
   it('takes a dome slot on add, shatters it when the ward breaks, and frees it on removal', () => {
     const model = kit.create(structure('hawk', 'dawn'));
     const parent = new Object3D();

@@ -315,7 +315,17 @@ export const STRUCTURE = {
   crackTime: 0.6,
   crackGrow: 0.3,
   domeCapacity: 96,
-  phase2Scale: 1.05,
+  phase2Scale: 1.1,
+  /**
+   * Phase two's arena light (gap-audit-3 gap 15): a pool on the dais top and a column of light around the statue in the
+   * flock's glow colour (unlit, additive: the scene has no point lights), easing in through the transition.
+   */
+  arenaPool: 0.55,
+  arenaColumn: 0.4,
+  arenaColumnRadius: 4.6,
+  arenaColumnHeight: 22,
+  arenaStreaks: 9,
+  arenaEase: 1.5,
   shakeAmp: 0.18,
   shakeRate: 55,
   stompRate: 3.2,
