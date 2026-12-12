@@ -57,3 +57,7 @@ Heroes respawn at the Home Roost with full health. Cooldowns keep running while 
 {{respawn-rule}}
 
 {{respawn-table}}
+
+## Pacing
+
+Income, levels and health growth are tuned against a reference match: in 20 seeded bot matches the median bird reaches about level 11 and 7,000 Seeds of net worth by 10:00, and about level 32 and 33,500 Seeds by 30:00. Most matches last 26 to 55 minutes, with a median near 35, and are decided by the Patron.

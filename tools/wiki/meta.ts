@@ -85,7 +85,7 @@ export function registerMeta(ctx: Ctx): void {
     body: () => {
       const notes = patchNotes();
       const current = notes.some((n) => n.stage === CURRENT_STAGE) ? '' : `<h2 id="stage-${CURRENT_STAGE}">Stage ${CURRENT_STAGE}: in progress</h2><div class="note">This stage has not passed its gate yet, so this section is built from the game's current data.</div>${blocks['whats-new']?.() ?? ''}`;
-      const past = [...notes].sort((a, b) => b.stage - a.stage).map((n) => `<h2 id="stage-${n.stage}">Stage ${n.stage}: ${esc(n.title)}</h2>${ctx.md(n.body, `s${n.stage}-`)}`).join('');
+      const past = [...notes].sort((a, b) => b.stage - a.stage).map((n, i, all) => { const dup = all.slice(0, i).filter((o) => o.stage === n.stage).length; const tag = dup === 0 ? `${n.stage}` : `${n.stage}-${dup + 1}`; return `<h2 id="stage-${tag}">Stage ${n.stage}: ${esc(n.title)}</h2>${ctx.md(n.body, `s${tag}-`)}`; }).join("");
       return `<h1>Patch notes</h1><p class="lead">One section per stage, newest first. Each section is the note written when that stage was reached.</p>${current}${past}`;
     },
   });

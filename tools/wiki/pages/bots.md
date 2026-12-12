@@ -23,4 +23,4 @@ Bots find their way through the buildings and Cellar Run, and ride Updrafts.
 
 - All bots play at one difficulty (normal). There is no difficulty setting yet.
 - Their builds come from a starter table the game's designer wrote. A learned set of builds is planned, so bots of the same bird may buy alike for now.
-- Matches against them end: in a test of 20 seeded all-bot matches, every one finished with a winner, in about 35 to 55 minutes. You can concede from 15:00 in the pause menu.
+- Matches against them end: in a test of 20 seeded all-bot matches, every one finished with a winner, in about 26 to 55 minutes, with a median of about 35. You can concede from 15:00 in the pause menu.

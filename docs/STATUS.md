@@ -4086,3 +4086,7 @@ pre-match and the new economy.
 - **Release matches:** 20/20 decided, 0 crashed, 25.8–55.5 min. Wins: Dawn 14, Dusk 6. Watch this split; a 70/30 result on 20 seeds can be chance (two-sided p ≈ 0.12), but recheck it with more seeds before balance work.
 - **Soak (30 min):** frame p95 steady at 8.4 ms (×1.00), 0 page errors. Heap about 249 MB, growing 0.65 MB/min over the second half (it was 0.09). Not a blocker; recheck growth over a longer soak.
 - Next: docs (PLAYABLE.md Release 2 and the wiki), then fast-forward `main` and push.
+
+### W11 · Docs & Wiki · Release 2 docs · 13/12/2026
+**Done (integrate/w5 3e1bba5):** `PLAYABLE.md` gains "Stage 4 (M3 — Release 2, closer to the reference)": pre-match and launch, pacing (measured medians from WP-A1/A2), map, blue hour and sculpted units, HUD, loading, `?t=`, known limits (Roc and Pinewood 2.5, Dawn 14 / Dusk 6, soak heap growth). Wiki regenerated (53 pages, 271 images, 0 fallbacks): modes (match start), economy (pacing), map (fronts, dressing), controls (screen features), bots, patch notes (two Stage 4 sections with distinct anchors). `tests/wiki` 12 passed.
+**Note:** the HUD top-bar objective strip was removed by WP-D, so the wiki no longer describes it.

@@ -37,4 +37,14 @@ Nothing in the game needs one.
 
 ## The scoreboard
 
-The scoreboard is always on, as a bar at the top of the screen, so it has no key. The timer is in the middle with each flock's total Seeds beside it, and each flock's six birds are shown with health bars, Seeds and respawn countdowns. Enemies your flock cannot currently see are dimmed. A strip beneath shows both Patrons' health and phase, the towers still standing in each lane and when the next Egg is due.
+The scoreboard is always on, as a bar at the top of the screen, so it has no key. The timer is in the middle with each flock's total Seeds beside it, and each flock's six birds are shown with health bars, Seeds and respawn countdowns. Enemies your flock cannot currently see are dimmed.
+
+## The rest of the screen
+
+- **Shop:** tabs for Recommended (the bird's starting build), Talon, Plumage and Song, with item icons. Your items sit in a grid with stat badges.
+- **Buff ledger:** a list of the boosts and effects you have right now.
+- **Off-screen markers:** arrows at the screen edge point to allies you cannot see.
+- **Hit pulse:** the screen edge pulses when you are hit.
+- **Death recap:** when you die, a list of what hurt you in the last 10 seconds, biggest first.
+- **Minimap:** building outlines, camp timers, pings and the birds your flock can see. It has no Nests.
+- **Net worth** on the top bar includes your starting purse.
