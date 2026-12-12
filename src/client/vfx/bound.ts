@@ -215,7 +215,8 @@ export class Bound {
     const enemy = e.team !== local;
     const col = enemy ? ENEMY_RED : ALLY_TEAL;
     const rimK = enemy ? AREA.rim : AREA.rim * AREA.rimAllyDim;
-    const fillK = AREA.fill * (1 + AREA.pulseDepth * Math.sin(this.clock * AREA.pulseHz * TAU));
+    const pulsed = AREA.fill * (1 + AREA.pulseDepth * Math.sin(this.clock * AREA.pulseHz * TAU));
+    const fill = (size: number): number => (size > AREA.fillMaxRadius ? 0 : pulsed);
     const r = e.radius;
     const { x, z } = this;
     const ground = this.y + AREA.ringLift;
@@ -226,7 +227,7 @@ export class Bound {
       case 'sphere':
       case 'cylinder': {
         const rr = d?.kind === 'sphere' || d?.kind === 'cylinder' ? d.radius : r;
-        this.disc(x, ground, z, rr, col, fillK);
+        if (fill(rr) > 0) this.disc(x, ground, z, rr, col, fill(rr));
         this.band(x, ground, z, rr, col, rimK);
         break;
       }
@@ -235,7 +236,7 @@ export class Bound {
         const half = d?.kind === 'cone' ? Math.acos(d.cosHalf) : AREA.coneHalfAngleDeg * DEG;
         const base = len * Math.tan(half);
         // The cone laid flat on the ground, and its two straight edges.
-        this.put('cone', faceZ(this.q, sy, 0, cy), x, ground, z, base, AREA.fillHeight, len, col, fillK);
+        if (fill(len) > 0) this.put('cone', faceZ(this.q, sy, 0, cy), x, ground, z, base, AREA.fillHeight, len, col, fill(len));
         for (const side of [-1, 1]) {
           const a = e.yaw + side * half;
           this.edge(x, ground, z, x + Math.sin(a) * len, z + Math.cos(a) * len, col, rimK);
@@ -253,7 +254,7 @@ export class Bound {
         // box
         const w = d?.kind === 'box' ? d.halfX * 2 : r * AREA.boxWidthPerRadius;
         const l = d?.kind === 'box' ? d.halfZ * 2 : r * AREA.boxLengthPerRadius;
-        this.put('box', faceZ(this.q, sy, 0, cy), x, ground, z, w, AREA.fillHeight, l, col, fillK);
+        if (fill(Math.max(w, l) / 2) > 0) this.put('box', faceZ(this.q, sy, 0, cy), x, ground, z, w, AREA.fillHeight, l, col, fill(Math.max(w, l) / 2));
         // The four edges: corners at ±w/2 across (cy, −sy) and ±l/2 along (sy, cy).
         const corner = (u: number, v: number): [number, number] => [x + (u * w * cy) / 2 + (v * l * sy) / 2, z - (u * w * sy) / 2 + (v * l * cy) / 2];
         const c = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
