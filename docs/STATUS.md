@@ -3605,3 +3605,43 @@ machine light for the release check). `npm run sim -- --seed 3 --minutes 60`: 21
 449e35dabf97133a, winner none.
 **Interface requests:** Architect: a pre-match clock in `SimView` and a stop point for the start ride (WP-B).
 **Next:** the EP routes the nine packages (§5 of the audit).
+
+### W10 · Level Designer · WP-C1 map geometry (gap-audit-2 gap 4) · 12/12/2026
+**Done:** on `worktree-agent-acf352408673877f6` from `integrate/w5` e461fbf (D-LEVEL-013).
+- **Hedgerow:** flat terrace roofs at 11 m with a third row of window marks, and steep fills at 12–13 m.
+- **The legs:** leg houses at 13–15 m, plus a fourth by the Heron corner. Two 15 m houses rise behind the wall-walk;
+  its wall is now their ground floor of doors and shopfronts.
+- **Riverbank's fronts:** Lantern Row block 11 m, riverside block 12 m, a new riverside house 10.5 m, Market Hall
+  roof 10.5 m.
+- **Pinewood:** sheds at 11 m, an east store and three timber lofts.
+- **Paving:** the ground between the side lanes, the centre strip and the cutting floor are paved.
+- **Unchanged:** the W8 bridges, height and isolation; every anchor; the lane paths, so the Updraft lines and stations
+  are where they were. `MapData.dressing` describes every new building.
+
+**Acceptance (`lanes.test.ts`):**
+
+| Measure | Target | Result |
+|---|---|---|
+| Median frontage (Hedgerow / Riverbank / Pinewood) | ≥ 10 m | 11.8 / 11.0 / 10.5 m |
+| Roof drops of 8–12 m per lane half | ≥ 3 | met on all three lanes |
+| Plain walls over 12 m beside a lane | none | none |
+| Lawn between the side lanes | ≤ 25 % | about 0 % |
+| Cover gap | ≤ 10 m | met (unchanged) |
+
+Prims: 2,312 in all (2,278 solid), quarters 594 west and 528 east, against 600.
+
+**Verified:**
+- Map tests: 78/78.
+- `npm run check -- --release`: typecheck, lint, test and sim (seed 1, hash c8ef0ff4fd010af0) pass. The first run's
+  five test failures were timeouts under machine load and pass when rerun one file at a time.
+- **perf fails** in two ways:
+  - The environment layer's Medium triangle guard is my regression. At the Riverbank camera it measures 589.8k
+    against 560k (538k at e461fbf); the Hedgerow street camera is 547k (509k before).
+  - The ai and world timing budgets fail on e461fbf too. Alternating runs show load noise, not a regression.
+- **e2e:** 81 passed, 30 did not run, and 2 failed. The 2 are `draw-budget`'s first-frame "populated scene" check
+  (3,922 and 24,708 triangles), with identical numbers at e461fbf.
+- `npm run release-matches`: 20 completed, 0 crashed, 0 without a winner, Dawn 9 and Dusk 11, 31.2–57.7 min.
+
+**For the EP:** the denser fronts cost about 50k environment triangles at the Riverbank camera, spread over near,
+mid and far bands. Getting back under 560k would mean taking down Riverbank's fronts (median under 10 m). The guard
+is the Environment Artist's (`environment.perf.test.ts`): re-baseline it in WP-C2, or tell me to trim.
