@@ -618,23 +618,18 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   }
 
   /**
-   * Push on a siege target (GDD §11.3 Sieging, §7.6 Brood Ward). A lane tower or an unwarded base structure: from its
-   * stand, shooting it. A Warded base structure with enemy heroes in sight: escort the wave in behind its front,
-   * clearing the defenders' fledglings (§11.3: no hitting Warded structures while enemy heroes are visible); with none
-   * in sight, go to the stand and shoot it through the Ward (D-AI-014).
+   * Push on a siege target (GDD §11.3 Sieging, §7.6 Brood Ward): go to its stand and shoot it. A Warded base structure
+   * isn't shot while enemy heroes are in sight (§11.3); the flock holds the stand and fights the defenders and their
+   * fledglings until its wave arrives or none are left (D-AI-014). Walking back to escort the wave gave the base its
+   * respawns back and stalled matches (WP-H).
    */
   function siegeOn(t: StructureEntity, foes: readonly HeroEntity[]): void {
     rideOk = true;
-    if (t.structure.lane === null && warded(t) && foes.length > 0) {
-      goal = laneStand();
-      target = laneTarget(foes, true)?.id ?? null;
-      return;
-    }
     goal = siegeStand(t);
     const shootable = reach(t) <= gunRange && !(warded(t) && foes.length > 0);
-    // On the way in: an enemy hero in gun range, else nothing (no fledglings, pods or Nests to stop for).
+    // Otherwise an enemy hero in gun range, else what the lane offers (fledglings and pods; never a stop on the way).
     const prey = shootable ? null : fightTarget(foes);
-    target = shootable ? t.id : prey && reach(prey) <= gunRange ? prey.id : t.structure.lane === null ? null : (laneTarget(foes, true)?.id ?? null);
+    target = shootable ? t.id : prey && reach(prey) <= gunRange ? prey.id : (laneTarget(foes, true)?.id ?? null);
   }
 
   /**
