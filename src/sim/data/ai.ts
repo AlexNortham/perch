@@ -380,7 +380,7 @@ export const SIEGE = {
   minM: 16,
   maxM: 30,
   /** Candidate stands: these angles (radians) either side of the gate's direction, at these fractions of the range. */
-  fan: [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6],
+  fan: [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2, -2, 2.4, -2.4, 2.8, -2.8, Math.PI],
   rings: [1, 0.8],
   /** Ground under a candidate is probed from this far above the structure's base. */
   probeUpM: 3,

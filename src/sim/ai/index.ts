@@ -14,6 +14,7 @@ import { canSee } from '../core/vision';
 import { CONDITIONS, DIFFICULTIES, FRONTLINE, LANE_ORDER, OBJECTIVE, PER_LANE, PICK_ORDER, TARGET } from '../data/ai';
 import { BUILDS } from '../data/builds';
 import { ITEMS } from '../data/items';
+import { ROC } from '../data/world';
 import { HEROES } from '../heroes/registry';
 import { createBot } from './bot';
 import type { Bot, Shared, Siege } from './bot';
@@ -153,7 +154,7 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     // Taken with a hero up, after rocPatienceS awake, or at once to contest enemy heroes seen down in the Hollow.
     const hollow = ctx.map.hollow;
     const contested = !!hollow && heroes.filter((h) => h.team !== team && !h.health.dead && canSee(team, h) &&
-      dmath.hypot(h.pos.x - hollow.centre.x, h.pos.z - hollow.centre.z) <= hollow.radius).length >= OBJECTIVE.rocContest;
+      h.pos.y <= ROC.hollowMaxY && dmath.hypot(h.pos.x - hollow.centre.x, h.pos.z - hollow.centre.z) <= hollow.radius).length >= OBJECTIVE.rocContest;
     const ripe = !!roc && ctx.clock.tick - (rocAwake.get(roc.id) ?? ctx.clock.tick) >= ticks(OBJECTIVE.rocPatienceS);
     const start = mine >= OBJECTIVE.rocAllies && theirs - mine < OBJECTIVE.commitEdge && (mine - theirs >= OBJECTIVE.commitEdge || ripe || contested);
     const stop = mine <= OBJECTIVE.rocFallBackAlive || theirs - mine >= OBJECTIVE.commitEdge;
