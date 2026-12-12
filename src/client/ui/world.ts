@@ -3,18 +3,21 @@ import type { PingKind, SimEvent, SimView, Vec3 } from '../../sim/core/contracts
 import type { AppActions, Frame, Settings } from '../app/contracts';
 import {
   DAMAGE_NUMBER_MERGE_S,
+  MAX_DAMAGE_NUMBERS,
   DAMAGE_NUMBER_RISE_M,
   DAMAGE_NUMBER_S,
   HEALTH_CSS,
   HEAL_NUMBER_LIFT_M,
   MIN_HEAL_SHOWN,
-  NUMBER_FONT_PX,
   NUMBER_CSS,
   PING_CSS,
   PING_LABEL,
+  PERCENT,
   PING_S,
 } from './constants';
+import { ViewFlag } from '../../sim/core/contracts';
 import { el } from './dom';
+import { edgeMarker, numberPx } from './hud-model';
 import { damageNumberStyle, dummies } from './model';
 
 export interface PingMark {
@@ -28,6 +31,7 @@ interface FloatingNumber {
   readonly node: HTMLElement;
   readonly pos: Vec3;
   readonly target: number;
+  readonly scale: number;
   amount: number;
   age: number;
 }
@@ -53,19 +57,22 @@ export function createWorldLayer(actions: AppActions): WorldLayer {
   const pings: PingMark[] = [];
   const pingNodes: HTMLElement[] = [];
   const labels = new Map<number, HTMLElement>();
+  const allyMarks = new Map<number, HTMLElement>();
 
   const spawn = (view: SimView, target: number, pos: Vec3, amount: number, colour: string, scale: number): void => {
     const merged = floats.find((f) => f.target === target && f.age < DAMAGE_NUMBER_MERGE_S && f.node.style.color === colour);
     if (merged) {
       merged.amount += amount;
       merged.node.textContent = String(Math.round(merged.amount));
+      merged.node.style.fontSize = `${numberPx(merged.amount, merged.scale)}px`;
       return;
     }
     void view;
     const node = el('pu-num', 'div', root, String(Math.round(amount)));
     node.style.color = colour;
-    node.style.fontSize = `${Math.round(NUMBER_FONT_PX * scale)}px`;
-    floats.push({ node, pos, target, amount, age: 0 });
+    node.style.fontSize = `${numberPx(amount, scale)}px`;
+    floats.push({ node, pos, target, scale, amount, age: 0 });
+    while (floats.length > MAX_DAMAGE_NUMBERS) floats.shift()?.node.remove();
   };
 
   return {
@@ -128,6 +135,32 @@ export function createWorldLayer(actions: AppActions): WorldLayer {
       });
       for (let i = pings.length; i < pingNodes.length; i++) pingNodes[i]?.remove();
       pingNodes.length = pings.length;
+
+      // Off-screen ally markers: a small arrow-dot at the screen edge toward each living ally that is out of view.
+      const myTeam = curr.heroes.find((h) => h.id === curr.localHero)?.team;
+      const offscreen = new Set<number>();
+      if (me && myTeam) {
+        for (const e of curr.entities) {
+          if (e.kind !== 'hero' || e.id === me.id || e.team !== myTeam || (e.flags & ViewFlag.Dead) !== 0) continue;
+          const q = actions.project({ x: e.pos.x, y: e.pos.y + MARK_LIFT_M, z: e.pos.z });
+          if (q && q.x >= 0 && q.y >= 0 && q.x <= window.innerWidth && q.y <= window.innerHeight) continue;
+          offscreen.add(e.id);
+          let node = allyMarks.get(e.id);
+          if (!node) {
+            node = el('pu-allymark', 'div', root, e.type.slice(0, 1).toUpperCase());
+            node.setAttribute('aria-hidden', 'true');
+            allyMarks.set(e.id, node);
+          }
+          const at = edgeMarker(e.pos.x - me.pos.x, e.pos.z - me.pos.z, me.yaw);
+          node.style.left = `${at.x * PERCENT}%`;
+          node.style.top = `${at.y * PERCENT}%`;
+        }
+      }
+      for (const [id, n] of allyMarks) {
+        if (offscreen.has(id)) continue;
+        n.remove();
+        allyMarks.delete(id);
+      }
 
       const live = new Set<number>();
       if (practice) {

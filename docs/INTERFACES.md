@@ -14,7 +14,8 @@ Contents: [1 Contract files](#1-contract-files) · [2 Context services](#2-conte
 [13 Wave 4 requests](#13-wave-4-requests-w45-19112026) · [14 Stage 4 contracts](#14-stage-4-contracts-w45) ·
 [15 Wave 5a requests](#15-wave-5a-requests-w55-20112026) ·
 [16 Wave 6 requests](#16-wave-6-requests-w6-21112026) ·
-[17 Lanes and the zipline start](#17-lane-assignment-and-the-zipline-start-w8-21112026)
+[17 Lanes and the zipline start](#17-lane-assignment-and-the-zipline-start-w8-21112026) ·
+[18 The pre-match](#18-the-pre-match-wp-b-w10-12122026)
 
 ---
 
@@ -621,3 +622,14 @@ and UI (D-EP-018). All additive.
 | `HeroView.lane?: LaneId` | The same, for the client | core / ui (lane banner, minimap glow) |
 | `SimOptions.laneStart?: boolean` | The zipline start; default as `structures`; off for `?scene=lane`, the replay and test sandboxes (D-ARCH-035) | config / physics |
 | `core/lanes.ts assignLanes(seed, roster, lanes, archetypeOf)` | Pure, seeded, balanced split | core |
+
+## 18. The pre-match (WP-B, W10, 12/12/2026)
+
+For WP-D (the countdown) and Bot AI. D-ARCH-036. All additive.
+
+| Contract | What | Writer / reader |
+|---|---|---|
+| `SimOptions.prematchS?: number` | Seconds before 0:00; default `PREMATCH_S` (30) with `structures`, else 0 | config / core |
+| `Clock.tick`, `Clock.seconds`, `SimView.tick`, `SimView.seconds` | Negative during the pre-match; 0:00 is tick 0; the countdown is −seconds | core / everyone |
+| `SimView.phase: MatchPhase` | `'prematch'` below 0:00, then `'match'` | core / ui |
+| Behaviour | Before 0:00 only ai, the latch and the items shop run; heroes stand at their Roost spawn; at 0:00 lane riders launch and the start ride stops by their own Hawk; a dead hero trades as at its Roost | core, physics, items |

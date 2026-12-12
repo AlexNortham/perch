@@ -1,24 +1,35 @@
-// The zipline start (D-EP-053, D-ARCH-034/035; brief W8-start): in Play the local bird starts the match already riding
-// its assigned lane's Updraft, with no input, and a banner names the lane.
+// The match start (D-EP-053, D-ARCH-034 to -036; gap-audit-2 #2): Play opens in a 30 s pre-match in the Roost, a banner
+// names the bird's lane, at 0:00 the bird rides its lane's Updraft with no input, and a hands-off bird is alive in its
+// own half of its lane at 1:00.
 import { expect, test } from '@playwright/test';
 import { ViewFlag } from '../src/sim/core/contracts';
 import { open, pickHero, READY_TIMEOUT_MS, VIEWPORT } from './game';
 
 test.use({ viewport: VIEWPORT });
-test.setTimeout(READY_TIMEOUT_MS * 2);
+test.setTimeout(READY_TIMEOUT_MS * 4);
 
-/** The ride lasts several seconds; the first look must land inside it (the sim test pins tick 1). */
-const FIRST_LOOK_MAX_TICKS = 240;
+const TICKS_PER_S = 60;
 
-test('Play: the local bird rides its lane\'s Updraft from the start with no input, and the lane banner shows', async ({ page }) => {
+test('Play: pre-match in the Roost, then the lane\'s Updraft from 0:00 with no input, alive in its own half at 1:00', async ({ page }) => {
   await open(page, '/');
-  await pickHero(page, 'Play', 'Kingfisher');
-  const first = await page.evaluate(() => {
-    const h = window.__perch!.hero!;
-    return { tick: h.tick, flags: h.flags, y: h.pos.y };
-  });
-  expect(first.tick, 'looked within the ride').toBeLessThanOrEqual(FIRST_LOOK_MAX_TICKS);
-  expect(first.flags & ViewFlag.OnUpdraft, `riding at tick ${first.tick}`).toBe(ViewFlag.OnUpdraft);
+  await pickHero(page, 'Play', 'Shrike');
+  const before = await page.evaluate(() => window.__perch!.state);
+  expect(before.seconds, 'the clock starts below 0:00').toBeLessThan(0);
   await expect(page.getByRole('status', { name: 'Your lane' })).toContainText(/You're on (Hedgerow|Riverbank|Pinewood)/);
-  await expect(page.getByRole('status', { name: 'Your lane' })).toContainText('Jump or Crouch to drop off');
+
+  const launched = await page.waitForFunction(() => {
+    const h = window.__perch?.hero;
+    return h && h.tick >= 0 && { tick: h.tick, flags: h.flags };
+  }, null, { timeout: READY_TIMEOUT_MS, polling: 50 });
+  const first = (await launched.jsonValue()) as { tick: number; flags: number };
+  expect(first.tick, 'looked within the first second').toBeLessThan(TICKS_PER_S);
+  expect(first.flags & ViewFlag.OnUpdraft, 'riding at 0:00').toBe(ViewFlag.OnUpdraft);
+
+  const at = await page.waitForFunction((t) => {
+    const h = window.__perch?.hero;
+    return h && h.tick >= t && { flags: h.flags, z: h.pos.z };
+  }, 60 * TICKS_PER_S, { timeout: READY_TIMEOUT_MS * 2 });
+  const late = (await at.jsonValue()) as { flags: number; z: number };
+  expect(late.flags & ViewFlag.Dead, 'alive at 1:00').toBe(0);
+  expect(late.z, 'Dawn\'s own half (z < 0) at 1:00').toBeLessThan(0);
 });

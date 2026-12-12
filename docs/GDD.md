@@ -257,7 +257,7 @@ Traversal reference: [Deadlock Wiki movement guide](https://deadlock.wiki/Moveme
 | Dismount | A fresh Jump press (Jump released since latching, then pressed): jump off with +4 m/s up and 70% of ride velocity. Crouch: drop off with 70% of ride velocity. Holding Jump through the ride does nothing. Reaching the end of the line drops you at the station. |
 | Forced dismount | Stun, knockback, knock-up, pull, root or grounded |
 | Not allowed | Egg carrier |
-| Match start | Every bird (human and bot) starts the match already riding its assigned lane's Updraft (§6.6): on the cable at the station by its own gate, heading for the enemy end, with no latch to wait out and no input needed. Everything above applies from the first tick: Dash boosts, a fresh Jump press or Crouch drops off, and a bird that does nothing rides to the far end. Respawns start on foot at the Home Roost. The Practice Hub has no lanes and starts on foot. |
+| Match start | At 0:00, after the pre-match (§6.6), every bird (human and bot) is launched on its assigned lane's Updraft: it is on the cable at the station by its own gate, heading for the enemy end, with no latch to wait out and no input needed. Everything above applies from the first tick: Dash boosts, and a fresh Jump press or Crouch drops off. A bird that does nothing is dropped at the station by its own Hawk, and never past the cable's middle, so it lands in its own half before any contact (about 0:06). Respawns start on foot at the Home Roost. The Practice Hub has no lanes and no pre-match, and starts on foot. |
 
 ### 3.8 Chimneys and Vines
 
@@ -738,10 +738,14 @@ West quarter of the Dawn half (2 m per column, 4 m per row; Dusk mirrors z, the 
 - **Lane assignment and the start.** When the match starts, each flock's six birds are assigned two to a lane. The
   human is placed first on a lane drawn from the match seed, and the bots take the rest so that each lane pairs a
   frontline bird (tank, skirmisher, assassin) with a backline one where the flock allows, and never two of one
-  archetype (two supports) when that can be avoided. The same seed always gives the same lanes. Every bird then starts
-  on its lane's Updraft at its own gate's station, riding out (§3.7). The player sees "You're on <lane>" as the match
-  opens, and the lane glows on the minimap for the first 30 s. Bots lane where they were assigned and keep their
-  later rotations, grouping and sieges (§11.3).
+  archetype (two supports) when that can be avoided. The same seed always gives the same lanes.
+- **The pre-match.** The match opens 30 s before 0:00, and the clock counts up from −0:30. Every bird stands at its
+  Home Roost spawn, inside the Roost's shop zone, so it can spend its starting Seeds. Nothing else happens: there is no
+  walking, casting, fighting, income, waves or creatures. Bots buy too. At 0:00 every bird is launched on its lane's
+  Updraft at its own gate's station and rides out (§3.7). The player sees "You're on <lane>" as the match opens, and the
+  lane glows on the minimap for the first 30 s. Bots lane where they were assigned and keep their later rotations,
+  grouping and sieges (§11.3).
+- A dead bird can buy and sell as if at its Home Roost (§8.7).
 - Enemies inside the Home Roost zone take 300 Song damage per second (§5.11); the zone only exists to stop
   spawn camping.
 

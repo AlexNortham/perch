@@ -28,14 +28,16 @@ declare global {
 
 for (const { scene, quality, ceiling, triangles, textureMB } of scenarios) {
   test(`draw budget: 100-second ${scene}, ${quality} quality, from the first frame`, async ({ page }, info) => {
-    // Record every rendered frame from the scene's first (the counters describe the last completed frame). A scene used
+    // Record every rendered frame from the world's first (the counters describe the last completed frame). A scene used
     // to open at a 135° FOV for 1–2 s and draw up to 50 % more than it settled to: a negative first frame dt (D-RENDER-018).
     await page.addInitScript(() => {
       const frames: { calls: number; triangles: number }[] = [];
       window.__perchFirstFrames = frames;
       const tick = (): void => {
         const c = window.__perchRender?.info();
-        if (c && c.triangles > 0) frames.push(c);
+        // 'world' is the stage after the deferred scenery generation has run and the full scene has drawn (D-ARCH-031);
+        // before it the menu backdrop draws a few thousand triangles, which is no sample of the populated scene.
+        if (c && c.triangles > 0 && window.__perch?.stage === 'world') frames.push(c);
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);

@@ -51,12 +51,12 @@ describe('scene router', () => {
     expect(at('match').roster.length).toBe(12);
     // The replay is the Play match with the siege-proof Owl, whatever `hero` says, on foot (D-ARCH-035).
     const play = matchConfig({ hero: 'owl', team: 'dawn', difficulty: 'normal', seed: 3 });
-    expect(at('replay')).toEqual({ ...play, options: { ...play.options, laneStart: false } });
+    expect(at('replay')).toEqual({ ...play, options: { ...play.options, laneStart: false, prematchS: 0 } });
   });
 
   it('starts the structure match from Play (on the zipline) and from ?scene=lane (on foot)', () => {
     const practice = { map: 'main', roster: [{ team: 'dawn', hero: 'kiwi', controller: 'human' }], options: { structures: true, waves: true, neutrals: false } };
-    expect(sceneConfig(parseScene('?scene=lane&hero=kiwi&seed=3'))).toEqual({ seed: 3, ...practice, options: { ...practice.options, laneStart: false } });
+    expect(sceneConfig(parseScene('?scene=lane&hero=kiwi&seed=3'))).toEqual({ seed: 3, ...practice, options: { ...practice.options, laneStart: false, prematchS: 0 } });
     expect(matchConfig({ hero: 'kiwi', team: 'dawn', difficulty: 'normal', seed: 3 })).toEqual({ seed: 3, ...practice });
     expect(matchConfig({ hero: 'kiwi', team: 'dawn', difficulty: 'normal', seed: 3, bots: 11 }).roster.length).toBe(12);
     expect(matchConfig({ hero: 'kiwi', team: 'dawn', difficulty: 'normal', seed: 3, bots: 11 }).options?.structures).toBe(true);

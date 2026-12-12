@@ -55,6 +55,12 @@ export const MAP_STYLE = {
   laneAlpha: 0.55,
   laneGlow: 5,
   laneGlowAlpha: 0.85,
+  street: '#3a4150',
+  block: '#151a22',
+  camp: 2.4,
+  campWaitAlpha: 0.35,
+  campColour: '#9bd36a',
+  runeColour: '#c9a0ff',
 } as const;
 const SENS = { min: 0.1, max: 5, step: 0.05 } as const;
 const FOV = { min: 75, max: 110, step: 1 } as const;
@@ -98,6 +104,8 @@ export const MAX_TIER = 3;
 
 /** Shop and inventory (GDD §8.7, §8.8). The sim's Items system is the authority; these only label the previews. */
 export const BASE_ITEM_SLOTS = 12;
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- the four item tiers are the data
+export const ITEM_TIERS = [1, 2, 3, 4] as const;
 export const MAX_FLEX_SLOTS = 4;
 export const SELL_REFUND_FRACTION = 0.5;
 export const FULL_REFUND_FRACTION = 1;
@@ -117,7 +125,11 @@ export const PING_S = 6;
 /** Damage numbers drift up this many metres over this many seconds; hits on one target within MERGE_S merge. */
 export const DAMAGE_NUMBER_RISE_M = 0.6;
 export const DAMAGE_NUMBER_S = 0.8;
-export const DAMAGE_NUMBER_MERGE_S = 0.15;
+export const DAMAGE_NUMBER_MERGE_S = 0.3;
+/** Floating numbers on screen at once; the oldest goes first (gap audit 2 #11). */
+export const MAX_DAMAGE_NUMBERS = 8;
+/** Floating number size runs from MIN to MAX px as the amount grows to FULL_AT (a kind's scale multiplies it, still capped). */
+export const NUMBER_PX = { min: 18, max: 40, fullAt: 250 } as const;
 /** Heavy melee hold time to charge (sim/data/combat melee.heavyHoldS) is read from the sim data, not repeated here. */
 export const ITEM_CATEGORY_CSS = { talon: '#ff8a3d', plumage: '#4fcf6a', song: '#a97bff' } as const;
 export const NUMBER_CSS = { talon: '#ffffff', song: '#c9a6ff', beak: '#ffd24a', weak: '#ff9a2e', shield: '#9aa3ad' } as const;
@@ -145,3 +157,13 @@ export const HERO_SWATCH_SATURATION_LIGHTNESS = '60% 55%';
 export const SENSITIVITY_RANGE = [SENS.min, SENS.max, SENS.step] as const;
 export const FOV_RANGE = [FOV.min, FOV.max, FOV.step] as const;
 export const QUALITIES = ['low', 'medium', 'high'] as const;
+
+/** Buff ledger rows shown at most; the edge marker ellipse (fractions of the screen); the hit pulse's opacity range. */
+export const LEDGER_MAX_ROWS = 8;
+export const EDGE_MARKER = { cx: 0.5, cy: 0.5, rx: 0.45, ry: 0.4 } as const;
+export const EDGE_PULSE = { min: 0.25, max: 0.9, perHpShare: 2, ms: 450 } as const;
+
+/** The death recap lists damage taken in the last RECAP_WINDOW_S seconds, grouped by source, the biggest RECAP_ROWS first. */
+export const RECAP_WINDOW_S = 10;
+export const RECAP_ROWS = 5;
+export const RECAP_KEEP = 200;

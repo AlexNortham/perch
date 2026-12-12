@@ -1,15 +1,15 @@
 /**
  * The always-on top scoreboard (D-EP-041, G01, G02): the clock between the two flocks' Seeds and the lead, six round
- * portraits per side with a health bar, Seeds and respawn countdown, a compact objective strip, and the contextual
+ * portraits per side with a health bar, Seeds and respawn countdown, a and the contextual
  * objective bars (a structure or the Roc only while the local bird is near it or has just hit it).
  */
-import { LANE_IDS, ViewFlag } from '../../sim/core/contracts';
+import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, HeroView, PlayerTeam, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import { TEAM_CSS } from './constants';
 import { attr, cell, display, el, flag, pct, text } from './dom';
-import { entityName, leadPercent, MAX_OBJECTIVE_BARS, nextObjective, objectiveBars } from './hud-model';
+import { clockText, leadPercent, MAX_OBJECTIVE_BARS, nextObjective, objectiveBars, shownTeamWorth, shownWorth } from './hud-model';
 import { clock, teamBit } from './model';
 import { portraitFace } from './portraits';
 import type { Streaks } from './streaks';
@@ -88,7 +88,7 @@ function buildPortrait(h: HeroView, side: Side, parent: HTMLElement): Portrait {
       setBarMax(String(Math.ceil(max)));
       setBarNow(String(Math.ceil(dead ? 0 : hp)));
       setFill(pct(max > 0 && !dead ? hp / max : 0));
-      setSeeds(num(hero.netWorth));
+      setSeeds(num(shownWorth(hero.netWorth)));
       setDead(dead);
       if (dead) setRespawn(String(hero.respawnAt === null ? 0 : Math.max(0, Math.ceil((hero.respawnAt - view.tick) / TICK_RATE))));
       setUnseen(s === 'enemy' && !seen && !dead);
@@ -136,24 +136,6 @@ export function createTopBar(streaks: Streaks): TopBar {
   const setRekindle = text(rekindleEl);
   const setWarn = flag(rekindleEl, 'warn');
 
-  // The compact objective strip under the portraits: both Patrons with phase, and each lane's standing towers.
-  const strip = el('pu-strip', 'div', root);
-  const patronChips = SIDES.map((side) => {
-    const chip = el('patron', 'div', strip);
-    chip.dataset['side'] = side;
-    const nm = el('nm', 'span', chip);
-    const bar = el('bar', 'div', chip);
-    const fill = el('', 'i', bar);
-    const ph = el('ph', 'small', chip);
-    return { side, chip, nm: text(nm), fill: cell((v: string) => void (fill.style.width = v)), ph: text(ph) };
-  });
-  const lanes = el('lanes', 'div', strip);
-  strip.insertBefore(lanes, patronChips[1]?.chip ?? null);
-  const laneChips = LANE_IDS.map((id) => {
-    const chip = el('lane', 'div', lanes);
-    el('nm', 'span', chip, id.slice(0, 1).toUpperCase());
-    return { id, set: text(el('pips', 'span', chip)) };
-  });
   const bars = el('pu-bars', 'div', root);
   const barNodes = Array.from({ length: MAX_OBJECTIVE_BARS }, () => {
     const b = el('obj', 'div', bars);
@@ -183,7 +165,6 @@ export function createTopBar(streaks: Streaks): TopBar {
   let roster = '';
   /** Structures and the Roc the local bird hit, and when (view seconds). */
   const hitAt = new Map<number, number>();
-  const pipMax = new Map<string, number>();
 
   const rebuild = (view: SimView, mine: PlayerTeam): void => {
     flocks.own.replaceChildren();
@@ -201,8 +182,8 @@ export function createTopBar(streaks: Streaks): TopBar {
       const team = side === 'own' ? mine : enemy;
       pill[side].style.setProperty('--team', TEAM_CSS[team]);
     }
-    setPill.own(num(view.teams[mine].netWorth));
-    setPill.enemy(num(view.teams[enemy].netWorth));
+    setPill.own(num(shownTeamWorth(view, mine)));
+    setPill.enemy(num(shownTeamWorth(view, enemy)));
   };
 
   return {
@@ -210,7 +191,6 @@ export function createTopBar(streaks: Streaks): TopBar {
     reset() {
       roster = '';
       hitAt.clear();
-      pipMax.clear();
     },
     onEvents(events, view) {
       for (const e of events) {
@@ -227,9 +207,9 @@ export function createTopBar(streaks: Streaks): TopBar {
         roster = key;
         rebuild(view, mine);
       }
-      setClock(clock(view.seconds));
+      setClock(clockText(view));
       sidePills(view, mine);
-      const l = leadPercent(view.teams[mine].netWorth, view.teams[enemy].netWorth);
+      const l = leadPercent(shownTeamWorth(view, mine), shownTeamWorth(view, enemy));
       lead.dataset['side'] = l.side ?? '';
       setLead(l.side === null ? '' : `+${l.pct}%`);
       setWindow(nextObjective(view.objectives, view.tick) ?? '');
@@ -248,28 +228,6 @@ export function createTopBar(streaks: Streaks): TopBar {
           const exposed = e !== undefined && (e.seenBy & teamBit(enemy)) !== 0;
           p.set(h, e, view, side, streaks.of(h.id), seen, exposed);
         }
-      }
-
-      // Objective strip: Patron health and phase, each lane's standing towers.
-      const structures = view.entities.filter((e) => e.kind === 'structure' && e.structure !== undefined);
-      for (const c of patronChips) {
-        const team = c.side === 'own' ? mine : enemy;
-        const e = structures.find((x) => x.team === team && x.structure?.type === 'patron');
-        c.chip.style.display = e ? '' : 'none';
-        if (!e) continue;
-        c.nm(entityName(e));
-        c.fill(pct(e.maxHp > 0 ? e.hp / e.maxHp : 0));
-        c.ph(`${(e.flags & ViewFlag.Invulnerable) !== 0 ? 'gated' : `P${e.structure?.phase ?? 1}`}${e.structure?.broodWard ? ' ◈' : ''}`);
-      }
-      for (const c of laneChips) {
-        const mark = (team: PlayerTeam): string => {
-          const alive = structures.filter((e) => e.team === team && e.structure?.lane === c.id && e.structure.type !== 'patron').length;
-          const k = `${team}:${c.id}`;
-          const max = Math.max(pipMax.get(k) ?? 0, alive);
-          pipMax.set(k, max);
-          return '▮'.repeat(alive) + '▯'.repeat(max - alive);
-        };
-        c.set(`${mark(mine)} | ${mark(enemy)}`);
       }
 
       // Contextual objective bars.

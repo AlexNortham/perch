@@ -24,6 +24,11 @@ export const STYLES = `
 .pu-grid{display:grid;grid-template-columns:repeat(6,140px);gap:10px}
 .pu-card{position:relative;display:flex;flex-direction:column;gap:3px;height:84px;padding:10px 10px 8px 16px;text-align:left;font:inherit;color:${TEXT};background:${PANEL_BG};border:1px solid rgba(255,255,255,.18);border-radius:6px;cursor:pointer;overflow:hidden;text-shadow:none}
 .pu-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--sw)}
+.pu-card-face{position:absolute;right:10px;top:10px;width:56px;height:56px;border-radius:50%;overflow:hidden;border:2px solid var(--sw)}
+.pu-card:disabled .pu-card-face{filter:grayscale(.7)}
+.pu-loading{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(8,10,14,.96)}
+.pu-loading .pu-card-face{position:static;width:160px;height:160px}
+.pu-loading h2{margin:0;font-size:34px}
 .pu-card b{font-size:18px}
 .pu-card span{font-size:13px;color:${TEXT_DIM}}
 .pu-card em{margin-top:auto;font-style:normal;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${TEAM_CSS.dawn}}

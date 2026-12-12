@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSandbox } from '../../../tests/helpers/sandbox';
-import { aimRay } from '../../sim/core/aim';
+import { aimRay, boomLength } from '../../sim/core/aim';
 import { Button, ViewFlag } from '../../sim/core/contracts';
 import type { BlockoutPrim, EntityId, MapData } from '../../sim/core/contracts';
 import { HEROES } from '../../sim/heroes/registry';
@@ -27,6 +27,26 @@ async function setup(at = { x: 0, y: 0, z: -20 }) {
   const frame = (): Frame => ({ prev: sb.view, curr: sb.view, alpha: 1, dt: 1 / 60 });
   return { sb, hero, frame };
 }
+
+describe('framing against the reference (gaps 19 and 13)', () => {
+  it('a Hummingbird keeps a 3.2 m boom, not a shortened one', () => {
+    expect(boomLength(HEROES.hummingbird.def.body)).toBeCloseTo(3.2);
+  });
+
+  it('on the start ride the camera keeps the shoulder offset and is not centred on the bird', async () => {
+    const sb = await createSandbox({ map: 'main', heroes: ['shrike'], options: { laneStart: true } });
+    const hero = sb.heroes[0] as EntityId;
+    sb.step(60);
+    const me = sb.view.entities.find((e) => e.id === hero);
+    expect((me?.flags ?? 0) & ViewFlag.OnUpdraft).not.toBe(0);
+    const look: Look = { yaw: 0.7, pitch: 0.1 };
+    const pose = createCamera(settings).update({ prev: sb.view, curr: sb.view, alpha: 1, dt: 1 / 60 }, 'shrike', look, 'player');
+    const ray = aimRay(me?.pos ?? { x: 0, y: 0, z: 0 }, look.yaw, look.pitch, 1, HEROES.shrike.def.body, false);
+    expect(pose.position.x).toBeCloseTo(ray.origin.x, 6);
+    expect(pose.position.y).toBeCloseTo(ray.origin.y, 6);
+    expect(pose.position.z).toBeCloseTo(ray.origin.z, 6);
+  });
+});
 
 describe('player camera = the sim aim ray', () => {
   it.each([1, -1] as const)('at rest, shoulder %i: position and look direction match aimRay', async (shoulder) => {

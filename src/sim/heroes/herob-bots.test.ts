@@ -20,7 +20,7 @@ describe('bots play Frigatebird, Cockatoo, Swan and Kiwi', () => {
     });
     const heroes = sim.ctx.store.list('hero');
     const casts = new Map<string, number>();
-    for (let t = 0; t < TICK_RATE * 120; t++) {
+    while (sim.tick < TICK_RATE * 120) { // 2 minutes of match time, after any pre-match (D-ARCH-036)
       sim.step();
       for (const e of sim.drainEvents()) {
         if (e.type !== 'ability' || e.stage !== 'land') continue;

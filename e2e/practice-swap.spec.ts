@@ -71,7 +71,9 @@ test.describe('Swap bird (D-EP-040)', () => {
   test('swapping respawns as the new bird at the same spot, with 32 fresh AP and its own ability bar', async ({ page }) => {
     await hub(page);
     // Spend AP and walk a little, so "same spot" and "fresh AP" mean something.
-    await page.keyboard.press(`${DEFAULT_BINDINGS.upgradeModifier}+${DEFAULT_BINDINGS.ability1}`);
+    // A held key, not an instantaneous tap: Alt frees the pointer, and a lock release that lands after Alt is already up
+    // reads as the player leaving the game and pauses it. No person taps faster than 30 ms (probed: 0 ms pauses, 30 ms does not).
+    await page.keyboard.press(`${DEFAULT_BINDINGS.upgradeModifier}+${DEFAULT_BINDINGS.ability1}`, { delay: 50 });
     await expect(AP(page)).toHaveText(`AP ${PRACTICE_AP - 1}`);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(700);
