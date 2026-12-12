@@ -197,6 +197,7 @@ export function buildView(
   return {
     tick: ctx.clock.tick,
     seconds: ctx.clock.seconds,
+    phase: ctx.clock.tick < 0 ? 'prematch' : 'match',
     map: ctx.config.map,
     localHero,
     entities: ctx.store.all().map(entityView),

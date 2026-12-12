@@ -205,7 +205,7 @@ describe('G22: Play (1 human + 11 bots) fights in every lane within the first mi
     const me = sim.view.localHero!;
     const lanesHit = new Set<string>();
     let heroOnHero = 0;
-    for (let i = 0; i < 65 * 60; i++) {
+    while (sim.tick < 65 * 60) { // match time: the pre-match (negative ticks) comes first (D-ARCH-036)
       sim.step([{ hero: me, command: IDLE_COMMAND }]);
       for (const e of sim.drainEvents()) {
         if (e.type !== 'damage.applied' || e.source === null || !botsOf(sim.ctx).some((b) => b.id === e.source)) continue;
