@@ -122,7 +122,7 @@ export const HUD_STYLES = `
 .pu-itemgrid .cell svg{width:100%;height:100%}
 .pu-slot .pic{position:absolute;inset:0;line-height:0}
 .pu-slot .pic svg{width:100%;height:100%}
-.pu-slot .nm{display:none}
+.pu-slot .ico .nm{top:auto;bottom:${u(4)};transform:none;z-index:1;font-size:${f(9)};font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
 .pu-wallet .keep{color:${SEEDS_CSS}}
 .pu-ap{color:${BEAK_CSS};display:none}
 .pu-ap.on{display:inline;animation:pu-pulse 1s ease-in-out infinite}
