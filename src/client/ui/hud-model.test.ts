@@ -4,7 +4,7 @@ import type { EntityView, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { BUILDS } from '../../sim/data/builds';
 import { ITEMS } from '../../sim/data/items';
-import { edgeMarker, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
@@ -174,5 +174,32 @@ describe('shop Recommended tab', () => {
       for (const r of rows) expect(r.items.length).toBeGreaterThan(0);
     }
     expect(recommendedRows(undefined, ITEMS)).toEqual([]);
+  });
+});
+
+describe('pre-match countdown and death recap (gap audit 2 #12)', () => {
+  it('counts down in the pre-match and shows the clock after', () => {
+    expect(countdownSecs({ phase: 'prematch', seconds: -29.2 })).toBe(30);
+    expect(countdownSecs({ phase: 'prematch', seconds: -0.1 })).toBe(1);
+    expect(clockText({ phase: 'prematch', seconds: -25 })).toBe('-0:25');
+    expect(countdownSecs({ phase: 'match', seconds: 5 })).toBeNull();
+    expect(clockText({ phase: 'match', seconds: 65 })).toBe('1:05');
+  });
+
+  it('the recap groups recent damage by source, biggest first, and ignores old hits', () => {
+    const now = 100 * TICK_RATE;
+    const rows = recapRows(
+      [
+        { tick: now - 2 * TICK_RATE, label: 'Owl: Hush', amount: 90 },
+        { tick: now - TICK_RATE, label: 'Owl: Hush', amount: 60 },
+        { tick: now - 3 * TICK_RATE, label: 'Dusk Hawk', amount: 40 },
+        { tick: now - 60 * TICK_RATE, label: 'Old', amount: 999 },
+      ],
+      now,
+    );
+    expect(rows).toEqual([
+      { label: 'Owl: Hush', amount: 150 },
+      { label: 'Dusk Hawk', amount: 40 },
+    ]);
   });
 });

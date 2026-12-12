@@ -11,10 +11,11 @@ import { COMBAT } from '../../sim/data/combat';
 import { TICK_RATE } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import type { AppActions, Bindings, Frame } from '../app/contracts';
-import { ABILITY_SLOTS, ALLY_CSS, BASE_ITEM_SLOTS, EDGE_PULSE, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
+import { ABILITY_SLOTS, ALLY_CSS, BASE_ITEM_SLOTS, EDGE_PULSE, RECAP_KEEP, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
 import { abilityDisplay, ammoText, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
 import { attr, cell, display, el, flag, pct, text } from './dom';
-import { entityName, FULL_CHUNK, ledgerRows, pulseAlpha, meleeTargetNear, statusWord, stepChunk } from './hud-model';
+import type { RecapHit } from './hud-model';
+import { countdownSecs, entityName, FULL_CHUNK, recapRows, ledgerRows, pulseAlpha, meleeTargetNear, statusWord, stepChunk } from './hud-model';
 import type { Chunk } from './hud-model';
 import { abilityIcon, itemIcon } from './icons';
 import { dummies, upgradeDisplay } from './model';
@@ -78,6 +79,15 @@ export function createHud(actions: AppActions): Hud {
   const dead = el('pu-dead', 'div', root);
   text(el('', 'small', dead))('RESPAWNING IN');
   const deadSecs = el('', 'b', dead);
+  const recapBox = el('pu-recap', 'div', dead);
+  const recapHint = el('hint', 'small', dead);
+  const countdown = el('pu-countdown', 'div', root);
+  const countNum = el('', 'b', countdown);
+  el('', 'small', countdown, 'Spend your Seeds in the shop: press B');
+  const setCount = text(countNum);
+  const setCountShown = flag(countdown, 'on');
+  const recapHits: RecapHit[] = [];
+  let recapSig = '';
 
   // Health gauge beside the bird.
   const gauge = el('pu-gauge', 'div', root);
@@ -105,7 +115,7 @@ export function createHud(actions: AppActions): Hud {
   const setKda = text(el('badge', 'span', badges));
   const setHits = text(el('badge', 'span', badges));
   const setLevelBadge = text(el('badge', 'span', badges));
-  const grid = el('pu-grid', 'div', root);
+  const grid = el('pu-itemgrid', 'div', root);
   let gridSig = '';
 
   // Ability row: round icons, cooldown inside, key under, tier pips under; hold the upgrade key to click one.
@@ -325,6 +335,13 @@ export function createHud(actions: AppActions): Hud {
         if (practice && e.type === 'damage.applied' && e.source === me) lastFeedback.set(e.target, `Hit -${Math.round(e.amount)}${e.beakShot ? ' (beak shot)' : ''}`);
         else if (practice && e.type === 'heal.applied' && e.source === me) lastFeedback.set(e.target, `Healed +${Math.round(e.amount)}`);
         if (e.type === 'damage.applied' && e.target === me && e.amount > 0) {
+          const src = e.source === null ? undefined : view.entities.find((x) => x.id === e.source);
+          const srcHero = src?.kind === 'hero' ? view.heroes.find((x) => x.id === src.id) : undefined;
+          const who = srcHero ? HEROES[srcHero.heroId].def.name : src ? entityName(src) : 'The world';
+          const ab = srcHero && e.ability ? HEROES[srcHero.heroId].def.abilities.find((a) => a.id === e.ability)?.name : undefined;
+          const it = e.item ? (catalogue.find((c) => c.id === e.item)?.name ?? e.item) : undefined;
+          recapHits.push({ tick: view.tick, label: `${who}: ${ab ?? it ?? 'gun'}`, amount: e.amount });
+          if (recapHits.length > RECAP_KEEP) recapHits.shift();
           const maxHp = view.entities.find((x) => x.id === me)?.maxHp ?? 0;
           edge.animate([{ opacity: pulseAlpha(e.amount, maxHp) }, { opacity: 0 }], EDGE_PULSE.ms);
         }
@@ -551,9 +568,27 @@ export function createHud(actions: AppActions): Hud {
       const sub = reloading ? 'RELOADING' : h.ammo === 0 ? `PRESS ${keys ? keyLabel(keys.reload) : 'RELOAD'}` : 'rounds';
       if (ammoSub.textContent !== sub) ammoSub.textContent = sub;
 
+      const cd = countdownSecs(curr);
+      setCountShown(cd !== null);
+      if (cd !== null) setCount(String(cd));
       const secs = h.respawnAt === null ? null : Math.max(0, Math.ceil((h.respawnAt - curr.tick) / TICK_RATE));
       setDead(secs !== null);
-      if (secs !== null) setDeadSecs(String(secs));
+      if (secs !== null) {
+        setDeadSecs(String(secs));
+        const rows = recapRows(recapHits, h.respawnAt === null ? curr.tick : h.respawnAt - secs * TICK_RATE - TICK_RATE);
+        const sig = rows.map((r) => `${r.label}:${r.amount}`).join('|');
+        if (sig !== recapSig) {
+          recapSig = sig;
+          recapBox.replaceChildren();
+          el('', 'h4', recapBox, 'What hit you');
+          for (const r of rows) {
+            const row = el('row', 'div', recapBox);
+            el('', 'span', row, r.label);
+            el('', 'b', row, String(r.amount));
+          }
+        }
+        recapHint.textContent = 'Press B to shop and upgrade while you wait';
+      }
     },
   };
 }

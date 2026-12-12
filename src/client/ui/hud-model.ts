@@ -4,7 +4,7 @@ import type { ItemDef, PlayerTeam, RecommendedBuild, SimView } from '../../sim/c
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { ECONOMY } from '../../sim/data/economy';
-import { EDGE_MARKER, EDGE_PULSE, LEDGER_MAX_ROWS, NUMBER_PX, PERCENT } from './constants';
+import { EDGE_MARKER, EDGE_PULSE, LEDGER_MAX_ROWS, NUMBER_PX, PERCENT, RECAP_ROWS, RECAP_WINDOW_S } from './constants';
 import { clock } from './model';
 
 const PATRON_NAME: Readonly<Record<PlayerTeam, string>> = { dawn: 'Elder Raven', dusk: 'Great Owl' };
@@ -199,4 +199,34 @@ export function recommendedRows(build: RecommendedBuild | undefined, catalogue: 
     { label: 'Late', items: by(build.late) },
     { label: 'Situational', items: by(build.situational.map((x) => x.item)) },
   ].filter((r) => r.items.length > 0);
+}
+
+/** Whole seconds left in the pre-match countdown (D-ARCH-036: the clock counts up from minus the pre-match), else null. */
+export const countdownSecs = (view: Pick<SimView, 'phase' | 'seconds'>): number | null => (view.phase === 'prematch' ? Math.max(0, Math.ceil(-view.seconds)) : null);
+
+/** The top bar's clock text: "-0:25" in the pre-match, then M:SS. */
+export const clockText = (view: Pick<SimView, 'phase' | 'seconds'>): string => {
+  const left = countdownSecs(view);
+  return left === null ? clock(view.seconds) : `-${clock(left)}`;
+};
+
+export interface RecapHit {
+  readonly tick: number;
+  readonly label: string;
+  readonly amount: number;
+}
+
+export interface RecapRow {
+  readonly label: string;
+  readonly amount: number;
+}
+
+/** Damage the local bird took in the last RECAP_WINDOW_S seconds, grouped by source and cause, biggest first. */
+export function recapRows(hits: readonly RecapHit[], tick: number): RecapRow[] {
+  const sums = new Map<string, number>();
+  for (const h of hits) if (tick - h.tick <= RECAP_WINDOW_S * TICK_RATE) sums.set(h.label, (sums.get(h.label) ?? 0) + h.amount);
+  return [...sums.entries()]
+    .map(([label, amount]) => ({ label, amount: Math.round(amount) }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, RECAP_ROWS);
 }
