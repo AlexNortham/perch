@@ -34,8 +34,12 @@ export class InstancedKind {
   private readonly owners: InstanceProxy[][];
   private readonly glows: InstancedBufferAttribute[];
 
-  /** `cull`: beyond this distance an instance is not drawn at all (Nests and small pickups, style guide §11.4). */
-  constructor(levels: readonly BufferGeometry[], material: Material, readonly nominal: number, readonly from: readonly number[], readonly capacity: number = FLEDGLING.capacity, readonly cull = Infinity) {
+  /**
+   * `cull`: beyond this distance an instance is not drawn at all (Nests and small pickups, style guide §11.4).
+   * `source`: where the real levels come from when `levels` are stand-ins (the kit's sliced loader, D-ART-015); asked
+   * each frame an instance is placed until it answers.
+   */
+  constructor(levels: readonly BufferGeometry[], material: Material, readonly nominal: number, readonly from: readonly number[], readonly capacity: number = FLEDGLING.capacity, readonly cull = Infinity, private source?: () => readonly BufferGeometry[] | null) {
     this.glows = levels.map((g) => {
       const a = new InstancedBufferAttribute(new Float32Array(capacity), 1);
       g.setAttribute('instanceGlow', a);
@@ -52,6 +56,17 @@ export class InstancedKind {
       return m;
     });
     this.owners = levels.map(() => []);
+  }
+
+  /** Swap in the real geometry for each level, keeping the instances and their glow. */
+  fill(levels: readonly BufferGeometry[]): void {
+    levels.forEach((g, i) => {
+      const mesh = this.meshes[i];
+      const glow = this.glows[i];
+      if (!mesh || !glow) return;
+      g.setAttribute('instanceGlow', glow);
+      mesh.geometry = g;
+    });
   }
 
   /** Instances in use, over every level. */
@@ -74,6 +89,13 @@ export class InstancedKind {
 
   /** Write a proxy's matrix and glow at a level, moving it from its old level if it changed. */
   write(p: InstanceProxy, level: number, m: Matrix4, glow: number): void {
+    if (this.source) {
+      const real = this.source();
+      if (real) {
+        this.fill(real);
+        this.source = undefined;
+      }
+    }
     if (level < 0) {
       this.drop(p);
       return;

@@ -11,7 +11,7 @@ import type { BufferGeometry } from 'three';
 import { ViewFlag } from '../../../sim/core/contracts';
 import type { EntityView } from '../../../sim/core/contracts';
 import { ROC_LOD, ROC_PIVOT, ROC_SCALE } from '../models/creatures';
-import { glowMaterial } from '../models/world-mesh';
+import { glowMaterial, placeholderGeometry } from '../models/world-mesh';
 import type { GlowMaterial } from '../models/world-mesh';
 
 export const ROC_POSE = {
@@ -22,39 +22,47 @@ export const ROC_POSE = {
   spreadAt: 0.5, idleFlap: 0.25,
 } as const;
 
-/** The Roc's pieces per level of detail: body, head (pivot at the neck's base) and wings (pivot at the shoulder). */
-export interface RocParts {
-  readonly body: readonly BufferGeometry[];
-  readonly head: readonly BufferGeometry[];
-  /** [level][side 0 left, 1 right][folded 0, spread 1]. */
-  readonly wings: readonly (readonly (readonly [BufferGeometry, BufferGeometry])[])[];
+/** One level of the Roc: body, head (pivot at the neck's base) and wings (pivot at the shoulder). */
+export interface RocLevel {
+  readonly body: BufferGeometry;
+  readonly head: BufferGeometry;
+  /** [side 0 left, 1 right][folded 0, spread 1]. */
+  readonly wings: readonly (readonly [BufferGeometry, BufferGeometry])[];
 }
+/** A level of the Roc, or null while it is still being built (the kit's sliced loader, D-ART-015). */
+export type RocSource = (level: number) => RocLevel | null;
 
 export class RocRig extends Group {
   private readonly inner = new Group();
   private readonly heads: Group[] = [];
+  private readonly bodies: Mesh[] = [];
+  private readonly headMeshes: Mesh[] = [];
+  private readonly levels: (RocLevel | null)[] = [null, null, null];
   private readonly wings: { pivot: Group; mesh: Mesh; side: number; level: number }[] = [];
   private readonly glow: GlowMaterial = glowMaterial('material');
   private sleep = 1;
   private spread = 0;
 
-  constructor(private readonly parts: RocParts) {
+  constructor(private readonly parts: RocSource) {
     super();
     const lod = new LOD();
     ROC_LOD.forEach((d, i) => {
       const level = new Group();
-      const body = new Mesh(parts.body[i], this.glow.material);
+      const body = new Mesh(placeholderGeometry(), this.glow.material);
       level.add(body);
+      this.bodies.push(body);
       const neck = new Group();
       neck.rotation.order = 'YXZ';
       neck.position.set(ROC_PIVOT.neck[0] * ROC_SCALE, ROC_PIVOT.neck[1] * ROC_SCALE, ROC_PIVOT.neck[2] * ROC_SCALE);
-      neck.add(new Mesh(parts.head[i], this.glow.material));
+      const head = new Mesh(placeholderGeometry(), this.glow.material);
+      neck.add(head);
+      this.headMeshes.push(head);
       level.add(neck);
       this.heads.push(neck);
-      [1, -1].forEach((side, s) => {
+      [1, -1].forEach((side) => {
         const pivot = new Group();
         pivot.position.set(side * ROC_PIVOT.shoulder[0] * ROC_SCALE, ROC_PIVOT.shoulder[1] * ROC_SCALE, ROC_PIVOT.shoulder[2] * ROC_SCALE);
-        const mesh = new Mesh(parts.wings[i]?.[s]?.[0], this.glow.material);
+        const mesh = new Mesh(placeholderGeometry(), this.glow.material);
         pivot.add(mesh);
         level.add(pivot);
         this.wings.push({ pivot, mesh, side, level: i });
@@ -66,6 +74,21 @@ export class RocRig extends Group {
     });
     this.inner.add(lod);
     this.add(this.inner);
+    this.take();
+  }
+
+  /** Put in each level's body and head once it is built. */
+  private take(): void {
+    this.levels.forEach((have, i) => {
+      if (have) return;
+      const l = this.parts(i);
+      if (!l) return;
+      this.levels[i] = l;
+      const body = this.bodies[i];
+      const head = this.headMeshes[i];
+      if (body) body.geometry = l.body;
+      if (head) head.geometry = l.head;
+    });
   }
 
   animate(e: EntityView, dt: number, t: number): void {
@@ -85,9 +108,10 @@ export class RocRig extends Group {
     this.inner.scale.set(breathe, 1 / breathe, breathe);
     this.inner.position.y = -this.sleep * p.crouch;
     this.inner.rotation.x = attacking ? Math.max(0, Math.sin(t * p.lungeRate * Math.PI)) * p.lungePitch : 0;
+    if (this.levels.some((l) => !l)) this.take();
     for (const w of this.wings) {
       const spread = this.spread > p.spreadAt ? 1 : 0;
-      const g = this.parts.wings[w.level]?.[w.side > 0 ? 0 : 1]?.[spread];
+      const g = this.levels[w.level]?.wings[w.side > 0 ? 0 : 1]?.[spread];
       if (g && w.mesh.geometry !== g) w.mesh.geometry = g;
       w.pivot.rotation.z = spread ? w.side * Math.sin(t * p.flapRate) * p.flapAmp * (attacking ? 1 : p.idleFlap) : 0;
     }
@@ -103,14 +127,18 @@ export class EmberRig extends Group {
   private readonly glow: GlowMaterial = glowMaterial('material');
   private readonly mesh: Mesh;
 
-  constructor(geometry: BufferGeometry) {
+  constructor(private readonly geometry: () => BufferGeometry | null) {
     super();
-    this.mesh = new Mesh(geometry, this.glow.material);
+    this.mesh = new Mesh(geometry() ?? placeholderGeometry(), this.glow.material);
     this.add(this.mesh);
   }
 
   animate(e: EntityView, t: number): void {
     const m = EMBER_MOTION;
+    if (this.mesh.geometry.getAttribute('position').count === 0) {
+      const g = this.geometry();
+      if (g) this.mesh.geometry = g;
+    }
     this.mesh.position.y = Math.sin(t * m.bobRate + e.id) * m.bob;
     this.mesh.rotation.y = t * m.spin;
     this.glow.glow.value = 1 + m.flicker * Math.sin(t * m.flickerRate + e.id);

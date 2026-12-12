@@ -352,7 +352,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     : null;
 
   const devTeams = dev?.has('renderTeams') ?? false;
-  const kit: ModelKit = createModelKit({}, { library: () => lib });
+  const kit: ModelKit = createModelKit({}, { library: () => lib, sliced: true });
   const entities = createEntityLayer(scene, kit);
   registerPortraitSource({ gl: () => gl, kit });
   setPortraitProvider(uiPortraits);

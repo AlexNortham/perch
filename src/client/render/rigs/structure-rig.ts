@@ -22,7 +22,8 @@ import type { EntityView, SimView } from '../../../sim/core/contracts';
 import { STRUCTURE as S } from '../models/constants';
 import { DAMAGE_AT, STRUCTURE_LOD } from '../models/structures';
 import type { Damage, Lod, StructureBuild } from '../models/structures';
-import { glowMaterial } from '../models/world-mesh';
+import { glowMaterial, makeNow, placeholderGeometry } from '../models/world-mesh';
+import type { PieceMake } from '../models/world-mesh';
 import type { GlowMaterial } from '../models/world-mesh';
 
 /** Glow levels (style guide §9.2) and how fast they ease (per second). */
@@ -157,6 +158,13 @@ export class DomeGroup {
   }
 }
 
+/**
+ * Where a rig gets its geometry pieces: built at once (tests, tools), or from the kit's sliced loader, which returns null
+ * until a piece is ready (D-ART-015); the rig shows each piece as it arrives and keeps the old one meanwhile.
+ */
+export type PieceSource = <T>(key: string, make: PieceMake<T>) => T | null;
+export const buildNow: PieceSource = (_key, make) => makeNow(make);
+
 export interface StructureMaterials {
   /** The material library's opaque material (current quality). */
   readonly arch: () => Material;
@@ -171,12 +179,15 @@ export class Ruin extends Group {
   private readonly dust: Mesh;
   private readonly dustMat: MeshBasicMaterial;
 
-  constructor(build: StructureBuild, arch: Material, private readonly glow: GlowMaterial, statue: BufferGeometry, private readonly glowFrom: number) {
+  private readonly rubble: Mesh[] = [];
+
+  constructor(private readonly build: StructureBuild, arch: Material, private readonly glow: GlowMaterial, statue: BufferGeometry, private readonly glowFrom: number, private readonly pieces: PieceSource = buildNow) {
     super();
     this.name = 'ruin';
     const lod = new LOD();
     STRUCTURE_LOD.from.forEach((d, i) => {
-      const m = new Mesh(build.arch(i as Lod, 3), arch);
+      const m = new Mesh(pieces(`arch:${i}:3`, () => build.archSteps(i as Lod, 3)) ?? placeholderGeometry(), arch);
+      this.rubble.push(m);
       m.castShadow = true;
       m.receiveShadow = true;
       lod.addLevel(m, d, STRUCTURE_LOD.hysteresis);
@@ -214,6 +225,11 @@ export class Ruin extends Group {
 
   /** Advance the fall, the dust and the dying glow (it stays in the scene for the match). */
   update(dt: number): void {
+    this.rubble.forEach((m, i) => {
+      if (m.geometry.getAttribute('position').count > 0) return;
+      const g = this.pieces(`arch:${i}:3`, () => this.build.archSteps(i as Lod, 3));
+      if (g) m.geometry = g;
+    });
     this.age += dt;
     const f = this.fall;
     const u = Math.min(1, this.age / f.time);
@@ -258,15 +274,18 @@ export class StructureRig extends Group {
   private variant = 0;
   private glowNow: number = STRUCTURE_GLOW.idle;
 
-  constructor(private readonly build: StructureBuild, private readonly mat: StructureMaterials, private readonly domes: DomeGroup) {
+  /** Whether every piece for the current damage stage and variant is in place. */
+  private complete = false;
+
+  constructor(private readonly build: StructureBuild, private readonly mat: StructureMaterials, private readonly domes: DomeGroup, private readonly pieces: PieceSource = buildNow) {
     super();
     this.glow = glowMaterial('material');
     this.glow.glow.value = STRUCTURE_GLOW.idle;
     this.add(this.inner);
     STRUCTURE_LOD.from.forEach((d, i) => {
       const level = new Group();
-      const a = new Mesh(build.arch(i as Lod, 0), mat.arch());
-      const s = new Mesh(build.statue(i as Lod, 0), this.glow.material);
+      const a = new Mesh(placeholderGeometry(), mat.arch());
+      const s = new Mesh(placeholderGeometry(), this.glow.material);
       for (const m of [a, s]) {
         m.castShadow = true;
         m.receiveShadow = true;
@@ -275,7 +294,7 @@ export class StructureRig extends Group {
       this.arch.push(a);
       this.statues.push(s);
       if (build.rings) {
-        const r = new Mesh(build.rings(i as Lod), mat.arch());
+        const r = new Mesh(placeholderGeometry(), mat.arch());
         r.castShadow = i < 2;
         level.add(r);
         this.rings.push(r);
@@ -283,6 +302,7 @@ export class StructureRig extends Group {
       this.lod.addLevel(level, d, STRUCTURE_LOD.hysteresis);
     });
     this.inner.add(this.lod);
+    this.refresh();
     if (build.heart) {
       this.heart = new Mesh(build.heart, mat.heart);
       this.heart.visible = false;
@@ -325,14 +345,12 @@ export class StructureRig extends Group {
       const swing = Math.sin(t * (hasTarget ? S.stompRate : S.stepRate));
       variant = Math.abs(swing) < S.stepDeadZone ? 0 : swing > 0 ? 1 : 2;
     } else if (phase2) variant = 1;
-    if (damage !== this.damage) {
+    if (damage !== this.damage || variant !== this.variant) {
       this.damage = damage;
-      this.arch.forEach((m, i) => (m.geometry = b.arch(i as Lod, damage)));
-    }
-    if (variant !== this.variant) {
       this.variant = variant;
-      this.statues.forEach((m, i) => (m.geometry = b.statue(i as Lod, variant)));
+      this.complete = false;
     }
+    if (!this.complete) this.refresh();
 
     // Glow: idle 30 %, targeting 100 %; the transition flickers; phase two pulses at 1 Hz.
     const want = transition ? (Math.sin(t * S.shakeRate * S.flashRatio) > 0 ? 1.2 : 0.3) : phase2 ? 0.85 + 0.25 * Math.sin(t * Math.PI * 2 * STRUCTURE_GLOW.heartRate) : hasTarget ? STRUCTURE_GLOW.target : STRUCTURE_GLOW.idle;
@@ -391,9 +409,27 @@ export class StructureRig extends Group {
     this.domes.set(this.slot, this.wardAt, radius, shatter);
   }
 
+  /** Put in every piece that is ready for the current damage stage and variant (the old ones stay until then). */
+  private refresh(): void {
+    const b = this.build;
+    const { damage, variant } = this;
+    let all = true;
+    const take = (m: Mesh, key: string, make: PieceMake<BufferGeometry>): void => {
+      const g = this.pieces(key, make);
+      if (g) m.geometry = g;
+      else all = false;
+    };
+    this.arch.forEach((m, i) => take(m, `arch:${i}:${damage}`, () => b.archSteps(i as Lod, damage)));
+    this.statues.forEach((m, i) => take(m, `statue:${i}:${variant}`, () => b.statueSteps(i as Lod, variant)));
+    const rings = b.rings;
+    if (rings) this.rings.forEach((m, i) => take(m, `rings:${i}`, () => rings(i as Lod)));
+    this.complete = all;
+  }
+
   /** The ruin this structure leaves where it stands (world transform), for the kit to keep after the rig is removed. */
   ruin(): Ruin {
-    const r = new Ruin(this.build, this.mat.arch(), glowMaterial('material'), this.build.statue(0, this.variant), this.glowNow);
+    const statue = this.statues[0]?.geometry ?? placeholderGeometry();
+    const r = new Ruin(this.build, this.mat.arch(), glowMaterial('material'), statue, this.glowNow, this.pieces);
     this.updateWorldMatrix(true, false);
     this.matrixWorld.decompose(r.position, r.quaternion, r.scale);
     return r;

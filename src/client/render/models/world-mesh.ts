@@ -11,9 +11,10 @@
  *   (glow − 1) × a per-material uniform (structures: idle 30 %, targeting 100 %, dying) or a per-instance attribute
  *   (creatures: their tell when aggroed). Ordinary glow (catchlights, below 1) is untouched.
  */
-import { BufferGeometry, CylinderGeometry, Float32BufferAttribute, Int8BufferAttribute, LatheGeometry, Matrix3, Matrix4, MeshLambertMaterial, Quaternion, SphereGeometry, Uint32BufferAttribute, Vector2, Vector3 } from 'three';
+import { Box3, BufferGeometry, CylinderGeometry, Float32BufferAttribute, Int8BufferAttribute, LatheGeometry, Matrix3, Matrix4, MeshLambertMaterial, Quaternion, Sphere, SphereGeometry, Uint32BufferAttribute, Vector2, Vector3 } from 'three';
 import type { Material, MeshStandardMaterial, WebGLProgramParametersWithUniforms } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { deferWork, runNow, runSliced } from '../../app/stages';
 import { paint } from '../materials';
 import type { MaterialId, MaterialLibrary, PaintOptions } from '../materials';
 import { birdMaterials } from './bird-material';
@@ -303,4 +304,84 @@ export function glowMaterial(per: 'material' | 'instance'): GlowMaterial {
   solid.customProgramCacheKey = () => `perch-world-${per}`;
   solid.name = `world-${per}`;
   return { material: solid, glow };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Building model pieces without blocking the page (D-ART-015, D-ARCH-031, D-RENDER-019).
+
+/** A piece's build: its result, or steps that yield between its parts and return it. */
+export type PieceMake<T> = () => T | Generator<unknown, T, void>;
+const isSteps = <T>(v: T | Generator<unknown, T, void>): v is Generator<unknown, T, void> =>
+  typeof v === 'object' && v !== null && typeof (v as { next?: unknown }).next === 'function' && Symbol.iterator in v;
+/** Build a piece at once, running its steps if it has them. */
+export const makeNow = <T>(make: PieceMake<T>): T => {
+  const v = make();
+  return isSteps(v) ? runNow(v) : v;
+};
+
+/** A stand-in for a piece not built yet: draws nothing, and has bounds so culling never computes them. */
+export function placeholderGeometry(): BufferGeometry {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute([], 3));
+  g.boundingSphere = new Sphere(new Vector3(), 0);
+  g.boundingBox = new Box3(new Vector3(), new Vector3());
+  return g;
+}
+
+/**
+ * Model pieces (one geometry, or a small set) built on demand. Immediate (tests, tools): built when first asked for.
+ * Sliced (the game): queued and built one piece per step of a `runSliced` job in the deferred queue, so no build blocks
+ * the page for long; `get` returns null until the piece is ready and the asker shows it when it arrives. Pieces wanted
+ * now (structures on the map) go ahead of pieces built ahead of need (`prewarm`: units, creatures, pickups).
+ */
+export class ModelLoader {
+  private readonly done = new Map<string, unknown>();
+  private readonly now = new Map<string, PieceMake<unknown>>();
+  private readonly later = new Map<string, PieceMake<unknown>>();
+  private running = false;
+
+  constructor(readonly sliced: boolean) {}
+
+  get<T>(key: string, make: PieceMake<T>): T | null {
+    if (this.done.has(key)) return this.done.get(key) as T;
+    if (!this.sliced) {
+      const v = makeNow(make);
+      this.done.set(key, v);
+      return v;
+    }
+    this.later.delete(key);
+    if (!this.now.has(key)) this.now.set(key, make);
+    this.start();
+    return null;
+  }
+
+  /** Build a piece ahead of need, after everything wanted now. */
+  prewarm(key: string, make: PieceMake<unknown>): void {
+    if (!this.sliced || this.done.has(key) || this.now.has(key)) return;
+    this.later.set(key, make);
+    this.start();
+  }
+
+  private start(): void {
+    if (this.running) return;
+    this.running = true;
+    deferWork('models', () => runSliced(this.steps()));
+  }
+
+  private *steps(): Generator<unknown, void, void> {
+    try {
+      for (;;) {
+        const queue = this.now.size > 0 ? this.now : this.later;
+        const next = queue.entries().next();
+        if (next.done) return;
+        const [key, make] = next.value;
+        queue.delete(key);
+        const v = make();
+        this.done.set(key, isSteps(v) ? yield* v : v);
+        yield;
+      }
+    } finally {
+      this.running = false;
+    }
+  }
 }

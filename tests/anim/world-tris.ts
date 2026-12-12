@@ -27,3 +27,6 @@ console.log(`roc: ${([0, 1, 2] as const).map((l) => tri(rocBody(l)) + tri(rocHea
 console.log(`ember: ${tri(emberGeometry())}`);
 console.log(`nests: ${NEST_KINDS.map((k) => `${k} ${tri(nestGeometry(k))}`).join(', ')}`);
 console.log(`pickups: ${PICKUP_KINDS.map((k) => `${k} ${tri(pickupGeometry(k))}`).join(', ')}`);
+
+// stages.ts keeps a MessageChannel open, which would hold Node open after the report.
+process.exit(0);
