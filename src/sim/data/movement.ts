@@ -202,6 +202,10 @@ export const CONTROLLER = {
   stepMinWidth: 0.2,
   /** Cell size of the cached ground heights units move on (moveCharacter without a controller). */
   unitGroundCell: 0.25,
+  /** The unit ground cache is a fixed table of 2^this slots (about 1.9 MB with unitGroundTops), never a growing map. */
+  unitGroundSlotBits: 15,
+  /** Surfaces kept per cached column; a column with more (rare: stacked floors) is cast every time. */
+  unitGroundTops: 6,
   /**
    * A hero standing still on the ground ignores controller moves smaller than this (sum of |x|, |y|, |z|): Rapier's
    * contact tolerance moves the feet ~1e-4 m a tick, while one tick of free fall from rest is 3.5e-3 m.
