@@ -35,3 +35,7 @@ Each base is a walled square. Inside are three gates, the Nest Wardens just outs
 
 
 {{map-counts}}
+
+## Lane fronts, roofs and dressing
+
+Buildings along the lanes are about 10 to 12 m high, so a lane reads as a street between walls. Each lane has roofs 8 to 12 m up that you can drop from onto the street. The ground between the side lanes, the centre strip and the cutting is paved, not lawn. Lanes and bridges are dressed with bunting, hanging feeders, lanterns, baskets and birds, and the whole map is lit as blue hour: deep dusk with warm lantern light.

@@ -8,6 +8,64 @@ at <http://localhost:4173> and opens your browser on the main menu. Stop it with
 
 ---
 
+## Stage 4 (M3 — Release 2, closer to the reference) · reached 13/12/2026
+
+**How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
+matching the reference game more closely in pacing, look and feel. The wiki (`wiki/index.html`) is regenerated.
+
+**The start of a match.**
+- **A 30-second pre-match in your Roost.** The clock starts at -0:30 with a countdown. Nobody can move, but you can
+  shop: press **B**. The purse is now **800 Seeds**, enough for one first-tier item. The bots shop too.
+- **At 0:00 everyone launches by zipline** to the front of their own lane and rides the cable to the station by their
+  own Sentinel Hawk. A bird you leave alone ends up alive behind its own Hawk, in its own half, by about 1:00.
+- A bird that dies can **shop while dead**.
+
+**Pacing.** Income is about four times what it was, and levels, items and fights keep up.
+- In 20 seeded bot matches the median bird has about 7,000 Seeds of net worth and is level 11 at 10:00, about 13,000
+  and level 17 at 16:00, and about 33,500 and level 32 at 30:00. The reference game's numbers were 8,000 and 13, 15,000
+  and 19, and 33,000 and 32.
+- Respawn time grows with the match, from about 5 s to a cap of **75 s**.
+- Matches ran **about 26 to 55 minutes, median about 35**, and all 20 were decided by the Patron. The old 25:00 lift on
+  the Brood Ward, fledglings and damage is gone; towers and Patrons now have more health and the economy does the work.
+- A flock now takes the Roc together once it has an edge, or contests it when enemies are down in the Hollow.
+
+**The map.**
+- **Taller lane fronts:** buildings beside the lanes are about 10 to 12 m high on all three lanes, with roofs you can
+  drop from onto the street.
+- The ground between the side lanes, the centre strip and the cutting are paved, not lawn.
+- Lanes and bridges are dressed with bunting, hanging feeders, lanterns, baskets and birds.
+
+**The look.**
+- **Blue hour:** the light is now deep dusk, with warm lanterns and lit windows, so birds and effects stand out.
+- **All 24 birds are on the sculpted models.** Fledglings, creatures, the Roc, Phoenix Embers, Nests, Bell Feeders and
+  pickups now have their own models, not plain shapes.
+- Gun tracers are a thin flying core with a dim trail. Ability areas are a flat footprint with a thin friend-or-foe rim.
+  Hit flashes are small.
+
+**The screen.**
+- **A tabbed shop:** **Recommended** (the bird's starting build) beside Talon, Plumage and Song, with item icons and a
+  grid of your items with stat badges. Abilities and items have pictograms.
+- Net worth on the top bar now includes your starting purse.
+- The minimap shows building outlines and camp timers.
+- A **buff ledger** lists your active boosts, **markers at the screen edge** point to allies off screen, and the edge of
+  the screen **pulses** when you are hit.
+- A **death recap** shows what hurt you in the last 10 seconds, biggest first.
+- Damage numbers merge over 0.3 s, size by amount, and at most 8 show at once.
+- A **loading card** names your bird after you pick it, and loading no longer freezes the page.
+- For testing, `?t=N` in the address starts a match at match-clock second N, with the pre-match run on top.
+
+**What to try.** Buy in the pre-match, ride out, and check the Hawk stop. Note your level at 10:00. Open the Recommended
+tab, die and read the recap, and take the Roc after 20:00.
+
+**Known limits.**
+- **The Roc and Pinewood score 2.5 out of 4 on the art checks.** The Roc, Phoenix Embers, Nests, Feeders, pickups and
+  the Badger and cub are all at 2.5. Pinewood's fronts have little bunting or street life.
+- **Dawn won 14 of the last 20 seeded matches and Dusk 6.** That could be chance (p about 0.12) and is being watched.
+- **Bot builds still use the designer's starter scores**, and bots play at one difficulty.
+- In a 30-minute soak the page's memory grew about 0.65 MB a minute. It is not a problem yet, but is being watched.
+
+---
+
 ## Stage 4 (M3 — Full 6v6) · Release 1, functionality · reached 21/11/2026
 
 **How to get in:** run `npm start` as before. The menu has **Play**, **Practice Hub** and **Options**. **Play** is now
