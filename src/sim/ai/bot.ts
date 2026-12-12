@@ -17,7 +17,7 @@ import { AIM, AP_PRIORITY, CAST, DIFFICULTIES, FIGHT, LANE, NAV, OBJECTIVE, RETR
 import { BUILDS } from '../data/builds';
 import { ECONOMY } from '../data/economy';
 import { SHOP as STORE } from '../data/items';
-import { DEFENCE, STRUCTURE_RADIUS } from '../data/world';
+import { DEFENCE, ROC, STRUCTURE_RADIUS } from '../data/world';
 import { acquire, createAim, kick, lookAlong, track } from './aim';
 import type { LaneGeom } from './lanes';
 import type { Nav, Route } from './nav';
@@ -47,6 +47,8 @@ export interface Shared {
   readonly siege: (team: PlayerTeam) => Siege;
   /** An open Shrine or Patron of the flock with enemies inside the base, or null. */
   readonly homeThreat: (team: PlayerTeam) => { readonly structure: StructureEntity; readonly defenders: number } | null;
+  /** The awake Roc when the flock is taking it (index.ts `rocCall`, D-AI-013), else null. */
+  readonly rocCall: (team: PlayerTeam) => UnitEntity | null;
 }
 
 /** A flock's siege (index.ts `siege`). */
@@ -198,7 +200,6 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   let stand: { id: EntityId; p: Vec3 } | null = null;
   /** An ally cast waiting for the crosshair to reach its ally (castOn). */
   let assist: { button: number; ally: EntityId; until: Tick } | null = null;
-  let lastEnemyNearAt: Tick = 0;
   /** Enemy heroes seen at the last decision (positions stay live). */
   let seen: HeroEntity[] = [];
 
@@ -439,7 +440,6 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     const friends = allyHeroes();
     for (const e of foes) lastSeen.set(e.id, { pos: { ...e.pos }, at: now });
     const near = foes.filter((e) => flat(e.pos, h.pos) <= FIGHT.scoreRadiusM);
-    if (near.length > 0) lastEnemyNearAt = now;
     const alliesNear = friends.filter((a) => flat(a.pos, h.pos) <= FIGHT.scoreRadiusM);
     const score = near.length > 0 ? fightScore(foes, friends) : Infinity;
     const hp = hpFrac();
@@ -529,6 +529,20 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       return;
     }
     if (order) w.orders.delete(h.id);
+    // The Roc (GDD §11.3, D-AI-013): when the flock calls it, everyone goes to the Hollow floor and takes it (fights with
+    // a contesting flock happen through the fight rule above); only finishing an open enemy base comes first.
+    const roc = atBase ? null : w.rocCall(team);
+    if (roc && ctx.map.hollow) {
+      if (objectives(foes, friends, eggEntity, true)) return;
+      mode = 'objective';
+      const dx = h.pos.x - roc.pos.x;
+      const dz = h.pos.z - roc.pos.z;
+      const len = dmath.hypot(dx, dz) || 1;
+      goal = { x: roc.pos.x + (dx / len) * OBJECTIVE.rocRingM, y: ctx.map.hollow.floorY, z: roc.pos.z + (dz / len) * OBJECTIVE.rocRingM };
+      // Only heroes down in the Hollow can hurt it (GDD §7.12).
+      target = h.pos.y <= ROC.hollowMaxY && reach(roc) <= gunRange ? roc.id : null;
+      return;
+    }
     // Committed to a siege: everyone to the target, nothing else on the way but Embers (GDD §11.3 Sieging).
     if (sg.commit && sg.target) {
       if (objectives(foes, friends, eggEntity, true)) return;
@@ -561,12 +575,13 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
 
   /**
    * Push on a siege target (GDD §11.3 Sieging, §7.6 Brood Ward). A lane tower or an unwarded base structure: from its
-   * stand, shooting it (a Warded one only while no enemy hero is in sight). A Warded base structure: escort the wave in
-   * behind its front, clearing the defenders' fledglings, until one of ours is within the Ward's 30 m.
+   * stand, shooting it. A Warded base structure with enemy heroes in sight: escort the wave in behind its front,
+   * clearing the defenders' fledglings (§11.3: no hitting Warded structures while enemy heroes are visible); with none
+   * in sight, go to the stand and shoot it through the Ward (D-AI-014).
    */
   function siegeOn(t: StructureEntity, foes: readonly HeroEntity[]): void {
     rideOk = true;
-    if (t.structure.lane === null && warded(t)) {
+    if (t.structure.lane === null && warded(t) && foes.length > 0) {
       goal = laneStand();
       target = laneTarget(foes, true)?.id ?? null;
       return;
@@ -715,23 +730,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       target = laneTarget(foes, true)?.id ?? null;
       return true;
     }
-    // The Roc (GDD §11.3): awake, at least four allies alive, and the enemy thinned or out of sight: the bots nearest
-    // the Hollow gather on its floor (the only place it can be hurt) and fight it from a ring round it.
-    const hollow = ctx.map.hollow;
-    const roc = hollow ? ctx.store.list('unit').find((u) => u.unit.type === 'roc' && alive(u) && !u.unit.asleep) : undefined;
-    if (hollow && roc && friends.length >= OBJECTIVE.rocAllies && hpFrac() > CAST.healHp && among(friends, hollow.centre, OBJECTIVE.rocBots)) {
-      const dead = ctx.store.list('hero').filter((e) => e.team !== team && e.health.dead).length;
-      const quiet = now - lastEnemyNearAt > ticks(OBJECTIVE.rocClearS) && !foes.some((e) => flat(e.pos, hollow.centre) <= OBJECTIVE.rocClearM);
-      if (dead >= OBJECTIVE.rocDeadEnemies || quiet) {
-        mode = 'objective';
-        const dx = h.pos.x - roc.pos.x;
-        const dz = h.pos.z - roc.pos.z;
-        const len = dmath.hypot(dx, dz) || 1;
-        goal = { x: roc.pos.x + (dx / len) * OBJECTIVE.rocRingM, y: hollow.floorY, z: roc.pos.z + (dz / len) * OBJECTIVE.rocRingM };
-        target = reach(roc) <= gunRange && h.pos.y < hollow.floorY + NAV.arriveDy ? roc.id : null;
-        return true;
-      }
-    }
+    // The Roc is a flock call (decide, D-AI-013).
     return false;
   }
 
@@ -1044,8 +1043,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if (h.inventory.shopZone == null || now < buyAt) return;
     plan ??= choosePurchase(h, w.catalogue, policy(), phaseOf(clock.seconds, BUILDS.phases), slots(), shopRng);
     if (!plan) {
-      // Nothing to buy: look again at the next decision.
-      buyAt = next;
+      // Nothing to buy: look again a decision interval on (before 0:00 no decision runs to move `next`).
+      buyAt = Math.max(next, now + decisionTicks);
       return;
     }
     buyAt = now + SHOP.buyEveryTicks;

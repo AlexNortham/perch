@@ -121,8 +121,8 @@ export const VISION = {
 
 /** GDD §§5.11, 7.2–7.7 and 15.3. Heights include the complete collider. */
 export const STRUCTURE_BODY = {
-  hawk: { hp: 4500, height: 10 }, heron: { hp: 9000, height: 10 },
-  warden: { hp: 4000, height: 7 }, shrine: { hp: 8000, height: 4 }, patron: { hp: 15_000, height: 11 },
+  hawk: { hp: 11_500, height: 10 }, heron: { hp: 12_000, height: 10 },
+  warden: { hp: 7000, height: 7 }, shrine: { hp: 12_000, height: 4 }, patron: { hp: 20_000, height: 11 },
 } as const;
 
 export const DEFENCE = {
@@ -139,10 +139,10 @@ export const DEFENCE = {
   screech: { range: 14, damage: 100, push: 8, interval: 10 },
   rain: { range: 35, radius: 3, targets: 4, damage: 180, warning: 1, interval: 6 },
   gale: { range: 30, cosHalf: Math.SQRT1_2, damage: 60, push: 10, interval: 12 },
-  transition: { duration: 3, range: 20, push: 8, hp: 20_000, heartHeight: 6, heartRadius: 1 },
-  // D-AI-010 (for Objectives): from the late lever (25:00) the Ward is lifted, fledglings hit structures 50% harder, and every
-  // structure takes lateGrowthPerMin more damage per full minute past it (the stalemate breaker, GDD §15.2, §15.4).
-  ward: { range: 30, early: 0.35, late: 1, lateAtS: 25 * 60, lateFledglingMult: 1.5, lateGrowthPerMin: 0.12, lateGrowthEveryS: 60 },
+  transition: { duration: 3, range: 20, push: 8, hp: 25_000, heartHeight: 6, heartRadius: 1 },
+  // GDD §15.2 late-game lever at 35:00: the Ward weakens to ×0.6 and fledglings hit structures 25% harder. D-AI-010's
+  // 25:00 lift and damage ramp are gone (D-EP-055, D-AI-014): the economy and tower pacing end matches on their own.
+  ward: { range: 30, early: 0.35, late: 0.6, lateAtS: 35 * 60, lateFledglingMult: 1.25 },
   roost: { interval: 1, healFraction: 0.2, damage: 300 },
 } as const;
 

@@ -4005,3 +4005,56 @@ their owners. Both are needed for the cable to run over the riders.
 - **Ally markers:** the UI shows them only for allies outside the viewport (`ui/world.ts`), on an ellipse inset to 45 %
   by 40 % of the screen; occlusion is not a trigger. The four markers in the shot are allies behind and to the left.
 - integrate/w5 8789fcb is merged (the zipline hang pose in `blockout.ts` is kept).
+### W10 · Bot AI (acting for Objectives) · WP-A2 objectives, bots and the end (gap-audit-2 gaps 3 and 14) · 12/12/2026
+**Branch:** `worktree-agent-ab0a222c15d139b2e`, from `integrate/w5` e461fbf; WP-B (d33bcba) and `integrate/w5` 31e7cf5
+(WP-A1 final, WP-C2, WP-F) merged in at 783f930. Tower HP was searched on a throwaway branch against WP-A1's passes 2–4
+and cherry-picked onto the final curve; the pass cherry-picks were dropped at the merge. Edits only WP-A2's paths
+(`src/sim/ai/**`, `src/sim/data/ai.ts`, `src/sim/data/world.ts`, `src/sim/world/structures.ts`). D-AI-013, D-AI-014.
+**Done** (one commit per gap):
+1. **Gap 3, towers and the end** (f599df5, aaa063b, ee6f523, 169efde, c238523, aaee2e8, 7309db1):
+   - Structure HP for the final economy: Hawk 11,500, Heron 12,000, Wardens 7,000, Shrines 12,000, Patron 20,000 +
+     25,000.
+   - Laning is a last-hit contest: pods and last hits rank above a tower busy with the wave (Hawks fell at 3–5 min to
+     bots sieging instead).
+   - With no enemy hero in sight a committed flock shoots a Warded base structure rather than waiting for its wave;
+     base stands are searched all round the structure.
+   - Base race: the flock with more enemy Shrines down keeps attacking, and defends only inner structures, only when
+     behind or its own Patron is open.
+2. **D-EP-055, the lever:** D-AI-010's 25:00 Ward lift, fledgling bonus and damage ramp are removed (aaa063b). The Brood
+   Ward keeps GDD §15.2's 35:00 weakening (×0.6, fledglings +25%).
+3. **Gap 14, the Roc** (486a3e6, 1bba5f5, aaee2e8): a flock call. A flock with 4+ bots up and not outnumbered by two
+   takes it together when it has a two-hero edge, after the Roc has been awake 2.5 min, or at once to contest enemy
+   heroes seen down in the Hollow; it falls back at 2 alive or outnumbered by two.
+4. **WP-B pre-match:** reviewed the Architect's guard in `bot.ts` (bots only shop before 0:00; fine). Bots buy on the
+   first pre-match tick when the 800 purse affords a tier-1 item, and re-check once per decision interval when nothing
+   is affordable (2007418).
+**Acceptance:** `PERCH_MATCH_WORKERS=8 npm run release-matches` on 783f930: 20 completed, 0 crashed, all decided by the
+Patron (dawn 14, dusk 6).
+
+| Measure (20 seeds) | Target | Result |
+|---|---|---|
+| First Hawk, median | 8–14 min | 8.3 ok |
+| First Heron, median | 15–25 min | 21.0 ok |
+| Length, median | 33–40 min | 34.2 (25.3–55.0) ok |
+| Over 50 min | none | 1: seed 1, 55.0 **miss** |
+| Decided by the Patron | 20 of 20 | 20 ok |
+| Roc killed | 15+ of 20 | 20 ok |
+| First Roc kill, median | 22–30 min | 22.0 ok |
+
+- Seed 1: Dawn opened the Dusk base at 26.9 min, but the second Shrine and the Patron held until 54.6. Respawn windows
+  are short against the walk between bases, and each push met a full defence. Next lever if wanted: commit on a
+  respawn-timer edge rather than heads alive.
+- Comebacks: the side behind on net worth at 20:00 won 6 of 20.
+- AI cost (perf step): 0.206 ms/tick of a 1.039 ms step (20%).
+**Verified:** `npm run check -- --release` on f7ecccb (tests and sim as released; this STATUS commit follows it):
+- First run: the Patron siege test hard-coded the old Patron HP; it now reads the data.
+- **Passed:** typecheck, lint, test (1,540).
+- **Perf stopped the check, two failures outside WP-A2's paths, both already on `integrate/w5`:**
+  - `world.perf.test.ts` expects 6 waves in 3 minutes of steps; the 30 s pre-match (WP-B) leaves 5.
+  - The objectives budget: +0.350 ms/tick against 0.3 (creatures and the Roc, measured with dummy heroes; no bot
+    code runs). WP-C2 reported the same.
+- **Remaining steps, run one by one:** skins 28 passed; sim seed 1 hash 3bb00c4de15f4ac3; e2e (2 workers) 82 passed,
+  1 failed, 30 did not run. The failure is `m2.spec.ts:111`, Seeds expected above 800 while the upgrade key is held:
+  passive income now starts at 1:00 (WP-A1), as WP-C2 also saw.
+**Next:** the seed-1 base siege (above); the two perf tests and `m2.spec.ts:111` need their owners' updates for the
+pre-match and the new economy.

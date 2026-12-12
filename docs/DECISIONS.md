@@ -3020,3 +3020,26 @@ marks, start purse included; also gun time-to-kill per archetype pair against fe
 Tests that hard-coded the GDD's economy numbers now read the data, so later tuning moves one file.
 **Why:** D-EP-054 and D-DIR-017. Before this, net worth was about a quarter of the reference's at every mark (2.3k
 against 8k at 10:00), heroes were level 4 at 10:00 against 13, and max HP grew ×1.8 by 30:00 against ×4.8.
+
+### D-AI-013 · 12/12/2026 — The Roc is a flock call (WP-A2, gap audit 2 #14)
+**Decision:** sim/ai decides the Roc per flock (`rocCall` in src/sim/ai/index.ts). Once it wakes, a flock with at least 4 bots up, not outnumbered by two, takes it with a two-hero edge, after it has been awake 2.5 minutes, or at once to contest two or more enemy heroes seen down in the Hollow (y ≤ −2, the floor where it can be hurt; the Riverbank bridge above doesn't count). Every bot of the flock goes and fights it from a ring 10 m round it. Fights with a contesting flock happen through the ordinary fight rule, and the Embers are claimed on the way out. The flock drops the call at two bots up, or when outnumbered by two. Only finishing an open enemy base ranks above it.
+**Why:** bots started the Roc only after 10 s with no enemy within 80 m of the Hollow. That almost never happened, because Riverbank crosses the Hollow, so the Roc died in 0 of 20 matches. Measured on the final economy (20 seeds): killed in 20 of 20, first kill median 22.0 min (target 22–30). Without the patience rule both flocks pounced at its wake, and the first kill median was 21.1–21.4.
+
+### D-AI-014 · 12/12/2026 — Tower and base pacing without the 25:00 lever (WP-A2, gap audit 2 #3, D-EP-055)
+**Decision:**
+1. **The lever goes** (acting for Objectives, D-EP-018). D-AI-010's 25:00 Ward lift, its ×1.5 fledgling bonus and its +12%/min structure damage are removed. The Brood Ward keeps GDD §15.2's 35:00 weakening: ×0.6, fledglings +25%.
+2. **Structure HP for the final economy** (WP-A1, D-DIR-017):
+   | Structure | Before | After |
+   |---|---|---|
+   | Sentinel Hawk | 4,500 | 11,500 |
+   | Stilt Heron | 9,000 | 12,000 |
+   | Nest Wardens | 4,000 | 7,000 |
+   | Roost Shrines | 8,000 | 12,000 |
+   | Patron phase 1 | 15,000 | 20,000 |
+   | Patron phase 2 | 20,000 | 25,000 |
+3. **Bots:**
+   - In lane, pods and last hits rank above a tower busy with the wave; the lane is a last-hit contest.
+   - With no enemy hero in sight, a committed flock shoots a Warded base structure from its stand rather than waiting for its wave (GDD §11.3).
+   - Base stands are searched all round the structure.
+   - In a base race, the flock with more enemy Shrines down keeps attacking. It defends only inner structures, and only when behind or when its own Patron is open.
+**Why:** on the final economy with the old towers, matches ran 28.3 min (median) and the first Hawk fell at 4.0 min. The tower HP was searched on WP-A1's passes 2–4 in 8- and 20-seed runs. On the final curve (20 seeds, before the base-race rule): first Hawk median 8.3 min (target 8–14), first Heron 21.0 (15–25), length median 33.8 min (33–40), 20 of 20 decided by the Patron, one match at 54.4 min. Release matches with the base-race rule (seeds 1–20): 20 of 20 decided by the Patron, length median 34.2 min (25.3–55.0), first Hawk 8.3, first Heron 21.0, one match over 50 (seed 1, 55.0 min: the second Shrine and the Patron fell 28 minutes after the base opened, against respawns and the long walk between bases); the side behind on net worth at 20:00 won 6 of 20. Even stomps stalled at a flock's last Shrine until bots learned to shoot through the Ward when no defender was in sight.
