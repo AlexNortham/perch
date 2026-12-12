@@ -19,6 +19,7 @@ import { WORLD_BODIES } from './world-bodies';
 import type { WorldBody } from './world-bodies';
 import { detail } from './sculpted';
 import type { Detail, Level } from './sculpted';
+import { plates } from './structures';
 import { featherFan, featherWing, glowEye, STATE_GLOW, StaticMesh } from './world-mesh';
 import { worldSkin } from './world-skins';
 
@@ -169,7 +170,12 @@ export const ROC_LOD = [0, 50, 110] as const;
 
 const ROC_FEATHER: Finish = { tile: TILE.scales, size: 0.035, gloss: 0.2 };
 
-/** The Roc's body at a level (0–2): body, thighs, shins, talons and a flame-tipped tail. */
+/** Ember colours: the flame at a feather's edge and its white-hot tip. */
+export const EMBER_HOT = 0xffd27a;
+const ROC_DARK = 0x2e1e14;
+
+/** The Roc's body at a level (0–2): body, shaggy thighs, shins, talons, a flame-tipped tail, and carved plates over the
+ * breast and back whose edges burn: the fire inside it, which reads at night. */
 export function rocBody(lod: 0 | 1 | 2): BufferGeometry {
   const k = new Sculpt();
   const d = detailOf(lod);
@@ -180,17 +186,32 @@ export function rocBody(lod: 0 | 1 | 2): BufferGeometry {
       const f = new Sculpt();
       foot(f, 0.065, { skin: 0xc8a040, claw: 0x1e1a16, thick: 0.042, clawLen: 0.1, toes: [{ yaw: -0.5, len: 0.19 }, { yaw: 0, len: 0.22 }, { yaw: 0.5, len: 0.19 }, { yaw: Math.PI, len: 0.11 }] }, d, s);
       feet.push([f, [s * 0.14, 0.065, 0.13]]);
+      // Shaggy feathered trousers: a ragged fringe hanging over each shin.
+      for (let i = 0; i < (lod === 0 ? 8 : 4); i++) {
+        const a = (i / (lod === 0 ? 8 : 4)) * Math.PI * 2;
+        k.card({ at: [s * 0.14 + Math.cos(a) * 0.1, 0.3, 0.07 + Math.sin(a) * 0.09], dir: [Math.cos(a) * 0.3, -1, Math.sin(a) * 0.3], face: [Math.cos(a), 0, Math.sin(a)], len: 0.17, wid: 0.08, cell: CARD.ragged, root: 0x5a3e28, tip: 0x3a2618, curl: 0.25, segs: d.rows });
+      }
     }
   }
-  featherFan(k, [0, 0.36, -0.32], [0, -0.45, -1], [0, 0.9, -0.42], { n: lod === 2 ? 6 : 11, len: 0.5, wid: 0.1, spread: 0.85, root: 0x3a2618, tip: EMBER_HEX, rows: d.rows, finish: { glow: STATE(1.4), gloss: 0.2 } });
+  // A long fan of tail feathers, burning at their tips.
+  featherFan(k, [0, 0.36, -0.32], [0, -0.4, -1], [0, 0.92, -0.38], { n: lod === 2 ? 6 : 12, len: 0.58, wid: 0.1, spread: 0.95, root: ROC_DARK, tip: EMBER_HEX, rows: d.rows, finish: { glow: STATE(1.8), gloss: 0.2 } });
+  // The fire inside: carved plates over the breast and the back whose edges glow ember.
+  if (lod < 2) {
+    const surf = new Field(WORLD_BODIES.roc()).only('back', 'breast').surface([0, 0.25, 0.02], [0, 1.0, 0.1]);
+    const n = lod === 0 ? 1 : 0.6;
+    const finish: Finish = { glow: STATE(1.6), gloss: 0.3 };
+    // On this surface angle 0 is the bird's left: the breast is centred on -π/2, the back on +π/2.
+    plates(k, surf, { t: [0.25, 0.85], a: [-Math.PI / 2 - 1.25, -Math.PI / 2 + 1.25], rows: Math.round(6 * n), cols: Math.round(7 * n), len: 0.12 / Math.sqrt(n), wid: 0.095 / Math.sqrt(n), root: 0x3a2818, tip: mix(ROC_DARK, EMBER_HEX, 0.85), finish, rowsPer: d.rows, seed: 21 });
+    plates(k, surf, { t: [0.4, 0.92], a: [Math.PI / 2 - 1.2, Math.PI / 2 + 1.2], rows: Math.round(5 * n), cols: Math.round(7 * n), len: 0.14 / Math.sqrt(n), wid: 0.11 / Math.sqrt(n), root: ROC_DARK, tip: mix(ROC_DARK, EMBER_HEX, 0.7), finish, rowsPer: d.rows, seed: 23, cell: CARD.ragged });
+  }
   const sm = new StaticMesh();
   const level = worldSkin('roc')[lod];
   const regions = new Field(WORLD_BODIES.roc()).regions;
   if (level) sm.skin(paintSkin(level, regions, {
-    back: { paint: (p) => mix(0x3e2a1c, 0x5a3e24, Math.max(0, p.y - 0.7) * 2), finish: ROC_FEATHER },
-    breast: { paint: (p) => mix(0x6a4a30, 0x8a6440, Math.max(0, Math.sin(p.x * 70) * Math.sin(p.y * 20)) * 0.6), finish: ROC_FEATHER },
-    thigh: { paint: 0x5a3e28, finish: { ...ROC_FEATHER, tile: TILE.wood, size: 0.02 } },
-    neck: { paint: 0x8a6a3a, finish: ROC_FEATHER },
+    back: { paint: (p) => mix(0x2e1e14, 0x4a3020, Math.max(0, p.y - 0.7) * 2), finish: ROC_FEATHER },
+    breast: { paint: (p) => mix(0x5a2e18, 0x8a4a22, Math.max(0, Math.sin(p.x * 70) * Math.sin(p.y * 20)) * 0.6), finish: { ...ROC_FEATHER, glow: STATE(0.5) } },
+    thigh: { paint: 0x4a3222, finish: { ...ROC_FEATHER, tile: TILE.wood, size: 0.02 } },
+    neck: { paint: 0x7a4a26, finish: ROC_FEATHER },
   }), unitScale());
   sm.sculpt(k, unitScale());
   for (const [f, at] of feet) sm.sculpt(f, unitScale().multiply(new Matrix4().makeTranslation(at[0], at[1], at[2])));
@@ -199,35 +220,61 @@ export function rocBody(lod: 0 | 1 | 2): BufferGeometry {
 const unitScale = (): Matrix4 => new Matrix4().makeScale(ROC_SCALE, ROC_SCALE, ROC_SCALE);
 const detailOf = (lod: 0 | 1 | 2): Detail => detail(lod as Level);
 
-/** The Roc's neck and head (pivot at the neck's base, at 0): a hooked bill, ember eyes and a flame crest. */
+/** The Roc's neck and head (pivot at the neck's base, at 0): shaggy hackles, a heavy hooked bill, deep-set ember eyes
+ * under scowling brow tufts, and a crown of flame feathers swept back over the nape. */
 export function rocHead(lod: 0 | 1 | 2): BufferGeometry {
   const k = new Sculpt();
   const d = detailOf(lod);
-  beak(k, { at: [0, 0.232, 0.27], len: 0.15, w: 0.046, up: 0.056, dn: 0.03, curve: 0.05, hook: 0.045, base: 0xd8b040, tip: 0x2a2420 }, d);
-  for (const s of [1, -1] as const) glowEye(k, [s * 0.06, 0.261, 0.222], [s * 0.6, 0, 0.8], 0.03, EMBER_HEX, STATE(2.2), lod === 0 ? 12 : 6);
-  for (let i = 0; i < (lod === 2 ? 4 : 8); i++) {
-    const a = (i / 7 - 0.5) * 1.3;
-    k.card({ at: [Math.sin(a) * 0.06, 0.32, 0.1 - Math.abs(a) * 0.04], dir: [Math.sin(a) * 0.6, 0.7, -1], face: [0, 1, 0.3], len: 0.26 + 0.06 * Math.cos(a * 2), wid: 0.075, cell: CARD.ragged, root: 0x8a6a3a, tip: EMBER_HEX, curl: -0.3, segs: d.rows, finish: { glow: STATE(1.6) } });
+  beak(k, { at: [0, 0.232, 0.27], len: 0.17, w: 0.05, up: 0.062, dn: 0.032, curve: 0.06, hook: 0.055, base: 0x3a3028, tip: 0x14100c, lower: 0x2a221c }, d);
+  for (const s of [1, -1] as const) {
+    glowEye(k, [s * 0.074, 0.256, 0.248], [s * 0.6, -0.1, 0.8], 0.036, EMBER_HEX, STATE(3), lod === 0 ? 12 : 6);
+    // A heavy brow ridge hooding the top of the eye, slanting down toward the bill: a raptor's scowl.
+    k.mesh(new SphereGeometry(1, lod === 0 ? 10 : 6, lod === 0 ? 6 : 4), { at: [s * 0.07, 0.276, 0.25], rot: [0.35, s * 0.55, s * 0.5], scale: [0.058, 0.016, 0.04], paint: 0x1a100a, finish: { tile: TILE.scales, size: 0.02, gloss: 0.3 } });
+    // Brow tufts: stiff feathers jutting back and up over each eye, a permanent scowl.
+    for (let i = 0; i < (lod === 2 ? 1 : 3); i++) {
+      k.card({ at: [s * (0.06 + 0.012 * i), 0.288, 0.23 - 0.03 * i], dir: [s * 0.35, 0.35, -1], face: [s * 0.3, 1, 0], len: 0.1 + 0.02 * i, wid: 0.035, cell: CARD.ragged, root: 0x2a1a10, tip: mix(0x2a1a10, EMBER_HEX, 0.6), curl: -0.2, segs: 2, finish: { glow: STATE(1.2) } });
+    }
+  }
+  // The crown: flame feathers rising from the crown and sweeping back over the nape, hottest at their tips.
+  const crown = lod === 2 ? 5 : 11;
+  for (let i = 0; i < crown; i++) {
+    const f = i / (crown - 1) - 0.5;
+    const len = 0.34 + 0.14 * Math.cos(f * Math.PI);
+    k.card({ at: [f * 0.14, 0.33 - Math.abs(f) * 0.04, 0.17 - Math.abs(f) * 0.1], dir: [f * 1.1, 1.25, -0.6], face: [0, 0.45, 1], len, wid: 0.07, cell: CARD.ragged, root: 0x8a4a22, tip: EMBER_HOT, curl: -0.45, sweep: f * 0.4, segs: d.rows + 1, finish: { glow: STATE(2.2) } });
+  }
+  // Hackles: a ragged ruff round the neck's base.
+  if (lod < 2) for (let i = 0; i < (lod === 0 ? 14 : 7); i++) {
+    const a = (i / (lod === 0 ? 14 : 7)) * Math.PI * 2;
+    k.card({ at: [Math.cos(a) * 0.15, 0.08, 0.06 + Math.sin(a) * 0.13], dir: [Math.cos(a) * 0.5, -1, Math.sin(a) * 0.5 - 0.2], face: [Math.cos(a), 0.2, Math.sin(a)], len: 0.16, wid: 0.07, cell: CARD.ragged, root: 0x7a4a26, tip: mix(0x5a3018, EMBER_HEX, 0.4), curl: 0.3, segs: d.rows, finish: { glow: STATE(0.8) } });
   }
   const sm = new StaticMesh();
   const level = worldSkin('rocHead')[lod];
   if (level) sm.skin(paintSkin(level, new Field(WORLD_BODIES.rocHead()).regions, {
-    neck: { paint: 0x8a6a3a, finish: ROC_FEATHER }, crown: { paint: 0x9a7640, finish: ROC_FEATHER }, nape: { paint: 0xa8823e, finish: ROC_FEATHER },
-    face: { paint: 0x6a4a2e }, cheek: { paint: 0x7a5636, finish: ROC_FEATHER }, brow: { paint: 0x3a2618, finish: ROC_FEATHER },
-    throat: { paint: 0x8a6a40, finish: ROC_FEATHER }, bill: { paint: 0xd8b040, finish: { gloss: 0.6 } }, socket: { paint: 0x1a1210 },
+    neck: { paint: 0x7a4a26, finish: ROC_FEATHER }, crown: { paint: 0x8a5228, finish: ROC_FEATHER }, nape: { paint: 0x9a5a28, finish: ROC_FEATHER },
+    face: { paint: 0x2a1a10 }, cheek: { paint: 0x3a2214, finish: ROC_FEATHER }, brow: { paint: 0x1a100a, finish: ROC_FEATHER },
+    throat: { paint: 0x6a3a1e, finish: ROC_FEATHER }, bill: { paint: 0x3a3028, finish: { gloss: 0.6 } }, socket: { paint: 0x0a0604 },
   }), unitScale());
   sm.sculpt(k, unitScale());
   return sm.build();
 }
 
-/** One wing (shoulder at 0), folded along the flank or spread for a Gale Flap; its primaries burn at the tips. */
-export function rocWing(side: 1 | -1, spread: boolean, lod: 0 | 1 | 2): BufferGeometry {
+/** How the Roc holds a wing: folded while it sleeps, mantled (raised and half open) while it stands guard, spread to fight. */
+export type RocWingPose = 'folded' | 'mantled' | 'spread';
+export const ROC_WING_POSES: readonly RocWingPose[] = ['folded', 'mantled', 'spread'];
+const ROC_WING: Readonly<Record<RocWingPose, { span: number; raise: number; sweep: number; open: number; roll: number }>> = {
+  folded: { span: 0.85, raise: -0.75, sweep: 0.95, open: 0.1, roll: 1.45 },
+  mantled: { span: 1.05, raise: 0.85, sweep: 0.35, open: 0.6, roll: 0.95 },
+  spread: { span: 1.2, raise: 0.3, sweep: 0.05, open: 1, roll: 0.25 },
+};
+
+/** One wing (shoulder at 0) in a pose: layered coverts, broad secondaries, and primaries fanned as burning fingers. */
+export function rocWing(side: 1 | -1, pose: RocWingPose, lod: 0 | 1 | 2): BufferGeometry {
   const k = new Sculpt();
   const d = detailOf(lod);
   featherWing(k, {
-    side, shoulder: [0, 0, 0], span: spread ? 1.15 : 0.85, chord: 0.5, raise: spread ? 0.3 : -0.75, sweep: spread ? 0.05 : 0.95, open: spread ? 1 : 0.1, roll: spread ? 0.25 : 1.45,
-    root: 0x4a3222, tip: 0x7a5636, covert: 0x6a4a30, finish: { gloss: 0.2 }, flame: { hex: EMBER_HEX, glow: 1.8 }, rows: d.rows,
-    primaries: lod === 2 ? 5 : 9, secondaries: lod === 2 ? 5 : 10,
+    side, shoulder: [0, 0, 0], chord: 0.5, ...ROC_WING[pose],
+    root: 0x2e1e14, tip: 0x9a5a2a, covert: 0x7a4a26, finish: { gloss: 0.2, glow: STATE(0.7) }, flame: { hex: EMBER_HEX, glow: 2.4, hot: EMBER_HOT }, rows: d.rows,
+    primaries: lod === 2 ? 6 : 10, secondaries: lod === 2 ? 5 : 11, primaryWid: 0.2,
   });
   return new StaticMesh().sculpt(k, unitScale()).build();
 }

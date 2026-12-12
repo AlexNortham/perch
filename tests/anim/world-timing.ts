@@ -44,7 +44,7 @@ for (const type of ['hawk', 'heron', 'warden', 'shrine', 'patron'] as const) {
 }
 for (const type of CREATURE_TYPES) time(`creature ${type}`, () => creatureLevels(type));
 for (const type of ['scrapper', 'slinger'] as const) time(`fledgling ${type}`, () => fledglingLevels(type, TEAM_COLOURS.dawn));
-for (const l of [0, 1, 2] as const) time(`roc ${l}`, () => [rocBody(l), rocHead(l), rocWing(1, false, l), rocWing(-1, false, l), rocWing(1, true, l), rocWing(-1, true, l)]);
+for (const l of [0, 1, 2] as const) time(`roc ${l}`, () => [rocBody(l), rocHead(l), rocWing(1, 'folded', l), rocWing(-1, 'folded', l), rocWing(1, 'mantled', l), rocWing(-1, 'mantled', l), rocWing(1, 'spread', l), rocWing(-1, 'spread', l)]);
 console.log(`longest single block: ${worst.toFixed(0)} ms`);
 
 // stages.ts keeps a MessageChannel open, which would hold Node open after the report.

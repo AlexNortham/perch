@@ -6,7 +6,7 @@ import type { EntityView, SimView, Team } from '../../../sim/core/contracts';
 import type { Frame } from '../../app/contracts';
 import { CreatureProxy } from '../rigs/fledgling-rig';
 import { EmberRig, RocRig } from '../rigs/roc-rig';
-import { CREATURE_TYPES, creatureLevels, PICKUP_KINDS, pickupGeometry, rocBody, rocHead, rocWing } from './creatures';
+import { CREATURE_TYPES, creatureLevels, PICKUP_KINDS, pickupGeometry, ROC_WING_POSES, rocBody, rocHead, rocWing } from './creatures';
 import { NEST_KINDS, nestGeometry } from './structures';
 import { PropProxy } from '../rigs/fledgling-rig';
 import { BirdRig } from '../rigs/bird-rig';
@@ -55,7 +55,7 @@ describe('Thicket creatures, the Roc and the Embers (style guide §8.8, D-ART-01
 
   it('builds the Roc in three levels of four pieces within its budget', () => {
     ([0, 1, 2] as const).forEach((l) => {
-      const total = tris(rocBody(l)) + tris(rocHead(l)) + tris(rocWing(1, false, l)) + tris(rocWing(-1, false, l));
+      const total = tris(rocBody(l)) + tris(rocHead(l)) + Math.max(...ROC_WING_POSES.map((pose) => tris(rocWing(1, pose, l)) + tris(rocWing(-1, pose, l))));
       expect(total, `Roc level ${l}`).toBeLessThanOrEqual(ROC_TRIANGLES[l]);
     });
   });

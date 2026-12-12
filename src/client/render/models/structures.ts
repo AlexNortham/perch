@@ -1021,7 +1021,7 @@ function* patronArch(f: Flock, owl: boolean, lod: Lod, damage: Damage): Steps<Bu
 }
 
 /** Large carved feather plates laid over a body's surface in offset rows, tips down, root and tip colours apart. */
-function plates(k: Sculpt, surf: Surface, o: { t: readonly [number, number]; a: readonly [number, number]; rows: number; cols: number; len: number; wid: number; root: number; tip: number; finish: Finish; cell?: readonly [number, number]; rowsPer: number; seed: number }): void {
+export function plates(k: Sculpt, surf: Surface, o: { t: readonly [number, number]; a: readonly [number, number]; rows: number; cols: number; len: number; wid: number; root: number; tip: number; finish: Finish; cell?: readonly [number, number]; rowsPer: number; seed: number }): void {
   for (let r = 0; r < o.rows; r++) for (let c = 0; c < o.cols; c++) {
     const j = r * o.cols + c;
     const t = o.t[1] - (o.t[1] - o.t[0]) * (o.rows === 1 ? 0.5 : r / (o.rows - 1));
@@ -1116,8 +1116,9 @@ function* patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Steps
     const plateRoot = owl ? dark(0x4e5262) : dark(0x16161e);
     const plateFinish: Finish = { gloss: owl ? 0.2 : 0.6, iri, ...((phase2 || !owl) && { glow: phase2 ? STATE(2.2) : STATE(0.8) }) };
     const n = lod === 0 ? 1 : 0.6;
-    plates(k, surf, { t: [0.3, 0.82], a: [-1.15, 1.15], rows: Math.round(6 * n), cols: Math.round(7 * n), len: 0.13 / Math.sqrt(n), wid: 0.1 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 7, ...(phase2 && { cell: CARD.ragged }) });
-    plates(k, surf, { t: [0.4, 0.88], a: [2.0, 4.3], rows: Math.round(5 * n), cols: Math.round(7 * n), len: 0.14 / Math.sqrt(n), wid: 0.11 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 9, ...(phase2 && { cell: CARD.ragged }) });
+    // On this surface angle 0 is the bird's left: the breast is centred on -π/2, the back on +π/2.
+    plates(k, surf, { t: [0.3, 0.82], a: [-Math.PI / 2 - 1.15, -Math.PI / 2 + 1.15], rows: Math.round(6 * n), cols: Math.round(7 * n), len: 0.13 / Math.sqrt(n), wid: 0.1 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 7, ...(phase2 && { cell: CARD.ragged }) });
+    plates(k, surf, { t: [0.4, 0.88], a: [Math.PI / 2 - 1.15, Math.PI / 2 + 1.15], rows: Math.round(5 * n), cols: Math.round(7 * n), len: 0.14 / Math.sqrt(n), wid: 0.11 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 9, ...(phase2 && { cell: CARD.ragged }) });
   }
   yield;
   skinInto(sm, owl ? 'greatOwl' : 'raven', lod, style, m);

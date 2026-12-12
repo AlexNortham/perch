@@ -23,7 +23,7 @@ const { CREATURE_TYPES, creatureLevels, PICKUP_KINDS, pickupGeometry, rocBody, r
 const { NEST_KINDS, nestGeometry } = await import('../../src/client/render/models/structures');
 for (const type of ['scrapper', 'slinger'] as const) for (const team of ['dawn', 'dusk'] as const) console.log(`${type} ${team}: ${fledglingLevels(type, TEAM_COLOURS[team]).map(tri).join(' | ')}`);
 for (const type of CREATURE_TYPES) console.log(`${type}: ${creatureLevels(type).map(tri).join(' | ')}`);
-console.log(`roc: ${([0, 1, 2] as const).map((l) => tri(rocBody(l)) + tri(rocHead(l)) + tri(rocWing(1, false, l)) + tri(rocWing(-1, false, l))).join(' | ')} (folded), spread wings ${tri(rocWing(1, true, 0)) * 2}`);
+console.log(`roc: ${([0, 1, 2] as const).map((l) => tri(rocBody(l)) + tri(rocHead(l)) + tri(rocWing(1, 'mantled', l)) + tri(rocWing(-1, 'mantled', l))).join(' | ')} (mantled); wings folded ${tri(rocWing(1, 'folded', 0)) * 2}, spread ${tri(rocWing(1, 'spread', 0)) * 2}`);
 console.log(`ember: ${tri(emberGeometry())}`);
 console.log(`nests: ${NEST_KINDS.map((k) => `${k} ${tri(nestGeometry(k))}`).join(', ')}`);
 console.log(`pickups: ${PICKUP_KINDS.map((k) => `${k} ${tri(pickupGeometry(k))}`).join(', ')}`);
