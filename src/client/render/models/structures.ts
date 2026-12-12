@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored proportions: the numbers are the sculpture */
 /**
- * Structure models (GDD §7.2–§7.7, style guide §9; D-ART-014): monuments the town built for its flock.
+ * Structure models (GDD §7.2–§7.7, style guide §9; D-ART-015): monuments the town built for its flock.
  * - Sentinel Hawk: a bronze hawk, wings half open, on a feather-fluted column with a capital of wing plates, a
  *   stepped base with offerings, lanterns and banners.
  * - Stilt Heron: a pale stone heron with jointed timber legs in a braced timber frame with rope lashings and metal caps,
@@ -17,8 +17,9 @@
  * and 33 % HP) add cracks and chips and tear the banners; destroyed, the architecture is rubble and the statue falls
  * (rigs/structure-rig.ts). Towers stay at or below STRUCTURE.towerMaxHeight (the 12 m Updraft passes above).
  */
-import { BufferGeometry, CatmullRomCurve3, CylinderGeometry, DodecahedronGeometry, Euler, ExtrudeGeometry, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Quaternion, RingGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, LatheGeometry, Vector2, DodecahedronGeometry, Euler, ExtrudeGeometry, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Quaternion, RingGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { StructureType } from '../../../sim/core/contracts';
+import { runNow } from '../../app/stages';
 import { bakeAO } from '../materials';
 import type { MaterialId } from '../materials';
 import type { TeamColours } from '../palette';
@@ -63,6 +64,9 @@ export interface StructureBuild {
   arch(lod: Lod, damage: Damage): BufferGeometry;
   /** The statue at a level of detail: a Heron pose (0–2), or a Patron phase (0, 1). */
   statue(lod: Lod, variant: number): BufferGeometry;
+  /** The same two builds as steps for `runSliced` (D-ART-015): each yields between its parts and caches its result. */
+  archSteps(lod: Lod, damage: Damage): Steps<BufferGeometry>;
+  statueSteps(lod: Lod, variant: number): Steps<BufferGeometry>;
   /** A Shrine's turning rings (library material). */
   readonly rings?: (lod: Lod) => BufferGeometry;
   /** Patron heart-feather (centred on its own origin, fits a sphere of radius 1), drawn unlit. */
@@ -78,6 +82,9 @@ export interface StructureBody {
   readonly radius: number;
   readonly height: number;
 }
+
+/** A build that yields between its parts (runSliced, D-ART-015). */
+export type Steps<T> = Generator<unknown, T, void>;
 
 const dome = (b: StructureBody, height: number): StructureBuild['dome'] => ({ radius: Math.hypot(b.radius, height / 2) * 1.05, y: height / 2 });
 
@@ -454,18 +461,25 @@ function limb(k: Sculpt, a: V3, b: V3, ra: number, rb: number, paint: number, fi
 
 const HAWK = { steps: [[2.5, 0.25], [2.1, 0.25], [1.72, 0.25]] as const, pedestal: 1.65, shaftFrom: 1.95, shaftTo: 6.6, capTop: 7.45, statue: 1.3 } as const;
 
-function hawkArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
+function* hawkArch(f: Flock, lod: Lod, damage: Damage): Steps<BufferGeometry> {
   const ms = new Masonry();
+  yield;
   floorRing(ms, f, 2.75, 3.8, lod);
+  yield;
   const y0 = steps(ms, HAWK.steps, f.stone, 8, 11);
+  yield;
   // Pedestal: a square block with a cap and a foot moulding.
   ms.lathe([[0, y0], [1.25, y0], [1.25, y0 + 0.08], [1.18, y0 + 0.14], [1.15, HAWK.pedestal - 0.16], [1.24, HAWK.pedestal - 0.1], [1.24, HAWK.pedestal], [0, HAWK.pedestal]], f.stone, new Vector3(), 4, { seed: 12 });
+  yield;
   for (const z of [1, -1]) addEmblem(ms, f, 0.5, at(0, (y0 + HAWK.pedestal) / 2, z * 1.16).multiply(place([0, 0, 0], [0, z < 0 ? Math.PI : 0, 0])), lod);
+  yield;
   offerings(ms, f, [0, 1, 2, 3, 4, 5].map((i) => {
     const a = Math.PI / 4 + (i * Math.PI) / 3 + 0.3;
     return at(Math.sin(a) * 1.95, HAWK.steps[0][1], Math.cos(a) * 1.95);
   }), lod, 13);
+  yield;
   for (const sx of [1, -1]) lantern(ms, f, at(sx * 1.45, y0, 1.45), 1.4, lod);
+  yield;
   if (damage === 3) {
     ms.add(stump(0.62, 2.4, seg(16, lod, 8), 3), f.stone, at(0, HAWK.pedestal, 0), { uv: 'cylinder', seed: 14 });
     for (const [x, z, yaw, len] of [[2.6, 1.2, 0.6, 1.3], [-2.4, 2.4, -0.4, 1.0], [3.4, -1.4, 1.7, 1.2]] as const) {
@@ -475,38 +489,52 @@ function hawkArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
     chips(ms, f.stone, 18, 1.0, 4.2, 0, 0.22, 17);
     return ms.build();
   }
+  yield;
   // Column foot: a torus and scotia moulding.
   ms.lathe([[0, HAWK.pedestal], [0.95, HAWK.pedestal], [0.95, HAWK.pedestal + 0.06], [0.88, HAWK.pedestal + 0.14], [0.8, HAWK.pedestal + 0.18], [0.74, HAWK.pedestal + 0.24], [0.7, HAWK.shaftFrom], [0, HAWK.shaftFrom]], f.stone, new Vector3(), seg(28, lod, 8), { seed: 18 });
+  yield;
   ms.add(featherShaft(0.64, 0.56, HAWK.shaftFrom, HAWK.shaftTo, 12, lod), f.stone, undefined, { uv: 'cylinder', seed: 19 });
+  yield;
   // Metal bands with a ribbon tied below the upper one.
   for (const y of [3.3, 5.5]) ms.lathe([[0.6, y - 0.08], [0.67, y - 0.06], [0.68, y + 0.06], [0.6, y + 0.08]], f.metal, new Vector3(), seg(28, lod, 8));
+  yield;
   // Capital: echinus, two tiers of wing plates flaring out, and the abacus slab.
   ms.lathe([[0.55, HAWK.shaftTo], [0.62, HAWK.shaftTo + 0.06], [0.78, HAWK.shaftTo + 0.3], [0.9, HAWK.shaftTo + 0.55], [0, HAWK.shaftTo + 0.55]], f.stone, new Vector3(), seg(28, lod, 8), { seed: 20 });
+  yield;
   const plates = lod === 2 ? 0 : 12;
+  yield;
   for (let tier = 0; tier < 2; tier++) for (let i = 0; i < plates; i++) {
     const a = ((i + tier * 0.5) / plates) * Math.PI * 2;
     const g = featherPlate(0.62 - tier * 0.12, 0.34, 0.06, lod);
     const m = place([Math.sin(a) * (0.55 + tier * 0.05), HAWK.shaftTo + 0.05 + tier * 0.22, Math.cos(a) * (0.55 + tier * 0.05)], [0, a, 0]).multiply(place([0, 0, 0], [0.85 - tier * 0.2, 0, 0]));
     ms.add(g, f.stone, m, { seed: 21 + i });
   }
+  yield;
   ms.lathe([[0, HAWK.shaftTo + 0.5], [1.02, HAWK.shaftTo + 0.5], [1.06, HAWK.shaftTo + 0.56], [1.06, HAWK.capTop - 0.05], [1.0, HAWK.capTop], [0, HAWK.capTop]], f.stone, new Vector3(), 4, { seed: 22 });
+  yield;
   // Banners front and back, hung from a metal bar on brackets.
   for (const z of [1, -1]) {
     const m = place([0, 5.95, z * 0.78], [0, z < 0 ? Math.PI : 0, 0]);
     banner(ms, f, m, 0.95, 1.9, lod, damage === 2, 23 + z);
   }
+  yield;
   if (damage >= 1) {
     cracks(ms, f.stone, 0.62, HAWK.shaftFrom, HAWK.shaftTo, damage === 1 ? 3 : 7, 31);
     chips(ms, f.stone, damage === 1 ? 5 : 12, 1.0, 2.3, damage === 1 ? HAWK.steps[0][1] : 0, 0.12, 32);
   }
+  yield;
   return ms.build();
 }
 
-function hawkStatue(f: Flock, lod: Lod): BufferGeometry {
+function* hawkStatue(f: Flock, lod: Lod): Steps<BufferGeometry> {
   const k = new Sculpt();
+  yield;
   const d = detail(lod as Level);
+  yield;
   const base = 0x6b4f2f;
+  yield;
   const fin: Finish = { tile: TILE.scales, size: 0.05, gloss: 0.5 };
+  yield;
   const style: Record<string, RegionStyle> = {
     back: { paint: bronze(base), finish: fin }, breast: { paint: bronze(0x7e5f3b, 0.6), finish: { ...fin, size: 0.04 } }, thigh: { paint: bronze(0x735535), finish: fin },
     neck: { paint: bronze(base), finish: fin }, crown: { paint: bronze(0x5e452a, 1.4), finish: fin }, face: { paint: 0x846443, finish: { gloss: 0.5 } },
@@ -514,19 +542,28 @@ function hawkStatue(f: Flock, lod: Lod): BufferGeometry {
     throat: { paint: 0x8a6a44, finish: fin }, bill: { paint: f.gild, finish: { gloss: 0.8 } }, socket: { paint: 0x2a2018 },
     wing: { paint: bronze(0x654a2c), finish: { ...fin, size: 0.07 } },
   };
+  yield;
   const s = HAWK.statue;
+  yield;
   const m = place([0, HAWK.capTop, 0], [0, 0, 0], [s, s, s]);
+  yield;
   const sm = new StaticMesh();
+  yield;
   beak(k, { at: [0, 1.25, 0.28], len: 0.1, w: 0.034, up: 0.04, dn: 0.022, curve: 0.028, hook: 0.03, base: f.gild, tip: shade(f.gild, 0.6) }, d);
+  yield;
   for (const side of [1, -1] as const) {
     glowEye(k, [side * 0.054, 1.279, 0.238], [side * 0.55, 0.05, 0.85], 0.04, f.glow, STATE(1.9), seg(10, lod, 5));
     featherWing(k, { side, shoulder: [side * 0.24, 0.98, -0.1], span: 1.05, chord: 0.48, raise: 0.95, sweep: 0.35, open: 0.75, roll: 1.0, root: 0x6b4f2f, tip: 0x9a7a50, covert: 0x7a5c38, finish: { gloss: 0.5 }, rows: d.rows, primaries: ([8, 5, 4] as const)[lod], secondaries: ([10, 6, 4] as const)[lod] });
     limb(k, [side * 0.11, 0.24, 0.08], [side * 0.11, 0.07, 0.1], 0.03, 0.024, f.gild, { tile: TILE.rings, size: 0.04, gloss: 0.6 }, lod);
     if (lod < 2) talons(sm, m, [side * 0.11, 0.06, 0.11], 1, f.gild, 0x1a1410, lod, side);
   }
+  yield;
   featherFan(k, [0, 0.36, -0.3], [0, -0.55, -1], [0, 0.88, -0.47], { n: ([8, 6, 4] as const)[lod], len: 0.5, wid: 0.13, spread: 0.7, root: 0x6b4f2f, tip: 0x9a7a50, rows: d.rows, finish: { gloss: 0.5 } });
+  yield;
   skinInto(sm, 'hawk', lod, style, m);
+  yield;
   sm.sculpt(k, m);
+  yield;
   return sm.build();
 }
 
@@ -535,21 +572,29 @@ function hawkStatue(f: Flock, lod: Lod): BufferGeometry {
 
 const HERON = { frame: 2.15, top: 7.6, hip: 4.5, plinth: 0.4, scale: 1.25 } as const;
 
-function heronArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
+function* heronArch(f: Flock, lod: Lod, damage: Damage): Steps<BufferGeometry> {
   const ms = new Masonry();
+  yield;
   const F = HERON.frame;
+  yield;
   floorRing(ms, f, 3.2, 4.2, lod);
+  yield;
   // Plinth the heron stands on, and stone footings under the posts.
   ms.lathe([[0, 0], [2.9, 0], [2.9, HERON.plinth - 0.04], [2.86, HERON.plinth], [0, HERON.plinth]], f.stone, new Vector3(), 4, { seed: 41 });
+  yield;
   const corners: V3[] = [[F, 0, F], [-F, 0, F], [F, 0, -F], [-F, 0, -F]];
+  yield;
   offerings(ms, f, ([[1.3, 2.55], [-1.4, 2.5], [2.55, -0.6], [-2.55, 0.9]] as const).map(([x, z]) => at(x, HERON.plinth, z)), lod, 42);
+  yield;
   if (damage === 3) {
     corners.forEach(([x, , z], i) => ms.add(stump(0.17, 1.2 + 1.6 * jitter(i, 5), 4, 44 + i), 'timber', at(x, HERON.plinth, z), { turn: true, seed: 45 + i }));
     for (const [x, z, yaw] of [[3.2, 1.6, 0.3], [-2.8, -2.6, 1.2], [1.0, -3.4, 2.0]] as const) ms.add(new CylinderGeometry(0.15, 0.15, 5.5, 4), 'timber', place([x, 0.16, z], [0, yaw, Math.PI / 2]), { seed: 46 });
     chips(ms, f.stone, 14, 1.0, 4.0, 0, 0.2, 47);
     return ms.build();
   }
+  yield;
   const post = (a: Vector3, b: Vector3, r: number): Masonry => ms.rod(a, b, r, 'timber', 4, { seed: 48 });
+  yield;
   for (const [x, , z] of corners) {
     ms.lathe([[0, HERON.plinth], [0.36, HERON.plinth], [0.36, HERON.plinth + 0.36], [0.3, HERON.plinth + 0.42], [0, HERON.plinth + 0.42]], f.stone, new Vector3(x, 0, z), 4, { seed: 49 });
     post(new Vector3(x, HERON.plinth + 0.4, z), new Vector3(x, HERON.top, z), 0.2);
@@ -557,6 +602,7 @@ function heronArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
     ms.add(new CylinderGeometry(0.02, 0.25, 0.3, 4), f.metal, place([x, HERON.top + 0.15, z], [0, Math.PI / 4, 0]));
     if (lod < 2) ms.add(new SphereGeometry(0.09, 8, 5), f.metal, at(x, HERON.top + 0.34, z));
   }
+  yield;
   // Ring beams at the top and mid height, braces on the side faces, rope lashings at the joints.
   for (const y of [HERON.top - 0.3, 3.1]) {
     for (const [a, b] of [[0, 1], [2, 3], [0, 2], [1, 3]] as const) {
@@ -566,6 +612,7 @@ function heronArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
       if (lod < 2) for (const c of [p, q]) ms.add(new TorusGeometry(0.22, 0.035, 4, 8), 'rope', place([c[0], y, c[2]], [Math.PI / 2, 0, 0]), { scale: 0.5 });
     }
   }
+  yield;
   for (const sx of [1, -1]) {
     ms.rod(new Vector3(sx * F, 3.1, F), new Vector3(sx * F, HERON.top - 0.3, -F), 0.1, 'timberDark', 4, { seed: 51 });
     ms.rod(new Vector3(sx * F, 3.1, -F), new Vector3(sx * F, HERON.top - 0.3, F), 0.1, 'timberDark', 4, { seed: 52 });
@@ -573,6 +620,7 @@ function heronArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
     const m = place([sx * (F + 0.2), HERON.top - 0.45, 0], [0, sx * Math.PI / 2, 0]);
     banner(ms, f, m, 1.2, 2.3, lod, damage === 2, 53 + sx);
   }
+  yield;
   // Reed clumps at the plinth's corners (the heron's river).
   if (lod < 2) for (const [x, z] of [[2.5, 2.5], [-2.5, 2.5], [2.5, -2.5], [-2.5, -2.5]] as const) {
     for (let i = 0; i < (lod === 0 ? 12 : 4); i++) {
@@ -581,6 +629,7 @@ function heronArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
       ms.add(new CylinderGeometry(0.0, 0.03, h, 3), 'grass', place([x + Math.sin(a) * 0.25, HERON.plinth + h / 2, z + Math.cos(a) * 0.25], [Math.cos(a) * 0.18, 0, -Math.sin(a) * 0.18]), { tint: 0xb0b878 });
     }
   }
+  yield;
   // A woven nest crowning the frame, its twigs straggling past the rim (style guide §1.1).
   if (lod < 2) {
     ms.add(new TorusGeometry(1.15, 0.32, seg(6, lod, 4), seg(20, lod, 10)), 'twig', place([0, HERON.top + 0.12, 0], [Math.PI / 2, 0, 0], [1, 1, 0.8]), { seed: 56 });
@@ -590,9 +639,12 @@ function heronArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
       ms.add(new CylinderGeometry(0.012, 0.03, 0.9, 3), 'twig', place([Math.sin(a) * 1.25, HERON.top + 0.15, Math.cos(a) * 1.25], [Math.cos(a) * (1.1 + 0.3 * jitter(i, 59)), 0, -Math.sin(a) * (1.1 + 0.3 * jitter(i, 59))]));
     }
   }
+  yield;
   // A lantern hung in the frame's front from the top beam, on a chain.
   ms.add(new CylinderGeometry(0.015, 0.015, 1.0, 4), 'iron', at(0, HERON.top - 0.8, F));
+  yield;
   lantern(ms, f, at(0, HERON.top - 1.75, F), 1.5, lod);
+  yield;
   if (damage >= 1) {
     for (const [x, , z] of corners) {
       const seed = 60 + x * 3 + z;
@@ -601,26 +653,38 @@ function heronArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
     cracks(ms, f.stone, 2.92, 0.02, HERON.plinth, damage === 1 ? 3 : 6, 61);
     chips(ms, f.stone, damage === 1 ? 4 : 10, 2.0, 3.4, damage === 1 ? HERON.plinth : 0, 0.12, 62);
   }
+  yield;
   return ms.build();
 }
 
-function heronStatue(f: Flock, lod: Lod, pose: number): BufferGeometry {
+function* heronStatue(f: Flock, lod: Lod, pose: number): Steps<BufferGeometry> {
   const k = new Sculpt();
+  yield;
   const legs = new Sculpt();
+  yield;
   const d = detail(lod as Level);
+  yield;
   const stone = 0xcfc8b8;
+  yield;
   const fin: Finish = { tile: TILE.scales, size: 0.14, gloss: 0.15 };
+  yield;
   const style: Record<string, RegionStyle> = {
     back: { paint: 0xb9b6ae, finish: fin }, breast: { paint: stone, finish: { ...fin, size: 0.1 } }, wing: { paint: 0xa9a8a2, finish: { ...fin, size: 0.2 } },
     neck: { paint: 0xd9d3c4, finish: { ...fin, size: 0.09 } }, crown: { paint: 0x6e6a66, finish: fin }, face: { paint: 0xe2dccc }, cheek: { paint: 0xd8d2c2 },
     brow: { paint: 0x5e5a56 }, nape: { paint: 0x7a7672, finish: fin }, throat: { paint: 0xe8e2d4, finish: fin }, bill: { paint: f.gild, finish: { gloss: 0.7 } }, socket: { paint: 0x2a2620 },
   };
+  yield;
   // The bird in its own frame (hips at 0), scaled up into the frame; the legs in the rig frame down to the plinth.
   const sc = HERON.scale;
+  yield;
   const M = place([0, HERON.hip, 0], [0, 0, 0], [sc, sc, sc]);
+  yield;
   const headC: V3 = [0, 2.74, 1.0];
+  yield;
   beak(k, { at: [0, headC[1] - 0.02, headC[2] + 0.16], len: 0.8, w: 0.06, up: 0.07, dn: 0.05, curve: 0.01, base: f.gild, tip: shade(f.gild, 0.7) }, d);
+  yield;
   const wood = 0x7a5236;
+  yield;
   for (const side of [1, -1] as const) {
     glowEye(k, [side * 0.09, headC[1] + 0.045, headC[2] + 0.1], [side * 0.6, 0.05, 0.8], 0.05, f.glow, STATE(1.9), seg(10, lod, 5));
     // Legs: hip → knee → ankle → toes. A raised leg swings forward and up from the hip, the lower leg folding back.
@@ -643,20 +707,28 @@ function heronStatue(f: Flock, lod: Lod, pose: number): BufferGeometry {
       limb(legs, ankle, tip, 0.06, 0.03, wood, { tile: TILE.wood, size: 0.2 }, lod);
     }
   }
+  yield;
   // Plumes: a trailing crest, breast plumes and the aigrettes over the tail.
   for (let i = 0; i < 2; i++) k.card({ at: [0, headC[1] + 0.12, headC[2] - 0.12], dir: [0.06 * (i - 0.5), -0.25, -1], face: [0, 1, 0], len: 0.9 - i * 0.2, wid: 0.06, cell: CARD.quill, root: 0x4e4a46, tip: 0x3a3634, curl: -0.4, segs: d.rows });
+  yield;
   for (let i = 0; i < d.keep(7, 3); i++) {
     const a = (i / 6 - 0.5) * 1.2;
     k.card({ at: [Math.sin(a) * 0.2, 0.95, 0.78 + Math.cos(a) * 0.1], dir: [Math.sin(a) * 0.3, -1, 0.25], face: [Math.sin(a), 0, Math.cos(a)], len: 0.85, wid: 0.1, cell: CARD.ragged, root: 0xe8e2d4, tip: 0xd0cabc, curl: 0.2, segs: d.rows });
   }
+  yield;
   for (let i = 0; i < d.keep(5, 2); i++) {
     const x = (i / 4 - 0.5) * 0.5;
     k.card({ at: [x, 0.75, -0.6], dir: [x * 0.5, -0.35, -1], face: [0, 1, 0], len: 1.3, wid: 0.14, cell: CARD.ragged, root: 0xd4cec0, tip: 0xece6d8, curl: -0.5, segs: d.rows });
   }
+  yield;
   const sm = new StaticMesh();
+  yield;
   skinInto(sm, 'heron', lod, style, M);
+  yield;
   sm.sculpt(k, M);
+  yield;
   sm.sculpt(legs);
+  yield;
   return sm.build();
 }
 
@@ -665,10 +737,13 @@ function heronStatue(f: Flock, lod: Lod, pose: number): BufferGeometry {
 
 const WARDEN = { postTop: 5.75, head: 6.25 } as const;
 
-function wardenArch(f: Flock, body: StructureBody, lod: Lod, damage: Damage): BufferGeometry {
+function* wardenArch(f: Flock, body: StructureBody, lod: Lod, damage: Damage): Steps<BufferGeometry> {
   const ms = new Masonry();
+  yield;
   const gap = Math.max(0.6, body.radius * 0.62);
+  yield;
   floorRing(ms, f, 2.2, 2.9, lod);
+  yield;
   for (const s of [1, -1]) {
     const x = s * gap;
     ms.lathe([[0, 0], [0.7, 0], [0.7, 0.3], [0.62, 0.38], [0, 0.38]], f.stone, new Vector3(x, 0, 0), seg(10, lod, 6), { seed: 70 + s });
@@ -697,12 +772,15 @@ function wardenArch(f: Flock, body: StructureBody, lod: Lod, damage: Damage): Bu
       ms.add(new CylinderGeometry(0.005, 0.025, 0.55, 3), 'twig', at(x, 0, 0).multiply(place([Math.sin(a) * 0.5, y, Math.cos(a) * 0.5], [Math.cos(a) * 1.2, 0, -Math.sin(a) * 1.2])));
     }
   }
+  yield;
   if (damage === 3) {
     chips(ms, 'bark', 12, 0.4, 3.0, 0, 0.18, 81);
     return ms.build();
   }
+  yield;
   // The woven arch between the posts, and the flock's banner hung from it.
   const span = gap * 2;
+  yield;
   for (let i = 0; i < (lod === 2 ? 1 : 3); i++) {
     const pts: Vector3[] = [];
     for (let j = 0; j <= 8; j++) {
@@ -711,25 +789,33 @@ function wardenArch(f: Flock, body: StructureBody, lod: Lod, damage: Damage): Bu
     }
     ms.add(new TubeGeometry(new CatmullRomCurve3(pts), seg(18, lod, 6), 0.06, seg(5, lod, 3), false), 'twig', undefined, { seed: 82 + i });
   }
+  yield;
   banner(ms, f, at(0, 5.0, 0.12), Math.min(1.1, span - 0.5), 1.4, lod, damage === 2, 85);
+  yield;
   if (damage >= 1) {
     for (const s of [1, -1]) {
       for (let i = 0; i < (damage === 1 ? 2 : 4); i++) ms.add(new CylinderGeometry(0.03, 0.05, 0.9, 4), 'bark', place([s * gap + (jitter(i, 86) - 0.5) * 1.6, 0.06, 0.9 + jitter(i, 87)], [Math.PI / 2, jitter(i, 88) * 3, 0]));
     }
     chips(ms, 'bark', damage === 1 ? 4 : 9, 0.6, 2.2, 0, 0.1, 89);
   }
+  yield;
   return ms.build();
 }
 
-function wardenStatue(f: Flock, body: StructureBody, lod: Lod): BufferGeometry {
+function* wardenStatue(f: Flock, body: StructureBody, lod: Lod): Steps<BufferGeometry> {
   const gap = Math.max(0.6, body.radius * 0.62);
+  yield;
   const sm = new StaticMesh();
+  yield;
   const d = detail(lod as Level);
+  yield;
   const wood: Finish = { tile: TILE.wood, size: 0.08, gloss: 0.1 };
+  yield;
   const style: Record<string, RegionStyle> = {
     crown: { paint: 0x5a4030, finish: wood }, disc: { paint: 0xb89a74, finish: { ...wood, size: 0.06 } }, ridge: { paint: 0x7a5a40, finish: wood },
     brow: { paint: 0x3e2c20, finish: wood }, ruff: { paint: 0x4a3426, finish: wood },
   };
+  yield;
   for (const s of [1, -1]) {
     const k = new Sculpt();
     const x = s * gap;
@@ -748,6 +834,7 @@ function wardenStatue(f: Flock, body: StructureBody, lod: Lod): BufferGeometry {
     skinInto(sm, 'owlHead', lod, style, at(x, y, 0.05));
     sm.sculpt(k);
   }
+  yield;
   return sm.build();
 }
 
@@ -756,29 +843,39 @@ function wardenStatue(f: Flock, body: StructureBody, lod: Lod): BufferGeometry {
 
 const SHRINE = { base: 0.95, top: 5.6, floor: 6 } as const;
 
-function shrineArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
+function* shrineArch(f: Flock, lod: Lod, damage: Damage): Steps<BufferGeometry> {
   const ms = new Masonry();
+  yield;
   // The floor circle, 12 m across: outer and inner bands and the flock's motifs between them.
   floorRing(ms, f, SHRINE.floor - 0.45, SHRINE.floor, lod);
+  yield;
   floorRing(ms, f, 3.6, 3.85, lod);
+  yield;
   const marks = lod === 2 ? 0 : 12;
+  yield;
   for (let i = 0; i < marks; i++) {
     const a = (i / marks) * Math.PI * 2;
     const g = f.dawn ? new CylinderGeometry(0.02, 0.32, 1.2, 3).rotateX(Math.PI / 2) : new RingGeometry(0.22, 0.36, 10, 1, 0, Math.PI * 1.25).rotateX(-Math.PI / 2);
     ms.add(g, 'flagstone', place([Math.sin(a) * 4.7, 0.02, Math.cos(a) * 4.7], [f.dawn ? 0 : 0, a, 0], [1, f.dawn ? 0.02 : 1, 1]), { tint: f.floor, uv: 'planar' });
   }
+  yield;
   // The drum base, in two tiers, with a metal band, lanterns and offerings.
   const y0 = steps(ms, [[2.0, 0.45], [1.6, 0.5]], f.stone, seg(20, lod, 8), 90);
+  yield;
   ms.lathe([[1.62, 0.6], [1.66, 0.64], [1.66, 0.76], [1.62, 0.8]], f.metal, new Vector3(), seg(28, lod, 8));
+  yield;
   for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
     lantern(ms, f, at(Math.sin(a) * 1.78, 0.45, Math.cos(a) * 1.78), 1.3, lod);
   }
+  yield;
   offerings(ms, f, [0, 1, 2, 3].map((i) => {
     const a = (i * Math.PI) / 2 + 0.2;
     return at(Math.sin(a) * 1.8, 0.45, Math.cos(a) * 1.8);
   }), lod, 91);
+  yield;
   const ribTop = damage === 3 ? 2.2 : SHRINE.top;
+  yield;
   // Four stone piers round the core, each with a metal cap, leaning in a little as they rise.
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2;
@@ -787,25 +884,33 @@ function shrineArch(f: Flock, lod: Lod, damage: Damage): BufferGeometry {
     if (damage === 3) ms.add(stump(0.2, q.y - y0, 5, 93 + i), f.stone, at(p.x, y0, p.z), { seed: 94 });
     else ms.rod(p, q, 0.22, f.stone, seg(8, lod, 4), { seed: 95 + i }, 0.17);
   }
+  yield;
   if (damage === 3) {
     for (const [x, z, yaw] of [[2.6, 1.0, 0.7], [-2.2, -2.0, 2.1]] as const) ms.add(new CylinderGeometry(0.2, 0.2, 2.6, 6), f.stone, place([x, 0.2, z], [0, yaw, Math.PI / 2]), { seed: 96 });
     chips(ms, f.stone, 16, 1.0, 4.0, 0, 0.2, 97);
     return ms.build();
   }
+  yield;
   // Crown: a capital ring, then sun rays fanning up (Dawn) or a crescent cradle with star points (Dusk).
   ms.lathe([[0, SHRINE.top], [0.85, SHRINE.top], [0.9, SHRINE.top + 0.12], [0.7, SHRINE.top + 0.24], [0, SHRINE.top + 0.24]], f.stone, new Vector3(), seg(20, lod, 8), { seed: 98 });
+  yield;
   const tips = lod === 2 ? 6 : 12;
+  yield;
   for (let i = 0; i < tips; i++) {
     const a = (i / tips) * Math.PI * 2;
     if (f.dawn) ms.add(new CylinderGeometry(0.0, 0.07, 0.9, 4), f.metal, place([Math.sin(a) * 0.62, SHRINE.top + 0.62, Math.cos(a) * 0.62], [Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45]));
     else if (i % 2 === 0) ms.add(new CylinderGeometry(0.0, 0.06, 0.5, 4), f.metal, place([Math.sin(a) * 0.7, SHRINE.top + 0.42, Math.cos(a) * 0.7], [Math.cos(a) * 0.7, 0, -Math.sin(a) * 0.7]));
   }
+  yield;
   addEmblem(ms, f, 0.55, at(0, SHRINE.top + 0.95, 0), lod);
+  yield;
   addEmblem(ms, f, 0.55, at(0, SHRINE.top + 0.95, 0).multiply(place([0, 0, 0], [0, Math.PI, 0])), lod);
+  yield;
   if (damage >= 1) {
     cracks(ms, f.stone, 1.62, 0.5, 0.95, damage === 1 ? 3 : 6, 99);
     chips(ms, f.stone, damage === 1 ? 5 : 12, 2.1, 3.2, 0, 0.12, 100);
   }
+  yield;
   return ms.build();
 }
 
@@ -823,16 +928,24 @@ function shrineRings(f: Flock, lod: Lod): BufferGeometry {
   return ms.build();
 }
 
-function shrineStatue(f: Flock, lod: Lod): BufferGeometry {
+function* shrineStatue(f: Flock, lod: Lod): Steps<BufferGeometry> {
   const k = new Sculpt();
+  yield;
   const glow = STATE(2.4);
+  yield;
   // The core: a faceted crystal column in the flock colour, in a cage of metal straps, a cap and a bright heart.
   const core = new CylinderGeometry(0.3, 0.36, SHRINE.top - 1.1, 6, seg(4, lod, 1));
+  yield;
   k.mesh(core, { at: [0, 0.95 + (SHRINE.top - 1.1) / 2, 0], paint: (p) => mix(f.glow, f.light, 0.5 + 0.5 * Math.sin(p.y * 2.5)), finish: { glow, gloss: 1 } });
+  yield;
   k.mesh(new SphereGeometry(0.42, seg(12, lod), seg(8, lod)), { at: [0, 3.4, 0], scale: [1, 1.3, 1], paint: f.light, finish: { glow: STATE(3), gloss: 1 } });
+  yield;
   k.mesh(new IcosahedronGeometry(0.34, lod === 0 ? 1 : 0), { at: [0, SHRINE.top + 0.95, 0], paint: f.light, finish: { glow: STATE(3), gloss: 1 } });
+  yield;
   const sm = new StaticMesh();
+  yield;
   sm.sculpt(k);
+  yield;
   // Four small bronze hawks perched on the crown ring, looking out over the floor circle.
   if (lod === 0) for (let i = 0; i < 4; i++) {
     const a = Math.PI / 4 + (i * Math.PI) / 2;
@@ -843,6 +956,7 @@ function shrineStatue(f: Flock, lod: Lod): BufferGeometry {
     skinInto(sm, 'hawk', 2, { back: { paint: bronze(0x6b4f2f), finish: { gloss: 0.5 } }, breast: { paint: 0x7e5f3b, finish: { gloss: 0.5 } }, wing: { paint: 0x654a2c }, thigh: { paint: 0x735535 }, neck: { paint: 0x6b4f2f }, crown: { paint: 0x5e452a }, face: { paint: 0x846443 }, cheek: { paint: 0x7a5a3a }, brow: { paint: 0x4e3a24 }, nape: { paint: 0x6b4f2f }, throat: { paint: 0x8a6a44 }, bill: { paint: f.gild }, socket: { paint: 0x2a2018 } }, m);
     sm.sculpt(bird, m);
   }
+  yield;
   return sm.build();
 }
 
@@ -852,14 +966,20 @@ function shrineStatue(f: Flock, lod: Lod): BufferGeometry {
 /** Where the Patron's bird sits (rig frame): its feet on the perch, scaled; the breast reaches the weak point. */
 const PATRON = { dais: [[7.6, 0.5], [7.0, 0.5], [6.4, 0.45]] as const, perchY: 1.95, perchZ: 6.1, perchR: 0.48, feet: 2.38, z: 5.55, s: 7.6 } as const;
 
-function patronArch(f: Flock, owl: boolean, lod: Lod, damage: Damage): BufferGeometry {
+function* patronArch(f: Flock, owl: boolean, lod: Lod, damage: Damage): Steps<BufferGeometry> {
   const ms = new Masonry();
+  yield;
   floorRing(ms, f, 7.7, 8.6, lod);
+  yield;
   const top = steps(ms, PATRON.dais, f.stone, seg(28, lod, 8), 110);
+  yield;
   // The perch: a carved timber beam across the dais front on two stone blocks, bound with metal straps.
   for (const sx of [1, -1]) ms.lathe([[0, top], [0.7, top], [0.7, PATRON.perchY - 0.2], [0.6, PATRON.perchY], [0, PATRON.perchY]], f.stone, new Vector3(sx * 3.1, 0, PATRON.perchZ), 4, { seed: 111 });
+  yield;
   ms.add(new CylinderGeometry(PATRON.perchR, PATRON.perchR * 1.08, 8.2, seg(16, lod, 6)), 'timberDark', place([0, PATRON.perchY + PATRON.perchR * 0.6, PATRON.perchZ], [0, 0, Math.PI / 2]), { uv: 'cylinder', turn: true, seed: 112 });
+  yield;
   if (lod < 2) for (const x of [-3.4, -1.6, 1.6, 3.4]) ms.add(new TorusGeometry(PATRON.perchR * 1.05, 0.06, 5, seg(14, lod, 6)), f.metal, place([x, PATRON.perchY + PATRON.perchR * 0.6, PATRON.perchZ], [0, Math.PI / 2, 0]));
+  yield;
   // Crowned posts at the perch ends: a sun disc (Elder Raven, Dawn) or a crescent (Great Owl, Dusk).
   for (const sx of [1, -1]) {
     const x = sx * 3.9;
@@ -868,6 +988,7 @@ function patronArch(f: Flock, owl: boolean, lod: Lod, damage: Damage): BufferGeo
     addEmblem(ms, f, 1.0, at(x, 9.75, PATRON.perchZ - 0.4), lod);
     addEmblem(ms, f, 1.0, at(x, 9.75, PATRON.perchZ - 0.4).multiply(place([0, 0, 0], [0, Math.PI, 0])), lod);
   }
+  yield;
   // Pillars with banners round the back of the dais, and lanterns along its edge.
   for (let i = 0; i < 4; i++) {
     const a = Math.PI * (0.62 + (i / 3) * 0.76);
@@ -881,16 +1002,21 @@ function patronArch(f: Flock, owl: boolean, lod: Lod, damage: Damage): BufferGeo
       banner(ms, f, place([x * 0.92, h - 0.6, z * 0.92], [0, a + Math.PI, 0]), 1.6, 4.2, lod, damage === 2, 118 + i);
     }
   }
+  yield;
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + 0.2;
     lantern(ms, f, at(Math.sin(a) * 6.95, top - 0.45, Math.cos(a) * 6.95), 1.8, lod);
   }
+  yield;
   offerings(ms, f, [-5, -3.6, -2.2, 2.2, 3.6, 5].map((x) => at(x, PATRON.dais[0][1], 7.25)), lod, 120);
+  yield;
   if (damage >= 1) {
     cracks(ms, f.stone, 6.4, top - 0.45, top, damage === 1 ? 4 : 9, 121);
     chips(ms, f.stone, damage === 1 ? 8 : 20, 7.0, 8.4, 0, 0.25, 122);
   }
+  yield;
   void owl;
+  yield;
   return ms.build();
 }
 
@@ -907,16 +1033,25 @@ function plates(k: Sculpt, surf: Surface, o: { t: readonly [number, number]; a: 
   }
 }
 
-function patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): BufferGeometry {
+function* patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Steps<BufferGeometry> {
   const k = new Sculpt();
+  yield;
   const d = detail(lod as Level);
+  yield;
   const s = PATRON.s;
+  yield;
   const dark = (hex: number): number => (phase2 ? shade(hex, 0.62) : hex);
+  yield;
   const seamGlow = STATE(phase2 ? 2.2 : 1.1);
+  yield;
   const iri = owl ? 0 : 0.4;
+  yield;
   const fin: Finish = { tile: TILE.scales, size: owl ? 0.045 : 0.04, gloss: owl ? 0.15 : 0.55, iri };
+  yield;
   const body = dark(owl ? 0x5c6070 : 0x1c1c26);
+  yield;
   const breast = dark(owl ? 0xa8acb8 : 0x23232f);
+  yield;
   const style: Record<string, RegionStyle> = owl
     ? {
       back: { paint: body, finish: { ...fin, tile: TILE.mottle } }, breast: { paint: (p) => mix(breast, dark(0x6a6e7c), Math.max(0, Math.sin(p.x * 60) * Math.sin(p.y * 9 + p.x * 20) - 0.55) * 1.6), finish: { ...fin, size: 0.04 } }, thigh: { paint: dark(0xb8bcc6), finish: { tile: TILE.wood, size: 0.03 } },
@@ -931,11 +1066,17 @@ function patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Buffer
     };
   // Feather tips catch the flock colour: amber edges on the Raven always, glowing seams and rags in phase two.
   const tip = owl ? dark(0xd0d4dc) : phase2 ? mix(0x2a2a36, f.glow, 0.7) : mix(0x2a2a36, f.glow, 0.35);
+  yield;
   const plateFin: Finish = owl && !phase2 ? { gloss: 0.15 } : { gloss: owl ? 0.2 : 0.6, iri, glow: owl ? STATE(phase2 ? 2 : 0) : seamGlow };
+  yield;
   const root = owl ? dark(0x4a4e5c) : dark(0x15151d);
+  yield;
   const glowK = STATE(phase2 ? 2.6 : 1.9);
+  yield;
   const sm = new StaticMesh();
+  yield;
   const m = place([0, PATRON.feet, PATRON.z], [0, 0, 0], [s, s, s]);
+  yield;
   if (owl) {
     for (const side of [1, -1] as const) {
       glowEye(k, [side * 0.112, 1.04, 0.3], [side * 0.18, 0, 1], 0.036, f.glow, glowK, seg(14, lod, 6));
@@ -966,6 +1107,7 @@ function patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Buffer
     }
     featherFan(k, [0, 0.32, -0.3], [0, -0.75, -1], [0, 0.8, -0.6], { n: lod === 2 ? 5 : 10, len: 0.5, wid: 0.1, spread: 0.55, root, tip, rows: d.rows, finish: plateFin, cell: phase2 ? CARD.ragged : CARD.tail });
   }
+  yield;
   // Carved plates over the breast and back: the Raven's tips lit amber, the Owl's silvered; in phase two the plates
   // split along glowing seams in the flock colour.
   if (lod < 2) {
@@ -977,8 +1119,11 @@ function patronStatue(f: Flock, owl: boolean, lod: Lod, phase2: boolean): Buffer
     plates(k, surf, { t: [0.3, 0.82], a: [-1.15, 1.15], rows: Math.round(6 * n), cols: Math.round(7 * n), len: 0.13 / Math.sqrt(n), wid: 0.1 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 7, ...(phase2 && { cell: CARD.ragged }) });
     plates(k, surf, { t: [0.4, 0.88], a: [2.0, 4.3], rows: Math.round(5 * n), cols: Math.round(7 * n), len: 0.14 / Math.sqrt(n), wid: 0.11 / Math.sqrt(n), root: plateRoot, tip: plateTip, finish: plateFinish, rowsPer: d.rows, seed: 9, ...(phase2 && { cell: CARD.ragged }) });
   }
+  yield;
   skinInto(sm, owl ? 'greatOwl' : 'raven', lod, style, m);
+  yield;
   sm.sculpt(k, m);
+  yield;
   return sm.build();
 }
 
@@ -994,8 +1139,8 @@ function heartFeather(): BufferGeometry {
 // ---------------------------------------------------------------------------------------------------------------
 
 interface Design {
-  arch(lod: Lod, damage: Damage): BufferGeometry;
-  statue(lod: Lod, variant: number): BufferGeometry;
+  arch(lod: Lod, damage: Damage): Steps<BufferGeometry>;
+  statue(lod: Lod, variant: number): Steps<BufferGeometry>;
   rings?: (lod: Lod) => BufferGeometry;
   heart?: BufferGeometry;
   fall: Fall;
@@ -1025,27 +1170,99 @@ export function buildStructure(type: StructureType, team: 'dawn' | 'dusk', colou
   const arches = new Map<number, BufferGeometry>();
   const statues = new Map<number, BufferGeometry>();
   const rings = new Map<number, BufferGeometry>();
-  const cached = (m: Map<number, BufferGeometry>, key: number, make: () => BufferGeometry): BufferGeometry => {
-    let g = m.get(key);
-    if (!g) {
-      g = make();
-      m.set(key, g);
-    }
-    return g;
-  };
   const ringsOf = d.rings;
+  function* archSteps(lod: Lod, damage: Damage): Steps<BufferGeometry> {
+    const key = lod * 4 + damage;
+    const have = arches.get(key);
+    if (have) return have;
+    const g = yield* d.arch(lod, damage);
+    // Baked shading (§7.4): faces under overhangs and the ground-contact band darker.
+    bakeAO(g, { rays: false, ground: () => 0 });
+    arches.set(key, g);
+    return g;
+  }
+  function* statueSteps(lod: Lod, variant: number): Steps<BufferGeometry> {
+    const key = lod * 4 + variant;
+    const have = statues.get(key);
+    if (have) return have;
+    const g = yield* d.statue(lod, variant);
+    statues.set(key, g);
+    return g;
+  }
   return {
-    arch: (lod, damage) => cached(arches, lod * 4 + damage, () => {
-      const g = d.arch(lod, damage);
-      // Baked shading (§7.4): faces under overhangs and the ground-contact band darker.
-      bakeAO(g, { rays: false, ground: () => 0 });
-      return g;
+    arch: (lod, damage) => runNow(archSteps(lod, damage)),
+    statue: (lod, variant) => runNow(statueSteps(lod, variant)),
+    archSteps,
+    statueSteps,
+    ...(ringsOf && {
+      rings: (lod: Lod): BufferGeometry => {
+        let g = rings.get(lod);
+        if (!g) {
+          g = ringsOf(lod);
+          rings.set(lod, g);
+        }
+        return g;
+      },
     }),
-    statue: (lod, variant) => cached(statues, lod * 4 + variant, () => d.statue(lod, variant)),
-    ...(ringsOf && { rings: (lod: Lod) => cached(rings, lod, () => ringsOf(lod)) }),
     ...(d.heart && { heart: d.heart }),
     fall: d.fall,
     height: d.height,
     dome: dome(body, Math.min(d.height, type === 'patron' ? 11 : d.height)),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Nests and Bell Feeders (GDD §7.9, §7.14): the breakable neutral 'nest' structures, instanced per kind and drawn to
+// 45 m (style guide §11.4; Feeders to 80 m). Each sits in the Environment Artist's woven cradle.
+
+export type NestKind = 'twig' | 'woven' | 'keepsake' | 'feeder';
+export const NEST_KINDS: readonly NestKind[] = ['twig', 'woven', 'keepsake', 'feeder'];
+/** Drawn to this distance (m). */
+export const NEST_CULL: Readonly<Record<NestKind, number>> = { twig: 45, woven: 45, keepsake: 45, feeder: 80 };
+
+const TWIG = 0x6b5236;
+const WEAVE: Finish = { tile: TILE.weave, size: 0.09, gloss: 0.05 };
+
+/** A woven bowl (radius r, depth h, base at 0) with a rolled rim and straggling twigs. */
+function bowl(k: Sculpt, r: number, h: number): void {
+  const prof: [number, number][] = [[0.36, 0], [0.76, 0.2], [0.96, 0.6], [1.0, 0.85], [0.9, 1.0], [0.72, 0.9], [0.6, 0.6], [0.001, 0.5]];
+  k.mesh(new LatheGeometry(prof.map(([x, y]) => new Vector2(x * r, y * h)), 10), { paint: (p) => mix(TWIG, 0x8a6a44, Math.min(1, p.y / h)), finish: WEAVE });
+  k.mesh(new TorusGeometry(r * 0.92, r * 0.13, 4, 10), { at: [0, h * 0.94, 0], rot: [Math.PI / 2, 0, 0], paint: 0x8a6a44, finish: WEAVE });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    k.mesh(new CylinderGeometry(0.006, 0.014, r * 0.8, 3), { at: [Math.sin(a) * r * 1.02, h * 0.95, Math.cos(a) * r * 1.02], rot: [Math.cos(a) * 1.1, 0, -Math.sin(a) * 1.1], paint: TWIG });
+  }
+}
+
+/** A Nest or Bell Feeder in the model frame (base at 0, facing +z). Feeders' chime lamps glow while lit. */
+export function nestGeometry(kind: NestKind): BufferGeometry {
+  const k = new Sculpt();
+  if (kind === 'twig' || kind === 'keepsake') {
+    bowl(k, 0.5, 0.42);
+    if (kind === 'twig') {
+      // Three eggs, speckled, in the bowl.
+      [[0.08, 0.06, 0xb8d4dc], [-0.1, 0.03, 0xece0c4], [0.0, -0.11, 0xb8d4dc]].forEach(([x, z, hex]) => k.mesh(new SphereGeometry(0.075, 6, 4), {
+        at: [x as number, 0.3, z as number], scale: [1, 1.3, 1], paint: (p) => (Math.sin(p.x * 140) * Math.sin(p.y * 120) > 0.8 ? 0x5a4a3a : (hex as number)), finish: { gloss: 0.5 },
+      }));
+    } else {
+      // A keepsake: a gold feather token standing in the nest, glowing.
+      k.card({ at: [0, 0.28, 0], dir: [0, 1, 0.1], face: [0, 0, 1], len: 0.38, wid: 0.16, cell: CARD.contour, root: 0xc89a3a, tip: 0xffe08a, curl: 0.15, segs: 3, finish: { glow: STATE_GLOW + 1.2, gloss: 0.9 } });
+      k.mesh(new SphereGeometry(0.05, 6, 4), { at: [0, 0.3, 0.02], paint: 0xfff0b0, finish: { glow: STATE_GLOW + 1.6 } });
+    }
+  } else if (kind === 'woven') {
+    // An enclosed woven nest: a dome with a round doorway and a landing twig.
+    k.mesh(new SphereGeometry(0.58, 10, 7), { at: [0, 0.5, 0], scale: [1, 0.88, 1], paint: (p) => mix(TWIG, 0x8a6a44, 0.5 + 0.5 * Math.sin(p.y * 9)), finish: WEAVE });
+    k.mesh(new CircleGeometry(0.17, 10), { at: [0, 0.55, 0.585], paint: 0x1a120a });
+    k.mesh(new TorusGeometry(0.18, 0.04, 4, 10), { at: [0, 0.55, 0.57], paint: 0x9a7a50, finish: WEAVE });
+    k.mesh(new CylinderGeometry(0.02, 0.025, 0.5, 4), { at: [0, 0.38, 0.72], rot: [Math.PI / 2, 0, 0], paint: TWIG });
+  } else {
+    // A Bell Feeder: a timber post and bracket, a brass bell-shaped seed feeder, a tray and its chime lamp.
+    k.mesh(new CylinderGeometry(0.06, 0.08, 1.7, 6), { at: [0, 0.85, -0.25], paint: 0x6e4a31, finish: { tile: TILE.wood, size: 0.3 } });
+    k.mesh(new CylinderGeometry(0.035, 0.035, 0.5, 5), { at: [0, 1.62, -0.02], rot: [Math.PI / 2, 0, 0], paint: 0x5a3a24, finish: { tile: TILE.wood, size: 0.3 } });
+    k.mesh(new LatheGeometry([[0.001, 0.32], [0.06, 0.31], [0.14, 0.2], [0.2, 0.04], [0.24, 0], [0.22, -0.02], [0.001, 0.02]].map(([x, y]) => new Vector2(x, y)), 12), { at: [0, 1.2, 0.2], paint: 0xb5893a, finish: { gloss: 0.85 } });
+    k.mesh(new CylinderGeometry(0.3, 0.26, 0.05, 12), { at: [0, 0.98, 0.2], paint: 0x7a5236, finish: { tile: TILE.wood, size: 0.2 } });
+    k.mesh(new SphereGeometry(0.2, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), { at: [0, 1.0, 0.2], scale: [1, 0.35, 1], paint: 0xd8b860, finish: { tile: TILE.mottle, size: 0.05 } });
+    k.mesh(new SphereGeometry(0.07, 8, 5), { at: [0, 1.16, 0.2], paint: 0xffd890, finish: { glow: STATE_GLOW + 2, gloss: 1 } });
+  }
+  return new StaticMesh().sculpt(k).build();
 }
