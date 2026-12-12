@@ -59,6 +59,11 @@ export const MAP_STYLE = {
   block: '#151a22',
   camp: 2.4,
   campWaitAlpha: 0.35,
+  campRing: 1.5,
+  diamond: 1.2,
+  campOutline: 0.6,
+  pip: 0.22,
+  pipGap: 0.55,
   campColour: '#9bd36a',
   runeColour: '#c9a0ff',
 } as const;
@@ -167,3 +172,12 @@ export const EDGE_PULSE = { min: 0.25, max: 0.9, perHpShare: 2, ms: 450 } as con
 export const RECAP_WINDOW_S = 10;
 export const RECAP_ROWS = 5;
 export const RECAP_KEEP = 200;
+
+/** Thicket camp marks on the maps: tier 1, 2 and 3 differ in shape, size, colour and pips, so any one reads at minimap scale. */
+export const CAMP_TIER_STYLE = {
+  1: { shape: 'circle', r: 3, colour: '#9bd36a', pips: 1 },
+  2: { shape: 'diamond', r: 4, colour: '#f2b84b', pips: 2 },
+  3: { shape: 'square', r: 5, colour: '#ff6a5a', pips: 3 },
+} as const;
+/** The big map (canvas at least this wide) also writes each cleared camp's seconds. */
+export const BIG_MAP_MIN_PX = 600;

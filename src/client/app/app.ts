@@ -43,12 +43,16 @@ export interface PerchState {
   readonly winner: PlayerTeam | null;
   readonly hash: string;
   readonly structures: readonly { id: EntityId; team: string; type: string; lane: string | null; phase: number; hp: number; maxHp: number }[];
+  /** Neutral creatures in the view (Thicket camps and the Roc), by type: the e2e check that Play has them. */
+  readonly creatures: Readonly<Record<string, number>>;
 }
 
 const READY_FRAMES = 3;
 /** The page behind the first screen until the renderer's canvas covers it: the sky's horizon haze. */
 const LOADING_SKY = 'linear-gradient(#8fb3c9, #d9c7a1)';
 const MS_PER_SECOND = 1000;
+/** How long a Victory or Defeat holds over the live scene before the scoreboard. */
+const END_HOLD_S = 4;
 /** Wall-clock time per frame the replay spends stepping the sim (about 20 frames a second while it fast-forwards). */
 const REPLAY_FRAME_MS = 45;
 /** The longest the sim fast-forward runs before it lets the page breathe. */
@@ -92,6 +96,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   const camera = createCamera(settings);
   const step = createFixedStep();
   let screen: Screen = 'menu';
+  let overAt: number | null = null;
   let session: Session;
   let shotsFired = 0;
   let lastMelee: EventOf<'melee'> | null = null;
@@ -342,6 +347,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       return {
         screen, tick: v.tick, seconds: v.seconds, over: v.over, winner: v.winner,
         get hash() { return sim.hash(); },
+        creatures: v.entities.filter((e) => e.kind === 'unit' && e.team === 'neutral').reduce<Record<string, number>>((n, e) => ({ ...n, [e.type]: (n[e.type] ?? 0) + 1 }), {}),
         structures: v.entities.filter((e) => e.structure).map((e) => ({
           id: e.id, team: e.team, type: e.type, lane: e.structure?.lane ?? null, phase: e.structure?.phase ?? 1, hp: e.hp, maxHp: e.maxHp,
         })),
@@ -387,7 +393,11 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       ui.onEvents(events, s.curr);
       audio.onEvents(events, s.curr);
     }
-    if (screen === 'match' && s.sim.isOver) show('end');
+    // The verdict holds over the live scene for END_HOLD_S before the scoreboard (gap audit 3 #5).
+    if (screen === 'match' && s.sim.isOver) {
+      overAt ??= performance.now();
+      if (performance.now() - overAt >= END_HOLD_S * MS_PER_SECOND) show('end');
+    } else overAt = null;
     const f: Frame = { prev: s.prev, curr: s.curr, alpha: running && !s.drive ? step.alpha : 1, dt };
     pose = camera.update(f, s.heroId, input.look, s.cam);
     if (s.cam === 'player' && screen === 'match') {

@@ -9,6 +9,9 @@ import * as S from './synth';
 import * as C from './data/cues';
 import * as H from './data/heroes';
 import * as N from './data/stage4';
+import * as A from './data/announcer';
+import * as B from './data/barks';
+import * as M from './data/movement';
 
 export const MAX_VOICES = 48;
 export const MAX_DISTANCE = 60; // m (§13.1)
@@ -27,6 +30,8 @@ const MUTED_TICK_GAIN = 0.0001;
 const FEEDER_RANGE = 70; // m (§7.14)
 const BELL_TOWER_RANGE = 120; // m
 const EGG_PULSE_PERIOD = 0.9;
+const ANNOUNCER_DUCK = 0.6; // music level while the announcer speaks
+const BARK_DELAY = 0.45; // s after the hero's call before its spoken line
 const MUSIC_TICK_MS = 100; // keeps menu music running while no match frames arrive
 const NEAR_PAD = 1.2; // m: a Spring pad or ivy curtain crossing
 const NEAR_LOOKOUT = 2.5; // m
@@ -76,6 +81,10 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
   let music: Music | null = null;
   let wind: AudioBufferSourceNode | null = null;
   let roomNoise: AudioBufferSourceNode | null = null;
+  let rushNoise: AudioBufferSourceNode | null = null;
+  let carrying = false; // the sim says the local hero is carrying speed (movement carryStart/carryEnd)
+  let rushGain: GainNode, rushFilter: BiquadFilterNode;
+  let fallSpeed = new Map<number, number>(); // hero id -> downward speed last frame, for landing weight
   let ticker: ReturnType<typeof setInterval> | undefined;
   let active: Active[] = [];
   let listener: CameraPose | null = null;
@@ -86,6 +95,9 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
   let lastAlarm = -Infinity;
   let lastBeat = -Infinity;
   let lastPulse = -Infinity;
+  let announceUntil = -Infinity; // context time the current announcer line ends
+  let firstBlood = false;
+  let ended = false;
   let shots = new Map<number, number>();
   let eggCarried = false;
   let seconds = 0;
@@ -136,6 +148,14 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
     roomGain.gain.value = 0;
     roomNoise.connect(lp); lp.connect(roomGain); roomGain.connect(sfx);
     roomNoise.start();
+    // Wind of carried speed: a band-passed noise bed that opens up and brightens as the local hero speeds up.
+    rushNoise = S.noiseLoop(ctx);
+    rushFilter = ctx.createBiquadFilter();
+    rushGain = ctx.createGain();
+    rushFilter.type = 'bandpass'; rushFilter.frequency.value = M.RUSH.loHz;
+    rushGain.gain.value = 0;
+    rushNoise.connect(rushFilter); rushFilter.connect(rushGain); rushGain.connect(sfx);
+    rushNoise.start();
     if (!opts.ctx) ticker = setInterval(() => { if (c && music && screen !== 'match') music.tick(c.currentTime); }, MUSIC_TICK_MS);
   };
 
@@ -202,8 +222,9 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
   const reset = (): void => {
     for (const v of active) v.bus.disconnect();
     active = [];
-    lastCall = new Map(); shots = new Map(); near = new Map(); lit = new Set(); nestVariant = new Map();
-    lastFight = lastAlarm = lastBeat = lastPulse = -Infinity;
+    lastCall = new Map(); shots = new Map(); fallSpeed = new Map(); carrying = false; near = new Map(); lit = new Set(); nestVariant = new Map();
+    lastFight = lastAlarm = lastBeat = lastPulse = announceUntil = -Infinity;
+    firstBlood = ended = false;
     eggCarried = false;
     myRoom = -1;
     view = null;
@@ -225,17 +246,32 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
     return b !== undefined && /bell/i.test(map?.buildings?.[b]?.archetype ?? '') ? BELL_TOWER_RANGE : FEEDER_RANGE;
   };
 
-  const heroCall = (id: number, loud: boolean): void => {
+  /** The hero's call, then its spoken bark (ready, kill or ultimate) just after. */
+  const heroCall = (id: number, kind: B.BarkKind): void => {
     const hero = heroOf(id);
     if (!hero || !c || c.currentTime - (lastCall.get(id) ?? -Infinity) < CALL_COOLDOWN) return;
     lastCall.set(id, c.currentTime);
-    play(H.call(hero), Prio.Combat, posOf(id), loud ? Len.Long : 1, { muffle: unseen(id) });
+    play(S.seq(H.call(hero), S.later(BARK_DELAY, B.bark(hero, kind))), Prio.Combat, posOf(id), BARK_DELAY + B.barkSeconds(hero, kind), { muffle: unseen(id) });
+  };
+
+  /** An announcer line, flat and map-wide. One at a time: a new line waits out the current one unless it is a match result. */
+  const say = (id: A.AnnounceId): void => {
+    if (!c) return;
+    const final = id === 'victory' || id === 'defeat';
+    if (c.currentTime < announceUntil && !final) return;
+    const len = A.announceSeconds(id);
+    announceUntil = c.currentTime + len;
+    play(A.announce(id), Prio.Alarm, null, len);
   };
 
   /** Own-hero feedback plays flat; anyone else's positionally. */
   const mineOrAt = (hero: number | null, at: Vec3 | null): Vec3 | null => (hero !== null && hero === view?.localHero ? null : at);
 
   const onObjective = (e: Extract<SimEvent, { type: 'objective' }>): void => {
+    const line = A.OBJECTIVE_LINE[e.action];
+    const mine = e.team === view?.heroes.find((h) => h.id === view?.localHero)?.team;
+    if (line === 'team') say(e.action === 'eggTaken' ? (mine ? 'eggTakenAlly' : 'eggTakenEnemy') : (mine ? 'eggDeliveredAlly' : 'eggDeliveredEnemy'));
+    else if (line) say(line);
     switch (e.action) {
       case 'eggSpawned': play(C.eggSpawn, Prio.Alarm, null, Len.Sting); break;
       case 'eggTaken': eggCarried = true; lastPulse = -Infinity; play(C.eggTaken, Prio.Alarm, mineOrAt(e.hero, e.pos), Len.Sting); break;
@@ -259,13 +295,23 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
       if (e.victimType === 'nest') {
         const variant = nestVariant.get(e.victim) ?? 'twig';
         play(variant === 'feeder' ? N.feederBreak : N.nestBreak(variant), Prio.Combat, e.pos, Len.Half, variant === 'feeder' ? { range: feederRange(ent(e.victim)) } : {});
-      } else play(C.structureDown(e.victimTeam === myTeam), Prio.Alarm, e.pos, Len.Long);
+      } else {
+        play(C.structureDown(e.victimTeam === myTeam), Prio.Alarm, e.pos, Len.Long);
+        if (e.victimType !== 'patron') say(e.victimTeam === myTeam ? 'allyTowerDown' : 'enemyTowerDown');
+      }
     } else if (e.victimKind === 'unit') {
-      if (e.victimType === 'roc') play(N.rocDeath, Prio.Alarm, null, Len.Sting);
+      if (e.victimType === 'roc') {
+        play(N.rocDeath, Prio.Alarm, null, Len.Sting);
+        const killer = view?.heroes.find((h) => h.id === e.creditHero)?.team;
+        if (killer) say(killer === myTeam ? 'rocSlainAlly' : 'rocSlainEnemy');
+      }
       else if (CREATURES.has(e.victimType)) play(N.creatureDie(e.victimType), Prio.Combat, e.pos, Len.Cue);
-    } else if (e.victimKind === 'hero' && e.creditHero === me && e.victim !== me) {
-      play(C.killConfirm, Prio.Tick, null, Len.Short);
-      if (me !== null) heroCall(me, false);
+    } else if (e.victimKind === 'hero') {
+      if (!firstBlood && !e.revives) { firstBlood = true; say('firstBlood'); }
+      if (e.creditHero === me && e.victim !== me) {
+        play(C.killConfirm, Prio.Tick, null, Len.Short);
+        if (me !== null) heroCall(me, 'kill');
+      }
     }
   };
 
@@ -308,8 +354,19 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
         break;
       case 'movement': {
         const at = posOf(e.hero);
-        const voice = { dash: C.dash, dashJump: C.dash, downDash: C.dash, jump: C.jump, airJump: C.jump, wallJump: C.jump, land: C.land, slide: C.slide, updraftBoost: C.dash, mantle: C.jump, updraftOn: N.latch, updraftOff: N.dismount }[e.action as string];
-        if (voice) play(voice, Prio.Combat, at, Len.Cue);
+        const sp = e.speed ?? 0;
+        const fall = e.fallSpeed ?? fallSpeed.get(e.hero) ?? 0;
+        if (e.hero === me && (e.action === 'carryStart' || e.action === 'carryEnd')) carrying = e.action === 'carryStart';
+        const voice: Partial<Record<string, S.Voice>> = {
+          dash: M.bySpeed(M.dash, sp), dashJump: M.bySpeed(M.dashJump, sp), airDash: M.bySpeed(M.airDash, sp), dashEnd: M.bySpeed(M.dashEnd, sp),
+          downDash: M.downDash, jump: M.jump, airJump: M.airJump, wallJump: M.wallJump,
+          land: M.landing(M.landStrength(fall)), hardLand: M.landing(Math.max(M.HARD_LAND_MIN, M.landStrength(fall))),
+          slide: M.slideStart, slideEnd: M.bySpeed(M.slideEnd, sp), slideHop: M.bySpeed(M.slideHop, sp), bunnyHop: M.bySpeed(M.bunnyHop, sp),
+          mantle: M.mantle, mantleGlide: M.mantleGlide, carryStart: M.carryStart, carryEnd: M.carryEnd,
+          climbOn: M.climbGrip, climbOff: M.climbOff, updraftBoost: C.dash, updraftOn: N.latch, updraftOff: N.dismount,
+        };
+        const v0 = voice[e.action as string];
+        if (v0) play(v0, Prio.Combat, at, Len.Cue);
         break;
       }
       case 'pod.resolved': play(e.outcome === 'secured' ? C.podSecured : C.podDenied, Prio.Combat, e.pos, Len.Half); break;
@@ -317,14 +374,14 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
       case 'hero.level': if (e.hero === me) play(C.molt, Prio.Tick, null, Len.Long); break;
       case 'hero.respawned':
         if (e.revived) play(N.rekindle, Prio.Alarm, e.pos, Len.Sting);
-        else heroCall(e.hero, false);
+        else heroCall(e.hero, 'ready');
         break;
       case 'ability': {
         const hero = heroOf(e.caster);
         if (e.stage !== 'start' || !hero) break;
         const ult = e.slot === ULT_SLOT;
         play(H.cast(hero, ult), ult && e.caster !== me ? Prio.EnemyUlt : Prio.Combat, e.point, ult ? Len.Phrase : Len.Brief, { muffle: unseen(e.caster) });
-        if (ult) heroCall(e.caster, true);
+        if (ult) heroCall(e.caster, 'ult');
         break;
       }
       case 'status.applied': if (e.target === me) play(C.status(e.status), Prio.Combat, null, Len.Alert); break;
@@ -332,7 +389,7 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
       case 'item.sold': if (e.hero === me) play(C.sellRattle, Prio.Combat, null, Len.Short); break;
       case 'structure.attack': play(C.structureAttack(e.attack), Prio.Combat, e.origin, 1); break;
       case 'structure.state':
-        if (e.state === 'phase2') play(C.phase2Cry, Prio.Alarm, null, 2);
+        if (e.state === 'phase2') { play(C.phase2Cry, Prio.Alarm, null, 2); say('patronCracked'); }
         else if (e.state === 'wardUp') play(C.wardUp, Prio.Ambient, posOf(e.structure), Len.Alert);
         else if (e.state === 'wardDown') play(C.wardCrack, Prio.Combat, posOf(e.structure), Len.Cue);
         break;
@@ -434,8 +491,15 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
         play(N.eggCarryPulse, Prio.Ambient, carrier.id === f.curr.localHero ? null : carrier.pos, Len.Cue);
       }
       if (screen !== 'menu' && screen !== 'heroSelect') music.setState(musicState(f.curr)); // those screens own their music state
+      if (f.curr.over && !ended) { ended = true; const mineTeam = f.curr.heroes.find((h) => h.id === f.curr.localHero)?.team; if (mineTeam) say(f.curr.winner === mineTeam ? 'victory' : 'defeat'); }
+      for (const h of f.curr.entities) if (h.kind === 'hero') fallSpeed.set(h.id, Math.max(0, -h.vel.y));
+      const speed = me ? Math.hypot(me.vel.x, me.vel.y, me.vel.z) : 0;
+      const rush = Math.max(M.rushLevel(speed), carrying ? M.CARRY_FLOOR : 0);
+      rushGain.gain.setTargetAtTime(rush * M.RUSH.gain, c.currentTime, M.RUSH.smooth);
+      rushFilter.frequency.setTargetAtTime(M.RUSH.loHz + rush * (M.RUSH.hiHz - M.RUSH.loHz), c.currentTime, M.RUSH.smooth);
       music.tick(c.currentTime);
-      duck.gain.setTargetAtTime(seconds - lastFight < FIGHT_HOLD ? DUCK_GAIN : 1, c.currentTime, VOLUME_SMOOTH * DUCK_SMOOTH_FACTOR);
+      const speaking = c.currentTime < announceUntil ? ANNOUNCER_DUCK : 1;
+      duck.gain.setTargetAtTime(speaking * (seconds - lastFight < FIGHT_HOLD ? DUCK_GAIN : 1), c.currentTime, VOLUME_SMOOTH * DUCK_SMOOTH_FACTOR);
       if (me && me.hp > 0 && me.hp / me.maxHp < LOW_HP && seconds - lastBeat >= HEARTBEAT_PERIOD) { lastBeat = seconds; play(C.heartbeat, Prio.Heartbeat, null, Len.Cue); }
     },
     resume() {
@@ -458,7 +522,7 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
       reset();
       music?.dispose();
       clearInterval(ticker);
-      for (const n of [wind, roomNoise]) { try { n?.stop(); } catch { /* already stopped */ } n?.disconnect(); }
+      for (const n of [wind, roomNoise, rushNoise]) { try { n?.stop(); } catch { /* already stopped */ } n?.disconnect(); }
       if (c && owned) void (c as AudioContext).close().catch(() => undefined);
       c = null; music = null;
     },

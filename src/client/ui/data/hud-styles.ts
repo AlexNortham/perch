@@ -100,7 +100,8 @@ export const HUD_STYLES = `
 .pu-pips{position:absolute;left:${u(10)};bottom:${u(-28)};display:flex;gap:${u(5)}}
 .pu-pip{position:relative;width:${u(16)};height:${u(16)};border-radius:50%;border:${u(2)} solid ${STAMINA_CSS};box-sizing:border-box;overflow:hidden}
 .pu-pip i{position:absolute;inset:0;background:${STAMINA_CSS};transform-origin:left;transform:scaleX(0)}
-.pu-wallet{position:absolute;left:22%;bottom:${u(24)};display:flex;align-items:baseline;gap:${u(14)};font-size:${f(18)};font-weight:700;text-shadow:0 1px 3px #000}
+.pu-wallet{position:absolute;left:22%;bottom:${u(24)};display:flex;align-items:baseline;gap:${u(14)};font-size:${f(26)};font-weight:800;text-shadow:0 1px 3px #000}
+.pu-wallet .pu-seeds{font-size:${f(34)};color:${SEEDS_CSS}}
 .pu-ledger{position:absolute;left:${u(24)};bottom:${u(118)};display:flex;flex-direction:column;gap:${u(2)};font-size:${f(12)};font-weight:700}
 .pu-ledger .row{display:flex;justify-content:space-between;gap:${u(10)};min-width:${u(120)};padding:${u(1)} ${u(6)};background:${PANEL_BG};border-left:3px solid ${ALLY_CSS};border-radius:3px}
 .pu-ledger .row.bad{border-left-color:${ENEMY_CSS}}
@@ -116,6 +117,10 @@ export const HUD_STYLES = `
 .pu-countdown.on{display:flex}
 .pu-countdown b{font-size:${f(110)};line-height:1}
 .pu-countdown small{font-size:${f(20)};color:${TEXT_DIM}}
+.pu-over{position:absolute;left:0;right:0;top:30%;text-align:center;font-size:${f(140)};font-weight:900;letter-spacing:.14em;text-shadow:0 4px 18px rgba(0,0,0,.85)}
+.pu-over:empty{display:none}
+.pu-over[data-result=win]{color:${SEEDS_CSS}}
+.pu-over[data-result=loss]{color:${ENEMY_CSS}}
 .pu-itemgrid{position:absolute;left:${u(24)};bottom:${u(54)};display:grid;grid-template-columns:repeat(6,${u(34)});grid-auto-rows:${u(34)};gap:${u(4)}}
 .pu-itemgrid .cell{width:${u(34)};height:${u(34)};border:1px solid rgba(255,255,255,.25);border-radius:${u(6)};background:rgba(12,14,18,.6);overflow:hidden;line-height:0}
 .pu-itemgrid .cell.flex{border-style:dashed}
@@ -127,7 +132,7 @@ export const HUD_STYLES = `
 .pu-ap{color:${BEAK_CSS};display:none}
 .pu-ap.on{display:inline;animation:pu-pulse 1s ease-in-out infinite}
 .pu-seeds{color:${SEEDS_CSS}}
-.pu-dead.on{display:flex}
+.pu-dead.on{display:flex;backdrop-filter:grayscale(.95) brightness(.85)}
 
 /* Ability row, bottom centre (G04); hold the upgrade key to click an icon (D-EP-038) */
 .pu-bottom{position:absolute;left:50%;bottom:${u(34)};transform:translateX(-50%);display:flex;align-items:flex-end;gap:${u(32)};pointer-events:none}
