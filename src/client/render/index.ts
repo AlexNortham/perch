@@ -6,6 +6,11 @@
  */
 import {
   BatchedMesh,
+  BoxGeometry,
+  CubeTexture,
+  ShaderLib,
+  ShaderMaterial,
+  UniformsUtils,
   CanvasTexture,
   Color,
   DirectionalLight,
@@ -16,6 +21,10 @@ import {
   HalfFloatType,
   HemisphereLight,
   InstancedMesh,
+  MeshDepthMaterial,
+  FrontSide,
+  BackSide,
+  DoubleSide,
   Material,
   LinearSRGBColorSpace,
   MathUtils,
@@ -34,7 +43,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import type { Object3D, Texture } from 'three';
+import type { Object3D, Side, Texture } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -109,8 +118,20 @@ const BYTE = 255;
 /** Shadow box half-sizes snap to this step so the texel size (and edge shimmer) only changes in jumps. */
 const SHADOW_HALF_STEP = 5;
 const UP = new Vector3(0, 1, 0);
-/** Stands in for each post pass's full-screen quad when its program is linked ahead (relink). */
-const QUAD = new PlaneGeometry(2, 2);
+/** Stands in for each post pass's full-screen triangle when its program is linked ahead (relink): position and uv only. */
+const QUAD = new PlaneGeometry(2, 2).deleteAttribute('normal');
+/** Stands in for three's background box (WebGLBackground, a cube texture background) when relink links its program. */
+const BACKGROUND = ((): Mesh => {
+  const { uniforms = {}, vertexShader = '', fragmentShader = '' } = ShaderLib.backgroundCube ?? {};
+  const m = new ShaderMaterial({ name: 'BackgroundCubeMaterial', uniforms: UniformsUtils.clone(uniforms), vertexShader, fragmentShader, side: BackSide, depthTest: false, depthWrite: false, fog: false });
+  const env = m.uniforms['envMap'];
+  if (env) env.value = new CubeTexture();
+  Object.defineProperty(m, 'envMap', { get: () => env?.value as unknown });
+  const g = new BoxGeometry(1, 1, 1).deleteAttribute('normal').deleteAttribute('uv');
+  return new Mesh(g, m);
+})();
+/** The shadow pass's side for each material side (three's WebGLShadowMap). */
+const SHADOW_SIDE: Record<Side, Side> = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
 const TO_SUN = new Vector3(SUN.azimuth.x * Math.cos(SUN.elevationDeg * DEG), Math.sin(SUN.elevationDeg * DEG), SUN.azimuth.z * Math.cos(SUN.elevationDeg * DEG)).normalize();
 const MB = 1_048_576;
 /** The ?renderTeams demo: three a side, 3 m apart, each side this far either side of the target. */
@@ -123,7 +144,8 @@ const MB_STEPS = 10;
  * Equirectangular sky (§10.2): peach over Dawn's side (−z), violet over Dusk's (+z), a soft glow and halo around
  * the sun, thin cloud bands lit from the sun side, and the lavender haze below the horizon.
  */
-function skyTexture(): CanvasTexture {
+/** The sky, painted a column per step (a stepped job: about 100 ms in one piece). */
+function* skyTexture(): Generator<unknown, CanvasTexture, void> {
   const { width, height } = SKY;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -140,6 +162,7 @@ function skyTexture(): CanvasTexture {
   const out = new Color();
   const dir = new Vector3();
   for (let x = 0; x < width; x++) {
+    yield;
     // Three's equirect lookup: u = atan2(z, x) / 2π + ½.
     const theta = ((x + 1 / 2) / width - 1 / 2) * 2 * Math.PI;
     const north = (Math.sin(theta) + 1) / 2;
@@ -256,7 +279,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
   let size = { width: Math.max(1, container.clientWidth), height: Math.max(1, container.clientHeight) };
 
   const scene = new Scene();
-  const sky = skyTexture();
+  const sky = yield* skyTexture();
   scene.background = sky;
   const fog = new FogExp2(LIGHT.fog, preset.fogDensity);
   scene.fog = fog;
@@ -439,24 +462,57 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
    * Links every program the next frame needs off the main thread (KHR_parallel_shader_compile) and holds draws until
    * they are ready, so new content never freezes a frame compiling shaders: the scene as the composer's RenderPass
    * draws it (into a render target, hence the bound target: no tone mapping, linear output) and the post passes' own
-   * materials. ponytail: shadow-depth and background programs still link at first use (two programs, about 100 ms
-   * cold); precompile them with proxies if that shows up again.
+   * materials, each shadow caster's depth program and the background box's.
    */
   function relink(): Promise<unknown> {
     const post = new Scene();
     for (const pass of composer?.passes ?? []) {
+      // OutputPass sets these defines at its first render (renderer's sRGB output, NeutralToneMapping from makeGl).
+      if (pass instanceof OutputPass) pass.material.defines = { SRGB_TRANSFER: '', NEUTRAL_TONE_MAPPING: '' };
       for (const v of Object.values(pass) as unknown[]) for (const m of Array.isArray(v) ? (v as unknown[]) : [v]) if (m instanceof Material) post.add(new Mesh(QUAD, m));
     }
     gl.setRenderTarget(composer?.renderTarget1 ?? null);
-    const ready = Promise.all([gl.compileAsync(scene, camera), gl.compileAsync(post, camera)]);
+    if (scene.background) scene.add(BACKGROUND);
+    const jobs = [gl.compileAsync(scene, camera), gl.compileAsync(post, camera)];
+    scene.remove(BACKGROUND);
+    // The shadow pass draws each caster with a depth material set up from the caster's own (three's
+    // WebGLShadowMap.getDepthMaterial); stand-ins set up the same way get the same programs, which are shared by key.
+    const casters: [Mesh, Material | Material[]][] = [];
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh) || !o.castShadow || Array.isArray(o.material)) return;
+      const m = o.material as MeshDepthMaterial;
+      const d = (o.customDepthMaterial as MeshDepthMaterial | undefined) ?? depthStandIns.get(m) ?? new MeshDepthMaterial();
+      if (!o.customDepthMaterial) depthStandIns.set(m, d);
+      d.side = m.shadowSide ?? SHADOW_SIDE[m.side];
+      d.alphaTest = m.alphaToCoverage ? 1 / 2 : m.alphaTest;
+      d.map = m.map ?? null;
+      d.alphaMap = m.alphaMap ?? null;
+      casters.push([o, o.material]);
+      o.material = d;
+    });
+    // The shadow pass draws without a scene, so without fog.
+    const fogged = scene.fog;
+    scene.fog = null;
+    const shadowTarget = new WebGLRenderTarget(1, 1);
+    gl.setRenderTarget(shadowTarget);
+    jobs.push(gl.compileAsync(scene, camera));
+    scene.fog = fogged;
+    for (const [o, m] of casters) o.material = m;
+    shadowTarget.dispose();
+    const ready = Promise.all(jobs);
     gl.setRenderTarget(null);
     held = ready;
+    const r = gl;
     void ready.then(() => {
+      // First use checks each program and reads its uniforms with synchronous calls, which wait for the GPU process to
+      // finish its queue: do it here, before the frame that uploads the new textures and buffers, not inside it.
+      for (const program of r.info.programs ?? []) program.getUniforms();
       if (held === ready) held = null;
     });
     return ready;
   }
   let held: Promise<unknown> | null = null;
+  const depthStandIns = new WeakMap<Material, MeshDepthMaterial>();
   let warmed = false;
 
   const poseAnchors = (frame: Frame, show: boolean): void => {

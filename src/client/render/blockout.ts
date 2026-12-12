@@ -651,8 +651,10 @@ export function* blockoutSteps(map: MapData, lib: MaterialLibrary): Generator<un
   root.name = 'blockout';
   const toSun = new Vector3(SUN.azimuth.x * Math.cos(SUN.elevationDeg * ART.deg), Math.sin(SUN.elevationDeg * ART.deg), SUN.azimuth.z * Math.cos(SUN.elevationDeg * ART.deg)).normalize();
   const ctx: Ctx = { batch: new CellBatch(CELL.size, { shadowProxies: true }), foliage: map.prims.filter((p) => p.material === 'foliage' && p.shape === 'cylinder'), district: districts(map), toSun, low: lib.quality === 'low', inBuilding: footprints(map) };
-  map.prims.forEach((p) => shadowProxy(ctx, p));
-  yield;
+  for (const p of map.prims) {
+    shadowProxy(ctx, p);
+    yield;
+  }
   for (let i = 0; i < map.prims.length; i++) {
     const p = map.prims[i];
     if (!p) continue;

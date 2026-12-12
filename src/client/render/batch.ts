@@ -218,6 +218,8 @@ export class LodInstances {
     if (this.matrices.length >= this.capacity) return;
     this.matrices.push(matrix.clone());
     this.colours.push(colour);
+    // Instance colours from the start, not at the first update: they change the program, which relink links ahead.
+    if (colour) for (const m of this.meshes) if (!m.instanceColor) m.setColorAt(0, colour);
     this.pos.setFromMatrixPosition(matrix);
     this.spheres.push(new Sphere(this.pos.clone(), this.radius * matrix.getMaxScaleOnAxis()));
     this.level.push(-1);
