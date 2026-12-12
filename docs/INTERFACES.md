@@ -652,8 +652,17 @@ the Architect at the EP's request (D-EP-018); D-PHYS-003. All additive: new `Mov
 | `'slideEnd'` | A slide ended (crouch let go, too slow, a jump, a dash, a mantle); `speed` at the end | physics / vfx, audio |
 | `'slideHop'` | A jump out of a slide, keeping its speed (was `'jump'`) | physics / vfx, audio |
 | `'bunnyHop'` | A ground jump within `AIR.hopWindowS` (0.1 s) of landing, faster than run speed (was `'jump'`) | physics / vfx, audio |
+| `'instantAirDash'` | Dash and Jump in one tick on the ground: an air dash at ground height adding 14.7 m/s, no air drag (D-PHYS-004) | physics / vfx, audio |
+| `'dashCancel'` | A Crouch press cut a dash short, keeping its velocity | physics / vfx, audio |
+| `'shortHop'` | A ground jump within `DASH.shortHopWindowS` (0.1 s) of a `dashCancel`: keeps the dash speed, one pip in all | physics / vfx, audio |
+| `'edgeBoost'` | A wall jump off a wall whose top is 0.9–2.4 m above the feet: 16 m/s forward, 12.5 m/s up (D-PHYS-005) | physics / vfx, audio |
+| `'cornerBoost'` | A wall jump with the wall's top within 0.9 m of the feet: the wall push plus 12.7 m/s up | physics / vfx, audio |
+| `'mantleBoost'` | Jump pressed again with Crouch held during a mantle: launched off the ledge at 16 / 12.5 m/s | physics / vfx, audio |
 | `'carryStart'`, `'carryEnd'` | Speed lines on above `MOVE_FX.carryStartFactor` (1.25) × run speed, off below `carryEndFactor` (1.1) × run speed, or on a ride, climb, mantle, displacement, death or reseat | physics / vfx, audio |
 | Unchanged, now with `dir`/`speed`/`vy` | `jump`, `airJump`, `wallJump`, `downDash`, `dash`, `dashJump`, `land`, `slide`, `mantle`, `mantleGlide`, `updraftOn`, `updraftOff`, `updraftBoost`, `climbOn`, `climbOff`, `wallSlam` | physics / vfx, audio |
+
+The dash-jump window (the reference's cyan stamina arc) needs no new field: `HeroView.dashJumpReady` is true on exactly
+the ticks it is open and payable. `Motor.modeAllowsGun` is now also false during a ground dash (D-PHYS-004).
 
 Order within a tick: `slideEnd` comes before the jump or dash that ended the slide; `dash`/`airDash` before
 `carryStart`. Consumers that mapped `'dash'`, `'jump'` or `'land'` should add `'airDash'`, `'slideHop'`, `'bunnyHop'`
