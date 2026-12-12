@@ -469,7 +469,8 @@ export class BirdRig extends Group {
     B.tail.rotation.x = b.castTail * this.cast + Math.sin(this.phase) * RIG.tailRun * this.run + Math.sin(t * RIG.tailIdleRate + e.id) * RIG.tailIdle;
     B.tail.scale.x = 1 + (b.castWiden ?? RIG.castTailWiden) * this.cast;
     B.head.rotation.x =
-      -pitchA * RIG.headLook + RIG.castHeadUp * this.cast + RIG.reloadHead * r + this.charge * MELEE.charge.head + this.parry * MELEE.parry.head;
+      -pitchA * RIG.headLook + RIG.castHeadUp * this.cast + RIG.reloadHead * r + this.charge * MELEE.charge.head + this.parry * MELEE.parry.head +
+      (this.flinch / RIG.flinchTime) * RIG.flinchHead;
     B.head.position.z = at.head.z + (lunge - back * MELEE.headPull) * MELEE.headThrust * H;
     B.halo.rotation.y = t * MELEE.haloRate;
     B.head.rotation.y = Math.sin(t * RIG.stunRate) * RIG.stunSwing * this.stun;
