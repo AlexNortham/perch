@@ -104,6 +104,8 @@ export const MAX_TIER = 3;
 
 /** Shop and inventory (GDD §8.7, §8.8). The sim's Items system is the authority; these only label the previews. */
 export const BASE_ITEM_SLOTS = 12;
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- the four item tiers are the data
+export const ITEM_TIERS = [1, 2, 3, 4] as const;
 export const MAX_FLEX_SLOTS = 4;
 export const SELL_REFUND_FRACTION = 0.5;
 export const FULL_REFUND_FRACTION = 1;
