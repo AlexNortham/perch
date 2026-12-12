@@ -186,7 +186,7 @@ describe('axes, buttons and mouse', () => {
     expect(input.look.pitch).toBeCloseTo((6 * Math.PI) / 180, 9);
     move(0, -900);
     move(0, -900);
-    move(0, -900); // the first of these falls in the post-lock settle window and is dropped
+    move(0, -900); // pitch clamps at 80 degrees
     expect(input.look.pitch).toBeCloseTo((80 * Math.PI) / 180, 9);
     const inv = rig({ ...DEFAULT_SETTINGS, invertY: true, sensitivity: 2 });
     inv.move(0, -100);
