@@ -2867,3 +2867,30 @@ catching, but not in every unit run.
 (the failing screenshot shows "Respawning in 8" at 15:50; the run used `zipline=0`). An idle human walking the lane
 against 11 bots can die, and a dead bird fires nothing. The spec now waits out the respawn and walks the lane again, up to
 three tries. **Why:** the bots are stronger since Bot AI; the test must not depend on the human surviving.
+### D-LEVEL-013 · 12/12/2026 — Lane frontage, roof drops and paving are measured rules (gap-audit-2 gap 4)
+**Decision:** `lanes.test.ts` measures gap 4's acceptance on the Dawn half (Dusk is its mirror). The measured stretch runs
+from the gate apron to the centre, less the rune bridges' crossing and Riverbank's span over the Hollow.
+- **Frontage:** every 4 m along a lane, on each side, the tallest structure within 12 m of the lane's edge, measured
+  over the lane's surface. Trees and stilts don't count. The median per lane must be at least 10 m. Now: Hedgerow 11.8,
+  Riverbank 11.0, Pinewood 10.5.
+- **Roof drops:** at least three walkable roofs per lane half, 8–12 m over the lane, with an edge within 8 m of the
+  lane's edge and a nav node on top. Nodes exist only where bots can reach them both ways.
+- **No plain wall:** no box standing on the ground beside a lane may be over 12 m long and 3 m tall unless it lies in a
+  building that carries facade marks or openings.
+- **Less lawn:** at most a quarter of the open ground between the side lanes' inner edges is grass. The ground there is
+  now paved (`cellar.ts` PAVED), so lawns come back only as courtyard dressing.
+
+The geometry that meets these rules:
+- Hedgerow's flat terrace roofs are at 11 m, with a third row of window marks, and its steep fills at 12–13 m.
+- The leg houses are 13–15 m, with a fourth by the Heron corner.
+- Two 15 m houses rise behind the leg's wall-walk. The wall's lane face is now their ground floor of doors and
+  shopfronts, and their runs stop short of the Weasel yard and the Heron corner.
+- Riverbank's west front is 10.5–12 m: the Lantern Row block, the riverside block, a new riverside house and the
+  Market Hall.
+- Pinewood's west sheds are at 11 m. Its east side gets a timber store and three lofts, one of them a step up from
+  the lookout.
+- `marksOn` gives a window row to every storey whose window fits under the eaves.
+
+**Why:** the audit's reference frames show 4–8 storey fronts and paved streets, where PERCH had 1–2 storey terraces,
+long plain walls and lawns. The rules turn "closer to the reference" into numbers the next map change can't quietly
+undo.

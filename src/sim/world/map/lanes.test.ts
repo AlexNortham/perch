@@ -1,8 +1,9 @@
-// The lanes rework (D-EP-053): every lane has bridges, rises and falls, and is walled off from the others.
+// The lanes rework (D-EP-053): every lane has bridges, rises and falls, and is walled off from the others. Closer to
+// the reference (D-EP-054, gap-audit-2 gap 4): tall fronts, roof drops, no plain walls, less lawn.
 import { describe, expect, it } from 'vitest';
 import type { Lane, Vec3 } from '../../core/contracts';
-import { pathLength, pointOnPath } from './build';
-import { columnClear, indexPrims, standAt, surfacesAt } from './geometry';
+import { pathLength, pointOnPath, projectOnPath } from './build';
+import { columnClear, footprintBounds, indexPrims, inFootprint, primBottom, primTop, standAt, surfacesAt } from './geometry';
 import { loadMap } from './index';
 
 const map = loadMap('main');
@@ -141,5 +142,111 @@ describe('lanes are isolated (D-EP-053)', () => {
       }
     }
     expect(leaks.slice(0, 10)).toEqual([]);
+  });
+});
+
+describe('lane frontage (gap-audit-2 gap 4, D-EP-054)', () => {
+  // The Dawn half is measured; the mirror tests in main.test.ts give Dusk the same.
+  /** Built frontage: solid, sight-blocking prims that are not trees or stilts. */
+  const built = map.prims.filter((p) => p.solid && p.blocks !== 'movement' && p.material !== 'trunk' && p.material !== 'foliage');
+  const bounds = built.map(footprintBounds);
+  const at = (x: number, z: number) => built.filter((p, i) => {
+    const b = bounds[i];
+    return b !== undefined && x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && inFootprint(p, x, z);
+  });
+  const buildings = map.buildings ?? [];
+  const LINTEL = 5;
+  const dress = map.dressing?.buildings ?? [];
+  /** The stretch measured: gate apron to centre, less the rune bridges' crossing and Riverbank's span over the Hollow. */
+  const measured = (lane: Lane, p: Vec3) => p.z < 0 && p.z > -108 && p.z < (lane.id === 'riverbank' ? -22 : -6);
+
+  /** Frontage beside the lane at s: the top of the tallest structure standing within 12 m of the edge, over the lane.
+   * A structure stands there if something rises past 3 m over the lane from no higher than a door's lintel. */
+  function frontage(lane: Lane, s: number, side: number): number {
+    const y = pointOnPath(lane.path, s).y;
+    let best = 0;
+    for (let d = lane.halfWidth; d <= lane.halfWidth + 12; d += 0.5) {
+      const p = across(lane, s, side * d);
+      const here = at(p.x, p.z);
+      if (!here.some((q) => primBottom(q) <= Math.max(y, 0) + LINTEL && primTop(q) >= y + 3)) continue;
+      best = Math.max(best, ...here.filter((q) => primBottom(q) <= y + 20).map((q) => primTop(q) - y));
+    }
+    return best;
+  }
+
+  for (const lane of map.lanes) {
+    it(`${lane.id}: the median frontage over the lane is at least 10 m (three storeys and up)`, () => {
+      const heights: number[] = [];
+      for (let s = 0; s <= pathLength(lane.path); s += 4) {
+        if (!measured(lane, pointOnPath(lane.path, s))) continue;
+        heights.push(frontage(lane, s, -1), frontage(lane, s, 1));
+      }
+      const sorted = heights.sort((a, b) => a - b);
+      expect(sorted[Math.floor(sorted.length / 2)]).toBeGreaterThanOrEqual(10);
+    });
+
+    it(`${lane.id}: at least three flat roofs per half drop 8–12 m into the lane`, () => {
+      const drops = buildings.filter((b) => {
+        const f = b.footprint;
+        if (!b.roof.walkable || f.centre.z >= 0) return false;
+        const c = pointOnPath(lane.path, projectOnPath(lane.path, f.centre));
+        const drop = b.roof.y - c.y;
+        if (drop < 8 || drop > 12) return false;
+        // Its nearest edge within 8 m of the lane's edge, and a nav node on the roof.
+        const cos = Math.cos(f.yaw);
+        const sin = Math.sin(f.yaw);
+        const near = [-1, -0.5, 0, 0.5, 1].some((i) => [-1, -0.5, 0, 0.5, 1].some((k) => {
+          const lx = (i * f.size.x) / 2;
+          const lz = (k * f.size.z) / 2;
+          const p = { x: f.centre.x + lx * cos + lz * sin, y: 0, z: f.centre.z - lx * sin + lz * cos };
+          return Math.hypot(...((q) => [q.x - p.x, q.z - p.z] as const)(pointOnPath(lane.path, projectOnPath(lane.path, p)))) <= lane.halfWidth + 8;
+        }));
+        const onRoof = nodes.some((n) => Math.abs(n.y - b.roof.y) < 0.6 && Math.abs(n.x - f.centre.x) <= f.size.x / 2 && Math.abs(n.z - f.centre.z) <= f.size.z / 2);
+        return near && onRoof;
+      });
+      expect(drops.length, drops.map((b) => b.id).join(' ')).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  it('no plain wall: every wall over 12 m long and 3 m tall beside a lane is part of a dressed building', () => {
+    const inBuilding = (p: Vec3) => buildings.some((b, i) => {
+      const f = b.footprint;
+      const lx = (p.x - f.centre.x) * Math.cos(f.yaw) - (p.z - f.centre.z) * Math.sin(f.yaw);
+      const lz = (p.x - f.centre.x) * Math.sin(f.yaw) + (p.z - f.centre.z) * Math.cos(f.yaw);
+      const dressed = (dress[i]?.marks.length ?? 0) > 0 || (map.openings ?? []).some((o) => (map.rooms ?? [])[o.rooms[0]]?.building === i);
+      return dressed && Math.abs(lx) <= f.size.x / 2 + 0.1 && Math.abs(lz) <= f.size.z / 2 + 0.1;
+    });
+    const plain: string[] = [];
+    for (const q of built) {
+      // A wall: a box standing on the ground (decks, balconies and stairs are not walls).
+      if (q.shape !== 'box' || q.centre.z >= 0 || Math.max(q.size.x, q.size.z) <= 12) continue;
+      for (const lane of map.lanes) {
+        const c = pointOnPath(lane.path, projectOnPath(lane.path, q.centre));
+        const b = footprintBounds(q);
+        const gap = Math.hypot(Math.max(b.minX - c.x, c.x - b.maxX, 0), Math.max(b.minZ - c.z, c.z - b.maxZ, 0));
+        const wall = primBottom(q) <= Math.max(c.y, 0) + 1 && primTop(q) - c.y >= 3;
+        if (wall && gap <= lane.halfWidth + 4 && measured(lane, c) && !inBuilding(q.centre)) {
+          plain.push(`${lane.id} ${q.material} at (${q.centre.x.toFixed(1)}, ${q.centre.z.toFixed(1)})`);
+        }
+      }
+    }
+    expect(plain).toEqual([]);
+  });
+
+  it('less lawn: at most a quarter of the open ground between the lanes is grass', () => {
+    // Every 2 m between Hedgerow's and Riverbank's inner edges (the east quarter is its mirror), gate wall to centre.
+    let open = 0;
+    let grass = 0;
+    for (let x = -87; x <= -10; x += 2) {
+      for (let z = -112; z <= -1; z += 2) {
+        const here = map.prims.filter((p) => p.shape !== 'cylinder' && inFootprint(p, x, z));
+        if (here.some((p) => p.solid && primTop(p) > 0.3)) continue;
+        const top = here.filter((p) => primTop(p) <= 0.3).sort((a, b) => primTop(b) - primTop(a))[0];
+        if (!top) continue;
+        open += 1;
+        if (top.material === 'grass') grass += 1;
+      }
+    }
+    expect(grass / open).toBeLessThanOrEqual(0.25);
   });
 });

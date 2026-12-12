@@ -16,7 +16,7 @@
 import type { BlockoutPrim, MaterialTag, Opening } from '../../../core/contracts';
 import type { MapSpec, SpecPart } from './kit';
 import { at, block, column, flipPart, joinParts, part, ramp, renamePart, slab, tree, v } from './kit';
-import { CELLAR_RUN, DEN_SHOP, GROUND_HALF } from './cellar';
+import { CELLAR_RUN, DEN_SHOP, GROUND_HALF, PAVED } from './cellar';
 import { JUNGLE_QUARTER } from './jungle';
 import { DOVECOTES, HEDGEROW_HALF, LANES_HALF, LEG_PATH, PINEWOOD_HALF, RIVER_PATH, RIVERBANK_HALF } from './lanes';
 
@@ -34,8 +34,8 @@ const CHAMFER = { along: 18.2, deep: 9.12, centre: 18.78 } as const;
 
 const groundHalf: BlockoutPrim[] = [
   ...GROUND_HALF,
-  slab(-CHAMFER.centre, -CHAMFER.centre, CHAMFER.along, CHAMFER.deep, -10.5, 0, PI / 4, 'grass'),
-  slab(CHAMFER.centre, -CHAMFER.centre, CHAMFER.along, CHAMFER.deep, -10.5, 0, -PI / 4, 'grass'),
+  slab(-CHAMFER.centre, -CHAMFER.centre, CHAMFER.along, CHAMFER.deep, -10.5, 0, PI / 4, 'road'),
+  slab(CHAMFER.centre, -CHAMFER.centre, CHAMFER.along, CHAMFER.deep, -10.5, 0, -PI / 4, 'road'),
   // Outer band: cliffs beyond the south edge, and the dead corners behind the side lanes.
   block(-150, 150, -170, -150, -10.5, 30, 'stone'),
   block(-130, -62, -150, -116, 0, 12, 'stone'),
@@ -47,8 +47,11 @@ const groundHalf: BlockoutPrim[] = [
 ];
 
 const groundCentre: BlockoutPrim[] = [
-  block(-130, -22, -22, 22, -10.5, 0, 'grass'),
-  block(22, 130, -22, 22, -10.5, 0, 'grass'),
+  // Paved between the side lanes (cellar.ts PAVED), grass beyond them.
+  block(-130, PAVED.x0, -22, 22, -10.5, 0, 'grass'),
+  block(PAVED.x0, -22, -22, 22, -10.5, 0, 'road'),
+  block(22, PAVED.x1, -22, 22, -10.5, 0, 'road'),
+  block(PAVED.x1, 130, -22, 22, -10.5, 0, 'grass'),
   block(-150, -130, -170, 170, -10.5, 30, 'stone'),
   block(130, 150, -170, 170, -10.5, 30, 'stone'),
   // The Hollow: floor at −10, ramps up to the jungle east and west (4 m wide), the Old Mill Bridge across it.

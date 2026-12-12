@@ -481,7 +481,8 @@ export interface FillSpec {
 /** Doors and window rows on the given faces of a solid block. */
 export function marksOn(r: Rect, faces: readonly Side[], y0: number, eaves: number): FacadeMark[] {
   const out: FacadeMark[] = [];
-  const storeys = Math.max(1, Math.floor((eaves - y0) / MARK.storey));
+  // A row of windows for every storey whose window fits under the eaves.
+  const storeys = Math.max(1, Math.floor((eaves - y0 - MARK.window.sill - MARK.window.h) / MARK.storey) + 1);
   for (const f of faces) {
     const alongX = f === 'n' || f === 's';
     const a0 = alongX ? r.x0 : r.z0;
