@@ -12,3 +12,10 @@ export const ESC_DEDUPE_MS = 100;
 export const LOCKED_CROUCH = 'ControlLeft';
 /** D-ARCH-019: the browser-safe crouch key, which still crouches while crouch sits on a Ctrl key and C is free. */
 export const SAFE_CROUCH = 'KeyC';
+/** An event is a spike, and dropped, when it is above this many counts AND more than OUTLIER_FACTOR times the median of the last OUTLIER_WINDOW events. */
+export const OUTLIER_MIN_COUNTS = 1000;
+export const OUTLIER_FACTOR = 8;
+export const OUTLIER_WINDOW = 10;
+/** Right after a lock or a refocus, Chromium can report the cursor's jump to the centre as movement: the first events past this size are dropped. */
+export const LOCK_SETTLE_EVENTS = 3;
+export const LOCK_SETTLE_MAX_COUNTS = 150;

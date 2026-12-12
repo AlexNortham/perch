@@ -13,6 +13,10 @@ at <http://localhost:4173> and opens your browser on the main menu. Stop it with
 **Hotfix 2.1:** Play now has its jungle camps, the Roc and its Embers, Feather runes, the Golden Egg, Nests and the
 other objectives. An old setting had switched them all off in Play, although bot-only test matches had them.
 
+**Hotfix 2.2:** the camera no longer snaps to another direction. Some browsers report one huge fake mouse movement when
+the pointer is captured again (after the upgrade hold, or when the window regains focus); the game now ignores it,
+while fast real flicks still pass through.
+
 **How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
 matching the reference game more closely in pacing, look and feel. The wiki (`wiki/index.html`) is regenerated.
 
