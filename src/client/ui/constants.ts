@@ -125,7 +125,11 @@ export const PING_S = 6;
 /** Damage numbers drift up this many metres over this many seconds; hits on one target within MERGE_S merge. */
 export const DAMAGE_NUMBER_RISE_M = 0.6;
 export const DAMAGE_NUMBER_S = 0.8;
-export const DAMAGE_NUMBER_MERGE_S = 0.15;
+export const DAMAGE_NUMBER_MERGE_S = 0.3;
+/** Floating numbers on screen at once; the oldest goes first (gap audit 2 #11). */
+export const MAX_DAMAGE_NUMBERS = 8;
+/** Floating number size runs from MIN to MAX px as the amount grows to FULL_AT (a kind's scale multiplies it, still capped). */
+export const NUMBER_PX = { min: 18, max: 40, fullAt: 250 } as const;
 /** Heavy melee hold time to charge (sim/data/combat melee.heavyHoldS) is read from the sim data, not repeated here. */
 export const ITEM_CATEGORY_CSS = { talon: '#ff8a3d', plumage: '#4fcf6a', song: '#a97bff' } as const;
 export const NUMBER_CSS = { talon: '#ffffff', song: '#c9a6ff', beak: '#ffd24a', weak: '#ff9a2e', shield: '#9aa3ad' } as const;

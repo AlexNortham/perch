@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
-import { entityName, leadPercent, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { entityName, leadPercent, numberPx, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
@@ -125,5 +125,13 @@ describe('kill callouts', () => {
     const s = createStreaks();
     expect(s.onEvents([died(7, 1, true), died(8, null)])).toEqual([]);
     expect(s.of(1)).toBe(0);
+  });
+});
+
+describe('damage numbers (gap audit 2 #11)', () => {
+  it('a 70 hit is drawn larger than a 14 hit, within 18 to 40 px', () => {
+    expect(numberPx(70)).toBeGreaterThan(numberPx(14));
+    expect(numberPx(0)).toBe(18);
+    expect(numberPx(10_000, 1.3)).toBe(40);
   });
 });
