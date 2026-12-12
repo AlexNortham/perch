@@ -55,6 +55,12 @@ export const MAP_STYLE = {
   laneAlpha: 0.55,
   laneGlow: 5,
   laneGlowAlpha: 0.85,
+  street: '#3a4150',
+  block: '#151a22',
+  camp: 2.4,
+  campWaitAlpha: 0.35,
+  campColour: '#9bd36a',
+  runeColour: '#c9a0ff',
 } as const;
 const SENS = { min: 0.1, max: 5, step: 0.05 } as const;
 const FOV = { min: 75, max: 110, step: 1 } as const;

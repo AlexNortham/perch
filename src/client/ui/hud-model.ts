@@ -3,6 +3,7 @@ import { ViewFlag } from '../../sim/core/contracts';
 import type { PlayerTeam, SimView } from '../../sim/core/contracts';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
+import { ECONOMY } from '../../sim/data/economy';
 import { PERCENT } from './constants';
 import { clock } from './model';
 
@@ -17,6 +18,13 @@ export function entityName(e: Pick<EntityView, 'kind' | 'team' | 'type'>): strin
   if (e.kind === 'structure' && isFlock(e.team)) return e.type === 'patron' ? PATRON_NAME[e.team] : `${FLOCK_LABEL[e.team]} ${STRUCTURE_LABEL[e.type] ?? 'Nest'}`;
   return e.type.length > 0 ? `${e.type.slice(0, 1).toUpperCase()}${e.type.slice(1)}` : 'The world';
 }
+
+/** Net worth as the top bar shows it: the starting purse counts (D-EP-055), as in the reference. */
+export const shownWorth = (netWorth: number): number => netWorth + ECONOMY.startSeeds;
+
+/** A flock's total as the top bar shows it: each of its birds carries the starting purse. */
+export const shownTeamWorth = (view: Pick<SimView, 'teams' | 'heroes'>, team: PlayerTeam): number =>
+  view.teams[team].netWorth + ECONOMY.startSeeds * view.heroes.filter((h) => h.team === team).length;
 
 /** Below this trailing total a percentage lead is noise (a few Seeds against none reads "+6700%"), so none is shown. */
 export const LEAD_MIN_BASE = 1000;
