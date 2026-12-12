@@ -2853,3 +2853,24 @@ can buy in the pre-match, so "all 12 bots own an item at 0:00" and "buy an 800 i
   4 s, go to the Architect and Rendering (the `menu` stage does not answer input while a job runs).
 - `practice-swap` taps Alt+1 with a 50 ms hold. A 0 ms tap (the old call) reads as the player leaving the game and pauses
   it, because Alt's pointer-lock release arrives after Alt is up; nobody taps faster than 30 ms.
+
+### D-BAL-007 · 12/12/2026 — WP-A1: the economy and power curve follow the reference's scoreboard (D-DIR-017)
+**Decision:** measured with `npx tsx tools/pacing.ts` (20 seeded normal-bot matches, medians per hero at the D-DIR-017
+marks, start purse included; also gun time-to-kill per archetype pair against feel-reference §6):
+- **Purse 800** (was 600): the cheapest tier-1 item is 800, so every bird can buy one in the 30 s pre-match, as in the
+  reference; tier-1 prices stay. Sim net worth still counts only earned Seeds (levels come from earnings), so the UI
+  keeps adding the purse on the top bar.
+- **Income about ×4:** fledglings 120 / 150 at 0:00 (were 40 / 50), growing 10% a minute to a cap of ×3 at 20:00; passive
+  3 Seeds a second from 1:00 (was 1 from 0:30); hero bounty base 480, streak 240 a kill to 1,440; tower bounties ×3
+  (×4 overshot the curve after 20:00, when towers fall); Thicket
+  creatures, Nest sprigs, Bell Feeders, the Roc and Embers ×4.
+- **Levels:** the same quadratic with base 460 and growth 18 (was 400 and 50), so the reference's net worth lands
+  within two levels of its level at every mark; the cap rises from 30 to 36. AP comes with levels up to 30 only, so
+  the 32-AP total is unchanged (G25).
+- **Growth per level:** max HP ×1.22 (about 7% of base), weapon damage +16% (gun carries +13%; were 3% and 4%: their
+  items already carry them, and at +16% they killed tanks in half the window),
+  Song power +5 (was +1), melee +6 (was +3), so gun time-to-kill falls from lane to late as the reference's does.
+- **Respawn:** min(75, 4.5 + 1.5 × minutes): 33 s at 19:00 and 60 s at 37:00, as the reference shows (gap 15).
+Tests that hard-coded the GDD's economy numbers now read the data, so later tuning moves one file.
+**Why:** D-EP-054 and D-DIR-017. Before this, net worth was about a quarter of the reference's at every mark (2.3k
+against 8k at 10:00), heroes were level 4 at 10:00 against 13, and max HP grew ×1.8 by 30:00 against ×4.8.
