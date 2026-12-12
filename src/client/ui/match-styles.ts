@@ -71,7 +71,8 @@ export const MATCH_STYLES = `
 .pu-wheel-btn{font:inherit;font-size:16px;font-weight:700;padding:14px 8px;color:${TEXT};background:rgba(30,34,42,.95);border:3px solid;border-radius:8px;cursor:pointer}
 .pu-wheel-btn:hover,.pu-wheel-btn:focus-visible{background:rgba(70,76,90,.95);outline:none}
 .pu-verdict{margin:0;font-size:84px;letter-spacing:.12em}
-.pu-end{gap:10px;overflow:auto}
+.pu-end{gap:10px;overflow:auto;justify-content:safe center}
+.pu-end>*{flex-shrink:0}
 .pu-endtable{width:min(1300px,92vw);background:${PANEL_BG};text-shadow:none}
 .pu-graph{width:min(600px,80vw);height:100px;background:${PANEL_BG};border-radius:6px}
 `;
