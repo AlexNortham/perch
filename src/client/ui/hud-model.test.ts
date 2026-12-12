@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
-import { edgeMarker, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { BUILDS } from '../../sim/data/builds';
+import { ITEMS } from '../../sim/data/items';
+import { edgeMarker, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
@@ -161,5 +163,16 @@ describe('HUD feedback (gap audit 2 #11)', () => {
   it('the hit pulse is stronger for a bigger share of max HP, capped', () => {
     expect(pulseAlpha(200, 500)).toBeGreaterThan(pulseAlpha(20, 500));
     expect(pulseAlpha(9999, 500)).toBe(0.9);
+  });
+});
+
+describe('shop Recommended tab', () => {
+  it('has a build row set for every hero that has a build, with real items', () => {
+    for (const build of Object.values(BUILDS.builds)) {
+      const rows = recommendedRows(build, ITEMS);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const r of rows) expect(r.items.length).toBeGreaterThan(0);
+    }
+    expect(recommendedRows(undefined, ITEMS)).toEqual([]);
   });
 });

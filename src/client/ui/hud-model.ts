@@ -1,6 +1,6 @@
 /** Pure view-to-display logic for the scoreboard bar and the contextual HUD pieces (unit tested). No DOM here. */
 import { ViewFlag } from '../../sim/core/contracts';
-import type { PlayerTeam, SimView } from '../../sim/core/contracts';
+import type { ItemDef, PlayerTeam, RecommendedBuild, SimView } from '../../sim/core/contracts';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { ECONOMY } from '../../sim/data/economy';
@@ -183,3 +183,20 @@ export function edgeMarker(dx: number, dz: number, yaw: number): { readonly x: n
 /** Opacity of the screen-edge pulse for a hit: harder hits (as a share of max HP) show stronger. */
 export const pulseAlpha = (amount: number, maxHp: number): number =>
   Math.min(EDGE_PULSE.max, EDGE_PULSE.min + (maxHp > 0 ? (amount / maxHp) * EDGE_PULSE.perHpShare : 0));
+
+export interface BuildRow {
+  readonly label: string;
+  readonly items: readonly ItemDef[];
+}
+
+/** The shop's Recommended tab: a hero's build as Early, Mid, Late and Situational rows of catalogue items (unknown ids dropped). */
+export function recommendedRows(build: RecommendedBuild | undefined, catalogue: readonly ItemDef[]): BuildRow[] {
+  if (!build) return [];
+  const by = (ids: readonly string[]): ItemDef[] => ids.flatMap((id) => catalogue.find((d) => d.id === id) ?? []);
+  return [
+    { label: 'Early', items: by(build.early) },
+    { label: 'Mid', items: by(build.mid) },
+    { label: 'Late', items: by(build.late) },
+    { label: 'Situational', items: by(build.situational.map((x) => x.item)) },
+  ].filter((r) => r.items.length > 0);
+}
