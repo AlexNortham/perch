@@ -132,4 +132,66 @@ const flamingo: Record<string, AbilitySpec> = {
   },
 };
 
-export const BATCH2: SpecTable = { ...hornbill, ...flamingo };
+/** Penguin (frost): ice and snow, with the gold of the ear patches. A tank: slides, huddles, freezes, marches. */
+const PENGUIN = { accent: 0xffb21e } as const;
+
+const penguin: Record<string, AbilitySpec> = {
+  /** Toboggan: a snow puff, ice chips sprayed back, and the slide's lane lit ahead of the belly for a moment. */
+  'penguin.toboggan': {
+    palette: PENGUIN,
+    cast: [{ fx: 'puff', at: 'feet', axis: 'back', ink: 'core', size: 1.2 }],
+    release: [
+      { fx: 'shards', at: 'feet', axis: 'back', ink: 'glow', count: 10, size: 1.1 },
+      { fx: 'trail', at: 'feet', axis: 'back', ink: 'core', size: 1.2 },
+      { fx: 'ring', at: 'feet', ink: 'glow', size: 1 },
+      { fx: 'flash', at: 'caster', axis: 'aim', ink: 'core', size: 0.8 },
+    ],
+  },
+  /** Huddle: a frost ring closes in on the bird as the flock packs tight, then a dome, a cold wave and gold warmth. */
+  'penguin.huddle': {
+    palette: PENGUIN,
+    cast: [{ fx: 'implode', at: 'feet', ink: 'glow', size: 3, life: 1.6 }],
+    release: [
+      { fx: 'shell', at: 'caster', ink: 'glow', size: 1.05 },
+      { fx: 'shockwave', at: 'feet', ink: 'core', reach: true, size: 0.8 },
+      { fx: 'rise', at: 'feet', ink: 'accent', size: 1 },
+      { fx: 'shards', at: 'caster', axis: 'up', ink: 'core', count: 6, size: 0.7 },
+    ],
+  },
+  /** Ice Floe: an ice slab cracks down where it lands and frost rolls to its edge; on it, glints and low mist. */
+  'penguin.iceFloe': {
+    palette: PENGUIN,
+    cast: [
+      { fx: 'shards', at: 'caster', axis: 'aim', ink: 'core', count: 5, size: 0.7 },
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'glow', size: 0.5 },
+    ],
+    release: [
+      { fx: 'shards', at: 'point', axis: 'up', ink: 'glow', count: 14, size: 1.6 },
+      { fx: 'shockwave', at: 'point', ink: 'glow', reach: true, size: 1.5 },
+      { fx: 'flash', at: 'point', ink: 'core', size: 1.5 },
+      { fx: 'puff', at: 'point', ink: 'core', count: 4, size: 1.6 },
+    ],
+    // Two areas (enemies, allies) emit each tick, so each emits little.
+    area: [
+      { fx: 'flash', at: 'point', ink: 'core', size: 0.35 },
+      { fx: 'puff', at: 'point', ink: 'glow', count: 1, size: 0.5, life: 2 },
+    ],
+  },
+  /** Emperor's March: a gold ring closes at the feet, then a stamp: a wide wave, a gold crown rising, ice thrown up, the charge's line ahead. */
+  'penguin.emperorsMarch': {
+    palette: PENGUIN,
+    cast: [
+      { fx: 'implode', at: 'feet', ink: 'accent', size: 1.6 },
+      { fx: 'flash', at: 'caster', ink: 'core', size: 1.2 },
+    ],
+    release: [
+      { fx: 'shockwave', at: 'feet', ink: 'glow', size: 1.3 },
+      { fx: 'rise', at: 'caster', ink: 'accent', size: 1.2 },
+      { fx: 'shards', at: 'feet', axis: 'up', ink: 'glow', count: 14, size: 1.3 },
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'accent', size: 1.1 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', ink: 'core', count: 8, size: 1.5 },
+    ],
+  },
+};
+
+export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin };
