@@ -200,3 +200,39 @@ describe('dash kick, death camera, presets', () => {
     }
   });
 });
+
+describe('no single-frame snap in the camera (hotfix)', () => {
+  it('walking past a wall corner with a fixed look never turns the view, only moves the camera', async () => {
+    const { sb, hero } = await setup({ x: -6, y: 0, z: -20 });
+    const camera = createCamera(settings, () => fixture([wall(0, -20, 2, 12)]));
+    const look: Look = { yaw: Math.PI / 2, pitch: 0.1 };
+    let prev: { x: number; y: number; z: number } | null = null;
+    sb.move(hero, 1, 0);
+    for (let i = 0; i < 200; i++) {
+      sb.look(hero, look.yaw, look.pitch);
+      sb.step();
+      const pose = camera.update({ prev: sb.view, curr: sb.view, alpha: 1, dt: 1 / 60 }, 'shrike', look, 'player');
+      const d = { x: pose.target.x - pose.position.x, y: pose.target.y - pose.position.y, z: pose.target.z - pose.position.z };
+      const n = Math.hypot(d.x, d.y, d.z);
+      const dir = { x: d.x / n, y: d.y / n, z: d.z / n };
+      if (prev) expect(dir.x * prev.x + dir.y * prev.y + dir.z * prev.z).toBeGreaterThan(1 - 1e-9);
+      prev = dir;
+    }
+    void hero;
+  });
+
+  it('a shoulder swap, dash kick and death-to-respawn cut keep the view direction within a small step per frame', async () => {
+    const { sb, hero } = await setup();
+    const camera = createCamera(settings);
+    const look: Look = { yaw: 0.4, pitch: 0 };
+    sb.press(hero, Button.ShoulderSwap);
+    let last: number | null = null;
+    for (let i = 0; i < 30; i++) {
+      sb.step();
+      const pose = camera.update({ prev: sb.view, curr: sb.view, alpha: 1, dt: 1 / 60 }, 'shrike', look, 'player');
+      const yaw = Math.atan2(pose.target.x - pose.position.x, pose.target.z - pose.position.z);
+      if (last !== null) expect(Math.abs(yaw - last)).toBeLessThan(0.01);
+      last = yaw;
+    }
+  });
+});

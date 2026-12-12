@@ -12,3 +12,8 @@ export const ESC_DEDUPE_MS = 100;
 export const LOCKED_CROUCH = 'ControlLeft';
 /** D-ARCH-019: the browser-safe crouch key, which still crouches while crouch sits on a Ctrl key and C is free. */
 export const SAFE_CROUCH = 'KeyC';
+/** A single mouse event is never allowed to turn the view by more than this many counts (browser spikes, D-INPUT hotfix). */
+export const MAX_MOUSE_COUNTS = 400;
+/** Right after a lock or a refocus, Chromium can report the cursor's jump to the centre as movement: the first events past this size are dropped. */
+export const LOCK_SETTLE_EVENTS = 3;
+export const LOCK_SETTLE_MAX_COUNTS = 150;
