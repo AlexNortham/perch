@@ -138,13 +138,16 @@ function deck(w: World, q: BoxPrim, seed: number): void {
   const g = M(w, q, 2);
   const alongX = hx >= hz;
   const len = alongX ? hx * 2 : hz * 2;
+  // Planks in relief near (mid band, top and ends only); from far the boards texture on the deck's top reads the same.
+  const g1 = M(w, q, 1);
   for (let t = -len / 2 + 0.2; t < len / 2; t += 0.4) {
-    g.paint({ mat: 'boards', tint: 0xe0d0b8 }, seed + Math.round(t * 5));
-    if (alongX) g.span(t - 0.185, t + 0.185, hy - 0.02, hy + 0.025, -hz - 0.03, hz + 0.03);
-    else g.span(-hx - 0.03, hx + 0.03, hy - 0.02, hy + 0.025, t - 0.185, t + 0.185);
+    g1.paint({ mat: 'boards', tint: 0xe0d0b8 }, seed + Math.round(t * 5));
+    if (alongX) g1.span(t - 0.185, t + 0.185, hy - 0.02, hy + 0.025, -hz - 0.03, hz + 0.03, 0, '-y');
+    else g1.span(-hx - 0.03, hx + 0.03, hy - 0.02, hy + 0.025, t - 0.185, t + 0.185, 0, '-y');
   }
+  g.paint({ mat: 'boards', tint: 0xe0d0b8 }, seed).box(0, hy - 0.03, 0, hx * 2 + 0.06, 0.02, hz * 2 + 0.06, 0, '-y');
   g.paint({ mat: 'timberDark' }, seed);
-  g.box(0, 0, 0, hx * 2 + 0.06, hy * 2 - 0.04, hz * 2 + 0.06);
+  g.box(0, 0, 0, hx * 2 + 0.06, hy * 2 - 0.04, hz * 2 + 0.06, 0, '+y');
 }
 
 /** Outdoor ramps: steps with stringers (timber) or cheek walls (stone); gentle ones get a paved or planked skin. */
@@ -166,7 +169,8 @@ function steps(w: World, q: RampPrim, seed: number): boolean {
     // Each tread's top crosses the ramp plane at its middle, so feet sink at most half a riser.
     const zc = -hz + run * (k + 0.5);
     const top = -hy + ((zc + hz) / (hz * 2)) * hy * 2 + rise / 2;
-    g.paint(wood ? { mat: 'boards', tint: 0xe0d0b8 } : { mat: 'ashlar', tint: 0xe8e0d0 }, seed + k).span(-hx + (wood ? 0.08 : 0), hx - (wood ? 0.08 : 0), -hy, top, zc - run / 2, zc + run / 2 + 0.03, 0.02);
+    // Nobody sees a tread's underside or its back (the next tread stands taller against it), save the top tread's.
+    g.paint(wood ? { mat: 'boards', tint: 0xe0d0b8 } : { mat: 'ashlar', tint: 0xe8e0d0 }, seed + k).span(-hx + (wood ? 0.08 : 0), hx - (wood ? 0.08 : 0), -hy, top, zc - run / 2, zc + run / 2 + 0.03, 0.02, k < n - 1 ? '-y+z' : '-y');
   }
   // Stringers or cheek walls up both sides.
   g.paint(wood ? { mat: 'timberDark' } : PAINTS['stone']!, seed);
@@ -231,17 +235,19 @@ function townWall(w: World, q: BoxPrim, seed: number): void {
     });
   }
   const gc = M(w, q, 2, 'cutout');
-  for (let t = -len / 2 + 2; t < len / 2; t += 4.2) {
-    for (let y = ground + 3.5; y < hy + 8; y += 3.4) {
+  for (let t = -len / 2 + 2; t < len / 2; t += 4.8) {
+    for (let y = ground + 3.5; y < hy + 8; y += 3.8) {
       const k = Math.round(t * 7 + y * 3);
       if (y < ground + 8 && hash2(seed, k) < 0.45) continue;
       const c = at(t + (hash2(seed, k + 1) - 0.5) * 3, y + (hash2(seed, k + 2) - 0.5) * 2, 0.6 + hash2(seed, k + 3) * 1.4);
-      clump(gc, c.x, c.y, c.z, 2.4 + hash2(seed, k + 4) * 1.6, seed + k, y > hy ? undefined : 0x5a7a50);
+      clump(gc, c.x, c.y, c.z, 2.7 + hash2(seed, k + 4) * 1.6, seed + k, y > hy ? undefined : 0x5a7a50);
     }
   }
+  // Shrubs banking the foot: seen from the lanes near by, so the mid band.
+  const gf = M(w, q, 1, 'cutout');
   for (let t = -len / 2 + 1; t < len / 2; t += 2.2) {
     const k = Math.round(t * 11);
     const c = at(t, ground + 0.5, 0.5 + hash2(seed, k) * 0.4);
-    clump(gc, c.x, c.y, c.z, 0.7 + hash2(seed, k + 1) * 0.4, seed + k, 0x5f7f52);
+    clump(gf, c.x, c.y, c.z, 0.7 + hash2(seed, k + 1) * 0.4, seed + k, 0x5f7f52);
   }
 }

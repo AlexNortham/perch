@@ -18,14 +18,19 @@ const TWIG_SIDES = 3;
 
 /**
  * A woven nest bowl centred at (x, y, z) local (y = bottom), outer radius r, depth h: a lathed bowl with a thick
- * rolled rim, straggling twigs past the rim, and `eggs` eggs (0–3) with a few down feathers inside.
+ * rolled rim, straggling twigs past the rim, and `eggs` eggs (0–3) with a few down feathers inside. The twigs, eggs
+ * and down go to `fine` (same frame as `g`): a nearer band than the bowl when the bowl is seen from far (§11.4).
  */
-export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: number, seed: number, eggs = 0, twigs = 14): void {
-  g.at(x, y, z, hash2(seed, 1) * Math.PI, () => {
+export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: number, seed: number, eggs = 0, twigs = 14, fine: Mesher = g): void {
+  const yaw = hash2(seed, 1) * Math.PI;
+  g.at(x, y, z, yaw, () => {
     g.paint(TWIG, seed).lathe([
       [r * 0.35, 0], [r * 0.75, h * 0.18], [r * 0.95, h * 0.5], [r * 1.02, h * 0.82], [r * 0.95, h], [r * 0.82, h * 1.02],
       [r * 0.66, h * 0.75], [r * 0.4, h * 0.42], [0.001, h * 0.38],
     ], r < SMALL_NEST ? SMALL_NEST_SIDES : NEST_SIDES);
+  });
+  fine.at(x, y, z, yaw, () => {
+    fine.paint(TWIG, seed);
     // Straggling twigs: leaning outward and up past the rim, thin and bent once.
     for (let i = 0; i < twigs; i++) {
       const a = (i / twigs) * Math.PI * 2 + hash2(seed, i + 3) * 0.6;
@@ -36,13 +41,13 @@ export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: n
       const out = new Vector3(Math.cos(a + (hash2(seed, i + 160) - 0.5)), lean, Math.sin(a + (hash2(seed, i + 160) - 0.5))).normalize();
       const p1 = p0.clone().addScaledVector(out, len * 0.55);
       const p2 = p1.clone().addScaledVector(out, len * 0.45).add(new Vector3(0, -len * 0.12, 0));
-      g.tube([p0, p1, p2], [r * 0.035, r * 0.025, r * 0.01], TWIG_SIDES);
+      fine.tube([p0, p1, p2], [r * 0.035, r * 0.025, r * 0.01], TWIG_SIDES);
     }
     for (let e = 0; e < eggs; e++) {
       const a = e * 2.1 + hash2(seed, 200) * 3;
       const er = Math.min(0.14, r * 0.12);
-      g.paint(e % 2 ? EGG_CREAM : EGG_BLUE, seed + e).within(eggFrame(Math.cos(a) * r * 0.22, h * 0.42, Math.sin(a) * r * 0.22, a), () => {
-        g.lathe(eggProfile(er), 8);
+      fine.paint(e % 2 ? EGG_CREAM : EGG_BLUE, seed + e).within(eggFrame(Math.cos(a) * r * 0.22, h * 0.42, Math.sin(a) * r * 0.22, a), () => {
+        fine.lathe(eggProfile(er), 8);
       });
     }
     if (eggs > 0) {
@@ -50,7 +55,7 @@ export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: n
       for (let f = 0; f < 3; f++) {
         const a = f * 2.4 + hash2(seed, 300);
         const c = new Vector3(Math.cos(a) * r * 0.85, h * 0.95, Math.sin(a) * r * 0.85);
-        g.paint(FEATHER, seed + f).card2(c, new Vector3(0.06, 0, 0.03), new Vector3(0.02, 0.1, -0.05));
+        fine.paint(FEATHER, seed + f).card2(c, new Vector3(0.06, 0, 0.03), new Vector3(0.02, 0.1, -0.05));
       }
     }
   });

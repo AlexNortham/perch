@@ -3846,3 +3846,59 @@ from the first frame), all scenes, match and play pass. `npx vitest run src/clie
 **Left for the art round:** the Roc's folded wings (they should lie against the flank) and a body pass; the Ember's fall
 (needs `claimableAt` in the view, a contract request); the badger's stripe edges; chips falling from structures on heavy
 hits (W7). The world's bakes add about 1 MB of base64 to the bundle.
+### W10 · Environment Artist · WP-C2 lane dressing (gap-audit-2 gap 4, art half) · 12/12/2026
+**Branch:** `worktree-agent-a347043346bfb584a`, built on WP-C1 (`integrate/w5` 5ee09f7), with Rendering's eb50737 merged.
+**Done:**
+- **Budget under the 560k guard.** The guard was not raised. Changes:
+  - Ivy leaves, nest twigs, eggs and down are in the mid band. They are sub-pixel past 70 m.
+  - Deck planks are mid-band relief over a boards top.
+  - Stair treads and roof courses drop faces nobody sees.
+  - Interior furniture is near-band.
+  - The forest edge is a little sparser and larger.
+  - Riverbank camera: 590k → 489k before dressing.
+- **Lane dressing** (`data/lanes.ts`, from `MapData` only):
+  - Feather bunting is strung between facing lane fronts every ~24 m, 5.6 m over the lane. It sits under the Updraft
+    riders and clear of bridges and stations, with birds on the lines.
+  - A big woven feeder hangs from each line's middle: every line on Hedgerow, every other line elsewhere.
+  - Bridges over lanes (the W8 bridges included) get joists, bearers, lanterns, hanging baskets, and bunting and
+    birds on the rails.
+  - Lane-front parapets and ridges carry rows of birds.
+  - Hedgerow statements: a 7.5–9 m perch mast stands on every flat lane front's lane corner. Each has a nest platform,
+    two big birds and a pennant, and the masts stand over the steep roofs as a skyline. Elsewhere about one front in
+    three gets a mast. Giant ridge nests stand where no nest crown does.
+  - Street birds: cap raised from 260 to 340.
+- **Load:**
+  - The worker posts the covered prims first, so the blockout builds in slices while the worker packs the geometry.
+  - Longest main-thread block: 180–190 ms, at the first screen (Rendering's). No block over 100 ms in the environment
+    job.
+  - World ready at 10.5 s on the dev server.
+**Budgets** (Medium, perf-test cameras): lane 318k, Hedgerow street 521k, Riverbank 499k, Pinewood 330k (guard
+560k). Generation 1.2–1.3 s cold, of which lanes take 40 ms.
+**Scores (0–4, my read; forms and density only, since WP-E moves the light to blue hour):**
+
+| Area | Score | Note |
+|---|---|---|
+| Hedgerow | 3.5 | Bunting, a slung feeder at eye level every ~24 m, the mast skyline, dressed bridges |
+| Riverbank | 3 | Market-street bunting, the dressed z ±96 bridge; the riverside block's lane face is still plain |
+| Pinewood | 2.5 | Fronts face open ground or trees, so no bunting pairs; little street bird life beyond the rope walkway |
+| Bridges | 3 | Joists, lanterns, baskets, rail bunting and birds |
+| Map edge, jungle, interiors | 3 | Unchanged apart from the LOD trims |
+
+Overall about 3.1.
+
+**Shots:** `out/env/c2final/` (hedge-street, hedge-lanecam, river-street, river-bridge, pine-street, overview);
+before: `out/env/c2a/`.
+**Verified:** `npm run check -- --release` on 5933d70 (`integrate/w5` 4d88c8f merged), on a heavily loaded machine.
+- **Passed:** typecheck, lint, and test (1,526).
+- **Perf stopped the check.**
+  - My load-time test took 8.9 s against 6 s under load; it passes on rerun (6/6, spawn clearance included). A
+    quiet run takes 1.2–1.3 s.
+  - The sim objectives and world budgets fail in the same run; this branch changes no sim code.
+- **Remaining steps, run one by one:**
+  - skins: 22 passed. The run fails on `tests/rules/bot-shopping.slow.test.ts`, a 900 s hook timeout (sim bots,
+    not mine).
+  - sim seed 1: hash 031807f6d33e707e.
+  - e2e (2 workers): 82 passed, 1 failed, 30 did not run. All three draw budgets pass from the first frame. The
+    failure is `m2.spec.ts:111`: passive Seeds stay at 600 while the upgrade key is held. That is sim or app
+    behaviour; this branch changes only `environment/**` and the render hook.
+**Next:** Pinewood bunting anchored to lane-edge poles where no front faces another; the riverside block's lane face.
