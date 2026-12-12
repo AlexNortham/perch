@@ -69,7 +69,16 @@ export function heroSelectScreen(actions: AppActions, seed: number, mode: 'siege
     card.addEventListener('focus', show);
     if (implemented === true) {
       card.append(el('', 'em', undefined, 'Pick'));
-      card.addEventListener('click', () => actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) }));
+      card.addEventListener('click', () => {
+        // A loading card naming the bird covers the screen while the match builds.
+        const loading = el('pu-loading', 'div', card.closest<HTMLElement>('.pu-screen') ?? grid);
+        loading.setAttribute('role', 'status');
+        const face = el('pu-card-face big', 'div', loading);
+        face.append(portraitFace(id, 'dawn'));
+        el('', 'h2', loading, `Loading ${def.name}`);
+        el('', 'p', loading, ARCHETYPE_LABEL[def.archetype]);
+        actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) });
+      });
     } else {
       card.append(el('', 'em', undefined, 'Coming soon'));
       card.setAttribute('aria-disabled', 'true');
