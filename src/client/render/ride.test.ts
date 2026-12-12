@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, SimView } from '../../sim/core/contracts';
 import type { Frame } from '../app/contracts';
-import { RideOverlay } from './ride';
+import { HEROES } from '../../sim/heroes/registry';
+import { carryOf, RideOverlay } from './ride';
 
 const [W, H] = [1920, 1080];
 const hero = (speed: number, flags: number): EntityView =>
@@ -57,5 +58,28 @@ describe('Updraft ride overlay (G16)', () => {
     calls = 0;
     for (let f = 0; f < 60; f++) overlay.render(counting, frame(hero(5, 0)), W, H);
     expect(calls).toBeLessThan(60);
+  });
+});
+
+describe('carried momentum (W11)', () => {
+  it('draws weaker lines while the local bird runs well above its run speed on foot, with hysteresis', () => {
+    const run = HEROES.shrike.def.stats.moveSpeed ?? 0;
+    const overlay = new RideOverlay();
+    const mesh = (overlay as unknown as { mesh: InstancedMesh }).mesh;
+    expect(carryOf(frame(hero(run * 1.3, 0)), false)).toBe(true);
+    expect(carryOf(frame(hero(run * 1.2, 0)), false)).toBe(false);
+    expect(carryOf(frame(hero(run * 1.2, 0)), true)).toBe(true);
+    expect(carryOf(frame(hero(run * 1.05, 0)), true)).toBe(false);
+    let peak = 0;
+    const c = new Color();
+    for (let f = 0; f < 120; f++) {
+      overlay.render(gl, frame(hero(run * 1.6, 0)), W, H);
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getColorAt(i, c);
+        peak = Math.max(peak, c.r, c.g, c.b);
+      }
+    }
+    expect(mesh.count).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(0.25 * 0.6 + 1e-6);
   });
 });

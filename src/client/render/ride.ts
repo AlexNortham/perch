@@ -3,6 +3,8 @@
  * centre, drawn in screen space after the scene so they never become world-space slabs in front of the camera.
  * Every line stays outside the central 50 % of the screen, at most RIDE.width px wide, RIDE.length of the screen
  * height long and RIDE.alpha strong; boosting adds lines, speed and a warmer tint. The camera keeps its FOV kick.
+ * The same lines, at CARRY.level of a ride's strength, show the local bird carrying momentum on foot (W11): above
+ * MOVE_FX.carryStartFactor × its run speed, until it falls below carryEndFactor × (the sim's carryStart/carryEnd rule).
  */
 import {
   AdditiveBlending,
@@ -19,7 +21,11 @@ import {
 } from 'three';
 import type { WebGLRenderer } from 'three';
 import { ViewFlag } from '../../sim/core/contracts';
+import type { HeroId } from '../../sim/core/contracts';
+import { MOVE_FX } from '../../sim/data/movement';
+import { HEROES } from '../../sim/heroes/registry';
 import type { Frame } from '../app/contracts';
+import { CARRY } from '../vfx/constants';
 import { RIDE } from './constants';
 
 interface Streak {
@@ -39,6 +45,15 @@ export function rideOf(frame: Frame): { riding: boolean; boosting: boolean } {
   return { riding: true, boosting: Math.hypot(me.vel.x, me.vel.y, me.vel.z) > RIDE.boostSpeed };
 }
 
+/** Whether the local bird carries momentum on foot, with the sim's hysteresis (`was`: last frame's answer). */
+export function carryOf(frame: Frame, was: boolean): boolean {
+  const me = frame.curr.localHero === null ? undefined : frame.curr.entities.find((e) => e.id === frame.curr.localHero);
+  const def = me ? HEROES[me.type as HeroId]?.def : undefined;
+  if (!me || !def || (me.flags & (ViewFlag.Dead | ViewFlag.OnUpdraft | ViewFlag.Climbing)) !== 0) return false;
+  const speed = Math.hypot(me.vel.x, me.vel.z);
+  return speed > (def.stats.moveSpeed ?? Infinity) * (was ? MOVE_FX.carryEndFactor : MOVE_FX.carryStartFactor);
+}
+
 export class RideOverlay {
   private readonly scene = new Scene();
   private readonly camera = new OrthographicCamera(0, 1, 1, 0, -1, 1);
@@ -54,6 +69,7 @@ export class RideOverlay {
   private readonly tint = new Color();
   private ride = 0;
   private boost = 0;
+  private carrying = false;
   private seed: number = RIDE.seed;
 
   constructor() {
@@ -88,10 +104,11 @@ export class RideOverlay {
   /** Ease in and out, advance the lines, and draw over the frame already on the canvas. */
   render(gl: WebGLRenderer, frame: Frame, width: number, height: number): void {
     const { riding, boosting } = rideOf(frame);
-    const dt = Math.min(frame.dt, RIDE.maxDt);
-    const ease = (v: number, on: boolean): number => Math.min(1, Math.max(0, v + (on ? dt / RIDE.fadeIn : -dt / RIDE.fadeOut)));
-    this.ride = ease(this.ride, riding);
-    this.boost = ease(this.boost, riding && boosting);
+    this.carrying = carryOf(frame, this.carrying);
+    const dt = Math.min(Math.max(0, frame.dt), RIDE.maxDt);
+    const toward = (v: number, goal: number): number => (v < goal ? Math.min(goal, v + dt / RIDE.fadeIn) : Math.max(goal, v - dt / RIDE.fadeOut));
+    this.ride = toward(this.ride, riding ? 1 : this.carrying ? CARRY.level : 0);
+    this.boost = toward(this.boost, riding && boosting ? 1 : 0);
     if (this.ride <= 0) return;
     const n = Math.round(RIDE.count + (RIDE.max - RIDE.count) * this.boost);
     const [cx, cy] = [width / 2, height / 2];
