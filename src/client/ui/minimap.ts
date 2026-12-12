@@ -4,10 +4,13 @@
  */
 import { ViewFlag } from '../../sim/core/contracts';
 import type { LaneId, MapData, PlayerTeam, SimView } from '../../sim/core/contracts';
+import { makeLine, pointOnLine, segmentCount } from '../../sim/core/updrafts';
+import type { Line } from '../../sim/core/updrafts';
+import { UPDRAFT_CLAIM } from '../../sim/data/world';
 import { loadMap } from '../../sim/world/map';
 import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
-import { hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S } from './constants';
+import { hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
 import { el } from './dom';
 import { createGhosts, laneName, mapPoint, mapVisible, mapWorld, startLane } from './model';
 import type { PingMark } from './world';
@@ -42,6 +45,19 @@ export const timerFraction = (remainingTicks: number, totalTicks: number): numbe
 /** Entities worth a mark on the map: Nests are neutral clutter and stay off it (gap audit 2 #9). */
 export const mapMarks = (entities: SimView['entities']): SimView['entities'] => entities.filter((e) => !(e.kind === 'structure' && e.structure?.type === 'nest'));
 
+/** Each flock's runs of a cable's stretches (D-SYS-018) as arc ranges, for the map to draw how far each lane is pushed. */
+export function ownedRuns(owners: readonly (PlayerTeam | null)[], length: number): { team: PlayerTeam; from: number; to: number }[] {
+  const runs: { team: PlayerTeam; from: number; to: number }[] = [];
+  for (let k = 0; k < owners.length;) {
+    const team = owners[k] ?? null;
+    let j = k;
+    while (j + 1 < owners.length && owners[j + 1] === team) j++;
+    if (team) runs.push({ team, from: k * UPDRAFT_CLAIM.segmentM, to: Math.min(length, (j + 1) * UPDRAFT_CLAIM.segmentM) });
+    k = j + 1;
+  }
+  return runs;
+}
+
 export interface MapView {
   readonly canvas: HTMLCanvasElement;
   draw(view: SimView, pings: readonly PingMark[]): void;
@@ -54,6 +70,12 @@ const mapOf = (id: SimView['map']): MapData => {
   if (!m) maps.set(id, (m = loadMap(id)));
   return m;
 };
+const cables = new Map<string, Line[]>();
+const cablesOf = (m: MapData): Line[] => {
+  let c = cables.get(m.id);
+  if (!c) cables.set(m.id, (c = m.updrafts.map((u) => makeLine(u.points))));
+  return c;
+};
 
 /** `size` returns the current pixel size, so the big map can follow the window. */
 export function createMapView(parent: HTMLElement, cls: string, size: () => { width: number; height: number }, actions: AppActions): MapView {
@@ -62,6 +84,8 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
   const ctx = canvas.getContext('2d');
   let lastView: SimView | null = null;
   const waits = new Map<string, number>();
+  const cableP = { x: 0, y: 0, z: 0 };
+  const cableT = { x: 0, y: 0, z: 0 };
 
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0 && e.button !== 1) return;
@@ -129,6 +153,31 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
         stroke(hex(LANE_COLOURS[lane.id]), lane.id === glow ? 1 : MAP_STYLE.laneAlpha, width0);
       }
       ctx.globalAlpha = 1;
+      // Who owns each lane's cable (D-SYS-018): each flock's stretches down the lane's middle in its colour.
+      const lines = cablesOf(map);
+      view.objectives.updrafts?.forEach((owners, i) => {
+        const line = lines[i];
+        const lane = map.lanes.find((l) => l.id === map.updrafts[i]?.lane);
+        if (!line || !lane || owners.length !== segmentCount(line.length)) return;
+        ctx.lineWidth = Math.max(1, lane.halfWidth * 2 * (width / (b.max.x - b.min.x)) * MAP_STYLE.cableShare);
+        for (const run of ownedRuns(owners, line.length)) {
+          ctx.strokeStyle = TEAM_CSS[run.team];
+          ctx.beginPath();
+          pointOnLine(line, run.from, cableP, cableT);
+          const q0 = P(cableP);
+          ctx.moveTo(q0.x, q0.y);
+          line.points.forEach((p, j) => {
+            const c = line.cum[j] ?? 0;
+            if (c <= run.from || c >= run.to) return;
+            const q = P(p);
+            ctx.lineTo(q.x, q.y);
+          });
+          pointOnLine(line, run.to, cableP, cableT);
+          const q1 = P(cableP);
+          ctx.lineTo(q1.x, q1.y);
+          ctx.stroke();
+        }
+      });
       const dot = (p: { x: number; y: number; z: number }, r: number, fill: string, ring?: string, alpha = 1): void => {
         const q = P(p);
         ctx.globalAlpha = alpha;

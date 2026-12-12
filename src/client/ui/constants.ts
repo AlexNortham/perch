@@ -55,6 +55,8 @@ export const MAP_STYLE = {
   laneAlpha: 0.55,
   laneGlow: 5,
   laneGlowAlpha: 0.85,
+  /** Cable ownership (D-SYS-018) is drawn down the lane's middle at this share of its width. */
+  cableShare: 0.45,
   street: '#3a4150',
   block: '#151a22',
   camp: 2.4,
