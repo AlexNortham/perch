@@ -11,21 +11,29 @@ export const HIT_FLASH_CAPACITY = 16;
 export const MAX_TETHERS = 16;
 
 /**
- * Weapons (GDD §14.4, §14.7, style guide §10.7): a short bright core that flies from the muzzle to the hit with a dim
+ * Weapons (GDD §14.4, §14.7, D-DIR-018): a bright streak with a round head flies from the muzzle to the hit with a faint
  * trail behind it. Talon tracers are white-gold; enemy shots carry a red tint.
  */
 export const TRACER = {
   ally: 0xfff0b8,
   enemy: 0xff8a7a,
-  /** Core width: 0.03 m is about 3 px at 10 m at 1080p and the 90° view (§10.7: 2–4 px). */
-  width: 0.03,
-  coreLength: 2.2,
+  /** Core width: 0.045 m is about 4.3 px at 10 m at 1080p and the 90° view (D-DIR-018: 3–6 px near). */
+  width: 0.045,
+  /** The bright streak (D-DIR-018: 3–6 m); gun classes scale it within that. */
+  coreLength: 4.5,
+  /** The round head's radius in core widths. */
+  headScale: 1.6,
   /** The core is this much brighter than its colour (above the bloom threshold, so it glows). */
   coreGain: 2.4,
-  trailLength: 7,
-  trailDim: 0.3,
-  /** m/s; a 60 m shot is on screen for about a quarter second. */
-  speed: 260,
+  trailLength: 4,
+  trailDim: 0.22,
+  /**
+   * Nominal m/s of the head. The flight is then stretched or squeezed so the streak is on screen for minLife–maxLife
+   * whatever the range (D-DIR-018: 0.1–0.15 s): a 10 m shot slows to 145 m/s, a 60 m miss speeds up to 430 m/s.
+   */
+  speed: 300,
+  minLife: 0.1,
+  maxLife: 0.15,
   /** The core starts this far past the muzzle, so the first frame is not a wide bar beside the camera. */
   skip: 1.5,
   /** Length of a hitscan shot that hit nothing. */
@@ -33,6 +41,39 @@ export const TRACER = {
   /** Fledglings and structures: wider, in the team's light colour. */
   unitWidth: 0.04,
   structureWidth: 0.12,
+} as const;
+
+/**
+ * Gun classes (WP-I, gap audit 3 #3), read from a bird's WeaponDef by `gunClass`: three or more pellets is a shotgun,
+ * 8+ shots a second an automatic, 2.2 or fewer a marksman's rifle, the rest rifles and pistols.
+ */
+export type GunClass = 'rifle' | 'auto' | 'shotgun' | 'marksman';
+export const GUN_CLASS = { shotgunPellets: 3, autoRate: 8, marksmanRate: 2.2 } as const;
+/**
+ * Per class: the muzzle burst, the tracer's width and streak length as multiples of TRACER's (every streak stays 3–6 m
+ * and every core 3–6 px at 10 m), and the local bird's own muzzle flash scale (it sits 3 m from the camera).
+ */
+export const GUN = {
+  rifle: { muzzle: 'muzzleRifle', width: 1, length: 1 },
+  auto: { muzzle: 'muzzleAuto', width: 0.8, length: 0.8 },
+  shotgun: { muzzle: 'muzzleShotgun', width: 0.75, length: 0.7 },
+  marksman: { muzzle: 'muzzleMarksman', width: 1.3, length: 1.3 },
+} as const satisfies Record<GunClass, { muzzle: string; width: number; length: number }>;
+export const LOCAL_MUZZLE_SCALE = 0.6;
+
+/**
+ * Camera recoil per gun class (WP-I owns the timing; WP-L's recoil pose reads `recoverS`). Each shot kicks to full and
+ * the kick returns to rest within recoverS of the last shot, easing out (k²). The kick never turns the view, so the
+ * crosshair stays on the sim's aim ray (the app sends the camera's ray as the shot's sight): `lift` raises the camera
+ * and its target together (m), `push` moves it in along its own ray (m), `fov` narrows the view by that fraction, and
+ * `sway` shifts it sideways, alternating shot to shot (m).
+ */
+export const RECOIL = {
+  recoverS: 0.25,
+  rifle: { lift: 0.06, push: 0.14, fov: 0.02, sway: 0.01 },
+  auto: { lift: 0.03, push: 0.06, fov: 0.008, sway: 0.025 },
+  shotgun: { lift: 0.12, push: 0.3, fov: 0.045, sway: 0 },
+  marksman: { lift: 0.1, push: 0.26, fov: 0.035, sway: 0 },
 } as const;
 /** A unit or structure shot from further than this is drawn as a tracer, nearer as a melee swipe. */
 export const RANGED_DISTANCE = 5;
@@ -54,8 +95,11 @@ export const PROJECTILE = {
   coreEnemy: 0xffb0a0,
 } as const;
 
-/** A struck entity flashes white for a moment; at most maxRadius, so a structure never fills the view (§10.7). */
-export const HIT_FLASH = { life: 0.1, colour: 0xffffff, scale: 1.6, minRadius: 0.5, maxRadius: 1, lift: 0.9 } as const;
+/**
+ * A struck entity flashes white for a moment; at most maxRadius, so a structure never fills the view (§10.7). Small
+ * and short since gap audit 3: the impact's own flash and sparks carry the hit, this only says "that one".
+ */
+export const HIT_FLASH = { life: 0.08, colour: 0xffffff, scale: 0.9, minRadius: 0.3, maxRadius: 0.7, lift: 0.9 } as const;
 
 /** Seed pods (GDD §8.2): rise 0.6 s, ripe 1.4 s, then wither. */
 export const POD = {
@@ -120,6 +164,19 @@ export const SUMMON = {
   fill: 0.35,
 } as const;
 
+/** A held barrier: two thin pale bands about the bird, at the chest and the shoulders, pulsing slowly. */
+export const BARRIER = {
+  colour: 0xcfe8ff,
+  alpha: 0.55,
+  minRadius: 0.6,
+  radiusScale: 1.6,
+  bandHeight: 0.04,
+  chest: 0.9,
+  shoulders: 1.5,
+  pulseHz: 1.5,
+  pulseDepth: 0.25,
+} as const;
+
 export const TETHER = { width: 0.09, pulseHz: 6, pulseDepth: 0.4, ally: ALLY_TEAL, enemy: ENEMY_RED } as const;
 
 /** Status markers, from ViewFlag.Stunned/Silenced and the hero's StatusView ids. */
@@ -178,30 +235,66 @@ export interface Part {
   readonly tint?: boolean;
   readonly gravity?: number;
   readonly scatter?: number;
+  /** Streaks that trail behind the burst axis (the direction of travel) instead of flying out along it. */
+  readonly back?: boolean;
 }
 
 export const BURSTS = {
-  muzzle: [
-    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 0.05, life: 0.06, colour: 0xfff1c0 },
-    { shape: 'box', count: 3, speed: 5, spread: 0.3, s0: 0.05, s1: 0.01, len: 0.5, life: 0.07, colour: 0xffe08a },
+  /**
+   * Muzzle flashes by gun class (gap audit 3 #3): a hot core, a soft glow, a flare ring about the barrel and a star of
+   * short streaks, all gone within a tenth of a second; shotguns and marksman rifles also leave a puff of smoke.
+   */
+  muzzleRifle: [
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.14, s1: 0.04, life: 0.07, colour: 0xfff4d0 },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.3, s1: 0.18, life: 0.09, colour: 0x6a4818 },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.06, s1: 0.28, life: 0.07, colour: 0xffd27a },
+    { shape: 'box', count: 4, speed: 4, spread: 0.4, s0: 0.045, s1: 0.01, len: 0.42, life: 0.08, colour: 0xffe08a },
   ],
+  muzzleAuto: [
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.1, s1: 0.03, life: 0.05, colour: 0xfff4d0 },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.2, s1: 0.12, life: 0.06, colour: 0x5a3c14 },
+    { shape: 'box', count: 2, speed: 3, spread: 0.35, s0: 0.035, s1: 0.01, len: 0.3, life: 0.05, colour: 0xffe08a },
+  ],
+  muzzleShotgun: [
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.2, s1: 0.05, life: 0.08, colour: 0xfff4d0 },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.45, s1: 0.25, life: 0.1, colour: 0x7a4c14 },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.08, s1: 0.45, life: 0.08, colour: 0xffc860 },
+    { shape: 'box', count: 7, speed: 5, spread: 0.55, s0: 0.05, s1: 0.01, len: 0.5, life: 0.09, colour: 0xffd070 },
+    { shape: 'sphere', count: 2, speed: 1.2, spread: 0.4, s0: 0.12, s1: 0.42, life: 0.45, colour: 0x2e2c28, gravity: -0.6 },
+  ],
+  muzzleMarksman: [
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.18, s1: 0.04, life: 0.08, colour: 0xfff8e0 },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.4, s1: 0.22, life: 0.11, colour: 0x6a4818 },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.08, s1: 0.5, life: 0.1, colour: 0xffe0a0 },
+    { shape: 'box', count: 1, speed: 0, spread: 0, s0: 0.07, s1: 0.01, len: 1.2, life: 0.08, colour: 0xfff0c0 },
+    { shape: 'box', count: 4, speed: 5, spread: 0.6, s0: 0.04, s1: 0.01, len: 0.4, life: 0.08, colour: 0xffe08a },
+    { shape: 'sphere', count: 2, speed: 1, spread: 0.3, s0: 0.1, s1: 0.36, life: 0.4, colour: 0x2e2c28, gravity: -0.6 },
+  ],
+  /** Impacts: a hot pinpoint flash, sparks that streak and fall, and a puff of what was hit. */
   impactWorld: [
-    { shape: 'sphere', count: 5, speed: 5, spread: 0.6, s0: 0.07, s1: 0.01, life: 0.22, colour: 0xffe9b0, gravity: 12 },
-    { shape: 'sphere', count: 2, speed: 1.2, spread: 0.5, s0: 0.3, s1: 0.65, life: 0.3, colour: 0x6e6a58 },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.15, s1: 0.03, life: 0.06, colour: 0xfff2c8 },
+    { shape: 'box', count: 6, speed: 7, spread: 0.7, s0: 0.035, s1: 0.01, len: 0.22, life: 0.22, colour: 0xffd890, gravity: 14 },
+    { shape: 'sphere', count: 2, speed: 1, spread: 0.5, s0: 0.16, s1: 0.5, life: 0.35, colour: 0x5a5648 },
   ],
   impactBody: [
-    { shape: 'sphere', count: 6, speed: 4, spread: 0.8, s0: 0.09, s1: 0.01, life: 0.25, colour: 0xfff2e0, gravity: 8 },
-    { shape: 'sphere', count: 4, speed: 1.5, spread: 1, s0: 0.12, s1: 0.32, life: 0.5, colour: 0xa09680, gravity: 1.5 },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.2, s1: 0.04, life: 0.07, colour: 0xffffff },
+    { shape: 'box', count: 5, speed: 6, spread: 0.8, s0: 0.035, s1: 0.01, len: 0.2, life: 0.18, colour: 0xfff0d0, gravity: 10 },
+    { shape: 'sphere', count: 3, speed: 1.4, spread: 1, s0: 0.1, s1: 0.28, life: 0.4, colour: 0x8a8070, gravity: 1.5 },
   ],
   impactStructure: [
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.18, s1: 0.04, life: 0.06, colour: 0xfff2c8 },
     { shape: 'box', count: 5, speed: 6, spread: 0.9, s0: 0.08, s1: 0.04, len: 0.2, life: 0.4, colour: 0xc8b890, gravity: 14 },
-    { shape: 'sphere', count: 2, speed: 1, spread: 0.6, s0: 0.35, s1: 0.8, life: 0.4, colour: 0x6e6a58 },
+    { shape: 'sphere', count: 2, speed: 1, spread: 0.6, s0: 0.3, s1: 0.7, life: 0.4, colour: 0x6e6a58 },
   ],
-  /** The beak-shot flash (GDD §14.4): a small gold spark on the head, bigger and goldener than any body hit. */
+  /**
+   * The beak-shot flash (GDD §14.4), the crit read: a gold burst on the head with a double ring and a star of gold
+   * streaks, bigger and goldener than any body hit.
+   */
   beakFlash: [
-    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.7, s1: 0.1, life: 0.14, colour: 0xffd23a },
+    { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.55, s1: 0.08, life: 0.14, colour: 0xffd23a },
     { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.2, s1: 1.4, life: 0.2, colour: 0xffc21f },
-    { shape: 'box', count: 6, speed: 8, spread: 1, s0: 0.06, s1: 0.01, len: 0.5, life: 0.18, colour: 0xffe27a },
+    { shape: 'ring', count: 1, speed: 0, spread: 0, s0: 0.1, s1: 0.8, life: 0.14, colour: 0xfff0a0 },
+    { shape: 'box', count: 8, speed: 9, spread: 1, s0: 0.06, s1: 0.01, len: 0.55, life: 0.18, colour: 0xffe27a },
   ],
   podSecured: [
     { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.5, s1: 1.8, life: 0.25, colour: 0xffd75a },
@@ -253,7 +346,7 @@ export const BURSTS = {
   ],
   /** Axis = the direction of travel; the streak trails behind. */
   dash: [
-    { shape: 'box', count: 6, speed: 0, spread: 0.1, s0: 0.09, s1: 0.02, len: 2.6, life: 0.24, colour: 0xdff6ff, scatter: 0.55 },
+    { shape: 'box', count: 6, speed: 0, spread: 0.1, s0: 0.09, s1: 0.02, len: 2.6, life: 0.24, colour: 0xdff6ff, scatter: 0.55, back: true },
     { shape: 'sphere', count: 1, speed: 0, spread: 0, s0: 0.6, s1: 0.1, life: 0.12, colour: 0xbfe6ff },
   ],
   slideSpark: [{ shape: 'sphere', count: 2, speed: 3, spread: 0.7, s0: 0.07, s1: 0.01, life: 0.18, colour: 0xffd27a, gravity: 10 }],

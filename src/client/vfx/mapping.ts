@@ -2,16 +2,24 @@
  * Sim events → effect requests. Pure (no Three): it reads the world through `Lookup` and asks for effects through
  * `FxSink`, so the mapping is unit-tested without a GPU.
  */
-import type { EntityId, EntityView, PlayerTeam, SimEvent, Team, Vec3 } from '../../sim/core/contracts';
+import type { EntityId, EntityView, HeroId, PlayerTeam, SimEvent, Team, Vec3, WeaponDef } from '../../sim/core/contracts';
 import { ENEMY_RED, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
-import { CHEST, MAPPING_DRAW, RANGED_DISTANCE, RANGED_TYPES, TRACER } from './constants';
-import type { BurstKind } from './constants';
+import { CHEST, GUN, GUN_CLASS, LOCAL_MUZZLE_SCALE, MAPPING_DRAW, RANGED_DISTANCE, RANGED_TYPES, TRACER } from './constants';
+import type { BurstKind, GunClass, Part } from './constants';
+import { BEAM_LIFE } from './data/vocabulary';
+import { kitOf, signatureOf } from './signatures';
+import type { Spawn } from './signatures';
 
 export interface Lookup {
   /** The entity in the current view (events are facts of the step that produced it). */
   entity(id: EntityId): EntityView | undefined;
   /** Whether this shooter's gun is an instant ray (its tracer is drawn from the event) or fires projectiles. */
   hitscan(shooter: EntityId): boolean;
+  /**
+   * The shooter's gun class (muzzle flash, tracer size); 'rifle' for anything that is not a bird. Optional, like
+   * FxSink's parts and beam, so lookups and sinks written before gap audit 3 (tests/preview-aim) still fit.
+   */
+  gun?(shooter: EntityId): GunClass;
   /** The local hero's flock (Dawn when there is none). */
   readonly localTeam: PlayerTeam;
   /** The local hero, whose own ride effects are drawn in screen space by the renderer (G16). */
@@ -20,8 +28,12 @@ export interface Lookup {
 
 export interface FxSink {
   /** `axis` is the burst's direction or surface normal (null: up); `tint` replaces the colour of `tint` parts. */
-  burst(kind: BurstKind, pos: Vec3, axis: Vec3 | null, tint: number): void;
-  tracer(from: Vec3, to: Vec3, colour: number, width: number): void;
+  burst(kind: BurstKind, pos: Vec3, axis: Vec3 | null, tint: number, scale?: number): void;
+  /** A data-driven burst: ability signatures and kit impacts. */
+  parts?(parts: readonly Part[], pos: Vec3, axis: Vec3 | null, tint: number): void;
+  /** `length` is the bright streak's (TRACER.coreLength when absent). */
+  tracer(from: Vec3, to: Vec3, colour: number, width: number, length?: number): void;
+  beam?(from: Vec3, to: Vec3, colour: number, width: number, life: number): void;
   hitFlash(target: EntityId): void;
   tether(source: EntityId, target: EntityId, on: boolean): void;
 }
@@ -49,33 +61,60 @@ function normalised(dx: number, dy: number, dz: number): Vec3 {
 
 const isPlain = (via: string | undefined): boolean => via === undefined || via === 'weapon';
 
+/** A gun's class from its data (GUN_CLASS): pellets first, then fire rate. */
+export function gunClass(w: WeaponDef): GunClass {
+  if (w.pellets >= GUN_CLASS.shotgunPellets) return 'shotgun';
+  if (w.fireRate >= GUN_CLASS.autoRate) return 'auto';
+  if (w.fireRate <= GUN_CLASS.marksmanRate) return 'marksman';
+  return 'rifle';
+}
+
+/** A cast closer than this to the caster's feet (a self cast) aims along the caster's facing. */
+const SELF_REACH = 0.5;
+
+/** Spawn a signature's pieces about the caster and the event's point. */
+function spawn(list: readonly Spawn[], caster: EntityView, point: Vec3, sink: FxSink): void {
+  const chest = chestOf(caster);
+  const self = Math.hypot(point.x - caster.pos.x, point.z - caster.pos.z) < SELF_REACH;
+  const aim = self ? { x: Math.sin(caster.yaw), y: 0, z: Math.cos(caster.yaw) } : normalised(point.x - chest.x, point.y - chest.y, point.z - chest.z);
+  const target = { x: point.x, y: point.y + CHEST.hero, z: point.z };
+  for (const s of list) {
+    const pos = s.at === 'caster' ? chest : s.at === 'feet' ? caster.pos : s.at === 'point' ? point : target;
+    sink.parts?.(s.parts, pos, s.axis === 'up' ? UP : aim, WHITE);
+  }
+}
+
 export function mapEvents(events: readonly SimEvent[], lk: Lookup, sink: FxSink): void {
   for (const e of events) {
     switch (e.type) {
       case 'weapon.fired': {
-        sink.burst('muzzle', e.muzzle, e.dir, WHITE);
+        const gun = GUN[lk.gun?.(e.shooter) ?? 'rifle'];
+        sink.burst(gun.muzzle, e.muzzle, e.dir, WHITE, e.shooter === lk.localHero ? LOCAL_MUZZLE_SCALE : 1);
         if (!lk.hitscan(e.shooter)) break; // Projectile guns: the bullet itself is drawn from the view.
         // weapon.traces carries every pellet's true endpoint, misses included; the impact scan is the fallback.
         if (events.some((t) => t.type === 'weapon.traces' && t.shooter === e.shooter)) break;
         const shooter = lk.entity(e.shooter);
         const colour = shooter && shooter.team !== lk.localTeam ? TRACER.enemy : TRACER.ally;
+        const width = TRACER.width * gun.width;
+        const length = TRACER.coreLength * gun.length;
         let hits = 0;
         for (const i of events) {
           if (i.type !== 'projectile.impact' || i.owner !== e.shooter || !isPlain(i.via)) continue;
           if (i.target !== null && lk.entity(i.target)?.kind === 'pickup') continue; // bullets pass through pods
-          sink.tracer(e.muzzle, i.pos, colour, TRACER.width);
+          sink.tracer(e.muzzle, i.pos, colour, width, length);
           hits++;
         }
         if (hits === 0) {
           const far = { x: e.muzzle.x + e.dir.x * TRACER.missLength, y: e.muzzle.y + e.dir.y * TRACER.missLength, z: e.muzzle.z + e.dir.z * TRACER.missLength };
-          sink.tracer(e.muzzle, far, colour, TRACER.width);
+          sink.tracer(e.muzzle, far, colour, width, length);
         }
         break;
       }
       case 'weapon.traces': {
         const shooter = lk.entity(e.shooter);
         const colour = shooter && shooter.team !== lk.localTeam ? TRACER.enemy : TRACER.ally;
-        for (const end of e.ends) sink.tracer(e.muzzle, end, colour, TRACER.width);
+        const gun = GUN[lk.gun?.(e.shooter) ?? 'rifle'];
+        for (const end of e.ends) sink.tracer(e.muzzle, end, colour, TRACER.width * gun.width, TRACER.coreLength * gun.length);
         break;
       }
       case 'structure.attack': {
@@ -102,6 +141,13 @@ export function mapEvents(events: readonly SimEvent[], lk: Lookup, sink: FxSink)
         const target = e.target === null ? undefined : lk.entity(e.target);
         if (target?.kind === 'pickup') break; // pod.resolved draws the pod's end
         if (e.beakShot) sink.burst('beakFlash', e.pos, e.normal, WHITE);
+        // An ability's projectile lands in its bird's kit.
+        const owner = e.owner === null || e.via !== 'ability' ? undefined : lk.entity(e.owner);
+        const kit = owner?.kind === 'hero' ? kitOf(owner.type as HeroId) : undefined;
+        if (kit) {
+          for (const p of kit.impact) sink.parts?.(p.parts, e.pos, e.normal, WHITE);
+          break;
+        }
         sink.burst(!target ? 'impactWorld' : target.kind === 'structure' ? 'impactStructure' : 'impactBody', e.pos, e.normal, WHITE);
         break;
       }
@@ -177,6 +223,16 @@ export function mapEvents(events: readonly SimEvent[], lk: Lookup, sink: FxSink)
         break;
       case 'ability': {
         const caster = lk.entity(e.caster);
+        const sig = signatureOf(e.ability);
+        if (sig && caster) {
+          // Each ability's own signature (gap audit 3 #4): a wind-up at 'start', its form's read when it lands.
+          if (e.stage === 'start') spawn(sig.start, caster, e.point, sink);
+          else if (e.stage === 'land') {
+            spawn(sig.land, caster, e.point, sink);
+            if (sig.beam > 0) sink.beam?.(chestOf(caster), { x: e.point.x, y: e.point.y + CHEST.hero, z: e.point.z }, sig.glow, sig.beam, BEAM_LIFE);
+          }
+          break;
+        }
         const tint = caster ? teamTint(caster.team) : WHITE;
         if (e.stage === 'start' && caster) sink.burst('castFlash', chestOf(caster), UP, tint);
         else if (e.stage === 'land') sink.burst('abilityLand', e.point, UP, caster && caster.team !== lk.localTeam ? ENEMY_RED : tint);

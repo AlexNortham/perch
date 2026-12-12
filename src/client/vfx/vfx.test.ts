@@ -6,12 +6,13 @@ import { ViewFlag } from '../../sim/core/contracts';
 import type { Frame } from '../app/contracts';
 import { Bound } from './bound';
 import type { Source } from './bound';
-import { AREA, CAPACITY, HIT_FLASH, TRACER, TRANSIENT_CAPACITY } from './constants';
+import { AREA, CAPACITY, GUN, HIT_FLASH, TRACER, TRANSIENT_CAPACITY } from './constants';
+import { HEROES } from '../../sim/heroes/registry';
 import { ENEMY_RED } from '../app/palette';
 import type { BurstKind } from './constants';
 import { drawnByVfx } from '../app/drawn';
 import { createDraw, Transients } from './fx';
-import { mapEvents } from './mapping';
+import { gunClass, mapEvents } from './mapping';
 import type { FxSink, Lookup } from './mapping';
 
 const v = (x = 0, y = 0, z = 0): Vec3 => ({ x, y, z });
@@ -51,8 +52,8 @@ describe('event to effect mapping', () => {
 
   it('draws a muzzle flash and one tracer per hitscan impact, none for projectile guns', () => {
     const h = harness(world, [1]);
-    expect(h.run([fired(1), impact(1, 2), impact(1, null)])).toEqual(['burst:muzzle', 'tracer', 'tracer', 'burst:impactBody', 'burst:impactWorld']);
-    expect(h.run([fired(2), impact(2, null)])).toEqual(['burst:muzzle', 'burst:impactWorld']);
+    expect(h.run([fired(1), impact(1, 2), impact(1, null)])).toEqual(['burst:muzzleRifle', 'tracer', 'tracer', 'burst:impactBody', 'burst:impactWorld']);
+    expect(h.run([fired(2), impact(2, null)])).toEqual(['burst:muzzleRifle', 'burst:impactWorld']);
   });
 
   it('draws a tracer to full range when a hitscan shot hits nothing, and passes through pods', () => {
@@ -60,13 +61,13 @@ describe('event to effect mapping', () => {
     h.run([fired(1)]);
     const miss = h.log.find((l) => l.kind === 'tracer')?.detail as { to: Vec3 };
     expect(miss.to.z).toBeCloseTo(TRACER.missLength);
-    expect(h.run([fired(1), impact(1, 4)])).toEqual(['burst:muzzle', 'tracer']);
+    expect(h.run([fired(1), impact(1, 4)])).toEqual(['burst:muzzleRifle', 'tracer']);
   });
 
   it('draws one straight tracer per weapon.traces end from the real muzzle, hits and misses, instead of the impact scan', () => {
     const h = harness(world, [1]);
     const traces: SimEvent = { type: 'weapon.traces', shooter: 1, muzzle: v(0, 1, 0), ends: [v(0.5, 1, 8), v(1, 1, 60), v(-1, 1, 60)] };
-    expect(h.run([fired(1), traces, impact(1, null)])).toEqual(['burst:muzzle', 'tracer', 'tracer', 'tracer', 'burst:impactWorld']);
+    expect(h.run([fired(1), traces, impact(1, null)])).toEqual(['burst:muzzleRifle', 'tracer', 'tracer', 'tracer', 'burst:impactWorld']);
     expect((h.log[1]?.detail as { from: Vec3; to: Vec3 }).from).toEqual(v(0, 1, 0));
     expect((h.log[1]?.detail as { to: Vec3 }).to.z).toBe(8);
   });
@@ -126,6 +127,37 @@ describe('event to effect mapping', () => {
     expect(h.run([{ type: 'tether', source: 1, target: 2, ability: null, stage: 'start' }, { type: 'tether', source: 1, target: 2, ability: null, stage: 'end' }])).toEqual(['tether', 'untether']);
   });
 
+  it('reads each bird\'s gun class from its weapon data', () => {
+    expect(gunClass(HEROES.albatross.def.weapon)).toBe('shotgun');
+    expect(gunClass(HEROES.kiwi.def.weapon)).toBe('shotgun');
+    expect(gunClass(HEROES.starling.def.weapon)).toBe('rifle');
+    expect(gunClass(HEROES.woodpecker.def.weapon)).toBe('auto');
+    expect(gunClass(HEROES.swift.def.weapon)).toBe('auto');
+    expect(gunClass(HEROES.owl.def.weapon)).toBe('marksman');
+    expect(gunClass(HEROES.frigatebird.def.weapon)).toBe('marksman');
+    expect(gunClass(HEROES.hornbill.def.weapon)).toBe('rifle');
+  });
+
+  it('gives each gun class its own muzzle flash and tracer size, and the local bird a smaller flash', () => {
+    const shots: { kind: string; scale: number | undefined; width?: number; length?: number }[] = [];
+    const lookup: Lookup = {
+      entity: (id) => world.find((e) => e.id === id), hitscan: () => true, localTeam: 'dawn', localHero: 1,
+      gun: (id) => (id === 1 ? 'rifle' : 'shotgun'),
+    };
+    const sink: FxSink = {
+      burst: (kind, _pos, _axis, _tint, scale) => shots.push({ kind, scale }),
+      tracer: (_f, _t, _c, width, length) => shots.push({ kind: 'tracer', scale: undefined, width, ...(length !== undefined && { length }) }),
+      hitFlash: () => undefined,
+      tether: () => undefined,
+    };
+    mapEvents([fired(1), fired(2)], lookup, sink);
+    expect(shots.map((x) => x.kind)).toEqual(['muzzleRifle', 'tracer', 'muzzleShotgun', 'tracer']);
+    expect(shots[0]?.scale).toBeLessThan(1);
+    expect(shots[2]?.scale).toBe(1);
+    expect(shots[3]?.width).toBeCloseTo(TRACER.width * GUN.shotgun.width);
+    expect(shots[3]?.length).toBeCloseTo(TRACER.coreLength * GUN.shotgun.length);
+  });
+
   it('ignores events about entities it cannot find', () => {
     expect(harness([]).run([{ type: 'movement', hero: 99, action: 'dash' }, { type: 'melee', attacker: 99, heavy: false, target: null, parried: false }])).toEqual([]);
   });
@@ -179,7 +211,7 @@ describe('bound visuals', () => {
     return { prev: view, curr: view, alpha: 1, dt: 1 / 60 };
   };
   const source = (entities: EntityView[]): Source => ({
-    entity: (id) => entities.find((e) => e.id === id), entities, statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+    entity: (id) => entities.find((e) => e.id === id), entities, statusBits: new Map(), barriers: new Set(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
   });
   const drawn = (entities: EntityView[]): number => {
     const draw = createDraw(new Group());
@@ -223,20 +255,64 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
     return out;
   };
 
-  it('draws a gun tracer as a core of 2–4 px at 10 m that flies to the target with a dimmer trail', () => {
-    const px = TRACER.width * pxPerMetreAt(10);
-    expect(px).toBeGreaterThanOrEqual(2);
-    expect(px).toBeLessThanOrEqual(4);
+  it('draws every gun class tracer as a 3–6 px core at 10 m, a 3–6 m streak with a round head (D-DIR-018)', () => {
+    for (const gun of Object.values(GUN)) {
+      const width = TRACER.width * gun.width;
+      const length = TRACER.coreLength * gun.length;
+      expect(width * pxPerMetreAt(10)).toBeGreaterThanOrEqual(3);
+      expect(width * pxPerMetreAt(10)).toBeLessThanOrEqual(6);
+      expect(length).toBeGreaterThanOrEqual(3);
+      expect(length).toBeLessThanOrEqual(6);
+      const fx = new Transients();
+      const draw = createDraw(new Group());
+      fx.tracer(v(), v(0, 0, 40), TRACER.ally, width, length);
+      fx.update(0.06, draw);
+      const [core, trail] = instances(draw.layers.box);
+      // Mid-flight: a streak of its own length, not a beam from the muzzle to the target, with a dimmer trail behind.
+      expect(core?.scale.z).toBeCloseTo(length, 5);
+      expect(core?.scale.x).toBeCloseTo(width, 6);
+      expect(trail?.colour ?? 0).toBeLessThan(core?.colour ?? 0);
+      const [head] = instances(draw.layers.sphere);
+      expect(head?.scale.x ?? 0).toBeGreaterThan(width / 2);
+    }
+  });
+
+  it('keeps every shot on screen 0.1–0.15 s whatever its range', () => {
+    for (const range of [4, 10, 25, 60]) {
+      const fx = new Transients();
+      const draw = createDraw(new Group());
+      fx.tracer(v(), v(0, 0, range), TRACER.ally, TRACER.width);
+      let shown = 0;
+      for (let t = 0; t < 0.3; t += 1 / 240) {
+        for (const l of Object.values(draw.layers)) l.reset();
+        fx.update(1 / 240, draw);
+        if (draw.layers.box.n > 0) shown += 1 / 240;
+      }
+      expect(shown, `${range} m`).toBeGreaterThanOrEqual(TRACER.minLife - 0.02);
+      expect(shown, `${range} m`).toBeLessThanOrEqual(TRACER.maxLife + 1e-9);
+    }
+  });
+
+  it('shows a tracer in at least 6 of the frames a 10-fps capture takes of a 10-shot burst', () => {
     const fx = new Transients();
     const draw = createDraw(new Group());
-    fx.tracer(v(), v(0, 0, 40), TRACER.ally, TRACER.width);
-    draw.layers.box.reset();
-    fx.update(0.05, draw);
-    const [core, trail] = instances(draw.layers.box);
-    // 13 m out after 50 ms: a short core, not a beam from the muzzle to the target.
-    expect(core?.scale.z).toBeCloseTo(TRACER.coreLength, 5);
-    expect(core?.scale.x).toBeCloseTo(TRACER.width, 6);
-    expect(trail?.colour ?? 0).toBeLessThan(core?.colour ?? 0);
+    const period = 1 / HEROES.hornbill.def.weapon.fireRate;
+    const step = 1 / 120;
+    let frames = 0;
+    let next = 0;
+    let fired = 0;
+    for (let t = 0; t < 10 * period; t += step) {
+      if (t >= next && fired < 10) {
+        fx.tracer(v(), v(0, 0, 20), TRACER.ally, TRACER.width);
+        fired++;
+        next += period;
+      }
+      for (const l of Object.values(draw.layers)) l.reset();
+      fx.update(step, draw);
+      // A 10-fps capture: one sample every tenth of a second.
+      if (Math.floor((t + step) * 10) !== Math.floor(t * 10) && draw.layers.box.n > 0) frames++;
+    }
+    expect(frames).toBeGreaterThanOrEqual(6);
   });
 
   it('flashes a struck structure with a small spark, not a white bubble its own size', () => {
@@ -245,7 +321,7 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
     const hawk = { ...ent(7, 'structure', 'hawk', 'dusk'), radius: 5 };
     bound.hitFlash(hawk.id);
     bound.frame({ prev: { entities: [hawk], seconds: 1 }, curr: { entities: [hawk], seconds: 1 }, alpha: 1, dt: 1 / 60 } as unknown as Frame, {
-      entity: () => hawk, entities: [hawk], statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+      entity: () => hawk, entities: [hawk], statusBits: new Map(), barriers: new Set(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
     });
     const spheres = instances(draw.layers.sphere);
     expect(spheres.length).toBe(1);
@@ -256,7 +332,7 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
     const draw = createDraw(new Group());
     const e = { ...ent(3, 'area', 'sphere', 'dawn'), radius: 35 };
     new Bound(draw, new Transients()).frame({ prev: { entities: [e], seconds: 1 }, curr: { entities: [e], seconds: 1 }, alpha: 1, dt: 1 / 60 } as unknown as Frame, {
-      entity: () => e, entities: [e], statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+      entity: () => e, entities: [e], statusBits: new Map(), barriers: new Set(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
     });
     expect(draw.layers.cylinder.n).toBe(0);
     expect(draw.layers.band.n).toBe(1);
@@ -269,7 +345,7 @@ describe('effect readability (G16, G17, style guide §10.7)', () => {
       const draw = createDraw(new Group());
       const e = ent(3, 'area', shape, 'dusk');
       new Bound(draw, new Transients()).frame({ prev: { entities: [e], seconds: 1 }, curr: { entities: [e], seconds: 1 }, alpha: 1, dt: 1 / 60 } as unknown as Frame, {
-        entity: () => e, entities: [e], statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+        entity: () => e, entities: [e], statusBits: new Map(), barriers: new Set(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
       });
       const all = Object.values(draw.layers).flatMap(instances);
       expect(all.length).toBeGreaterThan(0);
