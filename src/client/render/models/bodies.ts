@@ -1337,7 +1337,7 @@ export function swanBody(plan: BodyPlan): Body {
   const hc = a.head;
   const hr = a.hr;
   return {
-    tris: [2500, 760, 210, 90], cell: 0.009,
+    tris: [2500, 760, 210, 136], cell: 0.009,
     ops: [
       // The raised wings (the hero shape): a broad feathered lobe each side, growing up and out from the back and
       // leaning back over it, faces turned to the rear, so the two draw a heart round the neck from behind or in front.
