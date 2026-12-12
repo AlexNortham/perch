@@ -921,6 +921,7 @@ export const BODIES = {
   puffin: puffinBody,
   secretarybird: secretarybirdBody,
   starling: starlingBody,
+  swan: swanBody,
 } as const satisfies Record<string, (plan: BodyPlan) => Body>;
 
 /** A bird's baked skin at a level of detail, painted with its region styles. */
@@ -1303,6 +1304,59 @@ export function cockatooBody(plan: BodyPlan): Body {
       // Markings: the bare pale skin round each eye, and a pale sulphur wash over the ear coverts.
       ...pair(ell(at(hc, hr, [0.76, 0.12, 0.68]), mulS([0.3, 0.3, 0.28], hr), 'head', 'ring', { mark: true, soft: 0.004 })),
       ...pair(ell(at(hc, hr, [0.78, -0.25, 0.05]), mulS([0.3, 0.32, 0.42], hr), 'head', 'ear', { mark: true, soft: 0.02 })),
+    ],
+  };
+}
+
+// =================================================================================================================
+// Swan: a smooth white teardrop carried level and low on short legs, its full breast forward under the neck and the
+// body tapering back to a raised tail; a long S-neck rising from the breast, swinging forward, back and forward again
+// into a small head; a black face from the eye to the bill, and the black knob at the bill's base.
+
+export function swanAnchors(plan: BodyPlan): Anchors {
+  const s = plan.height / 2.0;
+  const R = plan.radius;
+  return {
+    s, wing: [R * 0.62, 1.0 * s, 0.06 * s], hip: [R * 0.32, plan.height * 0.15, -0.08 * s], tail: [0, 0.72 * s, -0.78 * s],
+    legLen: plan.height * 0.15, legThick: 0.035 * s,
+    head: [-plan.head.centre.right, plan.head.centre.up, plan.head.centre.forward], hr: plan.head.radius,
+  };
+}
+
+export const SWAN_HEAD: HeadShape = {
+  skull: [1.06, 1.06, 1.3], skullAt: [0, 0.02, -0.1], face: [0.6, 0.52, 1.0], faceAt: [0, -0.12, 0.66],
+  cheek: [0.46, 0.44, 0.55], cheekAt: [0.46, -0.3, 0.3], brow: [0.42, 0.15, 0.42], browAt: [0.46, 0.36, 0.46], browTilt: 0.15,
+  nape: [0.78, 0.72, 0.7], napeAt: [0, -0.5, -0.5], throat: [0.56, 0.48, 0.6], throatAt: [0, -0.7, 0.18],
+  eye: [0.64, 0.12, 0.62], socket: 0.2, bill: [0, -0.16, 1.4], billW: 0.34, billH: 0.3,
+};
+
+export function swanBody(plan: BodyPlan): Body {
+  const a = swanAnchors(plan);
+  const s = a.s;
+  const hc = a.head;
+  const hr = a.hr;
+  return {
+    tris: [2500, 760, 210, 90], cell: 0.009,
+    ops: [
+      // The raised wings (the hero shape): a broad feathered lobe each side, growing up and out from the back and
+      // leaning back over it, faces turned to the rear, so the two draw a heart round the neck from behind or in front.
+      ...pair(ell([0.27 * s, 1.28 * s, -0.34 * s], [0.075 * s, 0.33 * s, 0.27 * s], 'body', 'busk', { rot: [0.3, 0.9, -0.28], k: 0.07, flow: [0, -1, -0.4] })),
+      ...pair(ell([0.2 * s, 1.02 * s, -0.38 * s], [0.1 * s, 0.16 * s, 0.3 * s], 'body', 'busk', { rot: [0, 0.6, -0.4], k: 0.08, flow: [0, -1, -0.4] })),
+      // The teardrop: broad and full at the breast, carried level, tapering back to the tail.
+      ell([0, 0.66 * s, -0.22 * s], [0.34 * s, 0.32 * s, 0.56 * s], 'body', 'back', { rot: [-0.08, 0, 0], k: 0.06 }),
+      ...pair(ell([0.11 * s, 0.7 * s, 0.14 * s], [0.2 * s, 0.26 * s, 0.24 * s], 'body', 'breast', { k: 0.08, rot: [-0.25, 0.25, 0] })),
+      ell([0, 0.68 * s, 0.26 * s], [0.09 * s, 0.24 * s, 0.13 * s], 'body', 'breast', { k: 0.06, rot: [-0.3, 0, 0] }),
+      ell([0, 0.48 * s, -0.12 * s], [0.28 * s, 0.17 * s, 0.42 * s], 'body', 'belly', { k: 0.09 }),
+      ell([0, 0.9 * s, -0.24 * s], [0.25 * s, 0.1 * s, 0.4 * s], 'body', 'mantle', { k: 0.08, rot: [-0.05, 0, 0] }),
+      cone([0, 0.74 * s, -0.66 * s], [0, 0.78 * s, -0.86 * s], 0.15 * s, 0.06 * s, 'tail', 'coverts', { k: 0.07, boneSoft: 0.06 }),
+      ...shoulders(a, { scapular: [0.16 * s, 0.92 * s, -0.1 * s], scapularR: [0.12 * s, 0.09 * s, 0.24 * s], root: 0.075 * s, inset: 0.08 }),
+      ...thighs(a, { r: 0.08 * s, rKnee: 0.05 * s, reach: 0.45, root: [0.12 * s, 0.42 * s, -0.08 * s] }),
+      // The S-neck: forward off the breast, back under the middle, forward again under the head.
+      ...neck([[0, 0.8 * s, 0.26 * s], [0, 1.0 * s, 0.4 * s], [0, 1.2 * s, 0.37 * s], [0, 1.42 * s, 0.14 * s], [0, 1.6 * s, -0.08 * s], [0, 1.75 * s, -0.09 * s], [0, hc[1] - 0.06 * s, -0.04 * s]], [0.15 * s, 0.1 * s, 0.085 * s, 0.078 * s, 0.078 * s, 0.08 * s, 0.085 * s], 'neck', 0.72),
+      ...head(hc, hr, SWAN_HEAD),
+      // The black knob at the base of the bill, and the black face between the eye and the bill.
+      ell(at(hc, hr, [0, 0.16, 1.36]), mulS([0.26, 0.3, 0.3], hr), 'head', 'knob', { k: 0.05 * hr }),
+      ell(at(hc, hr, [0, -0.06, 1.12]), mulS([0.5, 0.3, 0.32], hr), 'head', 'lores', { mark: true, soft: 0.005 }),
     ],
   };
 }
