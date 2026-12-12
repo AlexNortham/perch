@@ -150,7 +150,8 @@ every tick's hash must match (D-ARCH-021). The rules:
 ## 5. The sim/client boundary
 
 - The client imports from `src/sim` only: `createSim` and the roster helpers (src/sim/index.ts), contract types,
-  the pure helpers `core/aim.ts`, `core/math.ts`, `core/vision.ts`, `core/dmath.ts`, the hero registry (for body
+  the pure helpers `core/aim.ts`, `core/math.ts`, `core/vision.ts`, `core/dmath.ts`, `core/updrafts.ts` (cable arcs and
+  stretches, with `UPDRAFT_CLAIM` from `data/world.ts`, D-SYS-018), the hero registry (for body
   plans and names), `world/map` (`loadMap`: collision, anchors and, from Stage 4, `MapData.dressing` for the
   environment art, D-ARCH-028) and, from Stage 4, `data/builds.ts` (recommended builds
   for the shop, INTERFACES §14.1). Never `sim.ctx`, never a system module.
