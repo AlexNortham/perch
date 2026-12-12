@@ -151,9 +151,9 @@ describe('economy (GDD §8.2)', () => {
     expect(sb.eventsOf('pod.resolved')).toHaveLength(0);
   });
 
-  it('passive income pays every hero passivePerSecond Seeds a second from 0:30', async () => {
+  it('passive income pays every hero passivePerSecond Seeds a second from passiveFromS', async () => {
     const sb = await createSandbox({ heroes: [{ hero: 'shrike', team: 'dawn' }, { hero: 'albatross', team: 'dusk' }], options: { startSeeds: 0 } });
-    sb.step(30 * 60 - 1);
+    sb.step(ECONOMY.passiveFromS * 60 - 1);
     expect(sb.hero(sb.heroes[0] as EntityId).progress.seeds).toBe(0);
     sb.step(10 * 60);
     expect(sb.hero(sb.heroes[0] as EntityId).progress.seeds).toBe(10 * ECONOMY.passivePerSecond);

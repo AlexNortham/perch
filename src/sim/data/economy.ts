@@ -17,10 +17,10 @@ export const ECONOMY = {
   secondsPerMinute: 60,
   /**
    * Level L needs baseCost × (L − 1) + costGrowth × (L − 1) × (L − 2) earned Seeds (D-BAL-007: about levels 3, 13, 19,
-   * 28 and 33 at the reference's 3:00 to 30:00 net worth). AP comes with every level up to `apUntil` (one, two on each
+   * 27 and 32 at the reference's 3:00 to 30:00 net worth). AP comes with every level up to `apUntil` (one, two on each
    * tenth), so the 32-AP total is unchanged; later levels add Molts only.
    */
-  levels: { max: 36, baseCost: 480, costGrowth: 16, apUntil: 30, doubleApEvery: 10, ultimate: 6, ultimateSlot: 3 },
+  levels: { max: 36, baseCost: 460, costGrowth: 18, apUntil: 30, doubleApEvery: 10, ultimate: 6, ultimateSlot: 3 },
   bounty: {
     base: 480, worthFraction: 0.03, freeKills: 2, perStreakKill: 240, streakCap: 1440,
     comebackRate: 2, comebackCap: 0.5, shareRange: 40,
