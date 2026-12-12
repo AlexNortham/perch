@@ -75,29 +75,47 @@ interface MatchResult {
   readonly wallSeconds: number;
 }
 
-const { values } = parseArgs({
-  options: {
-    seed: { type: 'string', default: '1' },
-    matches: { type: 'string', default: '20' },
-    parallel: { type: 'string', default: String(Math.max(1, Math.min(DEFAULT_WIDTH, Math.floor(availableParallelism() / 2)))) },
-    minutes: { type: 'string', default: '60' },
-    difficulty: { type: 'string', default: 'normal' },
-    out: { type: 'string' },
-    child: { type: 'boolean', default: false },
-  },
-});
-const seed = Number(values.seed);
-const matches = Number(values.matches);
-const parallel = Number(values.parallel);
-const minutes = Number(values.minutes);
-const difficulty = values.difficulty as BotDifficulty;
-if (![seed, matches, parallel].every(Number.isInteger) || matches < 1 || parallel < 1 || !(minutes > 0) ||
-    !['easy', 'normal', 'hard'].includes(difficulty)) {
-  console.error('pacing: bad --seed, --matches, --parallel, --minutes or --difficulty');
-  process.exit(2);
+interface Options {
+  readonly seed: number;
+  readonly matches: number;
+  readonly parallel: number;
+  readonly minutes: number;
+  readonly difficulty: BotDifficulty;
+  readonly out: string | undefined;
+  readonly child: boolean;
 }
 
-async function runMatch(s: number): Promise<MatchResult> {
+function options(): Options {
+  const { values } = parseArgs({
+    options: {
+      seed: { type: 'string', default: '1' },
+      matches: { type: 'string', default: '20' },
+      parallel: { type: 'string', default: String(Math.max(1, Math.min(DEFAULT_WIDTH, Math.floor(availableParallelism() / 2)))) },
+      minutes: { type: 'string', default: '60' },
+      difficulty: { type: 'string', default: 'normal' },
+      out: { type: 'string' },
+      child: { type: 'boolean', default: false },
+    },
+  });
+  const o = {
+    seed: Number(values.seed),
+    matches: Number(values.matches),
+    parallel: Number(values.parallel),
+    minutes: Number(values.minutes),
+    difficulty: values.difficulty as BotDifficulty,
+    out: values.out,
+    child: values.child,
+  };
+  if (![o.seed, o.matches, o.parallel].every(Number.isInteger) || o.matches < 1 || o.parallel < 1 || !(o.minutes > 0) ||
+      !['easy', 'normal', 'hard'].includes(o.difficulty)) {
+    console.error('pacing: bad --seed, --matches, --parallel, --minutes or --difficulty');
+    process.exit(2);
+  }
+  return o;
+}
+
+/** One match, sampled at the marks of match time (0:00 is tick 0; a pre-match runs at negative ticks). */
+async function runMatch(s: number, minutes: number, difficulty: BotDifficulty): Promise<MatchResult> {
   const started = performance.now();
   const sim = await createSim({ seed: s, roster: allBotRoster(s, undefined, difficulty) });
   const heroes = sim.ctx.store.list('hero');
@@ -249,7 +267,7 @@ function print(r: Summary): void {
     `Heron ${fmt(f.heron ?? NaN, 1)}, Warden ${fmt(f.warden ?? NaN, 1)}, Shrine ${fmt(f.shrine ?? NaN, 1)}.`);
 }
 
-function runChild(s: number): Promise<MatchResult | { seed: number; error: string }> {
+function runChild(s: number, minutes: number, difficulty: BotDifficulty): Promise<MatchResult | { seed: number; error: string }> {
   const args = ['--child', '--seed', String(s), '--minutes', String(minutes), '--difficulty', difficulty];
   return new Promise((done) => {
     let reply: MatchResult | { seed: number; error: string } | undefined;
@@ -259,23 +277,26 @@ function runChild(s: number): Promise<MatchResult | { seed: number; error: strin
   });
 }
 
-if (values.child) {
-  try {
-    process.send?.(await runMatch(seed));
-  } catch (err) {
-    process.send?.({ seed, error: err instanceof Error ? (err.stack ?? err.message) : String(err) });
-    process.exitCode = 1;
+async function main(): Promise<void> {
+  const { seed, matches, parallel, minutes, difficulty, out, child } = options();
+  if (child) {
+    try {
+      process.send?.(await runMatch(seed, minutes, difficulty));
+    } catch (err) {
+      process.send?.({ seed, error: err instanceof Error ? (err.stack ?? err.message) : String(err) });
+      process.exitCode = 1;
+    }
+    return;
   }
-} else {
   const last = seed + matches - 1;
-  const file = resolve(values.out ?? `out/pacing/summary-${seed}-${last}.json`);
+  const file = resolve(out ?? `out/pacing/summary-${seed}-${last}.json`);
   const todo = Array.from({ length: matches }, (_, i) => seed + i);
   const results: MatchResult[] = [];
   const crashes: { seed: number; error: string }[] = [];
   const started = performance.now();
   await Promise.all(Array.from({ length: Math.min(parallel, matches) }, async () => {
     for (let s = todo.shift(); s !== undefined; s = todo.shift()) {
-      const r = await runChild(s);
+      const r = await runChild(s, minutes, difficulty);
       if ('error' in r) crashes.push(r);
       else results.push(r);
       console.error(`pacing: seed ${s} ${'error' in r ? `crashed: ${r.error.split('\n')[0]}` : `${r.minutes.toFixed(1)} min, winner ${r.winner ?? 'none'}, ${r.wallSeconds.toFixed(0)} s`}`);
@@ -289,3 +310,6 @@ if (values.child) {
   console.log(`pacing: ${results.length} matches, ${crashes.length} crashed → ${file}`);
   if (crashes.length) process.exitCode = 1;
 }
+
+// Run as a script (or as one of its match children), not when a test imports TARGETS or timeToKill.
+if (/pacing\.ts$/.test(process.argv[1] ?? '')) await main();

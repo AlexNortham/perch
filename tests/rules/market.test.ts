@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { type EntityId, type ItemId, type PlayerTeam, type SeedReason, type StructureType } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { ECONOMY } from '../../src/sim/data/economy';
+import { HEROES } from '../../src/sim/heroes/registry';
 import { createSandbox, type Sandbox } from '../helpers/sandbox';
+
+// Seed amounts, the level curve and growth are the data's (D-BAL-007 retuned them to the reference's pacing).
+const LEVELS = ECONOMY.levels;
+/** Earned Seeds that reach `level`. */
+const threshold = (level: number): number => LEVELS.baseCost * (level - 1) + LEVELS.costGrowth * (level - 1) * (level - 2);
+const levelFor = (earned: number): number => {
+  let level = 1;
+  while (level < LEVELS.max && earned >= threshold(level + 1)) level++;
+  return level;
+};
+const apOf = (level: number): number => (level > LEVELS.apUntil ? 0 : level % LEVELS.doubleApEvery === 0 ? 2 : 1);
+const apFor = (level: number): number => Array.from({ length: level - 1 }, (_, i) => apOf(i + 2)).reduce((a, b) => a + b, 0);
+/** Shrike's growth per Molt for a stat. */
+const growth = (stat: string): number => HEROES.shrike.def.growth.find((g) => g.stat === stat)?.value ?? 0;
+/** §8.3: each of a killer and one assister gets half of (base + worth share) × the capped comeback multiplier. */
+function splitBounty(killerWorth: number, victimWorth: number): number {
+  const B = ECONOMY.bounty;
+  const deficit = Math.max(0, victimWorth - killerWorth) / victimWorth;
+  return Math.floor(((B.base + B.worthFraction * victimWorth) * (1 + Math.min(B.comebackCap, B.comebackRate * deficit))) / 2);
+}
 
 const LETHAL = 100_000;
 const NOW = 20 * TICK_RATE;
@@ -58,7 +80,7 @@ function ownShop(sb: Sandbox, team: PlayerTeam, kind: 'roost' | 'stall') {
 }
 
 describe('W4 earnings and AP', () => {
-  it('§§8.4–8.6 a Heron bounty crosses two thresholds, applies both Molts and heals the gained max HP', async () => {
+  it('§§8.4–8.6 Hawk and Heron bounties cross the thresholds they reach, apply those Molts and heal the gained max HP', async () => {
     const { sb, buyer, ally, enemy } = await market(50, true);
     const h = sb.hero(buyer);
     const start = { ...h.stats.final };
@@ -67,41 +89,49 @@ describe('W4 earnings and AP', () => {
     sb.step();
     const wounded = h.health.hp;
     objective(sb, buyer, 'hawk');
-    expect(h.progress).toMatchObject({ netWorth: 350, seeds: 350, level: 1, molts: 0 });
+    const afterHawk = 50 + ECONOMY.objective.hawk;
+    expect(h.progress).toMatchObject({ netWorth: afterHawk, seeds: afterHawk, level: levelFor(afterHawk) });
+    const before = h.progress.level;
     sb.clearEvents();
     objective(sb, buyer, 'heron');
     sb.step();
-    expect(sb.eventsOf('hero.level').filter((e) => e.hero === buyer)).toMatchObject([
-      { level: 2, ap: 1, unlockSlot: null }, { level: 3, ap: 1, unlockSlot: null },
-    ]);
-    expect(earnings(sb, buyer, 'objective')).toBe(600);
-    expect(earnings(sb, ally, 'objective')).toBe(600);
+    const earned = afterHawk + ECONOMY.objective.heron;
+    const level = levelFor(earned);
+    expect(level, 'the Heron crosses at least two thresholds').toBeGreaterThanOrEqual(before + 2);
+    expect(sb.eventsOf('hero.level').filter((e) => e.hero === buyer)).toMatchObject(
+      Array.from({ length: level - before }, (_, i) => before + 1 + i).map((l) => ({ level: l, ap: apOf(l), unlockSlot: l === LEVELS.ultimate ? 3 : null })));
+    expect(earnings(sb, buyer, 'objective')).toBe(ECONOMY.objective.heron);
+    expect(earnings(sb, ally, 'objective')).toBe(ECONOMY.objective.heron);
     expect(earnings(sb, enemy, 'objective')).toBe(0);
-    expect(h.progress).toMatchObject({ netWorth: 950, seeds: 950, level: 3, molts: 2 });
-    expect(h.abilities.ap).toBe(2);
-    expect(h.stats.final.maxHealth - start.maxHealth).toBe(68);
-    expect(h.health.hp - wounded).toBeCloseTo(68);
-    expect(h.stats.final.weaponDamage / start.weaponDamage).toBeCloseTo(1.06);
-    expect(h.stats.final.songPower - start.songPower).toBe(2);
-    expect(h.stats.final.meleeDamage - start.meleeDamage).toBe(6);
+    const molts = level - 1;
+    expect(h.progress).toMatchObject({ netWorth: earned, seeds: earned, level, molts });
+    expect(h.abilities.ap).toBe(apFor(level));
+    expect(h.stats.final.maxHealth - start.maxHealth).toBe(growth('maxHealth') * molts);
+    expect(h.health.hp - wounded).toBeCloseTo(growth('maxHealth') * molts);
+    expect(h.stats.final.weaponDamage / start.weaponDamage).toBeCloseTo(1 + growth('weaponDamage') * molts);
+    expect(h.stats.final.songPower - start.songPower).toBe(growth('songPower') * molts);
+    expect(h.stats.final.meleeDamage - start.meleeDamage).toBe(growth('meleeDamage') * molts);
   });
 
-  it('§§8.1/8.5 spending leaves lifetime earnings intact and crossing 3,000 grants the ultimate and one AP', async () => {
-    const { sb, buyer } = await market(2980);
+  it('§§8.1/8.5 spending leaves lifetime earnings intact and crossing the ultimate\'s threshold grants it and one AP', async () => {
+    const ultimate = threshold(LEVELS.ultimate);
+    const { sb, buyer } = await market(ultimate - 20);
     const h = sb.hero(buyer);
     sb.step();
-    expect(h.progress.level).toBe(5);
+    expect(h.progress.level).toBe(LEVELS.ultimate - 1);
     expect(h.abilities.slots[3].unlocked).toBe(false);
     sb.upgrade(buyer, 3);
     sb.step();
     expect(h.abilities.slots[3].tier).toBe(0);
-    expect(h.abilities.ap).toBe(4);
+    expect(h.abilities.ap).toBe(apFor(LEVELS.ultimate - 1));
     trade(sb, buyer, { buy: 'quill-clip' });
-    expect(h.progress).toMatchObject({ seeds: 2180, netWorth: 2980, level: 5 });
+    expect(h.progress).toMatchObject({ seeds: ultimate - 20 - ITEM_COST, netWorth: ultimate - 20, level: LEVELS.ultimate - 1 });
     const fed = sb.dummy({ kind: 'unit', type: 'scrapper', team: 'dusk', lane: 'riverbank', at: { x: 0, y: 0, z: 0 }, hp: 260 });
     sb.clearEvents();
     fall(sb, buyer, fed);
-    expect(h.progress).toMatchObject({ seeds: 2200, netWorth: 3000, level: 6, molts: 5 });
+    const paid = earnings(sb, buyer, 'lastHit');
+    expect(paid, 'a last hit crosses the last 20 Seeds').toBeGreaterThanOrEqual(20);
+    expect(h.progress).toMatchObject({ seeds: ultimate - 20 - ITEM_COST + paid, netWorth: ultimate - 20 + paid, level: 6, molts: 5 });
     expect(sb.eventsOf('hero.level')).toContainEqual({ type: 'hero.level', hero: buyer, level: 6, ap: 1, unlockSlot: 3 });
     expect(h.abilities.slots[3]).toMatchObject({ unlocked: true, tier: 0 });
     expect(h.abilities.ap).toBe(5);
@@ -114,10 +144,10 @@ describe('W4 earnings and AP', () => {
   });
 
   it.each([
-    { killerWorth: 9000, victimWorth: 10_000, perPlayer: 252 },
-    { killerWorth: 500, victimWorth: 10_000, perPlayer: 315 },
-    { killerWorth: 12_000, victimWorth: 10_000, perPlayer: 210 },
-  ])('§8.3 splits a real hero bounty equally and applies the capped comeback multiplier ($perPlayer each)', async ({ killerWorth, victimWorth, perPlayer }) => {
+    { killerWorth: 9000, victimWorth: 10_000 },
+    { killerWorth: 500, victimWorth: 10_000 },
+    { killerWorth: 12_000, victimWorth: 10_000 },
+  ].map((c) => ({ ...c, perPlayer: splitBounty(c.killerWorth, c.victimWorth) })))('§8.3 splits a real hero bounty equally and applies the capped comeback multiplier ($perPlayer each)', async ({ killerWorth, victimWorth, perPlayer }) => {
     const { sb, buyer, ally, enemy } = await market();
     // The fixture controls lifetime earnings so the actual death exercises the bounty and assist systems together.
     Object.assign(sb.hero(buyer).progress, { netWorth: killerWorth, seeds: 0 });
@@ -132,7 +162,7 @@ describe('W4 earnings and AP', () => {
     expect(sb.hero(enemy).progress.seeds).toBe(0);
   });
 
-  it('§8.3 a third consecutive kill adds 60 Seeds to the shutdown and death clears the streak', async () => {
+  it('§8.3 a third consecutive kill adds perStreakKill Seeds to the shutdown and death clears the streak', async () => {
     const sb = await createSandbox({
       heroes: [{ hero: 'shrike', team: 'dawn' }, { hero: 'kingfisher', team: 'dawn' },
         { hero: 'albatross', team: 'dawn' }, { hero: 'lyrebird', team: 'dusk' }], options: { unlockAbilities: false },
@@ -145,13 +175,14 @@ describe('W4 earnings and AP', () => {
     sb.hero(victim).progress.netWorth = rich;
     sb.clearEvents();
     fall(sb, killer, victim);
-    expect(earnings(sb, killer, 'heroKill')).toBe(480);
+    const B = ECONOMY.bounty;
+    expect(earnings(sb, killer, 'heroKill')).toBe(B.base + B.worthFraction * rich + B.perStreakKill * (3 - B.freeKills));
     expect(sb.stepUntil(() => !sb.health(victim).dead, 10 * TICK_RATE)).not.toBeNull();
     sb.hero(killer).progress.netWorth = rich;
     sb.hero(victim).progress.netWorth = rich;
     sb.clearEvents();
     fall(sb, killer, victim);
-    expect(earnings(sb, killer, 'heroKill')).toBe(420);
+    expect(earnings(sb, killer, 'heroKill')).toBe(B.base + B.worthFraction * rich);
   });
 });
 
@@ -255,7 +286,8 @@ describe('W4 shop transactions', () => {
     for (const item of ITEMS.slice(0, 12)) trade(sb, player, { buy: item });
     expect(ids(sb, player)).toEqual(ITEMS.slice(0, 12));
     for (const [index, type, lane, bounty] of [
-      [0, 'hawk', 'riverbank', 300], [1, 'hawk', 'hedgerow', 300], [2, 'heron', 'riverbank', 600], [3, 'shrine', 'riverbank', 500],
+      [0, 'hawk', 'riverbank', ECONOMY.objective.hawk], [1, 'hawk', 'hedgerow', ECONOMY.objective.hawk],
+      [2, 'heron', 'riverbank', ECONOMY.objective.heron], [3, 'shrine', 'riverbank', ECONOMY.objective.shrine],
     ] as const) {
       const item = ITEMS[12 + index]!;
       trade(sb, player, { buy: item });

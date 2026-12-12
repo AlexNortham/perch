@@ -1,12 +1,15 @@
 /**
  * Economy tuning (GDD §8). Owner: Economy & Items (Balance & Data from W7).
  * Units: metres, seconds; fractions where 0.5 means 50%.
- * D-BAL-007 (WP-A1): every Seed source is about four times the GDD's (fledglings ×4.5, passive ×3, the rest ×4), so
+ * D-BAL-007 (WP-A1): every Seed source is about four times the GDD's (fledglings ×3.75 growing faster, passive ×3, the rest ×4), so
  * a bot match follows the reference's net-worth curve (D-DIR-017). `npx tsx tools/pacing.ts` measures it.
  */
 export const ECONOMY = {
-  /** GDD §8.1: Seeds a hero starts with (SimOptions.startSeeds overrides it); 600 per the feel reference (G23). */
-  startSeeds: 600,
+  /**
+   * GDD §8.1: Seeds a hero starts with (SimOptions.startSeeds overrides it). 800 buys one tier-1 item in the pre-match,
+   * as the reference does (D-BAL-007; was 600, G23); net worth at 3:00 then lands near the reference's 1.7k.
+   */
+  startSeeds: 800,
   /** GDD §8.4: passive income, Seeds per second per hero from `passiveFromS` (D-BAL-007: ×3 for the reference's curve). */
   passivePerSecond: 3,
   passiveFromS: 30,
@@ -25,9 +28,9 @@ export const ECONOMY = {
   flexAwards: { hawk: 2, heron: 1, warden: 0, shrine: 1 },
   fledgling: {
     /** GDD §8.2: base value by type; V = base × min(growthCap, 1 + growthPerMin × minutes). */
-    base: { scrapper: 180, slinger: 225 },
-    growthPerMin: 0.035,
-    growthCap: 2.4,
+    base: { scrapper: 150, slinger: 190 },
+    growthPerMin: 0.06,
+    growthCap: 3,
     /** Fraction of V paid at once to the last hitter (or split among enemy heroes in range). */
     instantShare: 0.5,
     /** Enemy heroes within this range share a kill no hero landed. */

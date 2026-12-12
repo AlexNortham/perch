@@ -66,10 +66,10 @@ it('real fixture structure deaths award both flock members, heal the crossed Mol
   expect(sb.hero(ally).progress.seeds).toBe(total);
 });
 
-it('every hero starts with the 600-Seed purse to spend, which is not earned: no net worth, no level (G23, D-ECON-005)', async () => {
+it('every hero starts with the purse to spend, which is not earned: no net worth, no level (G23, D-ECON-005, D-BAL-007)', async () => {
   const sb = await createSandbox({ heroes: ['shrike'] });
   expect(sb.hero(sb.heroes[0]!).progress).toMatchObject({ seeds: ECONOMY.startSeeds, netWorth: 0, level: 1 });
-  expect(ECONOMY.startSeeds).toBe(600);
+  expect(ECONOMY.startSeeds, 'the purse buys a tier-1 item in the pre-match').toBe(800);
 });
 
 it('the last threshold caps growth at max − 1 Molts and grants a total of 32 AP (AP stops at apUntil)', async () => {
