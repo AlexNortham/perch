@@ -3578,3 +3578,30 @@ D-ARCH-034, D-ARCH-035; INTERFACES §17; GDD §3.7 (Match start row), §6.6, §1
   1. Merge the lanes branch.
   2. Run `npm run check -- --release` three times, then `npm run release-matches` and `npm run soak -- --minutes 30`.
   3. Fast-forward `main` and push.
+
+### W9 · Game Director · gap audit 2 · 12/12/2026
+**Done:** `docs/reference/gap-audit-2.md` on `worktree-agent-a5d7eaed6ced3d9b7` from `integrate/w5` f3ce867 (D-EP-054,
+D-DIR-017). G01–G30 marked (9 done, 10 partial, 11 open) with image or test evidence, 12 new gaps (N01–N12), a top 20
+with owner, change, acceptance test, size and type, and nine work packages on disjoint paths with a model each.
+**How:**
+- PERCH: Play from tick 0 in real time, Play fast-forwarded to 5:00 and 15:00 (player and top cameras), fixed lane,
+  base, jungle and Hollow cameras in a running 6v6, the Practice Hub, the shop, the big map and the real menu → Play
+  path; frames in this worktree's `out/gap2/` (git-ignored). One headless 60-minute match for telemetry (seed 3).
+- Reference: V1–V5 frames re-read; the user's Twitch VOD (V6) captured from the page's own player in installed Edge,
+  cookie banner rejected, no sign-in wall, no ad, nothing downloaded. The reference game runs from about 1:15 to
+  4:27; the stream switches to the other game by 4:35, and nothing after 4:27 is used. 72 single frames and three
+  20-frame bursts in `out/reference/twitch-2923707869/` (git-ignored).
+**Findings for the EP:**
+- **Economy at a quarter of the reference** at every mark (2.5k against 8.7k at 10:00, 8.3k against 33.8k at 30:00),
+  so levels, items and TTK lag with it. Ranked first.
+- **The zipline start kills a new player:** with no input the ride runs past the enemy Hawk and dies at the Heron
+  at about 0:20, first blood to the enemy. There is no pre-match buy phase, so the 600 purse waits minutes.
+- **Seed 3 on f3ce867 is undecided at 60:00** (first Hawk at 4:16, the Roc never killed). The release check now
+  running will say whether that is one seed or the lanes merge.
+- The top bar's initials in `?scene=match` are a capture artefact; the real Play path shows portraits.
+- Lighting (#5) needs an EP decision: the style guide rules night out, and every reference video is night or dusk.
+**Verified:** `npm ci` (145 packages). No source change, so no `npm run check` this round (the brief keeps the
+machine light for the release check). `npm run sim -- --seed 3 --minutes 60`: 216,000 ticks in 365.5 s, hash
+449e35dabf97133a, winner none.
+**Interface requests:** Architect: a pre-match clock in `SimView` and a stop point for the start ride (WP-B).
+**Next:** the EP routes the nine packages (§5 of the audit).

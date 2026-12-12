@@ -2789,3 +2789,11 @@ gameplay and functionality".
 3. Run the top gaps as parallel work packages, together with the paused art: Swan, Kiwi, creatures and lane dressing.
 
 Work on pacing and feel that overlaps Stage 5 (match length, time to kill) is included where it serves closeness.
+### D-DIR-017 · 12/12/2026 — Pacing targets come from the reference's own scoreboard
+**Decision:** for D-EP-054 the economy and power curve are judged against the reference's measured curve, start purse
+included, not GDD §8.10: per-hero net worth 1.7k at 3:00, 8k at 10:00, 15k at 16:00, 25k at 24:00, 33k at 30:00
+(±15 %), level 3, 13, 19, 27 and 32 at the same marks (±2), max HP ×2.0 at 10:00 and ×4.8 at 30:00, and a match of
+33–40 minutes decided by the Patron. They are measured as medians over 20 seeded normal-bot matches. The gap audit
+(`docs/reference/gap-audit-2.md`) ranks the work and splits it into nine packages.
+**Why:** the V6 top bar and level badge give a clean curve for one 33-minute match, and V1 agrees within 15 %. PERCH
+runs at about a quarter of it at every mark (seed 3 on f3ce867), which no other gap outweighs.
