@@ -202,8 +202,6 @@ export interface HeroState {
   wallAt: number;
   wallX: number;
   wallZ: number;
-  /** The air dash in progress started from the ground (an instant air dash): no air drag. */
-  dashInstant: boolean;
   /** Air drag (AIR.dashDrag) until landing: set by an air dash that started in the air. */
   airDrag: boolean;
   /** Tick a Crouch press cancelled a dash (short hop window). */
@@ -264,7 +262,6 @@ function freshState(groundY: number): HeroState {
     wallAt: NEVER,
     wallX: 0,
     wallZ: 0,
-    dashInstant: false,
     airDrag: false,
     dashCancelAt: NEVER,
     wallJumps: 0,
@@ -717,7 +714,6 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.dashStarted = clock.tick;
     s.dashUntil = clock.tick + (m.grounded ? T.dash : T.airDash);
     s.nextDashAt = clock.tick + T.lockout;
-    s.dashInstant = instant;
     m.stamina -= DASH.cost;
     endSlide(h, s);
     m.dashing = true;
@@ -787,8 +783,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const dx = W.x * speed * input - v.x;
     const dz = W.z * speed * input - v.z;
     const diff = dmath.hypot(dx, dz);
-    const carry = input > 0 && v.x * W.x + v.z * W.z > speed * input;
-    const stepSize = (input === 0 ? GROUND.decel : carry ? GROUND.overspeedDecel : GROUND.accel) * dt;
+    const over = input > 0 && v.x * W.x + v.z * W.z > speed * input;
+    const stepSize = (input === 0 ? GROUND.decel : over ? GROUND.overspeedDecel : GROUND.accel) * dt;
     if (diff <= stepSize) {
       v.x += dx;
       v.z += dz;
