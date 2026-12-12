@@ -30,7 +30,7 @@ bird's kit element and motif, a slot scale, a shockwave on the ultimate). A spec
 | `beam` | on `release`, caster's chest to the target's chest (`{ width, life?, ink? }`) | |
 | `projectile` | every frame, for each of its projectiles: a model facing the flight | replaces the default orb |
 | `summon` | every frame, for each summon of its kind (trap, wall, turret): a model facing the summon's yaw | walls keep their rimmed pane; others get a thin friend-or-foe ring |
-| `area` | every `AREA_EMIT_EVERY` (0.25 s), at a random point inside each of its areas | over the friend-or-foe footprint, which stays |
+| `area` | every `AREA_EMIT_EVERY` (0.25 s), at a random point inside each of its areas (on the ring of a ring area), up to 15 m radius | over the friend-or-foe footprint, which stays |
 | `palette` | overrides the kit's `core`, `glow` and `accent` colours | |
 
 Sites (`at`): `caster` (chest), `feet`, `point` (the event's point: the target's feet, the ground point, the caster's
@@ -69,7 +69,8 @@ projectile: { pieces: [
 ], trail: true }
 ```
 
-`gain` is brightness (additive: above 1 it blooms), `spin` turns the piece about z in rad/s, `pulse` swells it at
+`gain` is brightness (additive: above 1 it blooms), `spin` turns the piece about the model's z in rad/s (an offset
+piece orbits, so a few spun pieces make a swarm), `pulse` swells it at
 `MODEL_PULSE_HZ`. Enemy projectiles with a model also get a faint red shell, so friend or foe still reads.
 
 ## Rules
