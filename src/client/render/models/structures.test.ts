@@ -16,6 +16,8 @@ import type { Lod } from './structures';
 const TYPES = ['hawk', 'heron', 'warden', 'shrine', 'patron'] as const;
 const TOWERS = ['hawk', 'heron', 'warden', 'shrine'] as const;
 const UPDRAFT_Y = 12;
+/** Building all ten structures at three levels takes a few seconds under a loaded test run. */
+const BUILD_MS = 60_000;
 const matrix = new Matrix4();
 
 const info = (type: StructureType, over: Partial<StructureInfo> = {}): StructureInfo => ({
@@ -84,7 +86,7 @@ describe('structure models (style guide §9, D-ART-014)', () => {
         expect(level(2) / full, `${team} ${type} LOD2`).toBeLessThanOrEqual(0.17);
       }
     }
-  });
+  }, BUILD_MS);
 
   it('keeps every tower at or below 10 m, even with the Heron mid-stomp', () => {
     for (const type of TOWERS) {

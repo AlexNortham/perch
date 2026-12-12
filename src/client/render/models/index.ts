@@ -13,7 +13,7 @@ import type { Frame, ModelKit } from '../../app/contracts';
 import { entityById, interpolate } from '../../app/loop';
 import { TEAM_COLOURS } from '../palette';
 import { BirdRig } from '../rigs/bird-rig';
-import { CreatureProxy, FledglingProxy, InstancedKind } from '../rigs/fledgling-rig';
+import { CreatureProxy, FledglingProxy, InstancedKind, PropProxy } from '../rigs/fledgling-rig';
 import { DomeGroup, StructureRig } from '../rigs/structure-rig';
 import type { Ruin } from '../rigs/structure-rig';
 import type { MaterialLibrary } from '../materials';
@@ -23,14 +23,16 @@ import type { BirdBuild } from './bird';
 import { dummyMarker } from './dummy';
 import type { DummyKind } from './dummy';
 import { FLEDGLING, STRUCTURE } from './constants';
-import { buildStructure } from './structures';
+import { buildStructure, NEST_CULL, NEST_KINDS, nestGeometry } from './structures';
+import type { NestKind } from './structures';
 import type { StructureBuild } from './structures';
 import { birdMaterials } from './bird-material';
 import type { BirdMaterials } from './bird-material';
 import { readDebugOptions } from './debug';
 import type { DebugOptions } from './debug';
 import { FLEDGLING_LOD, fledglingLevels } from './fledgling';
-import { CREATURE_LOD, CREATURE_RADIUS, CREATURE_TYPES, creatureLevels, emberGeometry, rocBody, rocHead, rocWing } from './creatures';
+import { CREATURE_LOD, CREATURE_RADIUS, CREATURE_TYPES, creatureLevels, emberGeometry, PICKUP_CULL, PICKUP_KINDS, PICKUP_MOTION, pickupGeometry, rocBody, rocHead, rocWing } from './creatures';
+import type { PickupKind } from './creatures';
 import { EmberRig, RocRig } from '../rigs/roc-rig';
 import type { RocParts } from '../rigs/roc-rig';
 import type { CreatureType } from './creatures';
@@ -65,6 +67,8 @@ const STRUCTURE_TYPES: readonly string[] = ['hawk', 'heron', 'warden', 'shrine',
 const isStructure = (id: string): id is Exclude<StructureType, 'nest'> => STRUCTURE_TYPES.includes(id);
 const isFledgling = (id: string): id is FledglingType => id === 'scrapper' || id === 'slinger';
 const isCreature = (id: string): id is CreatureType => (CREATURE_TYPES as readonly string[]).includes(id);
+const isNest = (v: string): v is NestKind => (NEST_KINDS as readonly string[]).includes(v);
+const isPickup = (id: string): id is PickupKind => (PICKUP_KINDS as readonly string[]).includes(id);
 
 /** What the kit borrows from the renderer: the material library of the current quality (architecture on structures). */
 export interface KitOptions {
@@ -161,6 +165,15 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
     wings: ([0, 1, 2] as const).map((l) => ([1, -1] as const).map((s) => [rocWing(s, false, l), rocWing(s, true, l)] as const)),
   });
   let ember: BufferGeometry | null = null;
+  // Nests, Bell Feeders and small pickups: one level each, drawn to their cull distance.
+  const propKind = (key: string, make: () => BufferGeometry, cull: number): InstancedKind => {
+    let g = groups.get(key);
+    if (!g) {
+      g = new InstancedKind([make()], unitMaterial(), 1, [0], FLEDGLING.capacity, cull);
+      groups.set(key, g);
+    }
+    return g;
+  };
   const creatureKind = (type: CreatureType): InstancedKind => {
     let g = groups.get(type);
     if (!g) {
@@ -248,6 +261,15 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
       if (entity.kind === 'unit' && isCreature(entity.type)) return new CreatureProxy(creatureKind(entity.type));
       if (entity.kind === 'unit' && entity.type === 'roc') return new RocRig(rocOf());
       if (entity.kind === 'pickup' && entity.type === 'ember') return new EmberRig((ember ??= emberGeometry()));
+      if (entity.kind === 'structure' && entity.type === 'nest' && isNest(entity.variant ?? '')) {
+        const v = entity.variant as NestKind;
+        return new PropProxy(propKind(`nest:${v}`, () => nestGeometry(v), NEST_CULL[v]), { bob: 0, spin: 0, glow: v === 'feeder' ? 'lit' : v === 'keepsake' ? 'always' : 'none' });
+      }
+      if (entity.kind === 'pickup' && isPickup(entity.type)) {
+        const m = PICKUP_MOTION[entity.type];
+        const type = entity.type;
+        return new PropProxy(propKind(`pickup:${type}`, () => pickupGeometry(type), PICKUP_CULL[type]), { bob: m.bob, spin: m.spin, glow: m.glow ? 'always' : 'none' });
+      }
       if (entity.kind === 'structure' && isStructure(entity.type) && entity.team !== 'neutral') {
         const body = entity.structure?.body ?? { radius: STRUCTURE_RADIUS[entity.type], height: STRUCTURE.hawkColumn };
         const key = `${entity.type}:${entity.team}:${body.radius}:${body.height}`;
@@ -291,6 +313,8 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
       } else if (model instanceof RocRig) {
         model.animate(entity, frame.dt, t);
       } else if (model instanceof EmberRig) {
+        model.animate(entity, t);
+      } else if (model instanceof PropProxy) {
         model.animate(entity, t);
       } else {
         const p = interpolate(frame, entity);

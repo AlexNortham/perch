@@ -6,7 +6,9 @@ import type { EntityView, SimView, Team } from '../../../sim/core/contracts';
 import type { Frame } from '../../app/contracts';
 import { CreatureProxy } from '../rigs/fledgling-rig';
 import { EmberRig, RocRig } from '../rigs/roc-rig';
-import { CREATURE_TYPES, creatureLevels, rocBody, rocHead, rocWing } from './creatures';
+import { CREATURE_TYPES, creatureLevels, PICKUP_KINDS, pickupGeometry, rocBody, rocHead, rocWing } from './creatures';
+import { NEST_KINDS, nestGeometry } from './structures';
+import { PropProxy } from '../rigs/fledgling-rig';
 import { createModelKit } from './index';
 
 /** Style guide §11.3: a Thicket creature at ≤ 1,200 triangles to 30 m and ≤ 400 beyond. */
@@ -88,5 +90,26 @@ describe('Thicket creatures, the Roc and the Embers (style guide §8.8, D-ART-01
     const m = kit.create(e);
     expect(m).toBeInstanceOf(EmberRig);
     kit.pose(m, e, frame(1, [e]));
+  });
+
+  it('keeps Nests within 400 triangles, Feeders within 900 and pickups within 400 (style guide §11.3)', () => {
+    for (const k of NEST_KINDS) expect(tris(nestGeometry(k)), k).toBeLessThanOrEqual(k === 'feeder' ? 900 : 400);
+    for (const k of PICKUP_KINDS) expect(tris(pickupGeometry(k)), k).toBeLessThanOrEqual(400);
+  });
+
+  it('draws every Nest, Feeder and pickup instanced, never as a box', () => {
+    const kit = createModelKit();
+    const scene = new Group();
+    const things = [
+      ...NEST_KINDS.map((v, i) => ({ ...unit(60 + i, 'nest', ViewFlag.Grounded, 'structure'), variant: v }) as EntityView),
+      ...PICKUP_KINDS.map((t, i) => unit(70 + i, t, 0, 'pickup')),
+    ];
+    for (const e of things) {
+      const m = kit.create(e);
+      expect(m, e.variant ?? e.type).toBeInstanceOf(PropProxy);
+      scene.add(m);
+      kit.pose(m, e, frame(1, things));
+    }
+    expect(scene.children.some((o) => o instanceof Mesh && !(o instanceof InstancedMesh))).toBe(false);
   });
 });

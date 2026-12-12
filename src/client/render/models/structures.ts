@@ -17,7 +17,7 @@
  * and 33 % HP) add cracks and chips and tear the banners; destroyed, the architecture is rubble and the statue falls
  * (rigs/structure-rig.ts). Towers stay at or below STRUCTURE.towerMaxHeight (the 12 m Updraft passes above).
  */
-import { BufferGeometry, CatmullRomCurve3, CylinderGeometry, DodecahedronGeometry, Euler, ExtrudeGeometry, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Quaternion, RingGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, CircleGeometry, CylinderGeometry, LatheGeometry, Vector2, DodecahedronGeometry, Euler, ExtrudeGeometry, Float32BufferAttribute, IcosahedronGeometry, Matrix4, Quaternion, RingGeometry, Shape, SphereGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import type { StructureType } from '../../../sim/core/contracts';
 import { bakeAO } from '../materials';
 import type { MaterialId } from '../materials';
@@ -1048,4 +1048,60 @@ export function buildStructure(type: StructureType, team: 'dawn' | 'dusk', colou
     height: d.height,
     dome: dome(body, Math.min(d.height, type === 'patron' ? 11 : d.height)),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Nests and Bell Feeders (GDD §7.9, §7.14): the breakable neutral 'nest' structures, instanced per kind and drawn to
+// 45 m (style guide §11.4; Feeders to 80 m). Each sits in the Environment Artist's woven cradle.
+
+export type NestKind = 'twig' | 'woven' | 'keepsake' | 'feeder';
+export const NEST_KINDS: readonly NestKind[] = ['twig', 'woven', 'keepsake', 'feeder'];
+/** Drawn to this distance (m). */
+export const NEST_CULL: Readonly<Record<NestKind, number>> = { twig: 45, woven: 45, keepsake: 45, feeder: 80 };
+
+const TWIG = 0x6b5236;
+const WEAVE: Finish = { tile: TILE.weave, size: 0.09, gloss: 0.05 };
+
+/** A woven bowl (radius r, depth h, base at 0) with a rolled rim and straggling twigs. */
+function bowl(k: Sculpt, r: number, h: number): void {
+  const prof: [number, number][] = [[0.36, 0], [0.76, 0.2], [0.96, 0.6], [1.0, 0.85], [0.9, 1.0], [0.72, 0.9], [0.6, 0.6], [0.001, 0.5]];
+  k.mesh(new LatheGeometry(prof.map(([x, y]) => new Vector2(x * r, y * h)), 10), { paint: (p) => mix(TWIG, 0x8a6a44, Math.min(1, p.y / h)), finish: WEAVE });
+  k.mesh(new TorusGeometry(r * 0.92, r * 0.13, 4, 10), { at: [0, h * 0.94, 0], rot: [Math.PI / 2, 0, 0], paint: 0x8a6a44, finish: WEAVE });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.4;
+    k.mesh(new CylinderGeometry(0.006, 0.014, r * 0.8, 3), { at: [Math.sin(a) * r * 1.02, h * 0.95, Math.cos(a) * r * 1.02], rot: [Math.cos(a) * 1.1, 0, -Math.sin(a) * 1.1], paint: TWIG });
+  }
+}
+
+/** A Nest or Bell Feeder in the model frame (base at 0, facing +z). Feeders' chime lamps glow while lit. */
+export function nestGeometry(kind: NestKind): BufferGeometry {
+  const k = new Sculpt();
+  if (kind === 'twig' || kind === 'keepsake') {
+    bowl(k, 0.5, 0.42);
+    if (kind === 'twig') {
+      // Three eggs, speckled, in the bowl.
+      [[0.08, 0.06, 0xb8d4dc], [-0.1, 0.03, 0xece0c4], [0.0, -0.11, 0xb8d4dc]].forEach(([x, z, hex]) => k.mesh(new SphereGeometry(0.075, 6, 4), {
+        at: [x as number, 0.3, z as number], scale: [1, 1.3, 1], paint: (p) => (Math.sin(p.x * 140) * Math.sin(p.y * 120) > 0.8 ? 0x5a4a3a : (hex as number)), finish: { gloss: 0.5 },
+      }));
+    } else {
+      // A keepsake: a gold feather token standing in the nest, glowing.
+      k.card({ at: [0, 0.28, 0], dir: [0, 1, 0.1], face: [0, 0, 1], len: 0.38, wid: 0.16, cell: CARD.contour, root: 0xc89a3a, tip: 0xffe08a, curl: 0.15, segs: 3, finish: { glow: STATE_GLOW + 1.2, gloss: 0.9 } });
+      k.mesh(new SphereGeometry(0.05, 6, 4), { at: [0, 0.3, 0.02], paint: 0xfff0b0, finish: { glow: STATE_GLOW + 1.6 } });
+    }
+  } else if (kind === 'woven') {
+    // An enclosed woven nest: a dome with a round doorway and a landing twig.
+    k.mesh(new SphereGeometry(0.58, 10, 7), { at: [0, 0.5, 0], scale: [1, 0.88, 1], paint: (p) => mix(TWIG, 0x8a6a44, 0.5 + 0.5 * Math.sin(p.y * 9)), finish: WEAVE });
+    k.mesh(new CircleGeometry(0.17, 10), { at: [0, 0.55, 0.585], paint: 0x1a120a });
+    k.mesh(new TorusGeometry(0.18, 0.04, 4, 10), { at: [0, 0.55, 0.57], paint: 0x9a7a50, finish: WEAVE });
+    k.mesh(new CylinderGeometry(0.02, 0.025, 0.5, 4), { at: [0, 0.38, 0.72], rot: [Math.PI / 2, 0, 0], paint: TWIG });
+  } else {
+    // A Bell Feeder: a timber post and bracket, a brass bell-shaped seed feeder, a tray and its chime lamp.
+    k.mesh(new CylinderGeometry(0.06, 0.08, 1.7, 6), { at: [0, 0.85, -0.25], paint: 0x6e4a31, finish: { tile: TILE.wood, size: 0.3 } });
+    k.mesh(new CylinderGeometry(0.035, 0.035, 0.5, 5), { at: [0, 1.62, -0.02], rot: [Math.PI / 2, 0, 0], paint: 0x5a3a24, finish: { tile: TILE.wood, size: 0.3 } });
+    k.mesh(new LatheGeometry([[0.001, 0.32], [0.06, 0.31], [0.14, 0.2], [0.2, 0.04], [0.24, 0], [0.22, -0.02], [0.001, 0.02]].map(([x, y]) => new Vector2(x, y)), 12), { at: [0, 1.2, 0.2], paint: 0xb5893a, finish: { gloss: 0.85 } });
+    k.mesh(new CylinderGeometry(0.3, 0.26, 0.05, 12), { at: [0, 0.98, 0.2], paint: 0x7a5236, finish: { tile: TILE.wood, size: 0.2 } });
+    k.mesh(new SphereGeometry(0.2, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), { at: [0, 1.0, 0.2], scale: [1, 0.35, 1], paint: 0xd8b860, finish: { tile: TILE.mottle, size: 0.05 } });
+    k.mesh(new SphereGeometry(0.07, 8, 5), { at: [0, 1.16, 0.2], paint: 0xffd890, finish: { glow: STATE_GLOW + 2, gloss: 1 } });
+  }
+  return new StaticMesh().sculpt(k).build();
 }

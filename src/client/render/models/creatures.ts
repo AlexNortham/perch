@@ -6,7 +6,7 @@
  * fights (a per-instance state glow): the beetle's wing-case seam, the weasel's and rat's eyes, the toad's throat,
  * the badger's claws. Instanced per family at two levels of detail (≤ 1,200 triangles to 30 m, ≤ 400 beyond).
  */
-import { CylinderGeometry, Matrix4, SphereGeometry } from 'three';
+import { CylinderGeometry, DodecahedronGeometry, Matrix4, SphereGeometry, TorusGeometry } from 'three';
 import type { BufferGeometry } from 'three';
 import { beak, foot } from './anatomy';
 import { CARD, TILE } from './feathers';
@@ -243,6 +243,60 @@ export function emberGeometry(): BufferGeometry {
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + 0.3;
     k.mesh(new SphereGeometry(0.035, 5, 3), { at: [Math.sin(a) * 0.32, 0.1 + 0.25 * Math.sin(i * 2.1), Math.cos(a) * 0.32], paint: 0xffc070, finish: { glow: STATE(1.6) } });
+  }
+  return new StaticMesh().sculpt(k).build();
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pickups (GDD §7.9–§7.13): runes, the Golden Egg, Berries, seed sprigs and crumbs, keepsakes. Centred on the
+// pickup's position (it is its radius above the ground), instanced per type and drawn to PICKUP_CULL.
+
+export type PickupKind = 'rune' | 'egg' | 'berry' | 'sprig' | 'crumb' | 'keepsake';
+export const PICKUP_KINDS: readonly PickupKind[] = ['rune', 'egg', 'berry', 'sprig', 'crumb', 'keepsake'];
+export const PICKUP_CULL: Readonly<Record<PickupKind, number>> = { rune: 90, egg: 120, berry: 45, sprig: 45, crumb: 35, keepsake: 45 };
+/** Pickups that bob and turn, and which glow all the time. */
+export const PICKUP_MOTION: Readonly<Record<PickupKind, { bob: number; spin: number; glow: boolean }>> = {
+  rune: { bob: 0.1, spin: 0.9, glow: true }, egg: { bob: 0, spin: 0.3, glow: false }, berry: { bob: 0, spin: 0, glow: false },
+  sprig: { bob: 0.05, spin: 1.2, glow: false }, crumb: { bob: 0.04, spin: 1.5, glow: false }, keepsake: { bob: 0.08, spin: 1.1, glow: true },
+};
+
+export function pickupGeometry(kind: PickupKind): BufferGeometry {
+  const k = new Sculpt();
+  switch (kind) {
+    case 'rune': {
+      // A rune stone: a hexagonal slab of pale stone with a carved feather glyph that glows on both faces.
+      k.mesh(new CylinderGeometry(0.34, 0.34, 0.1, 6).rotateX(Math.PI / 2), { paint: 0x9a9282, finish: { tile: TILE.mottle, size: 0.2, gloss: 0.2 } });
+      for (const z of [0.052, -0.052]) k.card({ at: [0, -0.22, z], dir: [0, 1, 0], face: [0, 0, z > 0 ? 1 : -1], len: 0.44, wid: 0.16, cell: CARD.contour, root: 0xffe8a0, tip: 0xfff4d0, segs: 3, finish: { glow: STATE(1.6) } });
+      break;
+    }
+    case 'egg':
+      // The Golden Egg: gold with darker speckles and a soft sheen.
+      k.mesh(new SphereGeometry(0.42, 14, 10), { scale: [1, 1.28, 1], paint: (p) => (Math.sin(p.x * 50) * Math.sin(p.y * 37 + p.z * 23) > 0.85 ? 0xa8781c : mix(0xe8b840, 0xffe08a, Math.max(0, p.y))), finish: { gloss: 0.9, glow: 0.12 } });
+      break;
+    case 'berry':
+      // A cluster of glossy berries on two leaves.
+      for (const [x, y, z] of [[0, 0, 0], [0.09, -0.04, 0.05], [-0.08, -0.05, 0.06], [0.03, -0.06, -0.09], [-0.05, 0.07, -0.03]] as const) {
+        k.mesh(new SphereGeometry(0.07, 7, 5), { at: [x, y, z], paint: 0xc83a7a, finish: { gloss: 0.9 } });
+      }
+      for (const s of [1, -1]) k.card({ at: [0, 0.05, 0], dir: [s, 0.4, 0.2], face: [0, 1, 0], len: 0.2, wid: 0.1, cell: CARD.contour, root: 0x3e6b3a, tip: 0x6a9a48, curl: 0.3, segs: 2 });
+      break;
+    case 'sprig':
+      // A sprig of millet: a stem and seed heads.
+      k.mesh(new CylinderGeometry(0.008, 0.012, 0.36, 3), { paint: 0x8a7a3a });
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.3;
+        k.mesh(new SphereGeometry(0.04, 5, 3), { at: [Math.sin(a) * 0.05, 0.02 + i * 0.04, Math.cos(a) * 0.05], scale: [0.8, 1.6, 0.8], paint: 0xe0c060, finish: { tile: TILE.scales, size: 0.02 } });
+      }
+      break;
+    case 'crumb':
+      // A crumb of seed cake.
+      k.mesh(new DodecahedronGeometry(0.1, 0), { scale: [1.2, 0.7, 1], paint: (p) => (Math.sin(p.x * 90 + p.z * 70) > 0.7 ? 0xe8d4a0 : 0x9a7040), finish: { gloss: 0.2 } });
+      break;
+    case 'keepsake':
+      // A keepsake: a gold feather token in a small ring, glowing.
+      k.card({ at: [0, -0.18, 0], dir: [0, 1, 0], face: [0, 0, 1], len: 0.36, wid: 0.15, cell: CARD.contour, root: 0xc89a3a, tip: 0xffe08a, segs: 3, finish: { glow: STATE(1.2), gloss: 0.9 } });
+      k.mesh(new TorusGeometry(0.2, 0.018, 4, 14), { paint: 0xd8aa48, finish: { gloss: 0.9, glow: STATE(0.6) } });
+      break;
   }
   return new StaticMesh().sculpt(k).build();
 }

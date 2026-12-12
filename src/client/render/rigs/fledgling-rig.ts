@@ -34,7 +34,8 @@ export class InstancedKind {
   private readonly owners: InstanceProxy[][];
   private readonly glows: InstancedBufferAttribute[];
 
-  constructor(levels: readonly BufferGeometry[], material: Material, readonly nominal: number, readonly from: readonly number[], readonly capacity: number = FLEDGLING.capacity) {
+  /** `cull`: beyond this distance an instance is not drawn at all (Nests and small pickups, style guide §11.4). */
+  constructor(levels: readonly BufferGeometry[], material: Material, readonly nominal: number, readonly from: readonly number[], readonly capacity: number = FLEDGLING.capacity, readonly cull = Infinity) {
     this.glows = levels.map((g) => {
       const a = new InstancedBufferAttribute(new Float32Array(capacity), 1);
       g.setAttribute('instanceGlow', a);
@@ -62,6 +63,7 @@ export class InstancedKind {
   levelAt(p: InstanceProxy, at: Vector3): number {
     if (!eyeSeen) return 0;
     const d = eye.distanceTo(at);
+    if (d > this.cull * (p.level < 0 ? 1 - HYSTERESIS : 1 + HYSTERESIS)) return -1;
     let level = 0;
     for (let i = 1; i < this.from.length; i++) {
       const edge = (this.from[i] ?? Infinity) * (p.level >= i ? 1 - HYSTERESIS : 1 + HYSTERESIS);
@@ -72,6 +74,10 @@ export class InstancedKind {
 
   /** Write a proxy's matrix and glow at a level, moving it from its old level if it changed. */
   write(p: InstanceProxy, level: number, m: Matrix4, glow: number): void {
+    if (level < 0) {
+      this.drop(p);
+      return;
+    }
     if (p.level !== level) {
       this.drop(p);
       const own = this.owners[level];
@@ -192,5 +198,27 @@ export class CreatureProxy extends InstanceProxy {
       squash = m.deadSquash;
     }
     this.show(lift, pitch, roll, s, squash, dead ? 0 : this.glow);
+  }
+}
+
+/** How a prop or pickup moves: still (Nests, Feeders) or bobbing and turning (pickups), and whether it glows. */
+export interface PropMotion {
+  readonly bob: number;
+  readonly spin: number;
+  /** Glow while ViewFlag.Lit is set (a Bell Feeder's chime lamp), or always (runes, keepsakes). */
+  readonly glow: 'lit' | 'always' | 'none';
+}
+
+/** A Nest, Feeder or pickup: its instance at its entity's transform, bobbing and turning if it is a pickup. */
+export class PropProxy extends InstanceProxy {
+  constructor(kind: InstancedKind, private readonly motion: PropMotion) {
+    super(kind);
+  }
+
+  animate(e: EntityView, t: number): void {
+    const m = this.motion;
+    if (m.spin !== 0) this.rotation.y = t * m.spin + e.id;
+    const glow = m.glow === 'always' ? 1 : m.glow === 'lit' && (e.flags & ViewFlag.Lit) !== 0 ? 1 : 0;
+    this.show(Math.sin(t * 2 + e.id) * m.bob, 0, 0, 1, 1, glow);
   }
 }
