@@ -79,7 +79,7 @@ export function createUi(root: HTMLElement, actions: AppActions): Ui {
     wheel.append(b);
   }
 
-  hud.root.append(topbar.root, feed.root, world.root, shop.root);
+  hud.root.append(topbar.root, feed.root, world.root, shop.root, shop.toast);
   host.append(hud.root, screens);
   root.append(styleEl, host);
 

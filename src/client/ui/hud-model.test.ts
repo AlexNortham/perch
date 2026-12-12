@@ -4,7 +4,7 @@ import type { EntityView, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { BUILDS } from '../../sim/data/builds';
 import { ITEMS } from '../../sim/data/items';
-import { objectiveFeedDeath, clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { nextQueued, objectiveFeedDeath, statSheet, clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
@@ -210,5 +210,22 @@ describe('kill feed (gap audit 3 #7)', () => {
     expect(objectiveFeedDeath('structure', 'hawk')).toBe(true);
     expect(objectiveFeedDeath('unit', 'roc')).toBe(true);
     expect(objectiveFeedDeath('unit', 'beetle')).toBe(false);
+  });
+});
+
+describe('shop depth (gap audit 3 #8)', () => {
+  it('the stat sheet changes when an item is owned', () => {
+    const withItem = ITEMS.find((d) => (d.passive.stats ?? []).some((m) => m.stat === 'maxHealth' && m.op === 'add'));
+    expect(withItem, 'some item adds health').toBeDefined();
+    const before = statSheet('owl', []).find((r) => r.id === 'maxHealth');
+    const after = statSheet('owl', withItem ? [withItem] : []).find((r) => r.id === 'maxHealth');
+    expect(after?.value).toBeGreaterThan(before?.value ?? 0);
+    expect(before?.value).toBe(before?.base);
+  });
+
+  it('the buy queue picks the first item that can be bought now', () => {
+    expect(nextQueued(['a', 'b', 'c'], (id) => id !== 'a')).toBe('b');
+    expect(nextQueued(['a'], () => false)).toBeNull();
+    expect(nextQueued([], () => true)).toBeNull();
   });
 });
