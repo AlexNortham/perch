@@ -10,6 +10,7 @@ import { Vector3 } from 'three';
 import type { Vec3 } from '../../../../sim/core/contracts';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
+import { RIDE } from '../../rigs/ride';
 import { hash2 } from '../world';
 import type { Pass, World } from '../world';
 import type { Band } from '../constants';
@@ -95,9 +96,11 @@ function vine(w: World, bottom: Vec3, top: Vec3, out: Vec3, seed: number): void 
 }
 
 /** An Updraft station (§1.4): a tall timber mast with a pulley wheel at the cable and a feather pennant. */
-function updraftMast(w: World, s: Vec3, seed: number): void {
+function updraftMast(w: World, line: Vec3, seed: number): void {
+  // The cable is drawn RIDE.cableAbove over the sim's ride line, so riders hang under it (gap 13).
+  const s = { x: line.x, y: line.y + RIDE.cableAbove, z: line.z };
   const g = m(w, 2, s, 'cast');
-  const ground = Math.max(0, s.y - 12);
+  const ground = Math.max(0, line.y - 12);
   g.paint({ mat: 'timberDark' }, seed).within(placed(s.x, ground, s.z, 0), () => g.lathe([[0.28, 0], [0.2, 0.4], [0.16, s.y - ground + 1.2], [0.2, s.y - ground + 1.3], [0.001, s.y - ground + 1.5]], 8));
   g.paint(IRON, seed).within(placed(s.x, s.y + 0.4, s.z, 0), () => {
     g.within(oriented(0, 0, 0, 0, Math.PI / 2), () => g.lathe([[0.42, -0.06], [0.48, 0], [0.42, 0.06], [0.1, 0.06], [0.1, -0.06]], 14));

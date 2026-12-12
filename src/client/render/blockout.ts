@@ -31,6 +31,7 @@ import type { MaterialId, MaterialLibrary, PaintOptions } from './materials';
 import { chamferBox, column, leafClump, stairs, trunk, tube, wedge } from './shapes';
 import { ART, BACKDROP, CELL, SHADOW_PROXY_SIDES, CHIMNEY_RADIUS, LANE_ART, SHOP_ART, STATION_ART, SUN, UPDRAFT_HEIGHT, VINE_ART } from './constants';
 import { SHIMMER_FRAGMENT, SHIMMER_VERTEX } from './shimmer';
+import { RIDE } from './rigs/ride';
 
 export interface Blockout {
   /** Everything built from the map; add it to the scene. */
@@ -453,15 +454,16 @@ function lanes(ctx: Ctx, map: MapData): void {
 /** Updraft stations (§1.4): a tall timber mast with a crossarm, a brass pulley wheel and a feather pennant. */
 function updrafts(ctx: Ctx, map: MapData): void {
   for (const u of map.updrafts) {
+    // The cable runs RIDE.cableAbove over the sim's ride line, so riders hang under it by their hooks (gap 13).
     for (let k = 0; k + 1 < u.points.length; k++) {
       const a = u.points[k];
       const b = u.points[k + 1];
-      if (a && b) put(ctx, tube(v3(a), v3(b), STATION_ART.cable), 'rope', { uv: 'planar', rays: false, cast: false });
+      if (a && b) put(ctx, tube(v3(a).setY(a.y + RIDE.cableAbove), v3(b).setY(b.y + RIDE.cableAbove), STATION_ART.cable), 'rope', { uv: 'planar', rays: false, cast: false });
     }
     u.stations.forEach((s, k) => {
-      const top = v3(s);
-      const foot = top.y - UPDRAFT_HEIGHT;
-      put(ctx, column(STATION_ART.mast, UPDRAFT_HEIGHT + STATION_ART.above).translate(top.x, foot, top.z), 'timberDark', { uv: 'cylinder', turn: true, ground: foot });
+      const top = v3(s).setY(s.y + RIDE.cableAbove);
+      const foot = s.y - UPDRAFT_HEIGHT;
+      put(ctx, column(STATION_ART.mast, top.y - foot + STATION_ART.above).translate(top.x, foot, top.z), 'timberDark', { uv: 'cylinder', turn: true, ground: foot });
       put(ctx, chamferBox(STATION_ART.arm, STATION_ART.armSection, STATION_ART.armSection, { chamfer: ART.trimChamfer }).translate(top.x, top.y + STATION_ART.above * STATION_ART.armAt, top.z), 'timberDark', {});
       const wheel = new TorusGeometry(STATION_ART.wheel, STATION_ART.wheelTube, STATION_ART.wheelSides, STATION_ART.wheelSegments).toNonIndexed();
       put(ctx, wheel.rotateY(Math.PI / 2).translate(top.x, top.y + STATION_ART.wheelUp, top.z), 'brass', { uv: 'cylinder', cast: false });

@@ -1866,6 +1866,20 @@ smooth S-curve each), not chained cards. On a cast the whole lyre swings forward
 **Why:** a lyre filled edge to edge with filaments hid the bird's back and head from its own player. The camera offset
 keeps the aim line clear only while the lyre stays narrower than that offset.
 
+### D-ART-015 · 12/12/2026 — Riders hang under a cable drawn 2.3 m over the ride line
+**Decision:** (gap 13, pose half.) On an Updraft the bird hangs under the cable by a strap from a pulley to a hook
+between its shoulders, legs dangling and a slight pendulum swing, gun still held (D-EP-035). The sim keeps a rider's
+feet on its ride line, so the model does not move. Instead the cable, its masts and pulleys are drawn
+`RIDE.cableAbove` (2.3 m) over the line (`blockout.ts`, the environment's `updraftMast`), and each rig hangs its strap
+from there (`rigs/ride.ts`, one mesh and one draw call per rider, shown only while riding).
+- 2.3 m clears the head of every bird up to 2 m tall by 0.25 m or more (the Shrike by 0.5 m). The 2.2–2.4 m birds
+  (Secretarybird, Flamingo, Albatross, Cassowary) meet the cable at the head.
+- The camera already sits at the head with the shoulder offset (WP-G), so the cable runs just over it, as the
+  reference's ride reads.
+**Why:** lowering the model under the line would split it from its hitboxes, muzzle point and camera, which all come
+from the sim position. Moving the rider down would change the sim, and hitboxes are frozen. Drawing the cable higher
+changes nothing the sim sees: the latch reach (cable 0.5–14 m over the feet) is measured to the line.
+
 ### D-SYS-006 · 19/11/2026 — The Updraft latch, read exactly (GDD §3.7, D-EP-039)
 **Decision:** `updraftInReach` is the nearer of two tests per segment: the column (feet within 2.5 m of the cable's
 ground line, the cable 0.5–14 m above them, at the point straight above the feet's nearest spot) and a 1.5 m sphere
