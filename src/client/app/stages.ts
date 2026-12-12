@@ -18,8 +18,50 @@ const jobs: Job[] = [];
 let started = false;
 let running: Promise<void> | null = null;
 
-/** Gives the browser a turn (paint, input) before the next job. */
-const yieldToPage = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+/** Main-thread time a sliced job may take before it gives the page a turn (frames, input): well under 100 ms. */
+export const SLICE_MS = 40;
+
+const channel = typeof MessageChannel === 'undefined' ? null : new MessageChannel();
+const waiting: (() => void)[] = [];
+if (channel) channel.port1.onmessage = (): void => waiting.shift()?.();
+
+/**
+ * Gives the browser a turn (paint, input) and resumes in a new task: a message-channel task where there is one (a
+ * zero-delay timer is clamped to 4 ms after a few in a row), a timer otherwise.
+ */
+export function yieldToPage(): Promise<void> {
+  return new Promise((resolve) => {
+    if (!channel) {
+      setTimeout(resolve, 0);
+      return;
+    }
+    waiting.push(resolve);
+    channel.port2.postMessage(0);
+  });
+}
+
+/**
+ * Runs a generator in slices of at most `budgetMs` of main-thread time, giving the page a turn between slices, and
+ * resolves with its return value. The generator yields often (each yield is a point where it may pause); a yielded
+ * promise is awaited (a Web Worker's answer, an async shader compile) before the next step. Use it for any deferred job
+ * that would otherwise block the page for more than SLICE_MS (D-ARCH-031, D-RENDER-019):
+ *
+ *   deferWork('scenery', () => runSliced(buildScenerySteps(map)));
+ */
+export async function runSliced<T>(steps: Generator<unknown, T, void>, budgetMs: number = SLICE_MS): Promise<T> {
+  let start = performance.now();
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+    if (r.value instanceof Promise) {
+      await r.value;
+      start = performance.now();
+    } else if (performance.now() - start > budgetMs) {
+      await yieldToPage();
+      start = performance.now();
+    }
+  }
+}
 
 const drain = (): Promise<void> =>
   (running ??= (async () => {

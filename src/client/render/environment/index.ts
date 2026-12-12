@@ -11,7 +11,7 @@
  *   scene.add(env.root);
  *   const blockout = buildBlockout(env.blockoutMap);   // the map without the prims the environment re-skins
  */
-import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, DataUtils, Group, Matrix4, Quaternion, Sphere, Vector3 } from 'three';
+import { BatchedMesh, Box3, BufferAttribute, BufferGeometry, Group, Matrix4, Quaternion, Sphere, Vector3 } from 'three';
 import type { Camera, Material } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
 import type { Quality } from '../../app/contracts';
@@ -20,15 +20,11 @@ import type { MaterialLibrary } from '../materials';
 import { CAMERA } from '../../../sim/data/core';
 import { BAND_REACH, CAMERA_CLEAR, LOD_HYSTERESIS } from './constants';
 import type { Band } from './constants';
-import { PASSES, World } from './world';
 import type { Pass } from './world';
-import { dressBuildings } from './data/buildings';
-import { dressProps } from './data/props';
-import { dressNature } from './data/nature';
-import { dressObjectives } from './data/objectives';
-import { dressInteriors } from './data/interiors';
-import { dressWalls } from './data/walls';
-import { dressLife } from './data/life';
+import { bake } from './bake';
+import type { Baked, BakedEntry } from './bake';
+
+export { generate } from './bake';
 
 export interface EnvironmentStats {
   /** Triangles per band (all cells), and in total. */
@@ -51,22 +47,6 @@ interface Entry {
   readonly band: Band;
   readonly box: Box3;
   shown: boolean;
-}
-
-const EMPTY_DRESSING = { buildings: [], props: [] } as const;
-
-/** Build every generator's geometry for the map (pure: no GL, runs in unit tests). */
-export function generate(map: MapData): World {
-  // The dressing descriptor (MapData.dressing, D-ARCH-028); a map without one gets bare generators.
-  const world = new World(map, map.dressing ?? EMPTY_DRESSING);
-  dressBuildings(world);
-  dressInteriors(world);
-  dressProps(world);
-  dressNature(world);
-  dressObjectives(world);
-  dressWalls(world);
-  dressLife(world);
-  return world;
 }
 
 // ── Camera fade (visual-only dressing never sits between the camera and the hero) ───────────────────────────────
@@ -136,30 +116,38 @@ function aimFade(camera: Camera, material: Material): void {
 }
 const baseOf = new WeakMap<Material, Material>();
 
-function batch(pass: Pass,geos: readonly { g: BufferGeometry; band: Band }[], lib: MaterialLibrary): { mesh: BatchedMesh; entries: Entry[] } {
-  const verts = geos.reduce((s, { g }) => s + g.getAttribute('position').count, 0);
-  const index = geos.reduce((s, { g }) => s + (g.index?.count ?? 0), 0);
-  const mesh = new BatchedMesh(Math.max(1, geos.length), Math.max(1, verts), Math.max(1, index), fading(pass === 'cutout' ? lib.cutout : lib.opaque));
+/** One pass's batch, an entry at a time: a generator, so a caller can give the page a turn between entries. */
+function* batch(pass: Pass, baked: readonly BakedEntry[], lib: MaterialLibrary): Generator<void, { mesh: BatchedMesh; entries: Entry[] }> {
+  const verts = baked.reduce((s, e) => s + e.position.length / XYZ, 0);
+  const index = baked.reduce((s, e) => s + e.index.length, 0);
+  const mesh = new BatchedMesh(Math.max(1, baked.length), Math.max(1, verts), Math.max(1, index), fading(pass === 'cutout' ? lib.cutout : lib.opaque));
   mesh.name = `environment-${pass}`;
   mesh.castShadow = pass === 'cast';
   mesh.receiveShadow = true;
   if (pass === 'cutout') mesh.customDepthMaterial = lib.cutoutDepth;
   // The batch spans the map; cells are culled one by one.
   mesh.frustumCulled = false;
-  const entries = geos.map(({ g, band }) => {
-    g.computeBoundingBox();
-    const box = g.boundingBox?.clone() ?? new Box3();
-    const { geometry, matrix } = pack(g, box);
-    const gid = mesh.addGeometry(geometry);
-    const id = mesh.addInstance(gid);
-    mesh.setMatrixAt(id, matrix);
-    // Culling bounds are cached now, while the vertex data is still here (it goes after upload, below).
-    mesh.getBoundingBoxAt(gid, new Box3());
-    mesh.getBoundingSphereAt(gid, new Sphere());
-    geometry.dispose();
+  const entries: Entry[] = [];
+  for (const e of baked) {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(e.position, XYZ, true));
+    g.setAttribute('normal', new BufferAttribute(e.normal, XYZ, true));
+    g.setAttribute('uv', new BufferAttribute(e.uv, 2));
+    g.setAttribute('color', new BufferAttribute(e.color, XYZ, true));
+    g.setAttribute('matLayer', new BufferAttribute(e.matLayer, 1));
+    g.setIndex(new BufferAttribute(e.index, 1));
+    // Culling bounds in the packed space, given rather than measured (the vertex data goes after upload, below).
+    const [x0, y0, z0, x1, y1, z1] = e.box as [number, number, number, number, number, number];
+    const c = new Vector3(e.centre[0], e.centre[1], e.centre[2]);
+    const box = new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1));
+    g.boundingBox = box.clone().translate(c.clone().negate()).applyMatrix4(new Matrix4().makeScale(1 / e.extent, 1 / e.extent, 1 / e.extent));
+    g.boundingSphere = g.boundingBox.getBoundingSphere(new Sphere());
+    const id = mesh.addInstance(mesh.addGeometry(g));
+    mesh.setMatrixAt(id, new Matrix4().compose(c, new Quaternion(), new Vector3(e.extent, e.extent, e.extent)));
     g.dispose();
-    return { id, band, box, shown: true };
-  });
+    entries.push({ id, band: e.band, box, shown: true });
+    yield;
+  }
   // The batch copies the half-float uv bits as they are; tell WebGL what they are.
   const uv = mesh.geometry.getAttribute('uv') as unknown as { isFloat16BufferAttribute?: boolean } | undefined;
   if (uv) uv.isFloat16BufferAttribute = true;
@@ -175,84 +163,58 @@ function release(this: BufferAttribute): void {
   this.array = this.array.slice(0, 0);
 }
 
-const INT16 = 32767;
 const XYZ = 3;
-/** An entry never packs to a smaller half-extent than this (m). */
-const MIN_EXTENT = 0.01;
-const _c = new Vector3();
-const _s = new Vector3();
 
-/**
- * Geometry memory (W7): each cell entry stores positions as Int16 normalised to its own bounds (the entry's batch
- * matrix scales them back; ≤ 6 mm steps on the longest entry) and uv as half floats, rebased by whole tiles per entry
- * so they stay small and exact (textures repeat by the tile). With Int8 normals and byte colour and layer: 17 bytes a
- * vertex, from 27.
- */
-function pack(g: BufferGeometry, box: Box3): { geometry: BufferGeometry; matrix: Matrix4 } {
-  box.getCenter(_c);
-  box.getSize(_s);
-  const e = Math.max(_s.x, _s.y, _s.z, MIN_EXTENT) / 2;
-  const src = g.getAttribute('position');
-  const pos = new Int16Array(src.count * XYZ);
-  for (let i = 0; i < src.count; i++) {
-    pos[i * XYZ] = Math.round(((src.getX(i) - _c.x) / e) * INT16);
-    pos[i * XYZ + 1] = Math.round(((src.getY(i) - _c.y) / e) * INT16);
-    pos[i * XYZ + 2] = Math.round(((src.getZ(i) - _c.z) / e) * INT16);
+/** Run a generator to its end at once. */
+function finish<T>(g: Generator<void, T>): T {
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
   }
-  const uvSrc = g.getAttribute('uv');
-  let du = 0;
-  let dv = 0;
-  for (let i = 0; i < uvSrc.count; i++) {
-    du += uvSrc.getX(i);
-    dv += uvSrc.getY(i);
-  }
-  du = Math.round(du / Math.max(1, uvSrc.count));
-  dv = Math.round(dv / Math.max(1, uvSrc.count));
-  const uv = new Uint16Array(uvSrc.count * 2);
-  for (let i = 0; i < uvSrc.count; i++) {
-    uv[i * 2] = DataUtils.toHalfFloat(uvSrc.getX(i) - du);
-    uv[i * 2 + 1] = DataUtils.toHalfFloat(uvSrc.getY(i) - dv);
-  }
-  const out = new BufferGeometry();
-  out.setAttribute('position', new BufferAttribute(pos, XYZ, true));
-  out.setAttribute('normal', g.getAttribute('normal'));
-  out.setAttribute('uv', new BufferAttribute(uv, 2));
-  out.setAttribute('color', g.getAttribute('color'));
-  out.setAttribute('matLayer', g.getAttribute('matLayer'));
-  if (g.index) out.setIndex(g.index);
-  return { geometry: out, matrix: new Matrix4().compose(_c, new Quaternion(), new Vector3(e, e, e)) };
 }
 
-export function buildEnvironment(map: MapData, quality: Quality): Environment {
-  const world = generate(map);
+/** Bake in a Web Worker so the page stays responsive; inline where a worker cannot run. */
+async function bakeLater(map: MapData): Promise<Baked> {
+  if (typeof Worker === 'undefined') return bake(map);
+  let worker: Worker | null = null;
+  try {
+    const { default: BakeWorker } = await import('./bake.worker?worker&inline');
+    const w = (worker = new BakeWorker());
+    return await new Promise<Baked>((resolve, reject) => {
+      w.onmessage = (e: MessageEvent<Baked>) => resolve(e.data);
+      w.onerror = (e) => reject(new Error(e.message));
+      w.postMessage(map);
+    });
+  } catch (err) {
+    console.warn('PERCH environment: baking on the main thread, the worker failed:', err);
+    return bake(map);
+  } finally {
+    worker?.terminate();
+  }
+}
+
+function* environment(map: MapData, quality: Quality, baked: Baked): Generator<void, Environment> {
   let lib = getMaterialLibrary(quality);
   let reach = BAND_REACH[quality];
   const root = new Group();
   root.name = 'environment';
   // Its own §11.3 category: the batch geometry holds every cell and band, so mesh-level counts are capacity, not drawn.
   root.userData['budget'] = 'environment';
-  const triangles: [number, number, number] = [0, 0, 0];
-  for (const b of world.buckets.values()) triangles[b.band] += b.mesher.triangles;
   let meshes: BatchedMesh[] = [];
+  let disposed = false;
   // The canvas whose lost-and-restored context needs the batches rebuilt (their CPU copies are gone).
   let canvas: HTMLCanvasElement | null = null;
   // The old batches' GL objects died with the old context: drop them without deleting them.
-  const restore = (): void => draw(generate(map), false);
-  const draw = (w: World, dispose = true): void => {
-    for (const m of meshes) {
-      root.remove(m);
-      if (dispose) m.dispose();
-    }
-    meshes = [];
-    for (const pass of PASSES) {
-      const geos: { g: BufferGeometry; band: Band }[] = [];
-      for (const b of w.buckets.values()) {
-        if (b.pass !== pass) continue;
-        const g = b.mesher.build();
-        if (g) geos.push({ g, band: b.band });
-      }
-      if (geos.length === 0) continue;
-      const { mesh, entries } = batch(pass, geos, lib);
+  const restore = (): void => {
+    void bakeLater(map).then((b) => {
+      if (!disposed) finish(draw(b, false));
+    });
+  };
+  function* draw(b: Baked, dispose = true): Generator<void> {
+    const next: BatchedMesh[] = [];
+    for (const { pass, entries: baked } of b.passes) {
+      if (baked.length === 0) continue;
+      const { mesh, entries } = yield* batch(pass, baked, lib);
       const cam = new Vector3();
       const cull = mesh.onBeforeRender.bind(mesh);
       // Per-cell LOD before the batch's own culling (the shadow pass reuses the last frame's choice).
@@ -275,14 +237,19 @@ export function buildEnvironment(map: MapData, quality: Quality): Environment {
         }
         cull(renderer, scene, camera, geometry, material, group);
       };
-      meshes.push(mesh);
-      root.add(mesh);
+      next.push(mesh);
     }
-    w.buckets.clear();
-  };
-  draw(world);
+    for (const m of meshes) {
+      root.remove(m);
+      if (dispose) m.dispose();
+    }
+    meshes = next;
+    for (const m of meshes) root.add(m);
+  }
+  yield* draw(baked);
 
-  const covered = world.covered;
+  const covered = new Set(baked.covered);
+  const triangles = baked.triangles;
   const blockoutMap: MapData = {
     ...map,
     prims: map.prims.filter((_, i) => !covered.has(i)),
@@ -305,8 +272,30 @@ export function buildEnvironment(map: MapData, quality: Quality): Environment {
       }
     },
     dispose() {
+      disposed = true;
       canvas?.removeEventListener('webglcontextrestored', restore);
       for (const m of meshes) m.dispose();
     },
   };
+}
+
+/** Build the layer at once (tests, tools, and a map after the first). */
+export function buildEnvironment(map: MapData, quality: Quality): Environment {
+  return finish(environment(map, quality, bake(map)));
+}
+
+/**
+ * The layer's build as steps for `runSliced` (D-ARCH-031, D-RENDER-019). The geometry starts baking in a Web Worker
+ * at this call, so it overlaps whatever runs before the steps do; the steps await it (a yielded promise), then batch
+ * on the main thread an entry at a time.
+ */
+export function buildEnvironmentSteps(map: MapData, quality: Quality): Generator<unknown, Environment, void> {
+  const out: { baked?: Baked } = {};
+  const baking = bakeLater(map).then((b) => {
+    out.baked = b;
+  });
+  return (function* steps(): Generator<unknown, Environment, void> {
+    yield baking;
+    return yield* environment(map, quality, out.baked!);
+  })();
 }
