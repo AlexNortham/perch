@@ -15,6 +15,7 @@ import type {
   Vec3,
 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { COMBAT } from '../../src/sim/data/combat';
 import { createSandbox } from '../helpers/sandbox';
 import type { Sandbox } from '../helpers/sandbox';
 
@@ -433,13 +434,13 @@ describe('kill credit, assists and respawn (GDD §8.3, §8.9, INTERFACES §6.4)'
     expect(sb.sim.telemetry().heroes[0]?.lastHits).toBe(1);
   }, TIMEOUT_MS);
 
-  it('§8.9: a hero killed at 0:00 respawns 8 s later with full hp', async () => {
+  it('§8.9: a hero killed at 0:00 respawns COMBAT.respawn.baseS later with full hp (D-BAL-007: 4.5 s)', async () => {
     const { sb, attacker, victim } = await arena();
     hit(sb, attacker, victim, LETHAL, 'talon');
     const diedAt = sb.sim.tick;
     const respawnAt = sb.health(victim).respawnAt;
     expect(respawnAt).not.toBeNull();
-    expect(Math.abs((respawnAt ?? 0) - diedAt - 8 * TICK_RATE)).toBeLessThanOrEqual(1);
+    expect(Math.abs((respawnAt ?? 0) - diedAt - COMBAT.respawn.baseS * TICK_RATE)).toBeLessThanOrEqual(1);
     const took = sb.stepUntil(() => sb.eventsOf('hero.respawned').length > 0, 10 * TICK_RATE);
     expect(took).not.toBeNull();
     expect(sb.health(victim).dead).toBe(false);

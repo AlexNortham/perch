@@ -14,7 +14,6 @@
 //   [data-field="flock-seeds"][data-side]     each flock's total Seeds; [data-field="clock"] the match timer
 import { expect, test, type Page } from '@playwright/test';
 import { matchConfig } from '../src/client/app/router';
-import { ECONOMY } from '../src/sim/data/economy';
 import { createSim } from '../src/sim/index';
 import { open, pickHero, lockPointer, VIEWPORT, READY_TIMEOUT_MS } from './game';
 
@@ -85,8 +84,8 @@ test.describe('top scoreboard (D-EP-041)', () => {
     const mine = board(page).locator('[data-portrait][data-side="own"][data-hero="kingfisher"]');
     await expect(mine).toHaveCount(1);
     const hud = digits(await page.locator('.pu-seeds').innerText());
-    // Nothing bought yet: the HUD wallet is net worth (the portrait, D-UI-008) plus the unspent purse (D-ECON-005).
-    expect(digits(await mine.locator('[data-field="seeds"]').innerText()), 'the portrait shows the HUD less the purse').toBe(hud - ECONOMY.startSeeds);
+    // Nothing bought yet: the portrait's net worth counts the starting purse (D-EP-055), so it equals the HUD wallet.
+    expect(digits(await mine.locator('[data-field="seeds"]').innerText()), 'the portrait shows the HUD wallet').toBe(hud);
   });
 
   test('a dead bird\'s portrait is darkened with a red respawn countdown that runs down', async ({ page }) => {
