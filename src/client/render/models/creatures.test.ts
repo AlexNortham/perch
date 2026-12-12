@@ -9,6 +9,7 @@ import { EmberRig, RocRig } from '../rigs/roc-rig';
 import { CREATURE_TYPES, creatureLevels, PICKUP_KINDS, pickupGeometry, rocBody, rocHead, rocWing } from './creatures';
 import { NEST_KINDS, nestGeometry } from './structures';
 import { PropProxy } from '../rigs/fledgling-rig';
+import { BirdRig } from '../rigs/bird-rig';
 import { createModelKit } from './index';
 
 /** Style guide §11.3: a Thicket creature at ≤ 1,200 triangles to 30 m and ≤ 400 beyond. */
@@ -111,5 +112,14 @@ describe('Thicket creatures, the Roc and the Embers (style guide §8.8, D-ART-01
       kit.pose(m, e, frame(1, things));
     }
     expect(scene.children.some((o) => o instanceof Mesh && !(o instanceof InstancedMesh))).toBe(false);
+  });
+
+  it('draws a decoy as a Lyrebird of its flock (the only hero that summons one)', () => {
+    const kit = createModelKit();
+    const e = { ...unit(80, 'decoy', ViewFlag.Grounded, 'unit', 'dusk'), vel: { x: 4, y: 0, z: 0 } } as EntityView;
+    const m = kit.create(e);
+    expect(m).toBeInstanceOf(BirdRig);
+    expect(m.name).toBe('lyrebird');
+    kit.pose(m, e, frame(1, [e]));
   });
 });

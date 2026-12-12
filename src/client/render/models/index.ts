@@ -259,6 +259,8 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
         return new FledglingProxy(fledglingGroup(entity.type, entity.team));
       }
       if (entity.kind === 'unit' && isCreature(entity.type)) return new CreatureProxy(creatureKind(entity.type));
+      // A decoy is 'a decoy of you' (GDD Lyrebird, the only hero that summons one): the Lyrebird in its flock's colours.
+      if (entity.kind === 'unit' && entity.type === 'decoy' && entity.team !== 'neutral') return heroRig('lyrebird', entity.team);
       if (entity.kind === 'unit' && entity.type === 'roc') return new RocRig(rocOf());
       if (entity.kind === 'pickup' && entity.type === 'ember') return new EmberRig((ember ??= emberGeometry()));
       if (entity.kind === 'structure' && entity.type === 'nest' && isNest(entity.variant ?? '')) {
