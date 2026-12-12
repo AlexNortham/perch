@@ -43,6 +43,8 @@ export interface PerchState {
   readonly winner: PlayerTeam | null;
   readonly hash: string;
   readonly structures: readonly { id: EntityId; team: string; type: string; lane: string | null; phase: number; hp: number; maxHp: number }[];
+  /** Neutral creatures in the view (Thicket camps and the Roc), by type: the e2e check that Play has them. */
+  readonly creatures: Readonly<Record<string, number>>;
 }
 
 const READY_FRAMES = 3;
@@ -342,6 +344,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       return {
         screen, tick: v.tick, seconds: v.seconds, over: v.over, winner: v.winner,
         get hash() { return sim.hash(); },
+        creatures: v.entities.filter((e) => e.kind === 'unit' && e.team === 'neutral').reduce<Record<string, number>>((n, e) => ({ ...n, [e.type]: (n[e.type] ?? 0) + 1 }), {}),
         structures: v.entities.filter((e) => e.structure).map((e) => ({
           id: e.id, team: e.team, type: e.type, lane: e.structure?.lane ?? null, phase: e.structure?.phase ?? 1, hp: e.hp, maxHp: e.maxHp,
         })),
