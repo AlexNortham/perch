@@ -4180,3 +4180,15 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Notes:** `?scene=replay` ignores `t` and runs to the result. `npm run shots` times out at 60 s, which is too short
 for `t` ≥ about 1,000 s on a busy machine, so I used a git-ignored copy with a longer timeout. The recoil pose keeps
 its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/constants.ts`.
+
+### W10 · Technical Architect (for hero data, Combat, Ability Systems) · guns beside the bird · 12/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 829673e. D-ARCH-039.
+- **Muzzles:** all 24 are now the capsule radius + 0.15 m right and 0.15 m further forward.
+- **Shots:** they still converge muzzle → crosshair point. A wall-hugging muzzle is pulled back out of the wall.
+- **Caster cones:** they point from the caster at the aimed point. Kiwi's Probe missed without this.
+- **Tests:** the muzzle rule; the wall-hugging shot (fails without the fix); the falloff tolerance. Gun, ability,
+  attachment, model and bot tests pass.
+- **On screen** (`out/shots/muzzle-shrike.png`, `-albatross.png`, player camera): Shrike's gun now reads beside the
+  bird. Albatross's short gun is still mostly behind the wing; that is gun mesh and grip work for the Technical
+  Artist.
+**Verified:** RELEASE_CHECK.

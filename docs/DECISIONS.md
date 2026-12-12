@@ -3093,3 +3093,19 @@ the creature models: with neutrals on, every objective appears at its first time
 (the CLI, release matches, the Build Lab) default neutrals to on, so every sim measure had them while Play never did.
 Two tests now cover it: a Play config steps through every objective's first time, pre-match included
 (`app.test.ts`), and `e2e/camps.spec.ts` checks beetles in the view at 2:40 with no page errors.
+
+### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
+**Decision:**
+- Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
+  more than before. The 24 hero data files keep the numbers explicit, and a unit test holds the rule over all 24.
+- Shots still go from the muzzle to the crosshair's world point, so they converge as before.
+- Because the muzzle is now outside the capsule, combat pulls a muzzle that would sit inside a wall the bird hugs back
+  to 5 cm short of the wall (one ray per shot from the bird's axis).
+- A shape attached to its caster (Kiwi's Probe cone, and the like) now points from the caster at the aimed point,
+  not along the muzzle-to-aim ray. That ray is now 0.3–0.55 m to the side and skewed short cones off target.
+**Why:** from the player camera 36–95 % of each gun was drawn but only 0–19 % cleared the body. The reference
+holds the weapon out to the right. Acting for the hero data owners, Combat and Ability Systems (D-EP-018).
+**Tests:**
+- the rule over all 24 birds;
+- a wall-hugging Albatross's shot starts on its own side of the wall; this fails without the pull-back.
+The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
