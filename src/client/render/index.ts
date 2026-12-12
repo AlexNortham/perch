@@ -53,7 +53,7 @@ import type { EntityView, HeroId, MapData, PlayerTeam } from '../../sim/core/con
 import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../../sim/data/world';
 import type { CameraPose, Frame, ModelKit, Quality, Renderer } from '../app/contracts';
 import { blockoutSteps } from './blockout';
-import { buildEnvironment } from './environment';
+import { buildEnvironment, buildEnvironmentSteps } from './environment';
 import type { Environment } from './environment';
 import type { Blockout } from './blockout';
 import { createEntityLayer } from './entities';
@@ -368,7 +368,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
   let layer: Environment | null = null;
   let layerQuality = quality;
   let current: MapData | null = null;
-  // The first map's scenery is generated after the first screen, as its own deferred job (D-ARCH-031); a later map
+  // The first map's scenery is built without blocking the page, as its own deferred job (D-ARCH-031); a later map
   // (quality change, map switch) is built at once. `dressed` counts maps so a superseded job does nothing.
   let dressLater = true;
   let dressed = 0;
@@ -377,9 +377,12 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     if (next === current) return;
     current = next;
     const mine = ++dressed;
-    /** Builds the scenery; sliced, it yields between pieces and so must give way to a newer map that arrives meanwhile. */
-    function* dress(sliced: boolean): Generator<unknown, void, void> {
-      if (mine !== dressed) return;
+    /** Dresses the map with its environment; sliced, it yields between pieces and gives way to a newer map. */
+    function* dress(env: Environment, sliced: boolean): Generator<unknown, void, void> {
+      if (mine !== dressed) {
+        env.dispose();
+        return;
+      }
       if (blockout) {
         scene.remove(blockout.root);
         blockout.dispose();
@@ -387,7 +390,6 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       }
       if (layer) scene.remove(layer.root);
       layer?.dispose();
-      const env = buildEnvironment(next, layerQuality);
       layer = env;
       yield;
       const made = yield* blockoutSteps(env.blockoutMap, lib);
@@ -405,8 +407,15 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       const linked = relink();
       if (sliced) yield linked;
     }
-    if (dressLater) deferWork('environment', () => runSliced(dress(true)));
-    else runNow(dress(false));
+    // The first map's scenery starts baking in a worker now and is batched, then dressed, in slices in its job, so the
+    // first screen stays responsive.
+    if (dressLater) {
+      const steps = buildEnvironmentSteps(next, layerQuality);
+      const first = function* (): Generator<unknown, void, void> {
+        yield* dress(yield* steps, true);
+      };
+      deferWork('environment', () => runSliced(first()));
+    } else runNow(dress(buildEnvironment(next, layerQuality), false));
     dressLater = false;
     anchors.clear();
     anchorModels = [];

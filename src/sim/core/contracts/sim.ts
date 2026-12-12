@@ -114,8 +114,13 @@ export interface Hasher {
 }
 
 export interface Clock {
+  /**
+   * Match time in ticks. 0:00 is tick 0. With a pre-match (`SimOptions.prematchS`, D-ARCH-036) the clock starts at
+   * −prematchS × TICK_RATE and counts up through negative ticks, so absolute schedules (`ticks(firstS)`) stay in match
+   * time.
+   */
   readonly tick: Tick;
-  /** tick / TICK_RATE */
+  /** tick / TICK_RATE; negative during the pre-match. */
   readonly seconds: number;
 }
 
@@ -146,6 +151,13 @@ export interface SimOptions {
    * Honoured by sim/physics.
    */
   readonly laneStart?: boolean;
+  /**
+   * The pre-match (GDD §6.6, D-ARCH-036): seconds before 0:00 in which every hero stands at its Home Roost spawn with
+   * the shop open and nothing else running (no movement, casting, combat, world, income). The clock counts up from
+   * −prematchS; at 0:00 the match begins and, with `laneStart`, everyone is launched on their lane's Updraft.
+   * Default: PREMATCH_S (30) when `structures` is on, else 0. Honoured by core.
+   */
+  readonly prematchS?: number;
   /** Thickets, Nests, runes, the Egg and the Roc. Default: as `waves`. Honoured by sim/world. */
   readonly neutrals?: boolean;
   /** Every ability unlocked from the start (ability sandboxes). Default false. Honoured by sim/abilities. */
@@ -212,7 +224,7 @@ export type CoreContext = Omit<SimContext, 'physics'>;
 
 /** The public sim API (src/sim/index.ts `createSim`). */
 export interface Sim {
-  /** Ticks stepped so far. */
+  /** The match clock in ticks: 0:00 is 0, negative during the pre-match (D-ARCH-036). */
   readonly tick: Tick;
   /** Snapshot of the current tick (built on first read per tick). */
   readonly view: SimView;

@@ -48,14 +48,6 @@ export function yieldToPage(): Promise<void> {
  *
  *   deferWork('scenery', () => runSliced(buildScenerySteps(map)));
  */
-/** Runs a stepped build to completion at once (tests, tools, a later rebuild that may block); yielded promises are not awaited. */
-export function runNow<T>(steps: Generator<unknown, T, void>): T {
-  for (;;) {
-    const r = steps.next();
-    if (r.done) return r.value;
-  }
-}
-
 export async function runSliced<T>(steps: Generator<unknown, T, void>, budgetMs: number = SLICE_MS): Promise<T> {
   let start = performance.now();
   for (;;) {
@@ -68,6 +60,14 @@ export async function runSliced<T>(steps: Generator<unknown, T, void>, budgetMs:
       await yieldToPage();
       start = performance.now();
     }
+  }
+}
+
+/** Runs a stepped build to completion at once (tests, tools, a later rebuild that may block); yielded promises are not awaited. */
+export function runNow<T>(steps: Generator<unknown, T, void>): T {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
   }
 }
 

@@ -101,15 +101,28 @@ export const HUD_STYLES = `
 .pu-pip{position:relative;width:${u(16)};height:${u(16)};border-radius:50%;border:${u(2)} solid ${STAMINA_CSS};box-sizing:border-box;overflow:hidden}
 .pu-pip i{position:absolute;inset:0;background:${STAMINA_CSS};transform-origin:left;transform:scaleX(0)}
 .pu-wallet{position:absolute;left:22%;bottom:${u(24)};display:flex;align-items:baseline;gap:${u(14)};font-size:${f(18)};font-weight:700;text-shadow:0 1px 3px #000}
+.pu-ledger{position:absolute;left:${u(24)};bottom:${u(118)};display:flex;flex-direction:column;gap:${u(2)};font-size:${f(12)};font-weight:700}
+.pu-ledger .row{display:flex;justify-content:space-between;gap:${u(10)};min-width:${u(120)};padding:${u(1)} ${u(6)};background:${PANEL_BG};border-left:3px solid ${ALLY_CSS};border-radius:3px}
+.pu-ledger .row.bad{border-left-color:${ENEMY_CSS}}
+.pu-edge{position:absolute;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 ${u(90)} ${u(18)} rgba(255,40,40,.85)}
+.pu-allymark{position:absolute;width:${u(26)};height:${u(26)};margin:-${u(13)} 0 0 -${u(13)};display:flex;align-items:center;justify-content:center;border-radius:50%;background:${ALLY_CSS};color:#06222a;font-weight:800;font-size:${f(13)};border:2px solid #fff;pointer-events:none}
 .pu-badges{position:absolute;left:${u(24)};bottom:${u(24)};display:flex;gap:${u(6)};font-size:${f(13)};font-weight:700}
 .pu-badges .badge{padding:${u(3)} ${u(8)};background:${PANEL_BG};border-radius:${u(10)};text-shadow:0 1px 2px #000}
-.pu-grid{position:absolute;left:${u(24)};bottom:${u(54)};display:grid;grid-template-columns:repeat(6,${u(34)});grid-auto-rows:${u(34)};gap:${u(4)}}
-.pu-grid .cell{width:${u(34)};height:${u(34)};border:1px solid rgba(255,255,255,.25);border-radius:${u(6)};background:rgba(12,14,18,.6);overflow:hidden;line-height:0}
-.pu-grid .cell.flex{border-style:dashed}
-.pu-grid .cell svg{width:100%;height:100%}
+.pu-recap{margin-top:${u(10)};min-width:${u(260)};padding:${u(8)} ${u(12)};background:${PANEL_BG};border-radius:${u(6)};font-size:${f(14)}}
+.pu-recap h4{margin:0 0 ${u(4)};font-size:${f(13)};color:${TEXT_DIM}}
+.pu-recap .row{display:flex;justify-content:space-between;gap:${u(16)}}
+.pu-dead .hint{margin-top:${u(8)};font-size:${f(14)};color:${TEXT_DIM}}
+.pu-countdown{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:${u(4)};text-shadow:0 2px 6px rgba(0,0,0,.9)}
+.pu-countdown.on{display:flex}
+.pu-countdown b{font-size:${f(110)};line-height:1}
+.pu-countdown small{font-size:${f(20)};color:${TEXT_DIM}}
+.pu-itemgrid{position:absolute;left:${u(24)};bottom:${u(54)};display:grid;grid-template-columns:repeat(6,${u(34)});grid-auto-rows:${u(34)};gap:${u(4)}}
+.pu-itemgrid .cell{width:${u(34)};height:${u(34)};border:1px solid rgba(255,255,255,.25);border-radius:${u(6)};background:rgba(12,14,18,.6);overflow:hidden;line-height:0}
+.pu-itemgrid .cell.flex{border-style:dashed}
+.pu-itemgrid .cell svg{width:100%;height:100%}
 .pu-slot .pic{position:absolute;inset:0;line-height:0}
 .pu-slot .pic svg{width:100%;height:100%}
-.pu-slot .nm{display:none}
+.pu-slot .ico .nm{top:auto;bottom:${u(4)};transform:none;z-index:1;font-size:${f(9)};font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 3px #000}
 .pu-wallet .keep{color:${SEEDS_CSS}}
 .pu-ap{color:${BEAK_CSS};display:none}
 .pu-ap.on{display:inline;animation:pu-pulse 1s ease-in-out infinite}

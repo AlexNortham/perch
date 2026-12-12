@@ -26,6 +26,9 @@ export const STYLES = `
 .pu-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--sw)}
 .pu-card-face{position:absolute;right:10px;top:10px;width:56px;height:56px;border-radius:50%;overflow:hidden;border:2px solid var(--sw)}
 .pu-card:disabled .pu-card-face{filter:grayscale(.7)}
+.pu-loading{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(8,10,14,.96)}
+.pu-loading .pu-card-face{position:static;width:160px;height:160px}
+.pu-loading h2{margin:0;font-size:34px}
 .pu-card b{font-size:18px}
 .pu-card span{font-size:13px;color:${TEXT_DIM}}
 .pu-card em{margin-top:auto;font-style:normal;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${TEAM_CSS.dawn}}

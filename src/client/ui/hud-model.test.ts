@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
-import { entityName, leadPercent, numberPx, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { BUILDS } from '../../sim/data/builds';
+import { ITEMS } from '../../sim/data/items';
+import { clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
@@ -133,5 +135,71 @@ describe('damage numbers (gap audit 2 #11)', () => {
     expect(numberPx(70)).toBeGreaterThan(numberPx(14));
     expect(numberPx(0)).toBe(18);
     expect(numberPx(10_000, 1.3)).toBe(40);
+  });
+});
+
+describe('HUD feedback (gap audit 2 #11)', () => {
+  it('the ledger lists boons before harms and drops ended statuses', () => {
+    const t = 10 * TICK_RATE;
+    const rows = ledgerRows(
+      [
+        { id: 'slow', name: 'Slow', negative: true, stacks: 1, expiresAt: t + 2 * TICK_RATE },
+        { id: 'haste', name: 'Haste', negative: false, stacks: 1, expiresAt: t + 5 * TICK_RATE },
+        { id: 'old', name: 'Old', negative: false, stacks: 1, expiresAt: t - 1 },
+      ],
+      t,
+    );
+    expect(rows.map((r) => r.id)).toEqual(['haste', 'slow']);
+    expect(rows[0]?.secs).toBe(5);
+  });
+
+  it('puts an off-screen ally marker toward the ally', () => {
+    expect(edgeMarker(0, 10, 0).y).toBeLessThan(0.2); // ahead: top
+    expect(edgeMarker(0, -10, 0).y).toBeGreaterThan(0.8); // behind: bottom
+    expect(edgeMarker(-10, 0, 0).x).toBeGreaterThan(0.5); // -x is the viewer's right when facing +z
+    expect(edgeMarker(10, 0, 0).x).toBeLessThan(0.5);
+  });
+
+  it('the hit pulse is stronger for a bigger share of max HP, capped', () => {
+    expect(pulseAlpha(200, 500)).toBeGreaterThan(pulseAlpha(20, 500));
+    expect(pulseAlpha(9999, 500)).toBe(0.9);
+  });
+});
+
+describe('shop Recommended tab', () => {
+  it('has a build row set for every hero that has a build, with real items', () => {
+    for (const build of Object.values(BUILDS.builds)) {
+      const rows = recommendedRows(build, ITEMS);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const r of rows) expect(r.items.length).toBeGreaterThan(0);
+    }
+    expect(recommendedRows(undefined, ITEMS)).toEqual([]);
+  });
+});
+
+describe('pre-match countdown and death recap (gap audit 2 #12)', () => {
+  it('counts down in the pre-match and shows the clock after', () => {
+    expect(countdownSecs({ phase: 'prematch', seconds: -29.2 })).toBe(30);
+    expect(countdownSecs({ phase: 'prematch', seconds: -0.1 })).toBe(1);
+    expect(clockText({ phase: 'prematch', seconds: -25 })).toBe('-0:25');
+    expect(countdownSecs({ phase: 'match', seconds: 5 })).toBeNull();
+    expect(clockText({ phase: 'match', seconds: 65 })).toBe('1:05');
+  });
+
+  it('the recap groups recent damage by source, biggest first, and ignores old hits', () => {
+    const now = 100 * TICK_RATE;
+    const rows = recapRows(
+      [
+        { tick: now - 2 * TICK_RATE, label: 'Owl: Hush', amount: 90 },
+        { tick: now - TICK_RATE, label: 'Owl: Hush', amount: 60 },
+        { tick: now - 3 * TICK_RATE, label: 'Dusk Hawk', amount: 40 },
+        { tick: now - 60 * TICK_RATE, label: 'Old', amount: 999 },
+      ],
+      now,
+    );
+    expect(rows).toEqual([
+      { label: 'Owl: Hush', amount: 150 },
+      { label: 'Dusk Hawk', amount: 40 },
+    ]);
   });
 });

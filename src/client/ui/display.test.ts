@@ -25,6 +25,11 @@ describe('HUD display mapping', () => {
     expect(d.sweep).toBeCloseTo(0.5);
   });
 
+  it('in the pre-match (negative clock) an unused ability shows ready, with no number', () => {
+    const d = abilityDisplay(slot({ readyAt: 0, cooldownTicks: 0, charges: 1 }), 1, -900, 0);
+    expect(d).toMatchObject({ cooldown: '', ready: true, sweep: 0 });
+  });
+
   it('a locked ultimate shows locked with no cooldown and cannot be upgraded', () => {
     const d = abilityDisplay(slot({ unlocked: false, charges: 0, readyAt: 999 }), 1, 0, 3);
     expect(d).toMatchObject({ locked: true, ready: false, cooldown: '', sweep: 0, canUpgrade: false });

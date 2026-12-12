@@ -149,7 +149,7 @@ export interface Sandbox {
 }
 
 // Sandboxes place their heroes themselves: no zipline start (D-ARCH-035).
-const DEFAULT_OPTIONS: SimOptions = { unlockAbilities: true, waves: false, neutrals: false, laneStart: false };
+const DEFAULT_OPTIONS: SimOptions = { unlockAbilities: true, waves: false, neutrals: false, laneStart: false, prematchS: 0 };
 const DEFAULT_MAX_TICKS = 600;
 const AIM_ITERATIONS = 8;
 const DUMMY_RADIUS = 0.5;

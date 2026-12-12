@@ -1,10 +1,10 @@
 /** Pure view-to-display logic for the scoreboard bar and the contextual HUD pieces (unit tested). No DOM here. */
 import { ViewFlag } from '../../sim/core/contracts';
-import type { PlayerTeam, SimView } from '../../sim/core/contracts';
+import type { ItemDef, PlayerTeam, RecommendedBuild, SimView } from '../../sim/core/contracts';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { ECONOMY } from '../../sim/data/economy';
-import { NUMBER_PX, PERCENT } from './constants';
+import { EDGE_MARKER, EDGE_PULSE, LEDGER_MAX_ROWS, NUMBER_PX, PERCENT, RECAP_ROWS, RECAP_WINDOW_S } from './constants';
 import { clock } from './model';
 
 const PATRON_NAME: Readonly<Record<PlayerTeam, string>> = { dawn: 'Elder Raven', dusk: 'Great Owl' };
@@ -150,4 +150,83 @@ export function stepChunk(prev: Chunk, share: number, dt: number): Chunk {
   const t = hit ? 0 : prev.t + dt;
   const drained = Math.min(1, Math.max(0, (t - CHUNK_HOLD_S) / CHUNK_DRAIN_S));
   return { shown: from - (from - share) * drained, from, to: share, t };
+}
+
+export interface LedgerRow {
+  readonly id: string;
+  readonly name: string;
+  readonly stacks: number;
+  readonly secs: number;
+  readonly negative: boolean;
+}
+
+/** The buff and debuff ledger (gap audit 2 #11): boons first, then harms, each soonest-ending first, at most LEDGER_MAX_ROWS. */
+export function ledgerRows(statuses: readonly { id: string; name: string; negative: boolean; stacks: number; expiresAt: number }[], tick: number): LedgerRow[] {
+  return statuses
+    .filter((st) => st.expiresAt > tick)
+    .map((st) => ({ id: st.id, name: st.name, stacks: st.stacks, secs: Math.ceil((st.expiresAt - tick) / TICK_RATE), negative: st.negative }))
+    .sort((a, b) => Number(a.negative) - Number(b.negative) || a.secs - b.secs)
+    .slice(0, LEDGER_MAX_ROWS);
+}
+
+/**
+ * Where an off-screen ally's marker sits: a point on an ellipse inside the screen edge (fractions 0 to 1, y down),
+ * in the direction of the ally from the viewer. Yaw 0 faces +z and the viewer's right is -x.
+ */
+export function edgeMarker(dx: number, dz: number, yaw: number): { readonly x: number; readonly y: number } {
+  const fwd = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+  const right = -dx * Math.cos(yaw) + dz * Math.sin(yaw);
+  const a = Math.atan2(right, fwd);
+  return { x: EDGE_MARKER.cx + EDGE_MARKER.rx * Math.sin(a), y: EDGE_MARKER.cy - EDGE_MARKER.ry * Math.cos(a) };
+}
+
+/** Opacity of the screen-edge pulse for a hit: harder hits (as a share of max HP) show stronger. */
+export const pulseAlpha = (amount: number, maxHp: number): number =>
+  Math.min(EDGE_PULSE.max, EDGE_PULSE.min + (maxHp > 0 ? (amount / maxHp) * EDGE_PULSE.perHpShare : 0));
+
+export interface BuildRow {
+  readonly label: string;
+  readonly items: readonly ItemDef[];
+}
+
+/** The shop's Recommended tab: a hero's build as Early, Mid, Late and Situational rows of catalogue items (unknown ids dropped). */
+export function recommendedRows(build: RecommendedBuild | undefined, catalogue: readonly ItemDef[]): BuildRow[] {
+  if (!build) return [];
+  const by = (ids: readonly string[]): ItemDef[] => ids.flatMap((id) => catalogue.find((d) => d.id === id) ?? []);
+  return [
+    { label: 'Early', items: by(build.early) },
+    { label: 'Mid', items: by(build.mid) },
+    { label: 'Late', items: by(build.late) },
+    { label: 'Situational', items: by(build.situational.map((x) => x.item)) },
+  ].filter((r) => r.items.length > 0);
+}
+
+/** Whole seconds left in the pre-match countdown (D-ARCH-036: the clock counts up from minus the pre-match), else null. */
+export const countdownSecs = (view: Pick<SimView, 'phase' | 'seconds'>): number | null => (view.phase === 'prematch' ? Math.max(0, Math.ceil(-view.seconds)) : null);
+
+/** The top bar's clock text: "-0:25" in the pre-match, then M:SS. */
+export const clockText = (view: Pick<SimView, 'phase' | 'seconds'>): string => {
+  const left = countdownSecs(view);
+  return left === null ? clock(view.seconds) : `-${clock(left)}`;
+};
+
+export interface RecapHit {
+  readonly tick: number;
+  readonly label: string;
+  readonly amount: number;
+}
+
+export interface RecapRow {
+  readonly label: string;
+  readonly amount: number;
+}
+
+/** Damage the local bird took in the last RECAP_WINDOW_S seconds, grouped by source and cause, biggest first. */
+export function recapRows(hits: readonly RecapHit[], tick: number): RecapRow[] {
+  const sums = new Map<string, number>();
+  for (const h of hits) if (tick - h.tick <= RECAP_WINDOW_S * TICK_RATE) sums.set(h.label, (sums.get(h.label) ?? 0) + h.amount);
+  return [...sums.entries()]
+    .map(([label, amount]) => ({ label, amount: Math.round(amount) }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, RECAP_ROWS);
 }

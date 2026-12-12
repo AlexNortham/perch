@@ -2812,6 +2812,37 @@ dressing, light and effects, and characters.
 **Why:** the reference videos are all night or deep dusk, and the user's priority is closeness in aesthetics as well as
 gameplay. The pacing targets come from the reference's own scoreboard.
 
+### D-ARCH-036 · 12/12/2026 — The pre-match, and a start ride that stops by the rider's own Hawk (WP-B)
+**Decision:**
+- **Pre-match.** `SimOptions.prematchS` defaults to `PREMATCH_S` (30) when `structures` is on, otherwise 0. The clock
+  starts at −prematchS and counts up, so `Clock.tick` and `SimView.seconds` are negative before 0:00 and every
+  absolute schedule (`ticks(firstS)`) stays in match time. `SimView.phase` is 'prematch' below 0:00, then 'match'; the
+  countdown for WP-D is −seconds.
+- **What runs before 0:00.** Core runs only the ai phase, the command latch (look) and the items shop. There is no
+  movement, casting, combat, world, income or levelling, and no spatial rebuild. Heroes stand at their Roost spawn,
+  which is in the Roost's shop zone. Before 0:00 a bot only shops (`buyAt` starts at −∞). Its deciding and routing wait
+  for 0:00, because running them while frozen sent side-lane bots off the cable at once. That is a small guard in Bot
+  AI's `bot.ts`, flagged for WP-A2. Telemetry curves start sampling at 0:00, so `tools/pacing.ts` keeps its marks.
+- **Launch.** At 0:00 physics puts every lane rider on its Updraft (D-ARCH-035).
+- **The start ride stops** at the station by the rider's own Hawk (`MapData.structures` and the Updraft's stations,
+  read through the map), and never past the cable's middle. Without a Hawk it stops at the middle. A hands-off bird
+  is on foot behind its own Hawk at about 0:06 and alive there at 1:00 (tested on seeds 1 and 3). The audit's wording
+  was "the first station past its Hawk". On this map the Hawk's station stands 6 m on the gate side of the Hawk, and
+  the next station is the middle, where both flocks would land together, so the rider stops at the Hawk's own
+  station instead.
+- **Dead birds trade** as at their own Roost (`items/index.ts` `shopZone`), for the death recap's shop button
+  (gap #12, sim half).
+- **On foot:** `?scene=lane`, the replay, `?zipline=0`, the test sandboxes and the on-foot fixtures set
+  `prematchS: 0` with `laneStart: false`, keeping the old 0:00 start.
+
+**Why:** the reference spends about 30 s in the base beside the shop and then zips everyone out. Its riders land in
+their own half before any contact, whereas PERCH's start ride carried a hands-off bird to the enemy Heron to die at
+about 0:20. A negative clock moves nothing that is scheduled in match time. Skipping whole phases, rather than adding
+`tick < 0` guards in every owner's code, keeps the change in core.
+
+**Open, for WP-A1:** the cheapest item costs 800 and the purse (`ECONOMY.startSeeds`) is 600. As things stand nobody
+can buy in the pre-match, so "all 12 bots own an item at 0:00" and "buy an 800 item at −0:20" need a purse of at least
+800. That is WP-A1's number to set. The sim test proves the mechanism with `startSeeds: 800`.
 ### D-QA-019 · 12/12/2026 — Staged start: specs wait for the stage they need; the load cost is routed, not hidden
 **Decision:**
 - `draw-budget` records frames only once `__perch.stage === 'world'` (the deferred renderer and environment jobs are done
@@ -2822,3 +2853,17 @@ gameplay. The pacing targets come from the reference's own scoreboard.
   4 s, go to the Architect and Rendering (the `menu` stage does not answer input while a job runs).
 - `practice-swap` taps Alt+1 with a 50 ms hold. A 0 ms tap (the old call) reads as the player leaving the game and pauses
   it, because Alt's pointer-lock release arrives after Alt is up; nobody taps faster than 30 ms.
+
+### D-QA-020 · 12/12/2026 — The full skin re-bake is slow tier; the quick run keeps a smoke bake
+**Decision:** `skins.test.ts` re-baked every sculpted bird (21, 5 to 75 s each; the Cassowary alone exceeds 60 s even on a
+quiet machine). The re-bake of all skins moved to `src/client/render/models/skins.slow.test.ts` (300 s each, about 9
+minutes). The quick file keeps the committed-skin structure checks for every bird (four levels, within target, weights
+sum to 1), a smoke re-bake of Swift, and the mesher tests (27 s). `npm run check -- --release` runs the slow file as its
+own step after perf (`npm run slow -- skins.slow`); bot shopping stays a manual slow run. **Why:** a stale bake is worth
+catching, but not in every unit run.
+
+### D-QA-021 · 12/12/2026 — `match.spec` survives its hero being killed
+**Decision:** the damage-number failure was a dead player, not the damage-number grouping, the 3.2 m boom or the zipline
+(the failing screenshot shows "Respawning in 8" at 15:50; the run used `zipline=0`). An idle human walking the lane
+against 11 bots can die, and a dead bird fires nothing. The spec now waits out the respawn and walks the lane again, up to
+three tries. **Why:** the bots are stronger since Bot AI; the test must not depend on the human surviving.

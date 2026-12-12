@@ -141,6 +141,8 @@ interface Ride {
   boostUntil: number;
   /** Jump has been released since latching, so the next press jumps off. */
   released: boolean;
+  /** The start ride's drop point (arc length, D-ARCH-036): the rider leaves the cable on reaching it. */
+  readonly stopAt?: number;
 }
 
 /** A Bough Spring launch in flight (GDD §7.15). */
@@ -590,29 +592,48 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     return copy(spawns[index % spawns.length]?.pos ?? h.pos);
   };
 
+  /** The station of `stations` nearest `p` on the ground plane. */
+  const nearestStation = (stations: readonly Vec3[], p: Vec3): Vec3 | null => {
+    let best: Vec3 | null = null;
+    for (const q of stations) {
+      if (!best || dmath.hypot(q.x - p.x, q.z - p.z) < dmath.hypot(best.x - p.x, best.z - p.z)) best = q;
+    }
+    return best;
+  };
+
   /**
    * The zipline start (GDD §3.7, D-ARCH-035): the hero is on its lane's cable at the station nearest its own spawn,
-   * riding toward the far end, with no latch to wait out. Stations come from the map, so a moved lane moves this too.
+   * riding toward the far end, with no latch to wait out. It drops off at the station by its own Hawk, and never past
+   * the cable's middle, so a hands-off bird lands in its own half (D-ARCH-036). Stations and Hawks come from the map,
+   * so a moved lane moves this too.
    */
   const startRide = (h: HeroEntity, s: HeroState, lane: LaneId): void => {
     const index = map.updrafts.findIndex((u) => u.lane === lane);
     const line = lines[index];
-    const home = spawnPoint(h);
-    let station: Vec3 | null = null;
-    for (const p of map.updrafts[index]?.stations ?? []) {
-      if (!station || dmath.hypot(p.x - home.x, p.z - home.z) < dmath.hypot(station.x - home.x, station.z - home.z)) station = p;
-    }
+    const stations = map.updrafts[index]?.stations ?? [];
+    const station = nearestStation(stations, spawnPoint(h));
     if (!line || !station) return;
     const at = arcLengthAt(line, station);
+    const dir = at <= line.length - at ? 1 : -1;
+    const hawk = map.structures.find((a) => a.type === 'hawk' && a.team === h.team && a.lane === lane);
+    const byHawk = hawk && nearestStation(stations, hawk.pos);
+    const middle = line.length / 2;
+    const hawkAt = byHawk ? arcLengthAt(line, byHawk) : middle;
+    const stopAt = dir * (hawkAt - at) > 0 ? (dir > 0 ? Math.min(hawkAt, middle) : Math.max(hawkAt, middle)) : middle;
     pointOnLine(line, at, P, TAN);
     h.pos = { x: P.x, y: P.y, z: P.z };
     h.vel = { x: 0, y: 0, z: 0 };
-    s.ride = { line: index, s: at, dir: at <= line.length - at ? 1 : -1, mount: 0, mountTicks: 1, from: copy(h.pos),
-      boostUntil: NEVER, released: false };
+    s.ride = { line: index, s: at, dir, mount: 0, mountTicks: 1, from: copy(h.pos), boostUntil: NEVER, released: false, stopAt };
     h.motor.grounded = false;
     h.motor.updraft = index;
     h.motor.updraftInReach = null;
     emit(h.id, 'updraftOn');
+  };
+
+  /** The zipline start for one hero, when the match has it and the hero has a lane and isn't a dummy. */
+  const launch = (h: HeroEntity, s: HeroState): void => {
+    const lane = h.hero.lane;
+    if (lane && ctx.config.options.laneStart && h.hero.controller !== 'dummy' && !h.health.dead) startRide(h, s, lane);
   };
 
   const reseat = (h: HeroEntity, pos: Vec3): void => {
@@ -1153,7 +1174,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     }
     const speed = tick < ride.boostUntil ? UPDRAFT.boostSpeed : UPDRAFT.rideSpeed;
     ride.s += ride.dir * speed * dt;
-    const end = ride.s <= 0 || ride.s >= line.length;
+    const stop = ride.stopAt;
+    if (stop !== undefined && ride.dir * (ride.s - stop) >= 0) ride.s = stop;
+    const end = ride.s <= 0 || ride.s >= line.length || ride.s === stop;
     pointOnLine(line, ride.s, P, TAN);
     h.pos = { x: P.x, y: P.y, z: P.z };
     h.vel = end
@@ -1371,15 +1394,21 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     add(h) {
       const s = freshState(h.pos.y);
       states.set(h.id, s);
-      // Match start only: later spawns (none for heroes today) and respawns (reseat) start on foot.
-      const lane = h.hero.lane;
-      if (lane && clock.tick === 0 && ctx.config.options.laneStart && h.hero.controller !== 'dummy') startRide(h, s, lane);
+      // Spawned at 0:00 (no pre-match): launched at once. Later spawns and respawns (reseat) start on foot.
+      if (clock.tick === 0) launch(h, s);
     },
     remove(id) {
       states.delete(id);
     },
     step() {
       const heroes = store.list('hero');
+      // 0:00 after a pre-match (D-ARCH-036): everyone leaves the Roost on their lane's Updraft.
+      if (clock.tick === 0) {
+        for (const h of heroes) {
+          const s = states.get(h.id);
+          if (s && s.ride === null) launch(h, s);
+        }
+      }
       for (const h of heroes) {
         const s = states.get(h.id);
         if (s) stepHero(h, s);

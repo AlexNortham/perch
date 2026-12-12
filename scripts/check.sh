@@ -40,6 +40,8 @@ step typecheck npm run typecheck
 step lint npm run lint
 step test npm test -- --maxWorkers="$test_workers"
 step perf npm run perf
+# D-QA-020: the full skin re-bake (about 9 minutes) is in the release gate only; the quick check keeps a one-bird smoke bake.
+((release)) && step skins npm run slow -- skins.slow
 step sim npm run sim -- --seed 1 --minutes 3 --bots 12 --out out/check/telemetry-seed-1.json
 step e2e npm run e2e -- --workers="$e2e_workers"
 printf 'PASS  check     %4ss\n' "$(($(date +%s) - started))"

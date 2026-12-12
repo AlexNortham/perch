@@ -157,3 +157,13 @@ export const HERO_SWATCH_SATURATION_LIGHTNESS = '60% 55%';
 export const SENSITIVITY_RANGE = [SENS.min, SENS.max, SENS.step] as const;
 export const FOV_RANGE = [FOV.min, FOV.max, FOV.step] as const;
 export const QUALITIES = ['low', 'medium', 'high'] as const;
+
+/** Buff ledger rows shown at most; the edge marker ellipse (fractions of the screen); the hit pulse's opacity range. */
+export const LEDGER_MAX_ROWS = 8;
+export const EDGE_MARKER = { cx: 0.5, cy: 0.5, rx: 0.45, ry: 0.4 } as const;
+export const EDGE_PULSE = { min: 0.25, max: 0.9, perHpShare: 2, ms: 450 } as const;
+
+/** The death recap lists damage taken in the last RECAP_WINDOW_S seconds, grouped by source, the biggest RECAP_ROWS first. */
+export const RECAP_WINDOW_S = 10;
+export const RECAP_ROWS = 5;
+export const RECAP_KEEP = 200;
