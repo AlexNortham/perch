@@ -4073,5 +4073,10 @@ pre-match and the new economy.
 - **Six waves expected, five seen:** the test stepped three minutes from creation, which with the pre-match is only
   2.5 minutes of match time. It now steps to 3:00 match time and derives the count from `WAVES`. Wave spawning is
   correct: six waves at 0:30 to 3:00.
-**Verified:** RELEASE_CHECK.
+**Verified:**
+- `npm run check -- --release`, quiet: `PASS typecheck 13s · lint 9s · test 86s (1,559) · perf 32s (objectives +0.101,
+  world +0.143) · skins 169s · sim 4s`.
+- e2e: 112 passed, 1 failed. The failure is `result.spec` "Concede … Defeat screen": the end screen's "Flock net worth
+  over time" graph resolves but is hidden. It fails again alone. It is outside these changes (vision and a perf
+  test), so it goes to UI (end screen layout).
 **Blocked:** nothing.
