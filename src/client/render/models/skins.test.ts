@@ -11,14 +11,14 @@ import { decodeSkin } from './skin';
 import { skinModule, skinOf } from './skin-file';
 
 const BAKE_MS = 60_000;
+/** The one bird re-baked in the quick run; the full re-bake of every skin is skins.slow.test.ts (D-QA-020). */
+const SMOKE = 'swift';
 const DIR = resolve(__dirname, 'data/skins');
 
 describe('implicit bodies (D-ART-008)', () => {
   for (const id of Object.keys(BODIES) as (keyof typeof BODIES)[]) {
-    it(`${id}: the committed skin is what the generator bakes`, async () => {
+    it(`${id}: the committed skin has four levels within target, weighted to 1`, async () => {
       const committed = skinOf(readFileSync(`${DIR}/${id}.ts`, 'utf8'));
-      const baked = skinOf(skinModule(id, await bakeBody(BODIES[id](HEROES[id].def.body))));
-      expect(baked === committed, `${id}: stale bake, run npx tsx tests/anim/bake-skins.ts`).toBe(true);
       // Four levels, each within its target, and every vertex's bones and regions weighted to 1.
       const levels = decodeSkin(committed);
       expect(levels).toHaveLength(4);
@@ -31,6 +31,12 @@ describe('implicit bodies (D-ART-008)', () => {
       });
     }, BAKE_MS);
   }
+
+  it(`${SMOKE}: smoke re-bake, the committed skin is what the generator bakes (all of them: skins.slow.test.ts)`, async () => {
+    const committed = skinOf(readFileSync(`${DIR}/${SMOKE}.ts`, 'utf8'));
+    const baked = skinOf(skinModule(SMOKE, await bakeBody(BODIES[SMOKE](HEROES[SMOKE].def.body))));
+    expect(baked === committed, `${SMOKE}: stale bake, run npx tsx tests/anim/bake-skins.ts`).toBe(true);
+  }, BAKE_MS);
 
   it('meshes a field into a closed surface, wound outward, on the surface', () => {
     const field = new Field({ ops: [ell([0, 1, 0], [0.3, 0.25, 0.4], 'body', 'a'), cone([0, 1.1, 0.2], [0, 1.6, 0.25], 0.1, 0.07, 'head', 'b', { k: 0.05 })], tris: [1, 1, 1, 1] });
