@@ -3069,3 +3069,13 @@ After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–
   §10.7 projectile line, which made shots too faint to see in Release 2.
 **Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
 play is how often birds fight and kill, and how shooting feels.
+
+### D-PHYS-003 · 13/12/2026 — One movement event per technique, with direction and speed (W11, for VFX and Audio)
+**Decision:** physics names each movement technique in its own `MovementAction` and puts the hero's horizontal `dir`
+and `speed`, its vertical `vy` and, on touchdowns, `fallSpeed` on every hero movement event (INTERFACES §19). New:
+`airDash` (was `dash`), `slideHop` and `bunnyHop` (were `jump`), `hardLand` (was `land`, from 12 m/s down),
+`dashEnd`, `slideEnd`, and `carryStart`/`carryEnd` for the speed-lines state (on above 1.25 × run speed, off below
+1.1 × run speed). Thresholds are data (`AIR.hardLandSpeed`, `AIR.hopWindowS`, `MOVE_FX`).
+**Why:** the user wants an effect and a sound for every technique the reference shows. One event per technique lets
+the client switch on the action alone, and the speed and direction size and point the effect. Additive only, at the
+EP's request (acting for the Architect, D-EP-018).

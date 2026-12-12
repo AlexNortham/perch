@@ -15,6 +15,7 @@ import type {
   MapData,
   MapId,
   MovementAction,
+  MovementEvent,
   PlayerCommand,
   Sim,
   UnitEntity,
@@ -23,7 +24,7 @@ import type {
 import { createSim } from '../index';
 import { ARENA } from '../world/map';
 import { STUN } from '../data/combat';
-import { PHYSICS_LAYERS } from '../data/movement';
+import { AIR, DASH, GROUND, PHYSICS_LAYERS, SLIDE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
 
 const fixture = vi.hoisted(() => ({ map: null as MapData | null }));
@@ -35,6 +36,8 @@ vi.mock('../world/map', async (importOriginal) => {
 const box = (centre: Vec3, size: Vec3): BlockoutPrim => ({ shape: 'box', centre, size, yaw: 0, material: 'stone', solid: true });
 const withArena = (extra: Partial<MapData>): MapData => ({ ...ARENA, ...extra, prims: [...ARENA.prims, ...(extra.prims ?? [])] });
 const flatSpeed = (h: HeroEntity): number => Math.hypot(h.vel.x, h.vel.z);
+/** State-change notifications (D-PHYS-003) that the technique sequences below leave out; tested on their own. */
+const NOTICES: readonly MovementAction[] = ['carryStart', 'carryEnd', 'dashEnd', 'slideEnd'];
 
 interface Bench {
   sim: Sim;
@@ -62,7 +65,7 @@ async function bench(map: MapData | null = null, at?: Vec3, enemy?: Vec3): Promi
   const actions: MovementAction[] = [];
   // Subscribed, so effects applied between steps (b.apply) report their events too.
   sim.ctx.bus.on('movement', (e) => {
-    if (e.hero === h.id) actions.push(e.action);
+    if (e.hero === h.id && !NOTICES.includes(e.action)) actions.push(e.action);
   });
   const drain = (): void => void sim.drainEvents();
   const b: Bench = {
@@ -123,18 +126,19 @@ describe('ground movement (GDD §3.2)', () => {
     expect(b.h.pos.y).toBeCloseTo(0, 1);
   });
 
-  it('sprints +2.0 m/s after 0.5 s out of combat, loses it on entering combat; crouch 3.5; slows floor at 1.5', async () => {
+  it('sprints +2.0 m/s after 0.5 s out of combat, loses it on entering combat; crouch 4.8; slows floor at 1.5', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -30 });
     b.h.health.inCombatUntil = 0;
     b.step(FWD, 40);
     expect(b.h.vel.z).toBeCloseTo(9, 6);
     b.h.health.inCombatUntil = Number.MAX_SAFE_INTEGER;
-    b.step(FWD, 3);
+    // The sprint bonus bleeds off at GROUND.overspeedDecel (2 m/s at 25 m/s²: 5 ticks).
+    b.step(FWD, 5);
     expect(b.h.vel.z).toBeCloseTo(7, 6);
     b.step({ ...FWD, held: Button.Crouch }, 1);
     b.step({ ...FWD, held: Button.Crouch }, 65);
     expect(b.h.motor.crouching).toBe(true);
-    expect(b.h.vel.z).toBeCloseTo(3.5, 6);
+    expect(b.h.vel.z).toBeCloseTo(GROUND.crouchSpeed, 6);
     b.sim.ctx.stats.set(b.h.id, 'test:slow', { stats: [{ stat: 'slow', op: 'max', value: 0.5 }] });
     b.step(FWD, 30);
     expect(b.h.vel.z).toBeCloseTo(3.5, 6);
@@ -218,7 +222,7 @@ describe('jump and air (GDD §3.3)', () => {
     expect(flatSpeed(b.h)).toBeCloseTo(7);
     expect(b.h.motor.stamina).toBeCloseTo(1.5 + 5 / 300);
     b.step({ ...FWD, held: Button.Crouch }, 18);
-    expect(b.actions).toContain('land');
+    expect(b.actions, 'a down-dash lands hard').toContain('hardLand');
     expect(b.h.motor.sliding).toBe(true);
     b.step({ ...FWD, pressed: Button.Jump });
     b.step({ ...FWD, pressed: Button.Jump });
@@ -311,7 +315,7 @@ describe('stamina, dash and dash-jump (GDD §3.4)', () => {
     expect(b.h.pos.y).toBeCloseTo(p.y, 6);
     b.step({ pressed: Button.Dash });
     expect(b.h.motor.dashing).toBe(false);
-    expect(b.actions).toEqual(['jump', 'dash']);
+    expect(b.actions).toEqual(['jump', 'airDash']);
   });
 
   it('regenerates one pip every 5.0 s, one at a time, also airborne', async () => {
@@ -415,24 +419,26 @@ describe('stamina, dash and dash-jump (GDD §3.4)', () => {
 });
 
 describe('slide (GDD §3.5)', () => {
-  it('starts at run + 2 (9 m/s) from ≥ 5 m/s and decays to crouch walk in 1.0 s; boost back 1 s after', async () => {
+  it('starts at run + 2 (9 m/s) from ≥ 5 m/s and slows at a constant friction to crouch walk; boost back 1 s after', async () => {
+    const friction = (SLIDE.maxStartSpeed - GROUND.crouchSpeed) / SLIDE.decayS;
     const b = await bench(null, { x: -20, y: 0, z: -35 });
     b.step(FWD, 20);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Crouch });
     expect(b.h.motor.sliding).toBe(true);
-    expect(b.h.vel.z).toBeCloseTo(9 - 5.5 / 60, 6);
+    expect(b.h.vel.z).toBeCloseTo(9 - friction / 60, 6);
     let ticks = 1;
     while (b.h.motor.sliding) {
       b.step({ ...FWD, held: Button.Crouch });
       ticks++;
     }
-    expect(ticks).toBeGreaterThanOrEqual(59);
-    expect(ticks).toBeLessThanOrEqual(61);
-    expect(b.h.vel.z).toBeCloseTo(3.5, 6);
+    const expected = ((9 - GROUND.crouchSpeed) / friction) * 60;
+    expect(ticks).toBeGreaterThanOrEqual(expected - 1);
+    expect(ticks).toBeLessThanOrEqual(expected + 1);
+    expect(b.h.vel.z).toBeCloseTo(GROUND.crouchSpeed, 6);
     // Released and re-run at once: no boost yet.
     b.step(FWD, 15);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Crouch });
-    expect(b.h.vel.z).toBeCloseTo(7 - 3.5 / 60, 6);
+    expect(b.h.vel.z).toBeCloseTo(7 - friction / 60, 6);
     expect(b.actions).toEqual(['slide', 'slide']);
   });
 
@@ -572,7 +578,7 @@ describe('Updrafts (GDD §3.7)', () => {
     expect(b.h.pos.z - z).toBeCloseTo(18, 1);
     b.step({ yaw: 0 }, 200);
     expect(b.h.motor.updraft).toBeNull();
-    expect(b.actions).toEqual(['updraftOn', 'updraftBoost', 'updraftOff', 'land']);
+    expect(b.actions).toEqual(['updraftOn', 'updraftBoost', 'updraftOff', 'hardLand']);
     expect(b.h.pos.z).toBeCloseTo(30, 1);
   });
 
@@ -1094,7 +1100,7 @@ describe('Hedgerow traversal run (GDD §3.10) on Old Mossmarket', () => {
     const sb = await createSandbox({ map: 'main', heroes: [{ hero: 'shrike', at: { x: -90.5, y: 0, z: -66 }, yaw: 0 }] });
     const me = sb.heroes[0]!;
     const h = () => sb.hero(me);
-    const actions = () => sb.eventsOf('movement').filter((e) => e.hero === me).map((e) => e.action);
+    const actions = () => sb.eventsOf('movement').filter((e) => e.hero === me && !NOTICES.includes(e.action)).map((e) => e.action);
     sb.move(me, 1);
     sb.step(30);
     sb.press(me, Button.Dash);
@@ -1136,8 +1142,66 @@ describe('Hedgerow traversal run (GDD §3.10) on Old Mossmarket', () => {
     expect(h().motor.updraft).toBeNull();
     expect(actions()).toEqual([
       'dash', 'dashJump', 'land', 'slide', 'mantle', 'slide', 'mantleGlide', 'land',
-      'updraftOn', 'updraftBoost', 'updraftOff', 'land',
+      'updraftOn', 'updraftBoost', 'updraftOff', 'hardLand',
     ]);
+  });
+});
+
+describe('technique events for effects and sound (D-PHYS-003)', () => {
+  /** Every movement event of the bench hero, notices included. */
+  const all = (b: Bench): MovementEvent[] => {
+    const out: MovementEvent[] = [];
+    b.sim.ctx.bus.on('movement', (e) => {
+      if (e.hero === b.h.id) out.push(e);
+    });
+    return out;
+  };
+
+  it('each hero action carries a unit direction and the horizontal speed after it', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    const ev = all(b);
+    b.step(FWD, 30);
+    b.step({ ...FWD, pressed: Button.Dash });
+    b.step(FWD, 8);
+    b.step({ ...FWD, pressed: Button.Jump });
+    b.step({ ...FWD, held: Button.Crouch }, 240);
+    const dash = ev.find((e) => e.action === 'dash');
+    expect(dash?.dir?.z).toBeCloseTo(1, 6);
+    expect(dash?.speed).toBeCloseTo(DASH.groundDistance / DASH.durationS, 6);
+    const dj = ev.find((e) => e.action === 'dashJump');
+    expect(dj?.speed).toBeCloseTo(DASH.jumpHorizontal, 6);
+    expect(dj?.vy).toBeCloseTo(DASH.jumpVertical, 6);
+    const land = ev.find((e) => e.action === 'land');
+    expect(land?.fallSpeed).toBeGreaterThan(DASH.jumpVertical - 1);
+    expect(ev.map((e) => e.action)).toEqual(expect.arrayContaining(['carryStart', 'slide', 'slideEnd', 'carryEnd']));
+    for (const e of ev) expect(Math.hypot(e.dir?.x ?? 0, e.dir?.z ?? 0), e.action).toBeCloseTo(1, 6);
+  });
+
+  it('names the technique: airDash, slideHop, bunnyHop, dashEnd, hardLand', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    const ev = all(b);
+    const names = (): MovementAction[] => ev.map((e) => e.action);
+    b.step({ pressed: Button.Jump });
+    b.step({}, 10);
+    b.step({ pressed: Button.Dash });
+    b.step({}, 60);
+    expect(names()).toContain('airDash');
+    expect(names()).toContain('dashEnd');
+    b.place({ x: -20, y: 0, z: -35 });
+    b.step(FWD, 30);
+    b.step({ ...FWD, held: Button.Crouch }, 10);
+    b.step({ ...FWD, held: Button.Crouch, pressed: Button.Jump });
+    expect(names().at(-1)).toBe('slideHop');
+    // Jumping again on the tick after touchdown keeps the slide's speed: a bunny hop.
+    b.step(FWD);
+    while (!b.h.motor.grounded) b.step(FWD);
+    b.step({ ...FWD, pressed: Button.Jump });
+    b.step(FWD, 6);
+    expect(names()).toContain('bunnyHop');
+    b.place({ x: -20, y: 12, z: -35 });
+    b.step({}, 90);
+    expect(names().at(-1)).toBe('hardLand');
+    expect(ev.at(-1)?.fallSpeed).toBeGreaterThanOrEqual(AIR.hardLandSpeed);
   });
 });
 
