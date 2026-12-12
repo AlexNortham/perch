@@ -194,4 +194,88 @@ const penguin: Record<string, AbilitySpec> = {
   },
 };
 
-export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin };
+/** Puffin (tide): sea water and fog, with the bill's orange. Area control: burrows, spray, fog, a wave. */
+const PUFFIN = { accent: 0xff7a1a } as const;
+const SAND = 0xc8a878;
+const FOG = 0xb8d0e8;
+const FOG_LOW = 0x7890a8;
+
+const puffin: Record<string, AbilitySpec> = {
+  /**
+   * Burrow Colony: sand and clods thrown up where the burrow is dug. The turret is a puffling on its mound: a blue
+   * body with a pale belly and face, a big orange bill facing its aim and a pulsing sight at the bill's tip.
+   */
+  'puffin.burrowColony': {
+    palette: PUFFIN,
+    cast: [
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'accent', size: 0.45 },
+      { fx: 'bloom', at: 'caster', ink: 'glow', size: 0.6 },
+    ],
+    release: [
+      { fx: 'puff', at: 'point', ink: SAND, size: 1.2 },
+      { fx: 'shards', at: 'point', axis: 'up', ink: 'accent', count: 8, size: 0.9 },
+      { fx: 'ring', at: 'point', ink: 'glow', size: 1.1 },
+      { fx: 'flash', at: 'point', ink: 'core', size: 0.8 },
+    ],
+    summon: {
+      pieces: [
+        { shape: 'sphere', size: [0.62, 0.2, 0.62], ink: 'glow', gain: 0.35 },
+        { shape: 'ring', size: [0.6, 0.6, 0.6], at: [0, 0.08, 0], ink: 'accent', gain: 0.7 },
+        { shape: 'sphere', size: [0.26, 0.32, 0.24], at: [0, 0.48, 0], ink: 'glow', gain: 0.75 },
+        { shape: 'sphere', size: [0.17, 0.24, 0.1], at: [0, 0.46, 0.17], ink: 'core', gain: 0.9 },
+        { shape: 'sphere', size: [0.07, 0.2, 0.14], at: [-0.27, 0.5, 0], ink: 'glow', gain: 0.6 },
+        { shape: 'sphere', size: [0.07, 0.2, 0.14], at: [0.27, 0.5, 0], ink: 'glow', gain: 0.6 },
+        { shape: 'sphere', size: [0.18, 0.18, 0.18], at: [0, 0.86, 0.02], ink: 'glow', gain: 0.8 },
+        { shape: 'sphere', size: [0.12, 0.11, 0.06], at: [0, 0.86, 0.15], ink: 'core', gain: 0.9 },
+        { shape: 'cone', size: [0.09, 0.13, 0.24], at: [0, 0.84, 0.42], flip: true, ink: 'accent', gain: 1.7 },
+        { shape: 'ring', size: [0.06, 0.06, 0.06], at: [0, 0.85, 0.46], face: 'forward', ink: 'core', gain: 1.8, pulse: 0.4 },
+      ],
+    },
+  },
+  /** Sea Spray: a blast of sea water down the cone: a rushing fan, white foam streaks and a burst of mist. */
+  'puffin.seaSpray': {
+    palette: PUFFIN,
+    cast: [{ fx: 'implode', at: 'caster', axis: 'aim', ink: 'glow', size: 0.6 }],
+    release: [
+      { fx: 'fan', at: 'caster', axis: 'aim', ink: 'glow', size: 1.5, life: 1.3 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', ink: 'core', count: 10, size: 1.4, life: 1.5 },
+      { fx: 'puff', at: 'caster', axis: 'aim', ink: 'core', count: 3, size: 0.8 },
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'core', size: 0.8 },
+    ],
+  },
+  /** Fog Bank: sea fog billows out where it lands and a pale ring rolls to its edge; inside, slow banks of fog. */
+  'puffin.fogBank': {
+    palette: PUFFIN,
+    cast: [
+      { fx: 'bloom', at: 'caster', ink: 'core', size: 0.7 },
+      { fx: 'puff', at: 'caster', axis: 'aim', ink: 'glow', count: 3, size: 0.6 },
+    ],
+    release: [
+      { fx: 'puff', at: 'point', ink: FOG, count: 8, size: 2.6, life: 2 },
+      { fx: 'shockwave', at: 'point', ink: 'core', reach: true, size: 0.9 },
+      { fx: 'ring', at: 'point', ink: 'glow', size: 1.5, life: 2 },
+    ],
+    // Two areas (allies, enemies) emit each tick, so one bank each.
+    area: [{ fx: 'puff', at: 'point', ink: FOG_LOW, count: 1, size: 1.8, life: 3 }],
+  },
+  /** Rogue Wave: water swirls up round the feet, a wave front stands up and surges out; the wave itself throws spray. */
+  'puffin.rogueWave': {
+    palette: PUFFIN,
+    cast: [
+      { fx: 'implode', at: 'feet', ink: 'glow', size: 2 },
+      { fx: 'vortex', at: 'feet', ink: 'core', size: 1.3 },
+    ],
+    release: [
+      { fx: 'shockwave', at: 'feet', ink: 'glow', size: 1.25 },
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'glow', size: 2.6, life: 1.4 },
+      { fx: 'streaks', at: 'feet', axis: 'up', ink: 'core', count: 10, size: 1.6 },
+      { fx: 'puff', at: 'feet', ink: 'core', count: 5, size: 1.5 },
+    ],
+    area: [
+      { fx: 'streaks', at: 'point', ink: 'core', count: 4, size: 1.2 },
+      { fx: 'puff', at: 'point', ink: 'glow', count: 1, size: 1.4 },
+    ],
+  },
+};
+
+export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin, ...puffin };
