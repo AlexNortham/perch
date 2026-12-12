@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { EntityView, SimView } from '../../sim/core/contracts';
 import { ECONOMY } from '../../sim/data/economy';
 import { shownTeamWorth, shownWorth } from './hud-model';
-import { mapMarks, timerFraction } from './minimap';
+import { CAMP_TIER_STYLE } from './constants';
+import { campUp, mapMarks, timerFraction } from './minimap';
 
 const structure = (id: number, type: string): EntityView => ({ id, kind: 'structure', type, structure: { type } }) as unknown as EntityView;
 
@@ -26,5 +27,19 @@ describe('net worth on the top bar (D-EP-055)', () => {
     const view = { teams: { dawn: { netWorth: 100 }, dusk: { netWorth: 0 } }, heroes: [{ team: 'dawn' }, { team: 'dawn' }, { team: 'dusk' }] } as unknown as Pick<SimView, 'teams' | 'heroes'>;
     expect(shownTeamWorth(view, 'dawn')).toBe(100 + 2 * ECONOMY.startSeeds);
     expect(shownTeamWorth(view, 'dusk')).toBe(ECONOMY.startSeeds);
+  });
+});
+
+describe('Thicket camp marks (user request)', () => {
+  it('the three tiers differ in shape, size, colour and pips, and a camp is up when its spawn tick is unset or past', () => {
+    const t = [CAMP_TIER_STYLE[1], CAMP_TIER_STYLE[2], CAMP_TIER_STYLE[3]];
+    expect(new Set(t.map((x) => x.shape)).size).toBe(3);
+    expect(new Set(t.map((x) => x.colour)).size).toBe(3);
+    expect(t.map((x) => x.pips)).toEqual([1, 2, 3]);
+    expect(t[0]!.r).toBeLessThan(t[2]!.r);
+    expect(campUp(null, 100)).toBe(true);
+    expect(campUp(undefined, 100)).toBe(true);
+    expect(campUp(100, 100)).toBe(true);
+    expect(campUp(101, 100)).toBe(false);
   });
 });
