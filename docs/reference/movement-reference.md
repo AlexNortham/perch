@@ -85,8 +85,8 @@ audio was captured, so every sound column is the cue PERCH should play, not a me
 | 18 | Console macros and auto-exec binds (7:50, 13:19–14:08, 27:00) | — | Input macros | **Not a mechanic**: Input could add a "Dash+Jump" bind later (request to Camera & Input) | — | — |
 | 19 | Hero-specific chains (27:40–28:14) | Charged ability and instant air dash | A hero kit trick | **Out of scope**: kit-specific | — | — |
 | 20 | Speed lines at high speed (throughout) | — | White streaks around a fast hero | **Event only**: `carryStart` and `carryEnd` above 1.25× run speed | "each hero action carries a unit direction" | White streaks / wind loop |
-| 22 | Rope dismounts (not taught) | — | The video shows no rope dismount trick; latching is its only rope topic | **Unchanged**: jump off at +4 m/s up with 70% of the ride speed, which now carries 1.31 s from 12 m | Updraft tests | — |
 | 21 | Hard landing (throughout) | A long fall | Dust at the feet | **Event only**: `hardLand` from 12 m/s down, with `fallSpeed` | "names the technique" | Dust ring / thud (`hardLand`) |
+| 22 | Rope dismounts (not taught) | — | The video shows no rope dismount trick; latching is its only rope topic | **Unchanged**: jump off at +4 m/s up with 70% of the ride speed, which now carries 1.31 s from 12 m | Updraft tests | — |
 
 ## 3. PERCH before and after, against the reference
 
