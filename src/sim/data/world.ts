@@ -121,7 +121,7 @@ export const VISION = {
 
 /** GDD §§5.11, 7.2–7.7 and 15.3. Heights include the complete collider. */
 export const STRUCTURE_BODY = {
-  hawk: { hp: 4500, height: 10 }, heron: { hp: 9000, height: 10 },
+  hawk: { hp: 9000, height: 10 }, heron: { hp: 9000, height: 10 },
   warden: { hp: 4000, height: 7 }, shrine: { hp: 8000, height: 4 }, patron: { hp: 15_000, height: 11 },
 } as const;
 
