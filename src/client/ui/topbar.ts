@@ -9,7 +9,7 @@ import { TICK_RATE } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import { TEAM_CSS } from './constants';
 import { attr, cell, display, el, flag, pct, text } from './dom';
-import { leadPercent, MAX_OBJECTIVE_BARS, nextObjective, objectiveBars, shownTeamWorth, shownWorth } from './hud-model';
+import { clockText, leadPercent, MAX_OBJECTIVE_BARS, nextObjective, objectiveBars, shownTeamWorth, shownWorth } from './hud-model';
 import { clock, teamBit } from './model';
 import { portraitFace } from './portraits';
 import type { Streaks } from './streaks';
@@ -207,7 +207,7 @@ export function createTopBar(streaks: Streaks): TopBar {
         roster = key;
         rebuild(view, mine);
       }
-      setClock(clock(view.seconds));
+      setClock(clockText(view));
       sidePills(view, mine);
       const l = leadPercent(shownTeamWorth(view, mine), shownTeamWorth(view, enemy));
       lead.dataset['side'] = l.side ?? '';
