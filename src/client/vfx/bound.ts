@@ -207,13 +207,15 @@ export class Bound {
     }
   }
 
-  /** Areas: exact dimensions when the sim publishes them (AreaInfo.dimensions), else sizes derived from the radius. */
+  /**
+   * Areas: exact dimensions when the sim publishes them (AreaInfo.dimensions), else sizes derived from the radius. A
+   * ground footprint at most 25 % strong and a thin bright rim, both in the friend-or-foe colour (§10.7, G17).
+   */
   private area(e: EntityView, local: PlayerTeam): void {
     const enemy = e.team !== local;
-    const rim = enemy ? ENEMY_RED : ALLY_TEAL;
+    const col = enemy ? ENEMY_RED : ALLY_TEAL;
     const rimK = enemy ? AREA.rim : AREA.rim * AREA.rimAllyDim;
-    const fill = teamColour(e);
-    const pulse = 1 + AREA.pulseDepth * Math.sin(this.clock * AREA.pulseHz * TAU);
+    const fillK = AREA.fill * (1 + AREA.pulseDepth * Math.sin(this.clock * AREA.pulseHz * TAU));
     const r = e.radius;
     const { x, z } = this;
     const ground = this.y + AREA.ringLift;
@@ -221,42 +223,66 @@ export class Bound {
     const cy = Math.cos(e.yaw);
     const d = e.area?.dimensions;
     switch (e.type) {
-      case 'sphere': {
-        const rr = d?.kind === 'sphere' ? d.radius : r;
-        this.sphere(x, this.y, z, rr, fill, AREA.fill * pulse);
-        this.ring(x, ground, z, rr, rim, rimK);
-        break;
-      }
+      case 'sphere':
       case 'cylinder': {
-        const rr = d?.kind === 'cylinder' ? d.radius : r;
-        const h = d?.kind === 'cylinder' ? d.half * 2 : AREA.cylinderHeight;
-        this.put('cylinder', identity(), x, this.y + h / 2, z, rr, h, rr, fill, AREA.fill * pulse);
-        this.ring(x, ground, z, rr, rim, rimK);
+        const rr = d?.kind === 'sphere' || d?.kind === 'cylinder' ? d.radius : r;
+        this.disc(x, ground, z, rr, col, fillK);
+        this.band(x, ground, z, rr, col, rimK);
         break;
       }
       case 'cone': {
         const len = d?.kind === 'cone' ? d.length : r;
         const half = d?.kind === 'cone' ? Math.acos(d.cosHalf) : AREA.coneHalfAngleDeg * DEG;
         const base = len * Math.tan(half);
-        this.put('cone', faceZ(this.q, sy, 0, cy), x, this.y + AREA_DRAW.coneLift, z, base, base, len, fill, AREA.fill * AREA_DRAW.coneFillBoost * pulse);
+        // The cone laid flat on the ground, and its two straight edges.
+        this.put('cone', faceZ(this.q, sy, 0, cy), x, ground, z, base, AREA.fillHeight, len, col, fillK);
+        for (const side of [-1, 1]) {
+          const a = e.yaw + side * half;
+          this.edge(x, ground, z, x + Math.sin(a) * len, z + Math.cos(a) * len, col, rimK);
+        }
         break;
       }
       case 'ring': {
         const outer = d?.kind === 'ring' ? d.outer : r;
         const inner = d?.kind === 'ring' ? d.inner : r * AREA_DRAW.innerScale;
-        this.ring(x, ground, z, outer, rim, rimK);
-        this.ring(x, ground, z, inner, fill, AREA.fill * AREA_DRAW.ringFillBoost * pulse);
+        this.band(x, ground, z, outer, col, rimK);
+        this.band(x, ground, z, inner, col, rimK);
         break;
       }
       default: {
         // box
         const w = d?.kind === 'box' ? d.halfX * 2 : r * AREA.boxWidthPerRadius;
         const l = d?.kind === 'box' ? d.halfZ * 2 : r * AREA.boxLengthPerRadius;
-        const h = d?.kind === 'box' ? d.half * 2 : AREA.boxHeight;
-        this.put('box', faceZ(this.q, sy, 0, cy), x, this.y + h / 2, z, w, h, l, fill, AREA.fill * pulse);
-        this.ring(x, ground, z, Math.max(w, l) / 2, rim, rimK * AREA_DRAW.rimFade);
+        this.put('box', faceZ(this.q, sy, 0, cy), x, ground, z, w, AREA.fillHeight, l, col, fillK);
+        // The four edges: corners at ±w/2 across (cy, −sy) and ±l/2 along (sy, cy).
+        const corner = (u: number, v: number): [number, number] => [x + (u * w * cy) / 2 + (v * l * sy) / 2, z - (u * w * sy) / 2 + (v * l * cy) / 2];
+        const c = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+        for (let i = 0; i < c.length; i++) {
+          const [ax, az] = c[i] ?? [x, z];
+          const [bx, bz] = c[(i + 1) % c.length] ?? [x, z];
+          this.edge(ax, ground, az, bx, bz, col, rimK);
+        }
       }
     }
+  }
+
+  /** A flat filled disc on the ground. */
+  private disc(x: number, y: number, z: number, r: number, hex: number, k: number): void {
+    this.put('cylinder', identity(), x, y, z, r, AREA.fillHeight, r, hex, k);
+  }
+
+  /** A thin upright rim band of radius r standing on the ground. */
+  private band(x: number, y: number, z: number, r: number, hex: number, k: number): void {
+    this.put('band', identity(), x, y + AREA.rimHeight / 2, z, r, AREA.rimHeight, r, hex, k);
+  }
+
+  /** A thin rim strip along the ground from (ax, az) to (bx, bz). */
+  private edge(ax: number, y: number, az: number, bx: number, bz: number, hex: number, k: number): void {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz);
+    if (len < TETHER_DRAW.minLength) return;
+    this.put('box', faceZ(this.q, dx / len, 0, dz / len), (ax + bx) / 2, y + AREA.rimHeight / 2, (az + bz) / 2, AREA.rimWidth, AREA.rimHeight, len, hex, k);
   }
 
   /** Trap, turret and wall placeholders until the Technical Artist models them. */

@@ -5,6 +5,7 @@
 import {
   AdditiveBlending,
   BoxGeometry,
+  DoubleSide,
   Color,
   ConeGeometry,
   CylinderGeometry,
@@ -19,7 +20,7 @@ import {
 } from 'three';
 import type { BufferGeometry, Group } from 'three';
 import type { Vec3 } from '../../sim/core/contracts';
-import { BURSTS, CAPACITY, FX_DRAW, TRANSIENT_CAPACITY } from './constants';
+import { BURSTS, CAPACITY, FX_DRAW, TRACER, TRANSIENT_CAPACITY } from './constants';
 import type { Part, Shape } from './constants';
 
 const RING_INNER = 0.82;
@@ -50,6 +51,9 @@ function geometry(shape: Shape): BufferGeometry {
       g.rotateX(-Math.PI / 2);
       return g;
     }
+    case 'band':
+      // An open upright loop of radius 1 and height 1, centred on the origin: area rims.
+      return new CylinderGeometry(1, 1, 1, RING_SEGMENTS * 2, 1, true);
   }
 }
 
@@ -148,6 +152,8 @@ interface Rec {
   age: number;
   life: number;
   gravity: number;
+  /** Tracers: m/s of the flying core (0 for everything else). */
+  speed: number;
 }
 
 export class Transients {
@@ -159,7 +165,7 @@ export class Transients {
 
   constructor() {
     for (let i = 0; i < TRANSIENT_CAPACITY; i++) {
-      this.recs.push({ live: false, shape: 'sphere', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 1, az: 0, s0: 0, s1: 0, len: 0, r: 0, g: 0, b: 0, age: 0, life: 1, gravity: 0 });
+      this.recs.push({ live: false, shape: 'sphere', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, ax: 0, ay: 1, az: 0, s0: 0, s1: 0, len: 0, r: 0, g: 0, b: 0, age: 0, life: 1, gravity: 0, speed: 0 });
     }
   }
 
@@ -190,7 +196,8 @@ export class Transients {
     return r;
   }
 
-  tracer(from: Vec3, to: Vec3, colour: number, width: number, life: number): void {
+  /** A shot: a short bright core flies from `from` to `to` at TRACER.speed with a dim trail behind it (§10.7). */
+  tracer(from: Vec3, to: Vec3, colour: number, width: number): void {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
@@ -205,10 +212,10 @@ export class Transients {
     r.ax = dx / len;
     r.ay = dy / len;
     r.az = dz / len;
-    r.s0 = width;
-    r.s1 = width * FX_DRAW.tracerTail;
+    r.s0 = r.s1 = width;
     r.len = len;
-    r.life = life;
+    r.speed = TRACER.speed;
+    r.life = (len + TRACER.coreLength + TRACER.trailLength) / TRACER.speed;
     r.gravity = 0;
     rgb(colour, r);
   }
@@ -223,6 +230,7 @@ export class Transients {
       for (let i = 0; i < p.count; i++) {
         const r = this.take();
         r.shape = p.shape;
+        r.speed = 0;
         const sc = p.scatter ?? 0;
         r.x = pos.x + (this.rand() - FX_DRAW.jitterCentre) * 2 * sc;
         r.y = pos.y + (this.rand() - FX_DRAW.jitterCentre) * 2 * sc * (p.shape === 'box' ? FX_DRAW.boxFlatten : 0);
@@ -265,6 +273,16 @@ export class Transients {
     }
   }
 
+  /** A tracer this frame: the core from its tail to its head, then the dim trail behind it, never past the target. */
+  private flight(r: Rec, box: Instances): void {
+    const travelled = r.speed * r.age;
+    const head = Math.min(r.len, travelled);
+    const coreFrom = Math.max(TRACER.skip, travelled - TRACER.coreLength);
+    const q = faceZ(this.q, r.ax, r.ay, r.az);
+    along(box, q, r, coreFrom, head, r.s0, TRACER.coreGain);
+    along(box, q, r, Math.max(TRACER.skip, travelled - TRACER.coreLength - TRACER.trailLength), Math.min(coreFrom, r.len), r.s0, TRACER.trailDim);
+  }
+
   /** Age every record by `dt` and draw the live ones. */
   update(dt: number, draw: Draw): void {
     const { box, sphere, ring } = draw.layers;
@@ -285,6 +303,10 @@ export class Transients {
       c.r = r.r * fade;
       c.g = r.g * fade;
       c.b = r.b * fade;
+      if (r.speed > 0) {
+        this.flight(r, box);
+        continue;
+      }
       switch (r.shape) {
         case 'box': {
           const half = r.len / 2;
@@ -302,15 +324,26 @@ export class Transients {
   }
 }
 
-/** Build the five instanced layers and the group that holds them. */
+/** Push the part of a straight run from `a` to `b` metres along a tracer's line, if it has any length. */
+function along(layer: Instances, q: Quaternion, r: Rec, a: number, b: number, width: number, k: number): void {
+  if (b - a < FX_DRAW.minLength) return;
+  const mid = (a + b) / 2;
+  layer.push(q, r.x + r.ax * mid, r.y + r.ay * mid, r.z + r.az * mid, width, width, b - a, r.r * k, r.g * k, r.b * k);
+}
+
+/** Build the six instanced layers and the group that holds them. */
 export function createDraw(root: Group): Draw {
   const material = createMaterial();
+  // Rims are open loops: both faces draw, so the far side of the loop shows too.
+  const bands = createMaterial();
+  bands.side = DoubleSide;
   const layers = {
     box: new Instances('box', material),
     sphere: new Instances('sphere', material),
     cylinder: new Instances('cylinder', material),
     cone: new Instances('cone', material),
     ring: new Instances('ring', material),
+    band: new Instances('band', bands),
   };
   for (const l of Object.values(layers)) root.add(l.mesh);
   return { layers, root, material };

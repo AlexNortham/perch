@@ -1,4 +1,4 @@
-/** Chimney warm-air shimmer (§1.4): faint rising streaks, strongest at the column's silhouette, additive. */
+/** Chimney warm-air shimmer (§1.4): faint rising streaks at the column's silhouette only, additive. */
 export const SHIMMER_VERTEX = /* glsl */ `
 varying vec2 vUv;
 varying float vRim;
@@ -25,6 +25,7 @@ float n( vec2 p ) {
 void main() {
   float streak = n( vec2( vUv.x * 24.0, vUv.y * 3.0 - uTime * 0.8 ) ) * n( vec2( vUv.x * 9.0 + 3.0, vUv.y * 6.0 - uTime * 1.3 ) );
   float fade = smoothstep( 0.0, 0.15, vUv.y ) * smoothstep( 1.0, 0.7, vUv.y );
-  gl_FragColor = vec4( uColour * uStrength * ( 0.35 + vRim ) * streak * fade, 1.0 );
+  // Edges only: a face-on column adds nothing, so it never stands in the view as a pale bar (G16).
+  gl_FragColor = vec4( uColour * uStrength * vRim * vRim * streak * fade, 1.0 );
 }
 `;
