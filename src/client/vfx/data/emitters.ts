@@ -70,7 +70,7 @@ export const EMITTERS = {
    * its site: fired down into the floor (negative speed along the default 'up' axis), which hides it until it turns
    * and comes back up. Fire it at a ground site.
    */
-  erupt: [{ shape: 'sphere', count: 8, speed: -3, spread: 0.2, s0: 0.12, s1: 0.3, life: 1.6, gravity: -6, scatter: 1, ink: 'core' }],
+  erupt: [{ shape: 'sphere', count: 8, speed: -2, spread: 0.2, s0: 0.12, s1: 0.26, life: 1.6, gravity: -4, scatter: 1, ink: 'core' }],
   /**
    * A ring that bursts up out of the ground about `size` seconds later (0.6–1 × size), already about 3 × size m
    * across, and opens as it lifts: the blast of a delayed burst (`reach` sizes it to the ability's area). Like
