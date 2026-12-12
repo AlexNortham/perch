@@ -4,7 +4,7 @@
  * on each bank, the Tavern cellars and the Market Hall / Water Mill undercrofts with their passages to a street grate.
  * The ground of the half is carved around all of them.
  */
-import type { BlockoutPrim, Opening, Room } from '../../../core/contracts';
+import type { BlockoutPrim, MaterialTag, Opening, Room } from '../../../core/contracts';
 import type { SpecPart } from './kit';
 import { block, part, ramp, v } from './kit';
 import type { Rect } from './interiors';
@@ -33,6 +33,8 @@ interface Space {
   /** null: open to the sky (the lane stairs). */
   readonly ceiling: number | null;
   readonly holes: readonly Rect[];
+  /** The floor's surface: bare ground unless it is a street. */
+  readonly material?: MaterialTag;
 }
 
 const tavernCellar = innerRect(TAVERN);
@@ -49,7 +51,7 @@ const SPACES: readonly Space[] = [
   { r: DEN, floor: FLOOR, ceiling: TUNNEL_CEILING, holes: [] },
   ...LANE_STAIRS.map((r) => ({ r, floor: FLOOR, ceiling: null, holes: [] })),
   // Riverbank's cutting between its gate and its Heron (lanes.ts), open to the sky.
-  { r: rect(-RIVERBANK_HALF, RIVERBANK_HALF, CUTTING.z0, CUTTING.z3), floor: -CUTTING.depth, ceiling: null, holes: [] },
+  { r: rect(-RIVERBANK_HALF, RIVERBANK_HALF, CUTTING.z0, CUTTING.z3), floor: -CUTTING.depth, ceiling: null, holes: [], material: 'road' },
 ];
 
 /** The carved region: every space lies inside it; the rest of the half is solid ground. */
@@ -65,7 +67,7 @@ export const GROUND_HALF: BlockoutPrim[] = [
   ...carve(PAVED, [REGION]).map((r) => slabOf(r, BEDROCK, 0, 'road')),
   ...carve(REGION, SPACES.map((s) => s.r)).map((r) => slabOf(r, BEDROCK, 0, 'road')),
   ...SPACES.flatMap((s) => [
-    slabOf(s.r, BEDROCK, s.floor, 'ground'),
+    slabOf(s.r, BEDROCK, s.floor, s.material ?? 'ground'),
     ...(s.ceiling === null ? [] : carve(s.r, s.holes).map((r) => slabOf(r, s.ceiling ?? 0, 0, 'road'))),
   ]),
 ];
