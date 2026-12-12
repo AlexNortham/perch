@@ -41,13 +41,13 @@ import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, HeroId, MapData, PlayerTeam } from '../../sim/core/contracts';
 import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../../sim/data/world';
 import type { CameraPose, Frame, ModelKit, Quality, Renderer } from '../app/contracts';
-import { buildBlockout } from './blockout';
+import { blockoutSteps } from './blockout';
 import { buildEnvironment } from './environment';
 import type { Environment } from './environment';
 import type { Blockout } from './blockout';
 import { createEntityLayer } from './entities';
 import { registerHost } from '../app/render-host';
-import { deferWork } from '../app/stages';
+import { deferWork, runNow, runSliced } from '../app/stages';
 import type { RenderHost } from '../app/render-host';
 import {
   FAR_MAX,
@@ -231,7 +231,20 @@ function budgetOf(scene: Scene, camera: PerspectiveCamera, calls: number, triang
   return { calls, triangles, categories, textureMB };
 }
 
+/** The renderer, built at once (tests, tools). */
 export function createRenderer(container: HTMLElement, map: MapData, quality: Quality): Renderer {
+  return runNow(rendererSteps(container, map, quality));
+}
+
+/**
+ * The renderer built in slices of main-thread time between frames, so the page never freezes while it loads; resolves
+ * once its textures are in and its first shaders are compiled (D-RENDER-019). The app's `renderer` deferred job.
+ */
+export function createRendererAsync(container: HTMLElement, map: MapData, quality: Quality): Promise<Renderer> {
+  return runSliced(rendererSteps(container, map, quality));
+}
+
+function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality): Generator<unknown, Renderer, void> {
   let preset = QUALITY_PRESETS[quality];
   // Dev builds only, for frame-time diagnosis: ?renderOff=post,shadow,backdrop,cards switches parts off.
   const off = import.meta.env.DEV ? (new URLSearchParams(location.search).get('renderOff') ?? '').split(',') : [];
@@ -300,6 +313,7 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
   };
   let gl = makeGl();
   container.appendChild(gl.domElement);
+  yield;
 
   // Dev builds only, for framing renderer screenshots: ?renderFixture swaps the main map for the renderer's own test
   // map (fixture.ts); ?renderCam=x,y,z,tx,ty,tz fixes the camera position and target.
@@ -331,41 +345,58 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
   // (quality change, map switch) is built at once. `dressed` counts maps so a superseded job does nothing.
   let dressLater = true;
   let dressed = 0;
-  const setMap = (m: MapData): void => {
+  function* setMapSteps(m: MapData): Generator<unknown, void, void> {
     const next = m.id === 'main' && dev?.has('renderFixture') ? FIXTURE_MAP : m;
     if (next === current) return;
     current = next;
     const mine = ++dressed;
-    const dress = (): void => {
+    /** Builds the scenery; sliced, it yields between pieces and so must give way to a newer map that arrives meanwhile. */
+    function* dress(sliced: boolean): Generator<unknown, void, void> {
       if (mine !== dressed) return;
       if (blockout) {
         scene.remove(blockout.root);
         blockout.dispose();
+        blockout = null;
       }
       if (layer) scene.remove(layer.root);
       layer?.dispose();
-      layer = buildEnvironment(next, layerQuality);
-      scene.add(layer.root);
-      blockout = buildBlockout(layer.blockoutMap, lib);
-      blockout.root.traverse((o) => {
+      const env = buildEnvironment(next, layerQuality);
+      layer = env;
+      scene.add(env.root);
+      yield;
+      const made = yield* blockoutSteps(env.blockoutMap, lib);
+      if (mine !== dressed) {
+        made.dispose();
+        return;
+      }
+      made.root.traverse((o) => {
         if (off.includes('backdrop') && o.name.startsWith('backdrop')) o.visible = false;
         if (off.includes('cards') && o instanceof Mesh && o.material === lib.cutout) o.visible = false;
       });
-      scene.add(blockout.root);
-    };
-    if (dressLater) deferWork('environment', dress);
-    else dress();
+      blockout = made;
+      scene.add(made.root);
+      // Compile the new scenery's shaders off the main thread (KHR_parallel_shader_compile), not at its first frame.
+      if (sliced) yield gl.compileAsync(scene, camera);
+    }
+    if (dressLater) deferWork('environment', () => runSliced(dress(true)));
+    else runNow(dress(false));
     dressLater = false;
     anchors.clear();
-    anchorModels = next.structures.map((_, i) => anchorView(next, i)).filter((v): v is EntityView => v !== null).map((view) => {
+    anchorModels = [];
+    // One structure model per step: each is a sizeable build, so the page gets a turn between them.
+    for (let i = 0; i < next.structures.length; i++) {
+      const view = anchorView(next, i);
+      if (!view) continue;
       const model = kit.create(view);
       model.position.set(view.pos.x, view.pos.y, view.pos.z);
       model.rotation.y = view.yaw;
       anchors.add(model);
-      return { model, view };
-    });
-  };
-  setMap(map);
+      anchorModels.push({ model, view });
+      yield;
+    }
+  }
+  const setMap = (m: MapData): void => runNow(setMapSteps(m));
+  yield* setMapSteps(map);
 
   const host: RenderHost = { scene, beforeRender: null };
   /** Draw calls and triangles of the last completed frame, all passes (the dev counters read this). */
@@ -480,6 +511,9 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
       gl.dispose();
     },
   };
+  // The first screen's shaders compile off the main thread, and the scene counts as built once its textures are in.
+  yield gl.compileAsync(scene, camera);
+  yield lib.ready;
   registerHost(renderer, host);
   if (import.meta.env.DEV) {
     window.__perchRender = {

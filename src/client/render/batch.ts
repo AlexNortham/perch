@@ -16,7 +16,8 @@
 import { BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
 import type { BufferGeometry, Camera, Color, Material, Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeAOAll, compactGeometry } from './materials';
+import { bakeAOAllSteps, compactGeometry } from './materials';
+import { runNow } from '../app/stages';
 import type { MaterialKind, MaterialLibrary } from './materials';
 import { CELL, LOD, SHADOW_LAYER } from './constants';
 
@@ -98,6 +99,11 @@ export class CellBatch {
    * a group. `ground` adds nothing here: bake contact gradients per piece with bakeAO before adding.
    */
   build(lib: MaterialLibrary, name: string): Group {
+    return runNow(this.buildSteps(lib, name));
+  }
+
+  /** build() as a stepped job: it yields between buckets and bake chunks (runSliced, D-RENDER-019). */
+  *buildSteps(lib: MaterialLibrary, name: string): Generator<unknown, Group, void> {
     const root = new Group();
     root.name = name;
     const merge = (list: BufferGeometry[]): BufferGeometry | null => {
@@ -106,11 +112,15 @@ export class CellBatch {
       g?.computeBoundingBox();
       return g ?? null;
     };
-    const merged = [...this.buckets.values()].map((b) => ({ b, baked: merge(b.baked), plain: merge(b.plain) }));
+    const merged: { b: Bucket; baked: BufferGeometry | null; plain: BufferGeometry | null }[] = [];
+    for (const b of this.buckets.values()) {
+      merged.push({ b, baked: merge(b.baked), plain: merge(b.plain) });
+      yield;
+    }
     const occluders = merged.filter(({ b }) => b.kind === 'opaque' && b.band === 'far').flatMap(({ baked, plain }) => [baked, plain]).filter((g): g is BufferGeometry => g !== null);
     // One bake for every cell: a shared voxel grid, each occluder voxelised once.
     const baked = merged.map((m) => m.baked).filter((g): g is BufferGeometry => g !== null);
-    bakeAOAll(baked, { occluders, reach: CELL.aoReach, voxel: CELL.aoVoxel, underside: false });
+    yield* bakeAOAllSteps(baked, { occluders, reach: CELL.aoReach, voxel: CELL.aoVoxel, underside: false });
     for (const { b, baked, plain } of merged) {
       const mergedG = baked && plain ? mergeGeometries([baked, plain]) : (baked ?? plain);
       if (baked && plain) {
@@ -127,6 +137,7 @@ export class CellBatch {
         mesh.castShadow = true;
         mesh.userData['budget'] = 'shadow';
         root.add(mesh);
+        yield;
         continue;
       }
       mesh.castShadow = b.cast && !this.opts.shadowProxies;
@@ -135,6 +146,7 @@ export class CellBatch {
       mesh.userData['band'] = BAND_DISTANCE[b.band];
       mesh.userData['budget'] = 'map';
       root.add(mesh);
+      yield;
     }
     this.buckets.clear();
     return root;

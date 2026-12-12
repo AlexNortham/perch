@@ -40,7 +40,7 @@ import type { BufferGeometry, Material, Object3D, Texture, WebGLProgramParameter
 import type { Quality } from '../../app/contracts';
 import { layerPixels } from './layers';
 import type { LayerBytes } from './layers';
-import { runSliced } from '../../app/stages';
+import { runNow, runSliced } from '../../app/stages';
 import { MATERIAL_IDS, RECIPES } from './data/recipes';
 import type { MaterialId, Recipe } from './data/recipes';
 import { MATERIAL_TIERS, MACRO_VARIATION, PLACEHOLDER, TEXTURE_WORKERS, EMISSIVE_HDR, ENV_INTENSITY, WATER_FLOW, PIECE_VARIATION, AO, ALPHA_CUTOFF } from './constants';
@@ -630,6 +630,11 @@ function gradients(geometry: BufferGeometry, opts: AoOptions): void {
  * voxelised once, every target traced against it.
  */
 export function bakeAOAll(targets: readonly BufferGeometry[], opts: AoOptions = {}): void {
+  runNow(bakeAOAllSteps(targets, opts));
+}
+
+/** bakeAOAll as a stepped job: it yields every few hundred triangles and vertices (runSliced, D-RENDER-019). */
+export function* bakeAOAllSteps(targets: readonly BufferGeometry[], opts: AoOptions = {}): Generator<unknown, void, void> {
   if (targets.length === 0) return;
   const reach = opts.reach ?? AO.reach;
   const strength = opts.strength ?? 1;
@@ -738,6 +743,7 @@ export function bakeAOAll(targets: readonly BufferGeometry[], opts: AoOptions = 
     for (let t = 0; t + TRI - 1 < count; t += TRI) {
       const [i, j, k] = idx ? [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)] : [t, t + 1, t + 2];
       voxelise(pos.getX(i), pos.getY(i), pos.getZ(i), pos.getX(j), pos.getY(j), pos.getZ(j), pos.getX(k), pos.getY(k), pos.getZ(k));
+      if (t % AO.stepEvery === 0) yield;
     }
   }
   const n = new Vector3();
@@ -777,6 +783,7 @@ export function bakeAOAll(targets: readonly BufferGeometry[], opts: AoOptions = 
     geometry.setAttribute('color', col);
   }
   for (let v = 0; v < pos.count; v++) {
+    if (v % AO.stepEvery === 0) yield;
     n.fromBufferAttribute(nor, v).normalize();
     o.fromBufferAttribute(pos, v).addScaledVector(n, voxel * AO.lift);
     let occ = 0;

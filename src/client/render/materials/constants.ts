@@ -73,6 +73,8 @@ export const AO = {
   leafVoxels: 2.5,
   /** The mask of space near baked vertices is this many voxels per cell (and never finer than the reach). */
   coarseVoxels: 4,
+  /** A stepped bake may pause every this many triangles or vertices. */
+  stepEvery: 384,
   /** Sample points that agree to 1 cm share one trace; keys pack x, y, z (±200 m) into one safe integer. */
   keyScale: 100,
   keyOffset: 20_000,
