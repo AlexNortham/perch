@@ -47,3 +47,24 @@ export const landStrength = (fall: number): number => Math.min(1, Math.max(0, (f
 /** Wind of carried speed (a loop-like bed): starts at RUSH_FROM m/s, full at RUSH_FULL. */
 export const RUSH = { from: 10, full: 32, gain: 0.16, loHz: 500, hiHz: 3200, smooth: 0.12 } as const;
 export const rushLevel = (speed: number): number => Math.min(1, Math.max(0, (speed - RUSH.from) / (RUSH.full - RUSH.from)));
+
+// ---- Contract events with speed (W11): sounds scale with how fast the move was ----
+/** The voice at `k` times its level. */
+export const scaled = (v: Voice, k: number): Voice => (c, o, t) => {
+  const g = c.createGain();
+  g.gain.value = k;
+  g.connect(o);
+  v(c, g, t);
+};
+export const SPEED_SCALE = { min: 0.6, span: 0.7 } as const;
+/** 0.6 at a walk to 1.3 at full carried speed. */
+export const bySpeed = (v: Voice, speed: number): Voice => scaled(v, SPEED_SCALE.min + SPEED_SCALE.span * rushLevel(speed));
+export const HARD_LAND_MIN = 0.7; // a hardLand event is never lighter than this strength
+export const bunnyHop: Voice = seq(
+  (c, o, t) => tone(c, o, t, { f: 180, f2: 120, dur: 0.05, g: 0.3 }),
+  (c, o, t) => hiss(c, o, t, { f: 1200, f2: 3200, dur: 0.12, g: 0.22, q: 1.5 }));
+export const slideEnd: Voice = (c, o, t) => hiss(c, o, t, { f: 1800, f2: 500, dur: 0.22, g: 0.4, type: 'lowpass' });
+export const dashEnd: Voice = (c, o, t) => hiss(c, o, t, { f: 2200, f2: 700, dur: 0.2, g: 0.4, q: 1 });
+export const carryStart: Voice = (c, o, t) => hiss(c, o, t, { f: 500, f2: 2400, dur: 0.45, g: 0.2, q: 0.7, a: 0.15 });
+export const carryEnd: Voice = (c, o, t) => hiss(c, o, t, { f: 1800, f2: 400, dur: 0.4, g: 0.3, q: 0.7, a: 0.05 });
+export const CARRY_FLOOR = 0.25; // wind bed level while the sim says the hero is carrying speed
