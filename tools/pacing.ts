@@ -11,6 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { BotDifficulty, SeedReason } from '../src/sim/core/contracts';
 import { allBotRoster, createSim } from '../src/sim';
+import { COMBAT } from '../src/sim/data/combat';
 import { TICK_RATE } from '../src/sim/data/core';
 import { ECONOMY } from '../src/sim/data/economy';
 
@@ -34,6 +35,32 @@ interface Sample {
   readonly netWorth: number;
   readonly level: number;
   readonly hp: number;
+  readonly archetype: string;
+  readonly maxHealth: number;
+  /** Gun: damage per shot (all pellets), shots per second, magazine, seconds to reload a full magazine. */
+  readonly gun: { readonly shot: number; readonly rate: number; readonly magazine: number; readonly reload: number };
+}
+
+/**
+ * Feel reference §6 time-to-kill windows (seconds): gun only, every shot a body hit, no falloff, no resist items, equal
+ * net worth (both heroes from the same match and mark). Lane is 3:00, mid 16:00 (about 15:00), late 30:00.
+ */
+export const TTK_WINDOWS = [
+  { pair: 'carry → squishy', from: ['gunCarry'], to: ['assassin', 'poke', 'spiritBurst', 'support'], lane: [5, 7], mid: [3, 4], late: [2, 3] },
+  { pair: 'carry → medium', from: ['gunCarry'], to: ['areaControl', 'skirmisher', 'gunCarry'], lane: [6, 8], mid: [3.5, 5], late: [2.5, 3.5] },
+  { pair: 'carry → tank', from: ['gunCarry'], to: ['tank'], lane: [8, 11], mid: [5, 7], late: [4, 5] },
+  { pair: 'other → squishy', from: ['assassin', 'poke', 'spiritBurst', 'support', 'areaControl', 'skirmisher', 'tank'],
+    to: ['assassin', 'poke', 'spiritBurst', 'support'], lane: [6, 8], mid: [4.5, 6], late: [3.5, 5] },
+  { pair: 'other → tank', from: ['assassin', 'poke', 'spiritBurst', 'support', 'areaControl', 'skirmisher', 'tank'],
+    to: ['tank'], lane: [10, 13], mid: [7, 9], late: [6, 8] },
+] as const;
+const TTK_MARKS = { lane: 3, mid: 16, late: 30 } as const;
+
+/** Seconds for `a`'s gun to deal `hp`: shots at its rate, a full reload between magazines. */
+export function timeToKill(a: Sample['gun'], hp: number): number {
+  const shots = Math.ceil(hp / a.shot);
+  const reloads = Math.floor((shots - 1) / a.magazine);
+  return (shots - 1 - reloads) / a.rate + reloads * a.reload;
 }
 interface MatchResult {
   readonly seed: number;
@@ -85,11 +112,26 @@ async function runMatch(s: number): Promise<MatchResult> {
     const mark = markTicks.get(sim.tick);
     if (mark === undefined) continue;
     // The purse is spendable, not earned, so progress.netWorth leaves it out (GDD §8.1); the reference counts it.
-    samples[mark] = heroes.map((h) => ({
-      netWorth: h.progress.netWorth + ECONOMY.startSeeds,
-      level: h.progress.level,
-      hp: h.stats.final.maxHealth / (sim.ctx.heroes[h.hero.heroId].def.stats.maxHealth ?? h.stats.final.maxHealth),
-    }));
+    samples[mark] = heroes.map((h): Sample => {
+      const def = sim.ctx.heroes[h.hero.heroId].def;
+      const st = h.stats.final;
+      const w = def.weapon;
+      const magazine = Math.max(1, Math.round(st.magazine));
+      const fullReload = w.reload === 'magazine' ? w.reloadS : (w.perRoundStartS ?? COMBAT.perRoundStartS) + w.reloadS * magazine;
+      return {
+        netWorth: h.progress.netWorth + ECONOMY.startSeeds,
+        level: h.progress.level,
+        hp: st.maxHealth / (def.stats.maxHealth ?? st.maxHealth),
+        archetype: def.archetype,
+        maxHealth: st.maxHealth,
+        gun: {
+          shot: st.weaponDamage * (1 + st.gunDamage) * w.pellets,
+          rate: w.fireRate * (1 + st.fireRate),
+          magazine,
+          reload: fullReload / (1 + st.reloadSpeed),
+        },
+      };
+    });
     incomeAt[mark] = { ...income };
   }
   const t = sim.telemetry();
@@ -123,6 +165,21 @@ interface Summary {
   readonly lengthMin: { readonly median: number; readonly min: number; readonly max: number };
   readonly firstFallMin: Record<string, number>;
   readonly rows: readonly MarkRow[];
+  /** Median time-to-kill per archetype pair at the lane, mid and late marks, beside its window. */
+  readonly ttk: readonly { readonly pair: string; readonly lane: number; readonly mid: number; readonly late: number;
+    readonly window: { readonly lane: readonly number[]; readonly mid: readonly number[]; readonly late: readonly number[] } }[];
+}
+
+function ttkMedian(results: readonly MatchResult[], mark: number, w: (typeof TTK_WINDOWS)[number]): number {
+  const times: number[] = [];
+  for (const r of results) {
+    const s = r.samples[mark] ?? [];
+    for (const a of s) {
+      if (!(w.from as readonly string[]).includes(a.archetype)) continue;
+      for (const b of s) if (b !== a && (w.to as readonly string[]).includes(b.archetype)) times.push(timeToKill(a.gun, b.maxHealth));
+    }
+  }
+  return median(times);
 }
 
 function report(results: readonly MatchResult[]): Summary {
@@ -156,6 +213,13 @@ function report(results: readonly MatchResult[]): Summary {
     lengthMin: { median: median(lengths), min: Math.min(...lengths), max: Math.max(...lengths) },
     firstFallMin: falls,
     rows,
+    ttk: TTK_WINDOWS.map((w) => ({
+      pair: w.pair,
+      lane: ttkMedian(results, TTK_MARKS.lane, w),
+      mid: ttkMedian(results, TTK_MARKS.mid, w),
+      late: ttkMedian(results, TTK_MARKS.late, w),
+      window: { lane: w.lane, mid: w.mid, late: w.late },
+    })),
   };
 }
 
@@ -175,8 +239,12 @@ function print(r: Summary): void {
     const mix = Object.entries(x.incomePerHero).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${fmt(v)} (${fmt((PERCENT * v) / total)}%)`);
     console.log(`Seeds earned per hero by ${m}:00 (medians): ${mix.join(', ')}`);
   }
+  const inWindow = (v: number, [lo, hi]: readonly number[]): string => `${fmt(v, 1)} (${lo}–${hi})${v >= lo! && v <= hi! ? ' ok' : ' MISS'}`;
+  console.log(`\n| Gun TTK, s | Lane ${TTK_MARKS.lane}:00 | Mid ${TTK_MARKS.mid}:00 | Late ${TTK_MARKS.late}:00 |`);
+  console.log('|---|---|---|---|');
+  for (const x of r.ttk) console.log(`| ${x.pair} | ${inWindow(x.lane, x.window.lane)} | ${inWindow(x.mid, x.window.mid)} | ${inWindow(x.late, x.window.late)} |`);
   const f = r.firstFallMin;
-  console.log(`Matches: ${r.matches}, decided ${r.decided}; length median ${fmt(r.lengthMin.median, 1)} min (${fmt(r.lengthMin.min, 1)}–` +
+  console.log(`Matches:${r.matches}, decided ${r.decided}; length median ${fmt(r.lengthMin.median, 1)} min (${fmt(r.lengthMin.min, 1)}–` +
     `${fmt(r.lengthMin.max, 1)}; target ${TOLERANCE.lengthMin}–${TOLERANCE.lengthMax}). First fall, median min: Hawk ${fmt(f.hawk ?? NaN, 1)}, ` +
     `Heron ${fmt(f.heron ?? NaN, 1)}, Warden ${fmt(f.warden ?? NaN, 1)}, Shrine ${fmt(f.shrine ?? NaN, 1)}.`);
 }
