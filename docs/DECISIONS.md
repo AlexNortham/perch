@@ -3093,3 +3093,34 @@ the creature models: with neutrals on, every objective appears at its first time
 (the CLI, release matches, the Build Lab) default neutrals to on, so every sim measure had them while Play never did.
 Two tests now cover it: a Play config steps through every objective's first time, pre-match included
 (`app.test.ts`), and `e2e/camps.spec.ts` checks beetles in the view at 2:40 with no page errors.
+
+### D-RENDER-021 · 12/12/2026 — The soak's heap climb was cached structure damage stages (and an unbounded ground cache)
+**Decision:**
+- A structure's damage-stage arch is freed once no rig shows it. `StructureRig` counts the rigs showing each stage per
+  build; at zero, the stage leaves the build's cache and the `ModelLoader`, and its geometry is disposed. A stage
+  needed again is rebuilt in slices while the rig keeps its old one. Statues, rings and ruins stay cached.
+- The sim's unit ground cache is a fixed direct-mapped table (2^15 slots of up to 6 surfaces), not a `Map` of every
+  0.25 m cell any unit crossed. A column is a pure function of the statics, so the sim hash is unchanged.
+- `tools/soak.ts` gates second-half heap growth at 0.2 MB/min (was 2), as a least-squares slope over every
+  second-half sample.
+These are fixes in the Technical Artist's and the Character Controller's code (D-EP-018).
+**Why:**
+- Two heap snapshots 12 minutes apart: +9.7 MB of ArrayBuffer data, all of it `BufferGeometry` under
+  `ModelLoader.done`. The new keys were the Hawks' arch pieces for damage stages 1 and 2 (about 1 MB at LOD0).
+- The sampling heap profiler also found the ground cache: about 1.4 MB of `Float64Array` in 17 minutes.
+- Soak, 30 minutes, least squares: 0.67 MB/min with the ground fix alone, 0.17 MB/min with both. The last 9 minutes
+  sit at 238–239 MB, and the run ends at 241 MB against 249 before.
+
+### D-RENDER-022 · 12/12/2026 — "Render distance too low" is the sim's vision, not the renderer
+**Decision:** no render change.
+- Heroes keep their last level of detail without a far end, and fledglings have no cull distance.
+- The far plane is at least 300 m at player height.
+- At 160 m the 3v3 still draws (red outlines, teal x-ray) at 1.84× its background.
+- `render/distance.test.ts` holds those limits.
+**Why:** in a 12-bot match (seed 1, 3:00–13:00), enemies visible by distance from the nearest allied hero:
+- Enemy heroes: 89 % within 20 m, 71 % at 20–40 m, 28 % at 40–60 m, 15–19 % at 60–100 m, about 0 % beyond 100 m
+  (farthest 108 m).
+- Enemy fledglings: 96 %, 83 %, 38 %, 17–21 %, then 9–19 %.
+
+That is VISION (hero 40 m, fledgling 20 m, structure 30 m, with line of sight). The reference shows enemies and
+troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the EP to route.

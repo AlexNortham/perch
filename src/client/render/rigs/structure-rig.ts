@@ -27,6 +27,19 @@ import { glowMaterial, makeNow, placeholderGeometry } from '../models/world-mesh
 import type { PieceMake } from '../models/world-mesh';
 import type { GlowMaterial } from '../models/world-mesh';
 
+/** Drops a built piece from wherever the rig's pieces come from (the kit's ModelLoader), so it can be freed. */
+export type PieceForget = (key: string) => void;
+const forgetNothing: PieceForget = () => undefined;
+
+/**
+ * How many rigs show each damage stage's arch, per build. A stage's arch (about 1 MB at LOD0) is freed once no rig
+ * shows it: kept for the whole match, every stage every structure passed through piled up (the 30-minute soak's
+ * 0.65 MB/min heap climb). A stage needed again is rebuilt in slices while the rig keeps showing its old one.
+ */
+const archUsers = new WeakMap<StructureBuild, Map<number, number>>();
+const archKey = (lod: number, damage: number): number => lod * DAMAGE_STAGES + damage;
+const DAMAGE_STAGES = 4;
+
 /** Glow levels (style guide §9.2) and how fast they ease (per second). */
 export const STRUCTURE_GLOW = { idle: 0.3, target: 1, ease: 4, dying: 2, heartRate: 1, ringSpin: 0.12, dust: 10, shatter: 0.8 } as const;
 
@@ -340,12 +353,14 @@ export class StructureRig extends Group {
   private readonly wardAt = new Vector3();
   private damage: Damage = 0;
   private variant = 0;
+  /** The damage stage each LOD's arch shows (-1: a placeholder). */
+  private readonly archStage: number[] = [];
   private glowNow: number = STRUCTURE_GLOW.idle;
 
   /** Whether every piece for the current damage stage and variant is in place. */
   private complete = false;
 
-  constructor(private readonly build: StructureBuild, private readonly mat: StructureMaterials, private readonly domes: DomeGroup, private readonly pieces: PieceSource = buildNow) {
+  constructor(private readonly build: StructureBuild, private readonly mat: StructureMaterials, private readonly domes: DomeGroup, private readonly pieces: PieceSource = buildNow, private readonly forget: PieceForget = forgetNothing) {
     super();
     this.glow = glowMaterial('material');
     this.glow.glow.value = STRUCTURE_GLOW.idle;
@@ -360,6 +375,7 @@ export class StructureRig extends Group {
         level.add(m);
       }
       this.arch.push(a);
+      this.archStage.push(-1);
       this.statues.push(s);
       if (build.rings) {
         const r = new Mesh(placeholderGeometry(), mat.arch());
@@ -502,7 +518,29 @@ export class StructureRig extends Group {
       if (g) m.geometry = g;
       else all = false;
     };
-    this.arch.forEach((m, i) => take(m, `arch:${i}:${damage}`, () => b.archSteps(i as Lod, damage)));
+    this.arch.forEach((m, i) => {
+      const g = this.pieces(`arch:${i}:${damage}`, () => b.archSteps(i as Lod, damage));
+      if (!g) {
+        all = false;
+        return;
+      }
+      m.geometry = g;
+      const old = this.archStage[i] ?? -1;
+      if (old === damage) return;
+      this.archStage[i] = damage;
+      const users = archUsers.get(b) ?? new Map<number, number>();
+      archUsers.set(b, users);
+      users.set(archKey(i, damage), (users.get(archKey(i, damage)) ?? 0) + 1);
+      if (old < 0) return;
+      const left = (users.get(archKey(i, old)) ?? 1) - 1;
+      if (left > 0) {
+        users.set(archKey(i, old), left);
+        return;
+      }
+      users.delete(archKey(i, old));
+      this.forget(`arch:${i}:${old}`);
+      b.forgetArch(i as Lod, old as Damage);
+    });
     this.statues.forEach((m, i) => take(m, `statue:${i}:${variant}`, () => b.statueSteps(i as Lod, variant)));
     const rings = b.rings;
     if (rings) this.rings.forEach((m, i) => take(m, `rings:${i}`, () => rings(i as Lod)));

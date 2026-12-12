@@ -23,7 +23,8 @@ const { values } = parseArgs({
 });
 const minutes = Number(values.minutes);
 const SAMPLE_MS = 10_000;
-const HEAP_MB_PER_MIN_MAX = 2;
+/** Second-half heap growth gate: 0.09 MB/min before Release 2; a leak there reached 0.65 (D-RENDER-021). */
+const HEAP_MB_PER_MIN_MAX = 0.2;
 const FRAME_GROWTH_MAX = 1.5;
 
 const port = await new Promise<number>((done) => {
@@ -88,10 +89,14 @@ try {
 }
 
 const half = samples.slice(Math.floor(samples.length / 2));
+// Least-squares slope over every second-half sample: a two-point difference swings with where a GC cycle falls.
 const slope = (() => {
   if (half.length < 2) return 0;
-  const a = half[0]!, b = half[half.length - 1]!;
-  return (b.heapMB - a.heapMB) / Math.max(1e-6, b.minute - a.minute);
+  const mx = half.reduce((a, s) => a + s.minute, 0) / half.length;
+  const my = half.reduce((a, s) => a + s.heapMB, 0) / half.length;
+  const sxy = half.reduce((a, s) => a + (s.minute - mx) * (s.heapMB - my), 0);
+  const sxx = half.reduce((a, s) => a + (s.minute - mx) ** 2, 0);
+  return sxy / Math.max(1e-6, sxx);
 })();
 const q = Math.max(1, Math.floor(samples.length / 4));
 const p95 = (xs: Sample[]): number => xs.reduce((a, s) => a + s.frameP95, 0) / (xs.length || 1);
