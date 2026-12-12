@@ -314,6 +314,9 @@ export const OBJECTIVE = {
    */
   rocAllies: 4,
   rocFallBackAlive: 2,
+  /** … when a hero up, after rocPatienceS awake, or at once when rocContest enemy heroes are seen in the Hollow. */
+  rocPatienceS: 150,
+  rocContest: 2,
   rocRingM: 10,
   /** The three healthiest within this distance claim the Embers. */
   emberM: 25,

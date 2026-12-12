@@ -140,14 +140,22 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
    */
   const rocCalls = new Map<PlayerTeam, { at: Tick; roc: UnitEntity | null }>();
   const onRoc: Record<PlayerTeam, boolean> = { dawn: false, dusk: false };
+  /** The tick each Roc was first seen awake. */
+  const rocAwake = new Map<EntityId, Tick>();
   function rocCall(team: PlayerTeam): UnitEntity | null {
     const cached = rocCalls.get(team);
     if (cached && ctx.clock.tick - cached.at < TARGET.flockEveryTicks) return cached.roc;
     const roc = ctx.map.hollow ? ctx.store.list('unit').find((u) => u.unit.type === 'roc' && !u.removed && !u.health.dead && !u.unit.asleep) : undefined;
+    if (roc && !rocAwake.has(roc.id)) rocAwake.set(roc.id, ctx.clock.tick);
     const heroes = ctx.store.list('hero');
     const mine = heroes.filter((h) => h.team === team && !h.health.dead && isBot(h)).length;
     const theirs = heroes.filter((h) => h.team !== team && !h.health.dead).length;
-    const start = mine >= OBJECTIVE.rocAllies && theirs - mine < OBJECTIVE.commitEdge;
+    // Taken with a hero up, after rocPatienceS awake, or at once to contest enemy heroes seen down in the Hollow.
+    const hollow = ctx.map.hollow;
+    const contested = !!hollow && heroes.filter((h) => h.team !== team && !h.health.dead && canSee(team, h) &&
+      dmath.hypot(h.pos.x - hollow.centre.x, h.pos.z - hollow.centre.z) <= hollow.radius).length >= OBJECTIVE.rocContest;
+    const ripe = !!roc && ctx.clock.tick - (rocAwake.get(roc.id) ?? ctx.clock.tick) >= ticks(OBJECTIVE.rocPatienceS);
+    const start = mine >= OBJECTIVE.rocAllies && theirs - mine < OBJECTIVE.commitEdge && (mine - theirs >= OBJECTIVE.commitEdge || ripe || contested);
     const stop = mine <= OBJECTIVE.rocFallBackAlive || theirs - mine >= OBJECTIVE.commitEdge;
     onRoc[team] = !!roc && (onRoc[team] ? !stop : start);
     const out = onRoc[team] && roc ? roc : null;
@@ -340,7 +348,7 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     hash(h) {
       for (const b of bots) b.hash(h);
       h.value(orders);
-      h.value([committed, rocKilledAt, onRoc]);
+      h.value([committed, rocKilledAt, onRoc, rocAwake]);
     },
   };
 };
