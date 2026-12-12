@@ -2789,3 +2789,14 @@ gameplay and functionality".
 3. Run the top gaps as parallel work packages, together with the paused art: Swan, Kiwi, creatures and lane dressing.
 
 Work on pacing and feel that overlaps Stage 5 (match length, time to kill) is included where it serves closeness.
+
+### D-QA-019 · 12/12/2026 — Staged start: specs wait for the stage they need; the load cost is routed, not hidden
+**Decision:**
+- `draw-budget` records frames only once `__perch.stage === 'world'` (the deferred renderer and environment jobs are done
+  and the full scene has drawn); the first frames are the menu backdrop at a few thousand triangles.
+- `options.spec` menu-only tests wait for the `menu` stage. A page load now takes about 15 s on a quiet machine (menu at
+  2 s, then the `renderer` job 3.1 s and the `environment` job 7.3 s run as two long tasks that freeze the page), so the
+  file gets the usual two-load `test.setTimeout(READY_TIMEOUT_MS * 2)`. The freeze itself, and a load time up from about
+  4 s, go to the Architect and Rendering (the `menu` stage does not answer input while a job runs).
+- `practice-swap` taps Alt+1 with a 50 ms hold. A 0 ms tap (the old call) reads as the player leaving the game and pauses
+  it, because Alt's pointer-lock release arrives after Alt is up; nobody taps faster than 30 ms.
