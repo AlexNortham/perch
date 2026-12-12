@@ -42,12 +42,12 @@ import type { EntityView, HeroId, MapData, PlayerTeam } from '../../sim/core/con
 import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../../sim/data/world';
 import type { CameraPose, Frame, ModelKit, Quality, Renderer } from '../app/contracts';
 import { buildBlockout } from './blockout';
-import { buildEnvironment } from './environment';
+import { buildEnvironment, buildEnvironmentSteps } from './environment';
 import type { Environment } from './environment';
 import type { Blockout } from './blockout';
 import { createEntityLayer } from './entities';
 import { registerHost } from '../app/render-host';
-import { deferWork } from '../app/stages';
+import { deferWork, runSliced } from '../app/stages';
 import type { RenderHost } from '../app/render-host';
 import {
   FAR_MAX,
@@ -327,7 +327,7 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
   let layer: Environment | null = null;
   let layerQuality = quality;
   let current: MapData | null = null;
-  // The first map's scenery is generated after the first screen, as its own deferred job (D-ARCH-031); a later map
+  // The first map's scenery is built without blocking the page, as its own deferred job (D-ARCH-031); a later map
   // (quality change, map switch) is built at once. `dressed` counts maps so a superseded job does nothing.
   let dressLater = true;
   let dressed = 0;
@@ -336,15 +336,18 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
     if (next === current) return;
     current = next;
     const mine = ++dressed;
-    const dress = (): void => {
-      if (mine !== dressed) return;
+    const dress = (env: Environment): void => {
+      if (mine !== dressed) {
+        env.dispose();
+        return;
+      }
       if (blockout) {
         scene.remove(blockout.root);
         blockout.dispose();
       }
       if (layer) scene.remove(layer.root);
       layer?.dispose();
-      layer = buildEnvironment(next, layerQuality);
+      layer = env;
       scene.add(layer.root);
       blockout = buildBlockout(layer.blockoutMap, lib);
       blockout.root.traverse((o) => {
@@ -353,8 +356,12 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
       });
       scene.add(blockout.root);
     };
-    if (dressLater) deferWork('environment', dress);
-    else dress();
+    // The first map's scenery starts baking in a worker now and is batched in slices in its job, so the first screen
+    // stays responsive.
+    if (dressLater) {
+      const steps = buildEnvironmentSteps(next, layerQuality);
+      deferWork('environment', async () => dress(await runSliced(steps)));
+    } else dress(buildEnvironment(next, layerQuality));
     dressLater = false;
     anchors.clear();
     anchorModels = next.structures.map((_, i) => anchorView(next, i)).filter((v): v is EntityView => v !== null).map((view) => {
