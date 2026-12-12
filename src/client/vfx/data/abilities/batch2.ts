@@ -356,4 +356,78 @@ const peacock: Record<string, AbilitySpec> = {
   },
 };
 
-export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin, ...puffin, ...peacock };
+/** Vulture (venom): sickly green, the bald head's red and old bone. Area control: circles, rends, lifts, spirals. */
+const VULTURE = { accent: 0xe8506a } as const;
+const BONE = 0xf0e6c8;
+/** The venom glow at about half: a ring's tube is 18 % of its radius, so an 8 m sweep is a 1.5 m band and must stay soft. */
+const VENOM_SOFT = 0x5c7b1a;
+
+const vulture: Record<string, AbilitySpec> = {
+  /**
+   * Carrion Circle: the 1 s delay is telegraphed: a ring spreads to the circle's edge as it lands, a spiral climbs and
+   * red feathers rain. Inside, feathers keep falling from the birds overhead and green miasma rises.
+   */
+  'vulture.carrionCircle': {
+    palette: VULTURE,
+    cast: [
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'glow', size: 0.5 },
+      { fx: 'feathers', at: 'caster', ink: 'accent', count: 4, size: 0.7 },
+    ],
+    release: [
+      { fx: 'ring', at: 'point', ink: 'glow', reach: true, size: 4.3, life: 4 },
+      { fx: 'vortex', at: 'point', ink: 'glow', size: 1.5, life: 2 },
+      { fx: 'feathers', at: 'point', ink: 'accent', count: 8, size: 1.6 },
+    ],
+    area: [
+      { fx: 'feathers', at: 'point', ink: 'accent', count: 2, size: 1.2 },
+      { fx: 'motes', at: 'point', ink: 'glow', count: 2, size: 0.8 },
+    ],
+  },
+  /** Pick the Bones: a red rake down the cone, bone splinters flung with it, and green life rising back into the bird. */
+  'vulture.pickTheBones': {
+    palette: VULTURE,
+    cast: [{ fx: 'implode', at: 'caster', axis: 'aim', ink: 'accent', size: 0.6 }],
+    release: [
+      { fx: 'fan', at: 'caster', axis: 'aim', ink: 'accent', size: 1.1 },
+      { fx: 'shards', at: 'caster', axis: 'aim', ink: BONE, count: 8, size: 1 },
+      { fx: 'rise', at: 'feet', ink: 'glow', size: 0.7 },
+    ],
+  },
+  /** Thermal: warm air: rings climb a column, updraft streaks shoot up and a ring marks its foot; inside, more of both. */
+  'vulture.thermal': {
+    palette: { ...VULTURE, core: 0xfff0c8 },
+    cast: [
+      { fx: 'ring', at: 'caster', axis: 'aim', ink: 'core', size: 0.5 },
+      { fx: 'bloom', at: 'caster', ink: 'glow', size: 0.6 },
+    ],
+    release: [
+      { fx: 'vortex', at: 'point', ink: 'core', count: 4, size: 1.2, life: 1.4 },
+      { fx: 'streaks', at: 'point', axis: 'up', ink: 'glow', count: 8, size: 1.6 },
+      { fx: 'ring', at: 'point', ink: 'glow', size: 2.2 },
+      { fx: 'puff', at: 'point', ink: 'glow', count: 3, size: 1 },
+    ],
+    area: [
+      { fx: 'streaks', at: 'point', ink: 'glow', count: 2, size: 1.4, life: 2 },
+      { fx: 'vortex', at: 'point', ink: 'core', count: 1, size: 0.9, life: 1.5 },
+    ],
+  },
+  /**
+   * Death Spiral: a ring 8 m out sweeps in to the vortex's centre (the pull), rings spiral up and red
+   * feathers whirl out. Its area is too wide for emitters (AREA.fillMaxRadius), so the release carries the read.
+   */
+  'vulture.deathSpiral': {
+    palette: VULTURE,
+    cast: [
+      { fx: 'vortex', at: 'caster', ink: 'glow', size: 0.8 },
+      { fx: 'implode', at: 'caster', ink: 'accent', size: 1 },
+    ],
+    release: [
+      { fx: 'implode', at: 'point', ink: VENOM_SOFT, size: 7, life: 3 },
+      { fx: 'vortex', at: 'point', ink: 'core', count: 5, size: 2.2, life: 2 },
+      { fx: 'feathers', at: 'point', ink: 'accent', count: 14, size: 3, life: 2.5 },
+      { fx: 'puff', at: 'point', ink: 'glow', count: 6, size: 2.5 },
+    ],
+  },
+};
+
+export const BATCH2: SpecTable = { ...hornbill, ...flamingo, ...penguin, ...puffin, ...peacock, ...vulture };
