@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityId, ThicketAnchor, ThicketFamily, UnitEntity, UnitType } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { ECONOMY } from '../../src/sim/data/economy';
 import type { Sandbox } from '../helpers/sandbox';
 import { advanceBy, advanceTo, earned, flat, minutes, mmss, objectiveEvents, pickupsOf, seconds, world } from '../helpers/world';
 
@@ -28,7 +29,8 @@ const FAMILIES: readonly Family[] = [
 ];
 const HP_PER_MIN = 0.02;
 const DMG_PER_MIN = 0.005;
-const SEEDS_PER_MIN = 0.015;
+/** Payouts are the economy's data (D-BAL-007 retuned them; the table's `seeds` are the GDD's originals). */
+const SEEDS_PER_MIN = ECONOMY.thicket.perMinute;
 const WAKE_M = 30;
 const SNIPE_M = 35;
 const LEASH_M = 18;
@@ -89,7 +91,7 @@ describe('W5 Thickets (§7.8)', { timeout: TIMEOUT_MS }, () => {
       }
     });
 
-    it('§7.8 payout: each creature pays base × (1 + 0.015 × minutes) at death, rounded down, split between the killer and allied heroes who hit it in the last 5 s; no pods', async () => {
+    it('§7.8 payout: each creature pays base × (1 + perMinute × minutes) at death, rounded down, split between the killer and allied heroes who hit it in the last 5 s; no pods', async () => {
       const { sb, anchor, index, hero, ally } = await at(f, ['kingfisher']);
       sb.place(hero, anchor.pos);
       sb.place(ally!, anchor.pos);
@@ -101,7 +103,7 @@ describe('W5 Thickets (§7.8)', { timeout: TIMEOUT_MS }, () => {
       hit(sb, hero, unit.id, 10_000_000);
       sb.step(2);
       const m = minutes(sb);
-      const total = f.units[0]!.seeds * (1 + SEEDS_PER_MIN * m);
+      const total = ECONOMY.thicket.perCreature[f.units[0]!.type]! * (1 + SEEDS_PER_MIN * m);
       expect(earned(sb, hero, 'thicket')).toBe(Math.floor(total / 2));
       expect(earned(sb, ally!, 'thicket')).toBe(Math.floor(total / 2));
       expect(pickupsOf(sb, 'pod'), 'no pods from neutrals').toHaveLength(0);

@@ -2,7 +2,8 @@ import { BatchedMesh, PerspectiveCamera, Sphere } from 'three';
 import type { BufferAttribute } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ARENA } from '../../../sim/world/map';
-import { buildEnvironment, generate } from './index';
+import { runSliced } from '../../app/stages';
+import { buildEnvironment, buildEnvironmentSteps, generate } from './index';
 import { Mesher } from './mesher';
 import { layerOf } from '../materials';
 
@@ -33,7 +34,16 @@ describe('environment mesher', () => {
     expect(w.covered.size).toBeGreaterThan(0);
   });
 
-  it('releases the batch data once uploaded, keeps culling bounds, and rebuilds on a restored context', () => {
+  it('builds the same layer in slices (no worker in Node: baked inline) as at once', async () => {
+    const now = buildEnvironment(ARENA, 'low');
+    const later = await runSliced(buildEnvironmentSteps(ARENA, 'low'));
+    expect(later.stats).toEqual(now.stats);
+    expect(later.blockoutMap.prims.length).toBe(now.blockoutMap.prims.length);
+    now.dispose();
+    later.dispose();
+  });
+
+  it('releases the batch data once uploaded, keeps culling bounds, and rebuilds on a restored context', async () => {
     const env = buildEnvironment(ARENA, 'low');
     const batches = (): BatchedMesh[] => env.root.children.filter((o): o is BatchedMesh => o instanceof BatchedMesh);
     const canvas = new EventTarget();
@@ -47,6 +57,7 @@ describe('environment mesher', () => {
       for (let i = 0; i < m.instanceCount; i++) expect(m.getBoundingSphereAt(i, new Sphere())?.radius).toBeGreaterThan(0);
     }
     canvas.dispatchEvent(new Event('webglcontextrestored'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(batches().every((m) => m.geometry.getAttribute('position').array.length > 0)).toBe(true);
     env.dispose();
   });

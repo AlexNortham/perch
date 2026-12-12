@@ -2867,3 +2867,90 @@ catching, but not in every unit run.
 (the failing screenshot shows "Respawning in 8" at 15:50; the run used `zipline=0`). An idle human walking the lane
 against 11 bots can die, and a dead bird fires nothing. The spec now waits out the respawn and walks the lane again, up to
 three tries. **Why:** the bots are stronger since Bot AI; the test must not depend on the human surviving.
+### D-LEVEL-013 · 12/12/2026 — Lane frontage, roof drops and paving are measured rules (gap-audit-2 gap 4)
+**Decision:** `lanes.test.ts` measures gap 4's acceptance on the Dawn half (Dusk is its mirror). The measured stretch runs
+from the gate apron to the centre, less the rune bridges' crossing and Riverbank's span over the Hollow.
+- **Frontage:** every 4 m along a lane, on each side, the tallest structure within 12 m of the lane's edge, measured
+  over the lane's surface. Trees and stilts don't count. The median per lane must be at least 10 m. Now: Hedgerow 11.8,
+  Riverbank 11.0, Pinewood 10.5.
+- **Roof drops:** at least three walkable roofs per lane half, 8–12 m over the lane, with an edge within 8 m of the
+  lane's edge and a nav node on top. Nodes exist only where bots can reach them both ways.
+- **No plain wall:** no box standing on the ground beside a lane may be over 12 m long and 3 m tall unless it lies in a
+  building that carries facade marks or openings.
+- **Less lawn:** at most a quarter of the open ground between the side lanes' inner edges is grass. The ground there is
+  now paved (`cellar.ts` PAVED), so lawns come back only as courtyard dressing.
+
+The geometry that meets these rules:
+- Hedgerow's flat terrace roofs are at 11 m, with a third row of window marks, and its steep fills at 12–13 m.
+- The leg houses are 13–15 m, with a fourth by the Heron corner.
+- Two 15 m houses rise behind the leg's wall-walk. The wall's lane face is now their ground floor of doors and
+  shopfronts, and their runs stop short of the Weasel yard and the Heron corner.
+- Riverbank's west front is 10.5–12 m: the Lantern Row block, the riverside block, a new riverside house and the
+  Market Hall.
+- Pinewood's west sheds are at 11 m. Its east side gets a timber store and three lofts, one of them a step up from
+  the lookout.
+- `marksOn` gives a window row to every storey whose window fits under the eaves.
+
+**Why:** the audit's reference frames show 4–8 storey fronts and paved streets, where PERCH had 1–2 storey terraces,
+long plain walls and lawns. The rules turn "closer to the reference" into numbers the next map change can't quietly
+undo.
+
+### D-RENDER-019 · 12/12/2026 — Start-up work runs in slices and workers; programs link before they are drawn
+**Decision:**
+- **Scheduler** (`app/stages.ts`, for the Architect): `deferWork(label, job)` is unchanged (a job may return a promise).
+  `runSliced(steps, budgetMs = SLICE_MS)` runs a generator in slices of about `SLICE_MS` (40 ms), giving the page a
+  task turn (`yieldToPage`, a MessageChannel task) between slices and awaiting any promise the generator yields (a
+  worker's answer, a shader link). `runNow(steps)` runs the same generator at once: tests, a quality change, a later
+  map. Usage: `deferWork('x', () => runSliced(steps()))`.
+- **Textures:** the material library paints its layers in Web Workers (`?worker&inline`, up to 4). It is usable at once
+  with 1-texel placeholder layers and swaps the real layers in at `lib.ready`; it falls back to main-thread slices.
+- **Stepped builds:** the renderer (`createRendererAsync`, the app's `renderer` job), the sky, the anchor structures
+  and the map layer (`blockoutSteps`, `CellBatch.buildSteps`, `bakeAOAllSteps`, `compactSteps`). The synchronous names
+  (`createRenderer`, `buildBlockout`, `build`, `bakeAOAll`, `compactGeometry`) drive the same steps with `runNow`. The
+  first map's job runs the Environment Artist's `buildEnvironmentSteps`, then the stepped dress, in one `runSliced`. A
+  dress that a newer map overtakes gives way.
+- **`relink()`** links every program the next frame needs off the main thread (`compileAsync`,
+  KHR_parallel_shader_compile) and holds draws until they are linked. It runs at the first frame, after a map is
+  dressed and after a quality change. Its keys match the frame's: the scene with the composer's target bound (the
+  RenderPass draws into it, so no tone mapping), the post passes' materials (OutputPass's defines set ahead, a quad
+  without normals), stand-in depth materials for shadow casters (drawn without fog) and a stand-in for the background
+  box. Instance colours exist from the first instance added. Each program's first use (three's synchronous checks and
+  uniform reads) then runs in relink's own task, not in the frame that uploads new textures and buffers.
+**Why:** QA measured a 3.1 s `renderer` block and a 7.3 s `environment` block, with the menu frozen. CPU profiles
+aligned to the long tasks showed four costs: texture painting 1.7 s, structure models 1.1 s, the map layer's AO bake
+and weld 1.3–1.9 s, and 0.5–1.4 s of synchronous shader links in the first frames. The scene's compile had run
+without the composer's target, so the RenderPass programs differed from it; the post, depth and background programs
+were never compiled ahead. Measured on this machine (dev server, second load of a fresh browser, alternating runs):
+- **Old path** (3361b95): two blocks, the renderer 2.4–2.5 s and the environment 4.8–5.0 s. World 8.0–8.3 s after boot,
+  median 8.2.
+- **This work with the old in-thread environment:** world 6.7 and 7.7 s.
+- **Merged with the environment worker** (edb5590): no block in Rendering's code over 100 ms except the map's first
+  frame, 95–119 ms, which uploads the map's vertex buffers (about 85 ms of `bufferData`). World 7.5–12.1 s, median 8.3.
+  The environment job spends about 3.3 s awaiting the worker bake, then 1.9 s on the blockout, which needs the bake's
+  `covered` list.
+**Left, for other owners:**
+- The first structure model takes 300–400 ms (the feather card atlas, `models/feathers.ts`) and an arch or statue
+  110–130 ms (`models/structures.ts`).
+- Pre-menu sim and navigation take 150–200 ms.
+- The world time follows the worker bake. Posting `covered` first would let the blockout overlap the rest of the bake
+  (up to about 1.9 s).
+### D-BAL-007 · 12/12/2026 — WP-A1: the economy and power curve follow the reference's scoreboard (D-DIR-017)
+**Decision:** measured with `npx tsx tools/pacing.ts` (20 seeded normal-bot matches, medians per hero at the D-DIR-017
+marks, start purse included; also gun time-to-kill per archetype pair against feel-reference §6):
+- **Purse 800** (was 600): the cheapest tier-1 item is 800, so every bird can buy one in the 30 s pre-match, as in the
+  reference; tier-1 prices stay. Sim net worth still counts only earned Seeds (levels come from earnings), so the UI
+  keeps adding the purse on the top bar.
+- **Income about ×4:** fledglings 120 / 150 at 0:00 (were 40 / 50), growing 10% a minute to a cap of ×3 at 20:00; passive
+  3 Seeds a second from 1:00 (was 1 from 0:30); hero bounty base 480, streak 240 a kill to 1,440; tower bounties ×3
+  (×4 overshot the curve after 20:00, when towers fall); Thicket
+  creatures, Nest sprigs, Bell Feeders, the Roc and Embers ×4.
+- **Levels:** the same quadratic with base 460 and growth 18 (was 400 and 50), so the reference's net worth lands
+  within two levels of its level at every mark; the cap rises from 30 to 36. AP comes with levels up to 30 only, so
+  the 32-AP total is unchanged (G25).
+- **Growth per level:** max HP ×1.22 (about 7% of base), weapon damage +16% (gun carries +13%; were 3% and 4%: their
+  items already carry them, and at +16% they killed tanks in half the window),
+  Song power +5 (was +1), melee +6 (was +3), so gun time-to-kill falls from lane to late as the reference's does.
+- **Respawn:** min(75, 4.5 + 1.5 × minutes): 33 s at 19:00 and 60 s at 37:00, as the reference shows (gap 15).
+Tests that hard-coded the GDD's economy numbers now read the data, so later tuning moves one file.
+**Why:** D-EP-054 and D-DIR-017. Before this, net worth was about a quarter of the reference's at every mark (2.3k
+against 8k at 10:00), heroes were level 4 at 10:00 against 13, and max HP grew ×1.8 by 30:00 against ×4.8.

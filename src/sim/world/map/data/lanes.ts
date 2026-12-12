@@ -42,6 +42,8 @@ interface Terrace {
 }
 
 const opposite = (s: 'e' | 'w'): 'e' | 'w' => (s === 'e' ? 'w' : 'e');
+/** Window marks for the terrace houses' third row start this high. */
+const UPPER_ROW = 8;
 /** Each terrace door sits this far off the house's middle, lane door one way, back door the other. */
 const DOOR_STAGGER = 1.5;
 
@@ -69,6 +71,8 @@ function terrace(t: Terrace): SpecPart {
     ],
     // Flat roofs keep their parapet on the lane face only (prim budget).
     parapet: [t.lane],
+    // The tall upper storey reads as two from the street: a third row of windows over the upper openings (D-EP-054).
+    marks: marksOn(t.r, [t.lane, back], UPPER_ROW, t.roof === 'flat' ? t.h - SLAB : t.h).filter((m) => m.kind === 'window'),
     stairs: [{ r: stair, storey: 0, up: t.lane }],
     ladders: t.roof === 'flat' ? [{ storey: 1, x: ladderX, z: t.r.z1 - WALL - 2, in: 's' }] : [],
   });
@@ -86,40 +90,41 @@ const WEST = { x0: -116, x1: -103 } as const;
 const EAST = { x0: -87, x1: -76 } as const;
 
 const westTerrace = joinParts(
-  terrace({ id: 'terrace-w1', r: rect(WEST.x0, WEST.x1, -78, -70), h: 9, roof: 'flat', lane: 'e', balcony: false, material: 'brick', style: 'hedgerow-brick' }),
+  terrace({ id: 'terrace-w1', r: rect(WEST.x0, WEST.x1, -78, -70), h: 11, roof: 'flat', lane: 'e', balcony: false, material: 'brick', style: 'hedgerow-brick' }),
   terrace({ id: 'terrace-w2', r: rect(WEST.x0, WEST.x1, -70, -62), h: 10, roof: 'steep', lane: 'e', balcony: true, material: 'brick', style: 'hedgerow-brick' }),
   terrace({ id: 'terrace-w3', r: rect(WEST.x0, WEST.x1, -54, -46), h: 11, roof: 'steep', lane: 'e', balcony: true, material: 'brick', style: 'hedgerow-brick' }),
-  terrace({ id: 'terrace-w4', r: rect(WEST.x0, WEST.x1, -46, -38), h: 9, roof: 'flat', lane: 'e', balcony: true, material: 'brick', style: 'hedgerow-brick' }),
-  hedgeFill('terrace-w5', rect(WEST.x0, WEST.x1, -38, -30), 10, 'steep', 'brick', ['e', 'w'], 'hedgerow-brick'),
-  hedgeFill('terrace-w6', rect(WEST.x0, WEST.x1, -30, -22), 8, 'flat', 'brick', ['e', 'w'], 'hedgerow-brick'),
-  hedgeFill('terrace-w7', rect(WEST.x0, WEST.x1, -22, -14), 11, 'steep', 'brick', ['e', 'w'], 'hedgerow-brick'),
-  hedgeFill('terrace-w8', rect(WEST.x0, WEST.x1, -14, -6), 9, 'flat', 'brick', ['e', 'w'], 'hedgerow-brick'),
+  terrace({ id: 'terrace-w4', r: rect(WEST.x0, WEST.x1, -46, -38), h: 11, roof: 'flat', lane: 'e', balcony: true, material: 'brick', style: 'hedgerow-brick' }),
+  hedgeFill('terrace-w5', rect(WEST.x0, WEST.x1, -38, -30), 12, 'steep', 'brick', ['e', 'w'], 'hedgerow-brick'),
+  hedgeFill('terrace-w6', rect(WEST.x0, WEST.x1, -30, -22), 11, 'flat', 'brick', ['e', 'w'], 'hedgerow-brick'),
+  hedgeFill('terrace-w7', rect(WEST.x0, WEST.x1, -22, -14), 13, 'steep', 'brick', ['e', 'w'], 'hedgerow-brick'),
+  hedgeFill('terrace-w8', rect(WEST.x0, WEST.x1, -14, -6), 11, 'flat', 'brick', ['e', 'w'], 'hedgerow-brick'),
 );
 
 const eastTerrace = joinParts(
-  terrace({ id: 'terrace-e1', r: rect(EAST.x0, EAST.x1, -74, -65.5), h: 8, roof: 'flat', lane: 'w', balcony: true, door: 1, material: 'stone', style: 'hedgerow-stone' }),
-  hedgeFill('terrace-e2', rect(EAST.x0, EAST.x1, -65.5, -57), 10, 'steep', 'stone', ['w', 'e'], 'hedgerow-stone'),
-  terrace({ id: 'terrace-e3', r: rect(EAST.x0, EAST.x1, -57, -48.5), h: 9, roof: 'flat', lane: 'w', balcony: true, material: 'stone', style: 'hedgerow-stone' }),
+  terrace({ id: 'terrace-e1', r: rect(EAST.x0, EAST.x1, -74, -65.5), h: 11, roof: 'flat', lane: 'w', balcony: true, door: 1, material: 'stone', style: 'hedgerow-stone' }),
+  hedgeFill('terrace-e2', rect(EAST.x0, EAST.x1, -65.5, -57), 12, 'steep', 'stone', ['w', 'e'], 'hedgerow-stone'),
+  terrace({ id: 'terrace-e3', r: rect(EAST.x0, EAST.x1, -57, -48.5), h: 11, roof: 'flat', lane: 'w', balcony: true, material: 'stone', style: 'hedgerow-stone' }),
   terrace({ id: 'terrace-e4', r: rect(EAST.x0, EAST.x1, -48.5, -40), h: 11, roof: 'steep', lane: 'w', balcony: true, material: 'stone', style: 'hedgerow-stone' }),
-  hedgeFill('terrace-e5', rect(EAST.x0, EAST.x1, -40, -31.5), 8, 'flat', 'stone', ['w', 'e'], 'hedgerow-stone'),
+  hedgeFill('terrace-e5', rect(EAST.x0, EAST.x1, -40, -31.5), 11, 'flat', 'stone', ['w', 'e'], 'hedgerow-stone'),
   backLaneAlcove(),
-  hedgeFill('terrace-e7', rect(EAST.x0, EAST.x1, -23, -14.5), 9, 'flat', 'stone', ['w', 'e'], 'hedgerow-stone'),
-  hedgeFill('terrace-e8', rect(EAST.x0, EAST.x1, -14.5, -6), 8, 'steep', 'stone', ['w', 'e'], 'hedgerow-stone'),
+  hedgeFill('terrace-e7', rect(EAST.x0, EAST.x1, -23, -14.5), 11, 'flat', 'stone', ['w', 'e'], 'hedgerow-stone'),
+  hedgeFill('terrace-e8', rect(EAST.x0, EAST.x1, -14.5, -6), 12, 'steep', 'stone', ['w', 'e'], 'hedgerow-stone'),
 );
 
 /** The east-terrace house at z −31.5…−23 with a 3 × 3 m juke alcove set into its back behind an ivy curtain. */
 function backLaneAlcove(): SpecPart {
   const r = rect(EAST.x0, EAST.x1, -31.5, -23);
   const nook = rect(-79, EAST.x1, -31.5, -28.5);
-  const solid = fill({ id: 'terrace-e6', archetype: 'terrace-house', zone: 'hedgerow', r, h: 10, roof: 'steep', material: 'stone', style: 'hedgerow-stone', faces: ['w', 'e'], nestCrown: true });
+  const top = 12;
+  const solid = fill({ id: 'terrace-e6', archetype: 'terrace-house', zone: 'hedgerow', r, h: top, roof: 'steep', material: 'stone', style: 'hedgerow-stone', faces: ['w', 'e'], nestCrown: true });
   const [, ...roof] = solid.prims;
   const curtain = v(EAST.x1 - WALL / 2, 1.8, -30);
   return {
     ...solid,
     prims: [
-      block(r.x0, nook.x0, r.z0, r.z1, 0, 10, 'stone'),
-      block(nook.x0, r.x1, nook.z1, r.z1, 0, 10, 'stone'),
-      block(nook.x0, r.x1, nook.z0, nook.z1, 3.6, 10, 'stone'),
+      block(r.x0, nook.x0, r.z0, r.z1, 0, top, 'stone'),
+      block(nook.x0, r.x1, nook.z1, r.z1, 0, top, 'stone'),
+      block(nook.x0, r.x1, nook.z0, nook.z1, 3.6, top, 'stone'),
       ...roof,
     ],
     fabric: [{ shape: 'box', material: 'foliage', solid: true, blocks: 'sight', yaw: 0, centre: curtain, size: v(WALL, 3.6, 3) }],
@@ -254,6 +259,52 @@ function legHouse(id: string, s: number, w: number, d: number, h: number, materi
   });
 }
 
+/**
+ * The leg's inner row (D-EP-054): two narrow houses rise to 15 m right behind the wall-walk, their fronts set back over
+ * it, so the lane's inner side reads as a street front; the wall's lane face is their ground floor of doors and
+ * shopfronts. Their runs stop short of the Weasel yard's corner and of the Heron corner's buildings.
+ */
+const LEG_ROW = { h: 15, depth: 2, runs: [[26, 34], [39, 51]], bay: 3.5 } as const;
+const INNER_YAW = dmath.atan2(-OUTER.x, -OUTER.z);
+const DOOR_MARK = { w: 1.6, h: 2.6 } as const;
+const SHOPFRONT_MARK = { w: 2.4, h: 2.2 } as const;
+const MARK_PROUD = 0.02;
+
+function legRow(halfWidth: number, material: MaterialTag, style: FacadeStyle): SpecPart {
+  const w = WALL_WALK;
+  const deep = w.width + LEG_ROW.depth;
+  return joinParts(...LEG_ROW.runs.map(([s0, s1], i) => {
+    const mid = (s0 + s1) / 2;
+    const len = s1 - s0;
+    const c = legAt(mid, -(halfWidth + deep / 2));
+    const upper = legAt(mid, -(halfWidth + w.width + LEG_ROW.depth / 2));
+    // Local frame: x along the leg (toward the gate), z away from the lane; the 's' face is the lane face.
+    const ca = dmath.cos(INNER_YAW);
+    const sa = dmath.sin(INNER_YAW);
+    const place = (p: Vec3): Vec3 => v(c.x + p.x * ca + p.z * sa, p.y, c.z - p.x * sa + p.z * ca);
+    const bays = Math.max(1, Math.floor(len / LEG_ROW.bay));
+    const ground = Array.from({ length: bays }, (_, k) => {
+      const a = -len / 2 + ((k + 0.5) * len) / bays;
+      const m = k % 2 ? SHOPFRONT_MARK : DOOR_MARK;
+      return { kind: k % 2 ? 'shopfront' as const : 'door' as const, centre: v(a, causewayY(mid - a) + m.h / 2, -deep / 2 - MARK_PROUD), width: m.w, height: m.h, yaw: PI };
+    });
+    const windows = marksOn(rect(-len / 2, len / 2, -deep / 2 + w.width, deep / 2), ['s'], w.y, LEG_ROW.h).filter((m) => m.kind === 'window');
+    return part({
+      prims: [slab(upper.x, upper.z, LEG_ROW.depth, len, 0, LEG_ROW.h, LEG_YAW, material)],
+      buildings: [{
+        id: `leg-row-${i + 1}`, archetype: 'terrace-house', zone: 'hedgerow',
+        footprint: { centre: v(c.x, LEG_ROW.h / 2, c.z), size: v(deep, LEG_ROW.h, len), yaw: LEG_YAW },
+        storeys: [{ floorY: 0, height: w.y - SLAB }, { floorY: w.y, height: LEG_ROW.h - w.y - SLAB }], roof: { y: LEG_ROW.h, walkable: true },
+      }],
+      dress: [{
+        style, enterable: false, balconies: [], landings: [], stairs: [],
+        marks: [...ground, ...windows].map((m) => ({ ...m, centre: place(m.centre), yaw: m.yaw + INNER_YAW })),
+        roof: { style: 'flat', nestCrown: false, pitchDeg: 0, ridge: null, eaves: LEG_ROW.h, top: LEG_ROW.h },
+      }],
+    });
+  }));
+}
+
 /** The walkway at 4.5 m runs along the leg's outer edge from s 23 to 51, just outside the lane: a raised sidewalk
  * 1.5 m above the causeway, with stairs from the ground at both ends. */
 const WALKWAY = { y: 4.5, s0: 23, s1: 51, width: 2 } as const;
@@ -294,9 +345,12 @@ function legWalkway(halfWidth: number, material: MaterialTag): SpecPart {
 }
 
 const legFacades = (halfWidth: number, material: MaterialTag, style: FacadeStyle): SpecPart => joinParts(
-  legHouse('leg-house-1', 21, 11, 8, 11, material, style, halfWidth),
-  legHouse('leg-house-2', 33, 11, 8, 13, material, style, halfWidth),
-  legHouse('leg-house-3', 45, 11, 8, 10, material, style, halfWidth),
+  // Three to four storeys (D-EP-054), and a fourth house by the Heron corner where the walkway's stair comes down.
+  legHouse('leg-house-1', 21, 11, 8, 13, material, style, halfWidth),
+  legHouse('leg-house-2', 33, 11, 8, 15, material, style, halfWidth),
+  legHouse('leg-house-3', 45, 11, 8, 13, material, style, halfWidth),
+  legHouse('leg-house-4', 56, 10, 8, 13, material, style, halfWidth),
+  legRow(halfWidth, material, style),
   legWalkway(halfWidth, 'wood'),
 );
 
@@ -361,9 +415,12 @@ const hedgerowPrims: BlockoutPrim[] = [
   block(-120, -116, -96, -86, 0, 1.2, 'stone'),
 ];
 
+/** The flat terrace roofs with climbs and anchors on them (e3, e5, w6) stand this high: an 11 m drop to the lane. */
+export const ROOF_HIGH = 11;
+
 const hedgerowNests: NestAnchor[] = [
   { ...at(-110, 0, -74), variant: 'twig', building: 0, storey: 0 },
-  { ...at(-81, 9, -53), variant: 'twig' },
+  { ...at(-81, ROOF_HIGH, -53), variant: 'twig' },
   { ...at(-101.5, 4, -64), variant: 'twig' },
   { ...at(-89.5, 0, -56), variant: 'twig' },
 ];
@@ -381,7 +438,7 @@ const hedgerow = joinParts(
   legFacades(HEDGEROW_HALF, 'brick', 'hedgerow-brick'),
   part({
     prims: hedgerowPrims,
-    climbs: [vine(-87, -36, 8, 1, 0), { kind: 'chimney', x: -76, z: -36, floor: 0, roof: 8, inX: -1, inZ: 0 }, vine(-116, -26, 8, 1, 0)],
+    climbs: [vine(-87, -36, ROOF_HIGH, 1, 0), { kind: 'chimney', x: -76, z: -36, floor: 0, roof: ROOF_HIGH, inX: -1, inZ: 0 }, vine(-116, -26, ROOF_HIGH, 1, 0)],
     nav: [
       v(-101.5, 4, -56), v(-88.5, 4, -56), v(-102, 4, -16), v(-88, 4, -30), v(-102, 4, -26), v(-90, 4, -30),
       v(-100, 4, -29), v(-90, 4, -29), v(-95, BRIDGE_Y, -20.5), v(-100, BRIDGE_Y, -20.5), v(-90, BRIDGE_Y, -20.5),
@@ -420,9 +477,8 @@ function stiltHouse(id: string, x0: number, z0: number, y: number): SpecPart {
 }
 
 const pinewoodPrims: BlockoutPrim[] = [
-  // East: stilt platform over the Magpie stall, rope stair up to a 10 m lookout.
+  // East: a platform over a timber store by the Magpie stall, rope stair up to a 10 m lookout.
   block(104, 116, -72, -60, 5.6, 6, 'wood'),
-  ...stilts(104, 116, -72, -60, 5.6),
   ramp(110, 112, -80, -72, 0, 6, 'n', 'wood'),
   block(106, 118, -46, -34, 9.6, 10, 'wood'),
   ...stilts(106, 118, -46, -34, 9.6),
@@ -432,9 +488,8 @@ const pinewoodPrims: BlockoutPrim[] = [
   block(86, 104, -67, -65, 5.7, 6, 'wood'),
   block(86, 104, -67.5, -67, 5.7, 7, 'wood'),
   block(86, 104, -65, -64.5, 5.7, 7, 'wood'),
-  // West: platform at 6 m, ramp from the jungle, rope stair to a 10 m platform.
+  // West: platform at 6 m on its timber store, ramp from the jungle, rope stair to a 10 m platform.
   block(76, 86, -72, -60, 5.6, 6, 'wood'),
-  ...stilts(76, 86, -72, -60, 5.6),
   ramp(66, 76, -68, -66, 0, 6, 'e', 'wood'),
   block(76, 86, -46, -34, 9.6, 10, 'wood'),
   ...stilts(76, 86, -46, -34, 9.6),
@@ -463,11 +518,17 @@ const pinewoodPrims: BlockoutPrim[] = [
   ...tree(84, -96, 0.7, 18, 2.6, 5),
 ];
 
-/** The sawmill shed (flat roof at 8) with a juke alcove behind ivy in its jungle-side wall. */
+/** Pinewood's timber fronts (D-EP-054): sheds and lofts with 11 m roofs, and the 12 m loft a step up from the lookout. */
+const PINE_ROOF = 11;
+const PINE_LOFT = 12;
+/** Pinewood's path on the straight: buildings east of it face west, onto the lane. */
+const PINE_LANE_X = 95;
+
+/** The sawmill shed (flat roof at 11) with a juke alcove behind ivy in its jungle-side wall. */
 function sawmill(): SpecPart {
   const r = rect(76, 86, -30, -16);
   const nook = rect(76, 79, -29, -26);
-  const top = 8;
+  const top = PINE_ROOF;
   const solid = fill({ id: 'sawmill', archetype: 'sawmill', zone: 'pinewood', r, h: top, roof: 'flat', material: 'wood', style: 'pinewood-birdhouse', faces: ['e', 'n'], nestCrown: true });
   const curtain = v(76 + WALL / 2, 1.8, -27.5);
   return {
@@ -499,12 +560,18 @@ const pinewood = joinParts(
   // Timber stores under and between the west platforms: Pinewood's west frontage, like Hedgerow's east terrace, so the
   // lane is walled off from the jungle from its Heron corner to Perch Road (D-EP-053). The platforms sit on them.
   ...([
-    ['pine-store-corner', rect(76, 84, -76, -72), 6],
+    ['pine-store-corner', rect(76, 84, -76, -72), PINE_ROOF],
     ['pine-store-platform', rect(76, 86, -72, -60), 5.6],
     ['pine-store-stair', rect(76, 84, -60, -46), 5.6],
     ['pine-store-lookout', rect(76, 86, -46, -30), 6],
-    ['pine-store-bridge', rect(76, 86, -16, -4), 7],
-  ] as const).map(([id, r, h]) => fill({ id, archetype: 'block', zone: 'pinewood', r, h, roof: 'flat', material: 'wood', style: 'pinewood-birdhouse', faces: ['e'] })),
+    ['pine-store-bridge', rect(76, 86, -16, -4), PINE_ROOF],
+    // The east side's fronts (D-EP-054): a store under the east platform and timber lofts between the platforms and
+    // the pines; the one by the lookout is a step up from its deck.
+    ['pine-store-east', rect(104, 116, -72, -60), 5.6],
+    ['pine-loft-heron', rect(103.5, 110, -80, -72), PINE_ROOF],
+    ['pine-loft-lookout', rect(105.5, 117, -34, -24), PINE_LOFT],
+    ['pine-loft-bridge', rect(107, 117, -13, -4), PINE_ROOF],
+  ] as const).map(([id, r, h]) => fill({ id, archetype: 'block', zone: 'pinewood', r, h, roof: 'flat', material: 'wood', style: 'pinewood-birdhouse', faces: [r.x0 > PINE_LANE_X ? 'w' : 'e'] })),
   part({
     prims: pinewoodPrims,
     climbs: [{ kind: 'chimney', x: 106, z: -40, floor: 0, roof: 10, inX: 1, inZ: 0 }],

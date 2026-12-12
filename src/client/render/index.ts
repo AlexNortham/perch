@@ -6,6 +6,11 @@
  */
 import {
   BatchedMesh,
+  BoxGeometry,
+  CubeTexture,
+  ShaderLib,
+  ShaderMaterial,
+  UniformsUtils,
   CanvasTexture,
   Color,
   DirectionalLight,
@@ -16,6 +21,11 @@ import {
   HalfFloatType,
   HemisphereLight,
   InstancedMesh,
+  MeshDepthMaterial,
+  FrontSide,
+  BackSide,
+  DoubleSide,
+  Material,
   LinearSRGBColorSpace,
   MathUtils,
   Matrix4,
@@ -24,6 +34,7 @@ import {
   PCFShadowMap,
   PCFSoftShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   PMREMGenerator,
   Scene,
   SRGBColorSpace,
@@ -32,7 +43,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import type { Object3D, Texture } from 'three';
+import type { Object3D, Side, Texture } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -41,13 +52,13 @@ import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, HeroId, MapData, PlayerTeam } from '../../sim/core/contracts';
 import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../../sim/data/world';
 import type { CameraPose, Frame, ModelKit, Quality, Renderer } from '../app/contracts';
-import { buildBlockout } from './blockout';
-import { buildEnvironment } from './environment';
+import { blockoutSteps } from './blockout';
+import { buildEnvironment, buildEnvironmentSteps } from './environment';
 import type { Environment } from './environment';
 import type { Blockout } from './blockout';
 import { createEntityLayer } from './entities';
 import { registerHost } from '../app/render-host';
-import { deferWork } from '../app/stages';
+import { deferWork, runNow, runSliced } from '../app/stages';
 import type { RenderHost } from '../app/render-host';
 import {
   FAR_MAX,
@@ -107,6 +118,20 @@ const BYTE = 255;
 /** Shadow box half-sizes snap to this step so the texel size (and edge shimmer) only changes in jumps. */
 const SHADOW_HALF_STEP = 5;
 const UP = new Vector3(0, 1, 0);
+/** Stands in for each post pass's full-screen triangle when its program is linked ahead (relink): position and uv only. */
+const QUAD = new PlaneGeometry(2, 2).deleteAttribute('normal');
+/** Stands in for three's background box (WebGLBackground, a cube texture background) when relink links its program. */
+const BACKGROUND = ((): Mesh => {
+  const { uniforms = {}, vertexShader = '', fragmentShader = '' } = ShaderLib.backgroundCube ?? {};
+  const m = new ShaderMaterial({ name: 'BackgroundCubeMaterial', uniforms: UniformsUtils.clone(uniforms), vertexShader, fragmentShader, side: BackSide, depthTest: false, depthWrite: false, fog: false });
+  const env = m.uniforms['envMap'];
+  if (env) env.value = new CubeTexture();
+  Object.defineProperty(m, 'envMap', { get: () => env?.value as unknown });
+  const g = new BoxGeometry(1, 1, 1).deleteAttribute('normal').deleteAttribute('uv');
+  return new Mesh(g, m);
+})();
+/** The shadow pass's side for each material side (three's WebGLShadowMap). */
+const SHADOW_SIDE: Record<Side, Side> = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide };
 const TO_SUN = new Vector3(SUN.azimuth.x * Math.cos(SUN.elevationDeg * DEG), Math.sin(SUN.elevationDeg * DEG), SUN.azimuth.z * Math.cos(SUN.elevationDeg * DEG)).normalize();
 const MB = 1_048_576;
 /** The ?renderTeams demo: three a side, 3 m apart, each side this far either side of the target. */
@@ -119,7 +144,8 @@ const MB_STEPS = 10;
  * Equirectangular sky (§10.2): peach over Dawn's side (−z), violet over Dusk's (+z), a soft glow and halo around
  * the sun, thin cloud bands lit from the sun side, and the lavender haze below the horizon.
  */
-function skyTexture(): CanvasTexture {
+/** The sky, painted a column per step (a stepped job: about 100 ms in one piece). */
+function* skyTexture(): Generator<unknown, CanvasTexture, void> {
   const { width, height } = SKY;
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -136,6 +162,7 @@ function skyTexture(): CanvasTexture {
   const out = new Color();
   const dir = new Vector3();
   for (let x = 0; x < width; x++) {
+    yield;
     // Three's equirect lookup: u = atan2(z, x) / 2π + ½.
     const theta = ((x + 1 / 2) / width - 1 / 2) * 2 * Math.PI;
     const north = (Math.sin(theta) + 1) / 2;
@@ -231,7 +258,20 @@ function budgetOf(scene: Scene, camera: PerspectiveCamera, calls: number, triang
   return { calls, triangles, categories, textureMB };
 }
 
+/** The renderer, built at once (tests, tools). */
 export function createRenderer(container: HTMLElement, map: MapData, quality: Quality): Renderer {
+  return runNow(rendererSteps(container, map, quality));
+}
+
+/**
+ * The renderer built in slices of main-thread time between frames, so the page never freezes while it loads; resolves
+ * once its textures are in and its first shaders are compiled (D-RENDER-019). The app's `renderer` deferred job.
+ */
+export function createRendererAsync(container: HTMLElement, map: MapData, quality: Quality): Promise<Renderer> {
+  return runSliced(rendererSteps(container, map, quality));
+}
+
+function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality): Generator<unknown, Renderer, void> {
   let preset = QUALITY_PRESETS[quality];
   // Dev builds only, for frame-time diagnosis: ?renderOff=post,shadow,backdrop,cards switches parts off.
   const off = import.meta.env.DEV ? (new URLSearchParams(location.search).get('renderOff') ?? '').split(',') : [];
@@ -239,7 +279,7 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
   let size = { width: Math.max(1, container.clientWidth), height: Math.max(1, container.clientHeight) };
 
   const scene = new Scene();
-  const sky = skyTexture();
+  const sky = yield* skyTexture();
   scene.background = sky;
   const fog = new FogExp2(LIGHT.fog, preset.fogDensity);
   scene.fog = fog;
@@ -300,6 +340,7 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
   };
   let gl = makeGl();
   container.appendChild(gl.domElement);
+  yield;
 
   // Dev builds only, for framing renderer screenshots: ?renderFixture swaps the main map for the renderer's own test
   // map (fixture.ts); ?renderCam=x,y,z,tx,ty,tz fixes the camera position and target.
@@ -327,45 +368,71 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
   let layer: Environment | null = null;
   let layerQuality = quality;
   let current: MapData | null = null;
-  // The first map's scenery is generated after the first screen, as its own deferred job (D-ARCH-031); a later map
+  // The first map's scenery is built without blocking the page, as its own deferred job (D-ARCH-031); a later map
   // (quality change, map switch) is built at once. `dressed` counts maps so a superseded job does nothing.
   let dressLater = true;
   let dressed = 0;
-  const setMap = (m: MapData): void => {
+  function* setMapSteps(m: MapData): Generator<unknown, void, void> {
     const next = m.id === 'main' && dev?.has('renderFixture') ? FIXTURE_MAP : m;
     if (next === current) return;
     current = next;
     const mine = ++dressed;
-    const dress = (): void => {
-      if (mine !== dressed) return;
+    /** Dresses the map with its environment; sliced, it yields between pieces and gives way to a newer map. */
+    function* dress(env: Environment, sliced: boolean): Generator<unknown, void, void> {
+      if (mine !== dressed) {
+        env.dispose();
+        return;
+      }
       if (blockout) {
         scene.remove(blockout.root);
         blockout.dispose();
+        blockout = null;
       }
       if (layer) scene.remove(layer.root);
       layer?.dispose();
-      layer = buildEnvironment(next, layerQuality);
-      scene.add(layer.root);
-      blockout = buildBlockout(layer.blockoutMap, lib);
-      blockout.root.traverse((o) => {
+      layer = env;
+      yield;
+      const made = yield* blockoutSteps(env.blockoutMap, lib);
+      if (mine !== dressed) {
+        made.dispose();
+        return;
+      }
+      made.root.traverse((o) => {
         if (off.includes('backdrop') && o.name.startsWith('backdrop')) o.visible = false;
         if (off.includes('cards') && o instanceof Mesh && o.material === lib.cutout) o.visible = false;
       });
-      scene.add(blockout.root);
-    };
-    if (dressLater) deferWork('environment', dress);
-    else dress();
+      blockout = made;
+      scene.add(env.root, made.root);
+      // Draws wait while the new scenery's programs link off the main thread; a sliced build waits for them too.
+      const linked = relink();
+      if (sliced) yield linked;
+    }
+    // The first map's scenery starts baking in a worker now and is batched, then dressed, in slices in its job, so the
+    // first screen stays responsive.
+    if (dressLater) {
+      const steps = buildEnvironmentSteps(next, layerQuality);
+      const first = function* (): Generator<unknown, void, void> {
+        yield* dress(yield* steps, true);
+      };
+      deferWork('environment', () => runSliced(first()));
+    } else runNow(dress(buildEnvironment(next, layerQuality), false));
     dressLater = false;
     anchors.clear();
-    anchorModels = next.structures.map((_, i) => anchorView(next, i)).filter((v): v is EntityView => v !== null).map((view) => {
+    anchorModels = [];
+    // One structure model per step: each is a sizeable build, so the page gets a turn between them.
+    for (let i = 0; i < next.structures.length; i++) {
+      const view = anchorView(next, i);
+      if (!view) continue;
       const model = kit.create(view);
       model.position.set(view.pos.x, view.pos.y, view.pos.z);
       model.rotation.y = view.yaw;
       anchors.add(model);
-      return { model, view };
-    });
-  };
-  setMap(map);
+      anchorModels.push({ model, view });
+      yield;
+    }
+  }
+  const setMap = (m: MapData): void => runNow(setMapSteps(m));
+  yield* setMapSteps(map);
 
   const host: RenderHost = { scene, beforeRender: null };
   /** Draw calls and triangles of the last completed frame, all passes (the dev counters read this). */
@@ -400,6 +467,63 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
     sun.position.copy(centre).addScaledVector(TO_SUN, SHADOW_DISTANCE);
   };
 
+  /**
+   * Links every program the next frame needs off the main thread (KHR_parallel_shader_compile) and holds draws until
+   * they are ready, so new content never freezes a frame compiling shaders: the scene as the composer's RenderPass
+   * draws it (into a render target, hence the bound target: no tone mapping, linear output) and the post passes' own
+   * materials, each shadow caster's depth program and the background box's.
+   */
+  function relink(): Promise<unknown> {
+    const post = new Scene();
+    for (const pass of composer?.passes ?? []) {
+      // OutputPass sets these defines at its first render (renderer's sRGB output, NeutralToneMapping from makeGl).
+      if (pass instanceof OutputPass) pass.material.defines = { SRGB_TRANSFER: '', NEUTRAL_TONE_MAPPING: '' };
+      for (const v of Object.values(pass) as unknown[]) for (const m of Array.isArray(v) ? (v as unknown[]) : [v]) if (m instanceof Material) post.add(new Mesh(QUAD, m));
+    }
+    gl.setRenderTarget(composer?.renderTarget1 ?? null);
+    if (scene.background) scene.add(BACKGROUND);
+    const jobs = [gl.compileAsync(scene, camera), gl.compileAsync(post, camera)];
+    scene.remove(BACKGROUND);
+    // The shadow pass draws each caster with a depth material set up from the caster's own (three's
+    // WebGLShadowMap.getDepthMaterial); stand-ins set up the same way get the same programs, which are shared by key.
+    const casters: [Mesh, Material | Material[]][] = [];
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh) || !o.castShadow || Array.isArray(o.material)) return;
+      const m = o.material as MeshDepthMaterial;
+      const d = (o.customDepthMaterial as MeshDepthMaterial | undefined) ?? depthStandIns.get(m) ?? new MeshDepthMaterial();
+      if (!o.customDepthMaterial) depthStandIns.set(m, d);
+      d.side = m.shadowSide ?? SHADOW_SIDE[m.side];
+      d.alphaTest = m.alphaToCoverage ? 1 / 2 : m.alphaTest;
+      d.map = m.map ?? null;
+      d.alphaMap = m.alphaMap ?? null;
+      casters.push([o, o.material]);
+      o.material = d;
+    });
+    // The shadow pass draws without a scene, so without fog.
+    const fogged = scene.fog;
+    scene.fog = null;
+    const shadowTarget = new WebGLRenderTarget(1, 1);
+    gl.setRenderTarget(shadowTarget);
+    jobs.push(gl.compileAsync(scene, camera));
+    scene.fog = fogged;
+    for (const [o, m] of casters) o.material = m;
+    shadowTarget.dispose();
+    const ready = Promise.all(jobs);
+    gl.setRenderTarget(null);
+    held = ready;
+    const r = gl;
+    void ready.then(() => {
+      // First use checks each program and reads its uniforms with synchronous calls, which wait for the GPU process to
+      // finish its queue: do it here, before the frame that uploads the new textures and buffers, not inside it.
+      for (const program of r.info.programs ?? []) program.getUniforms();
+      if (held === ready) held = null;
+    });
+    return ready;
+  }
+  let held: Promise<unknown> | null = null;
+  const depthStandIns = new WeakMap<Material, MeshDepthMaterial>();
+  let warmed = false;
+
   const poseAnchors = (frame: Frame, show: boolean): void => {
     anchors.visible = show;
     if (!show) return;
@@ -432,6 +556,12 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
       blockout?.update(camera, seconds);
       lib.tick(seconds);
       fitShadow(pose);
+      // The first frame's models exist only now (entities.sync): link their programs before anything is drawn.
+      if (!warmed) {
+        warmed = true;
+        void relink();
+      }
+      if (held) return;
       if (composer) composer.render();
       else gl.render(scene, camera);
       ride.render(gl, frame, size.width, size.height);
@@ -446,11 +576,8 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
       // Antialiasing is fixed when a WebGL context is created, so a new preset gets a new context.
       preset = next;
       lib = getMaterialLibrary(q);
+      warmed = false;
       layerQuality = q;
-      // The map layer is built per tier (§11.6: Low has no geometric bevels or trims): rebuild it.
-      const map = current;
-      current = null;
-      if (map) setMap(map);
       shadowHalf = 0;
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
@@ -459,6 +586,10 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
       old.domElement.replaceWith(gl.domElement);
       old.dispose();
       old.forceContextLoss();
+      // The map layer is built per tier (§11.6: Low has no geometric bevels or trims): rebuild it, on the new context.
+      const map = current;
+      current = null;
+      if (map) setMap(map);
     },
     resize(width, height) {
       size = { width: Math.max(1, width), height: Math.max(1, height) };
@@ -480,6 +611,8 @@ export function createRenderer(container: HTMLElement, map: MapData, quality: Qu
       gl.dispose();
     },
   };
+  // The scene counts as built once its textures are in.
+  yield lib.ready;
   registerHost(renderer, host);
   if (import.meta.env.DEV) {
     window.__perchRender = {

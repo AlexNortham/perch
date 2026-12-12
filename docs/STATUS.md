@@ -3649,3 +3649,139 @@ countdown for WP-D is −seconds.
   WP-D.
 - The sim tests above cover the behaviour.
 **Interface requests:** none. **Blocked:** nothing.
+### W10 · Level Designer · WP-C1 map geometry (gap-audit-2 gap 4) · 12/12/2026
+**Done:** on `worktree-agent-acf352408673877f6` from `integrate/w5` e461fbf (D-LEVEL-013).
+- **Hedgerow:** flat terrace roofs at 11 m with a third row of window marks, and steep fills at 12–13 m.
+- **The legs:** leg houses at 13–15 m, plus a fourth by the Heron corner. Two 15 m houses rise behind the wall-walk;
+  its wall is now their ground floor of doors and shopfronts.
+- **Riverbank's fronts:** Lantern Row block 11 m, riverside block 12 m, a new riverside house 10.5 m, Market Hall
+  roof 10.5 m.
+- **Pinewood:** sheds at 11 m, an east store and three timber lofts.
+- **Paving:** the ground between the side lanes, the centre strip and the cutting floor are paved.
+- **Unchanged:** the W8 bridges, height and isolation; every anchor; the lane paths, so the Updraft lines and stations
+  are where they were. `MapData.dressing` describes every new building.
+
+**Acceptance (`lanes.test.ts`):**
+
+| Measure | Target | Result |
+|---|---|---|
+| Median frontage (Hedgerow / Riverbank / Pinewood) | ≥ 10 m | 11.8 / 11.0 / 10.5 m |
+| Roof drops of 8–12 m per lane half | ≥ 3 | met on all three lanes |
+| Plain walls over 12 m beside a lane | none | none |
+| Lawn between the side lanes | ≤ 25 % | about 0 % |
+| Cover gap | ≤ 10 m | met (unchanged) |
+
+Prims: 2,312 in all (2,278 solid), quarters 594 west and 528 east, against 600.
+
+**Verified:**
+- Map tests: 78/78.
+- `npm run check -- --release`: typecheck, lint, test and sim (seed 1, hash c8ef0ff4fd010af0) pass. The first run's
+  five test failures were timeouts under machine load and pass when rerun one file at a time.
+- **perf fails** in two ways:
+  - The environment layer's Medium triangle guard is my regression. At the Riverbank camera it measures 589.8k
+    against 560k (538k at e461fbf); the Hedgerow street camera is 547k (509k before).
+  - The ai and world timing budgets fail on e461fbf too. Alternating runs show load noise, not a regression.
+- **e2e:** 81 passed, 30 did not run, and 2 failed. The 2 are `draw-budget`'s first-frame "populated scene" check
+  (3,922 and 24,708 triangles), with identical numbers at e461fbf.
+- `npm run release-matches`: 20 completed, 0 crashed, 0 without a winner, Dawn 9 and Dusk 11, 31.2–57.7 min.
+
+**For the EP:** the denser fronts cost about 50k environment triangles at the Riverbank camera, spread over near,
+mid and far bands. Getting back under 560k would mean taking down Riverbank's fronts (median under 10 m). The guard
+is the Environment Artist's (`environment.perf.test.ts`): re-baseline it in WP-C2, or tell me to trim.
+
+### Stability · Rendering & VFX · load freezes · 12/12/2026
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 3361b95, with edb5590 (the environment worker) merged.
+Commits 386d389, d0b22de, a780531, 51b0aba, then the merge f8c6818. D-RENDER-019.
+**Scheduler API (`src/client/app/stages.ts`, changed for the Architect; the Environment Artist builds on it):**
+- `deferWork(label, job)` is unchanged; a job may return a promise.
+- `runSliced(steps, budgetMs = SLICE_MS)` runs a generator in slices of about 40 ms, with a page turn between them,
+  and awaits any promise the generator yields. Usage: `deferWork('x', () => runSliced(steps()))`.
+- `runNow(steps)` (new since 386d389) drives the same generator at once.
+- `yieldToPage()` gives the page one task turn; `SLICE_MS = 40`.
+- On merge, `stages.ts` from this branch is a superset of the 386d389 copy on `integrate/w5`.
+**Done:**
+- The material library's textures are painted in Web Workers, with placeholders until `lib.ready`.
+- The renderer (`createRendererAsync`, the app's `renderer` job), the sky, the anchor structures and the map layer
+  (blockout, batch, AO bake, weld) are stepped builds run in slices. The synchronous names stay, for tests and later
+  maps.
+- `relink()` links every program a frame uses off the main thread before it is drawn: first frame, new map, quality
+  change.
+**Measured** (dev server, second load, alternating runs on this machine, world time from boot):
+- **Old path:** blocks of 2.4–2.5 s (renderer) and 4.8–5.0 s (environment); world in 8.0–8.3 s.
+- **Now:** no block in Rendering's code over 100 ms, except the map's first frame at 95–119 ms (vertex upload).
+  World in 7.5–12.1 s, median 8.3. Before the environment worker merged it was 6.7 and 7.7 s; the environment job
+  now spends about 3.3 s awaiting the worker bake.
+**Verified:**
+- `npm run check -- --release`: typecheck, lint and test pass. Perf fails in `src/sim/world/world.perf.test.ts`: three
+  sim timing tests, the same on a rerun. This branch has no sim change from edb5590, and those tests import no client
+  code.
+- e2e run separately with `--workers=2`: 81 passed. All three draw budgets pass from the first frame. Two
+  `scoreboard-bar.spec.ts` tests fail: a portrait-to-HUD Seeds mismatch of 600, and no dead bird within 10 s. Both
+  fail the same way on edb5590, so they are already on `integrate/w5`.
+- The release check's skins and sim steps did not run, because it stops at perf. This branch changes neither
+  models/ nor sim.
+**For other owners:**
+- models/: the first structure model takes 300–400 ms (the feather card atlas) and an arch or statue 110–130 ms.
+- Environment Artist: posting the bake's `covered` list first would let the blockout overlap the bake (up to 1.9 s).
+**Interface requests:** none. **Blocked:** nothing.
+
+### W10 · Balance & Data · WP-A1 economy and power curve · 12/12/2026
+**Branch:** `worktree-agent-a2b0b29f72af4887f`, from `integrate/w5` e461fbf with d33bcba (WP-B) merged in at 313d103.
+Edits only WP-A1's paths (`src/sim/data/economy.ts`, `data/combat.ts` respawn, `data/heroes/**`, `src/sim/economy/**`,
+`tools/pacing.ts`). Tests elsewhere that hard-coded the old numbers were changed to read the data (listed below). D-BAL-007.
+**Done:**
+1. **`tools/pacing.ts`** (b778b2b, 8f8b682): `npx tsx tools/pacing.ts [--matches 20 --parallel 4]`. It reports medians
+   over seeded normal-bot matches of per-hero net worth (purse included), level and max-HP multiple at the D-DIR-017
+   marks, Seeds by source, match length and first tower falls, plus gun time-to-kill per archetype pair against
+   feel-reference §6. It samples match time, so the pre-match does not shift it.
+2. **Gap 1, economy:** income about ×4 (fledglings 120 / 150 growing 10% a minute to ×3; passive 3 a second from 1:00;
+   bounties and neutrals ×4; tower bounties ×3). Level curve 460 × (L − 1) + 18 × (L − 1)(L − 2), cap 36, AP only to
+   level 30 (32 AP in all, unchanged).
+3. **Gap 8, power curve:** per-level max HP ×1.22, weapon damage +16% a level (gun carries +13%), Song power +5, melee +6.
+4. **Gap 15, respawn:** min(75, 4.5 + 1.5 × minutes).
+5. **EP request, purse:** 800, which buys one tier-1 item (all 800) in the pre-match; tier-1 prices unchanged. The purse
+   stays out of sim net worth (levels count earnings), so the UI keeps its `shownWorth` add.
+**Acceptance** (pass 5, 5e6bab6; 20 seeded normal-bot matches; medians per hero):
+
+| Mark | Net worth (target ±15%) | Level (±2) | Max HP × (±15%) |
+|---|---|---|---|
+| 3:00 | 1,832 (1,700) ok | 3 (3) ok | 1.14 (1.12) ok |
+| 10:00 | 7,066 (8,000) ok | 11 (13) ok | 1.94 (2.0) ok |
+| 16:00 | 12,990 (15,000) ok | 17 (19) ok | 2.62 (3.05) ok |
+| 24:00 | 25,562 (25,000) ok | 27 (27) ok | 3.74 (3.8) ok |
+| 30:00 | 33,548 (33,000) ok | 32.5 (32) ok | 4.74 (4.8) ok, 4 of 20 matches still running |
+
+- Before (e461fbf): 0.94k, 2.3k, 3.8k, 5.9k, 8.2k; levels 1, 4, 6, 8, 10; HP ×1.00, 1.20, 1.39, 1.62, 1.84.
+- Level-up rhythm: level 11 by 10:00, one level about every 55 s (G25: 40–60 s).
+- Respawn (`tools/pacing.test.ts`): 28.5 s, 33 s, 49.5 s and 60 s at 16, 19, 30 and 37 min (reference: 31 s at 16:20,
+  33 s at 19:00, 41–66 s at 37:00).
+- Gun time-to-kill (normal bots, gun only): 9 of 15 cells in window.
+  - Lane: carry on squishy 7.5 s (5–7), other on squishy 8.8 s (6–8).
+  - Mid: other on squishy 6.1 s (4.5–6).
+  - Late: carry on squishy 3.1 s (2–3), carry on medium 3.5 s (2.5–3.5), other on squishy 5.1 s (3.5–5).
+  - The rest are inside their windows.
+  - Not measured: ability time-to-kill and the hard-bot runs that gap 8 names.
+- Matches: 20 of 20 decided, median 28.3 min (26.0–35.1). First falls: Hawk 4.0, Heron 16.4, Warden 19.1, Shrine 23.1 min.
+**Verified:**
+- `npm run check -- --release`: typecheck, lint and unit tests PASS (test step 294 s; 1,517 tests on the merged tip).
+- The perf step FAILs under machine load. The typecheck step took 102 s against about 11 s on a quiet machine, with
+  about 30 node and 50 Edge processes running.
+- Perf rerun alone, still loaded: physics `moveCharacter` and the environment generation budgets fail too, and this
+  work does not touch either. Treat these as the known load failures.
+- `npm run sim` 3 min: PASS (hash `2e5d04707050433a`).
+- e2e: under the same load, 18 of 21 economy-related specs timed out on page clicks (34 min).
+- Run alone, `m2` "zero AP" still timed out at the hero-select click, before any match. That is the menu-stage load
+  freeze, so these need a rerun on a quiet machine.
+**Tests changed outside WP-A1's paths, mechanical** (they now read `ECONOMY` and `COMBAT`):
+- `src/sim/combat/damage.test.ts` (respawn values, and a comment in `damage.ts`);
+- `tests/rules/{market,pods,thickets,nests,interactables,siege}.test.ts`;
+- `tests/contracts/damage.test.ts`;
+- the Cassowary and Woodpecker growth asserts.
+The siege Roost-heal case now sums the Roost's heals, because passive income can level the bird up inside the measured second.
+**Interface requests:**
+- WP-A2 (towers, the end): heroes now out-damage towers early. First Hawk falls at 4.0 min (target 8–14) and matches
+  run 28.3 min (target 33–40). Tower HP and protection need retuning against this curve (pacing.ts prints both).
+- Architect: `src/sim/index.test.ts`'s pre-match case passes `startSeeds: 800` with a comment that the purse is 600.
+  The default does it now.
+- Stage 5 balance: ability damage scales by Song power +5 a level; ability and combo time-to-kill are not measured yet.
+**Blocked:** nothing.

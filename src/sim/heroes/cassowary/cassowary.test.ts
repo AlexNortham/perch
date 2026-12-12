@@ -44,7 +44,7 @@ describe('Cassowary', () => {
     expect(cassowaryDef.body).toMatchObject({ height: 2.4, radius: 0.48, head: { radius: 0.17, centre: { up: 2.25 } } });
     expect(cassowaryDef.stats).toMatchObject({ maxHealth: 740, moveSpeed: 7, weaponDamage: 20, magazine: 16 });
     expect(cassowaryDef.weapon).toMatchObject({ hitscan: true, spreadDeg: 1.2, fireRate: 3.5, reloadS: 2.4, falloff: { start: 14, end: 30 } });
-    expect(cassowaryDef.growth).toContainEqual({ stat: 'maxHealth', op: 'add', value: 46 });
+    expect(cassowaryDef.growth).toContainEqual({ stat: 'maxHealth', op: 'add', value: 56 }); // D-BAL-007 growth
   });
 
   describe('Wattle Blaster (hitscan, 20 Talon, 16 rounds, 3.5 shots/s, 2.4 s reload)', () => {

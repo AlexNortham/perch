@@ -3,12 +3,14 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityId, StructureEntity } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { ECONOMY } from '../../src/sim/data/economy';
 import type { Sandbox } from '../helpers/sandbox';
 import { advanceBy, advanceTo, earned, flat, heavyMelee, lightMelee, minutes, mmss, pickupsOf, seconds, standBeside, world } from '../helpers/world';
 
 const TIMEOUT_MS = 300_000;
-const TWIG_SPRIG = { base: 24, perMin: 1.8 };
-const WOVEN_SPRIG = { base: 48, perMin: 3.6 };
+// Sprig values are the economy's data (D-BAL-007 retuned them from the GDD's 24 + 1.8 and 48 + 3.6 per minute).
+const TWIG_SPRIG = { base: ECONOMY.nest.twig.base, perMin: ECONOMY.nest.twig.perMinute };
+const WOVEN_SPRIG = { base: ECONOMY.nest.woven.base, perMin: ECONOMY.nest.woven.perMinute };
 const PICKUP_M = 1.5;
 const SPRINT_BREAK_MS = 8.5;
 const CRUMB_S = 60;
@@ -107,7 +109,7 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
     expect(woven.health.dead || woven.removed, 'one heavy hit').toBe(true);
   });
 
-  it('§7.9 Twig drops: about 60% a seed sprig worth 24 + 1.8 per minute (fixed at the drop), an independent 15% crumb', async () => {
+  it('§7.9 Twig drops: about 60% a seed sprig worth base + perMinute × minutes (fixed at the drop), an independent 15% crumb', async () => {
     const { sb, hero } = await standing();
     const all = nests(sb, 'twig');
     for (const n of all) hit(sb, hero, n);
@@ -116,13 +118,14 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
     expect(sprigs.length, '60% of 72, within sampling error').toBeGreaterThan(all.length * 0.4);
     expect(sprigs.length).toBeLessThan(all.length * 0.8);
     const value = TWIG_SPRIG.base + TWIG_SPRIG.perMin * minutes(sb);
-    for (const s of sprigs) expect(s.pickup.value).toBeCloseTo(value, 0);
+    // Rounded down at the drop, a tick or two before `minutes(sb)`.
+    for (const s of sprigs) expect(Math.abs(s.pickup.value - value)).toBeLessThan(1.5);
     const crumbs = pickupsOf(sb, 'crumb').length;
     expect(crumbs, '15% of 72').toBeGreaterThan(0);
     expect(crumbs).toBeLessThan(all.length * 0.35);
   });
 
-  it('§7.9 Woven drops always: a seed sprig worth 48 + 3.6 per minute, plus a 25% crumb roll', async () => {
+  it('§7.9 Woven drops always: a seed sprig worth base + perMinute × minutes, plus a 25% crumb roll', async () => {
     const { sb, hero } = await standing();
     const all = nests(sb, 'woven');
     expect(all, '16 Woven Nests stand').toHaveLength(16);
@@ -133,7 +136,7 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
       // The melee hit leaves the hero within 1.5 m, so it collects the sprig at once (seeds paid for 'nest').
       const paid = sb.eventsOf('seeds.gained').filter((e) => e.hero === hero && e.reason === 'nest');
       expect(paid, 'every Woven Nest drops a sprig').toHaveLength(1);
-      expect(Math.abs(paid[0]!.amount - (WOVEN_SPRIG.base + WOVEN_SPRIG.perMin * minutes(sb)))).toBeLessThan(1);
+      expect(Math.abs(paid[0]!.amount - (WOVEN_SPRIG.base + WOVEN_SPRIG.perMin * minutes(sb)))).toBeLessThan(1.5);
     }
   });
 
