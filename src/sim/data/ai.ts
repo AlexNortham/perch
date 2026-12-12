@@ -73,7 +73,7 @@ export const AIM = {
   /** A flick overshoots by this many aim-error deviations, then settles at the tracking rate. */
   flickOvershoot: 1.5,
   /** Share of the target's angular speed the look follows on its own (smooth pursuit), before the smoothing. */
-  pursuit: 0.9,
+  pursuit: 0.6,
   /** Flicks move this many times faster than tracking. */
   flickSpeed: 2.5,
   /** Look pitch climbs this much per shot (the hand riding the gun's kick); tracking pulls it back. */
