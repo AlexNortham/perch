@@ -35,6 +35,16 @@ function durations(sb: Sandbox, who: EntityId, id: string): number[] {
   });
   return out;
 }
+/**
+ * Cast Plunge along the line from the hero to the foe. The dash runs along the aim direction from the hero, not
+ * from the camera, so aiming the crosshair at the foe would miss by the camera's offset, which moves with CAMERA.
+ */
+function plungeAt(sb: Sandbox, me: EntityId, foe: EntityId): void {
+  const a = sb.entity(me).pos;
+  const b = sb.entity(foe).pos;
+  sb.look(me, Math.atan2(b.x - a.x, b.z - a.z));
+  sb.cast(me, 0);
+}
 const slot = (sb: Sandbox, me: EntityId, i: number) => sb.hero(me).abilities.slots[i];
 
 describe('Kingfisher', () => {
@@ -88,7 +98,7 @@ describe('Kingfisher', () => {
     it('dashes at the first enemy hero for 80 and fires 25% faster for 3 s', async () => {
       const { sb, me, foe } = await setup();
       const rate = durations(sb, me, 'kingfisher.plunge');
-      sb.cast(me, 0, foe);
+      plungeAt(sb, me, foe);
       sb.step(TICK_RATE * 0.5);
       const hits = hitsOn(sb, me, foe, 'kingfisher.plunge');
       expect(hits).toHaveLength(1);
@@ -104,7 +114,7 @@ describe('Kingfisher', () => {
     it('T3 (with T1, T2): 110 damage, slows the hero 40% for 2 s and refunds the charge; cooldown 9 s', async () => {
       const { sb, me, foe } = await setup([{ hero: 'pelican', at: AHEAD(10) }], [3, 0, 0, 0]);
       const slowed = durations(sb, foe, 'slow');
-      sb.cast(me, 0, foe);
+      plungeAt(sb, me, foe);
       sb.step(TICK_RATE * 0.5);
       expect(hitsOn(sb, me, foe, 'kingfisher.plunge')[0]?.amount).toBeCloseTo(110, 1);
       expect(slowed.at(-1)).toBeCloseTo(2, 1);

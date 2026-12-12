@@ -9,12 +9,20 @@ const SETTLE_MS = 600;
 const JUMP_MS = 400;
 
 test.use({ viewport: { width: 1280, height: 720 } });
+// Each page load costs about 15 s on a quiet machine since the staged start (menu at 2 s, then the renderer job 3 s and
+// the environment job 7 s run as two long tasks that freeze the page: D-QA-019). A test that reloads pays it twice, so
+// it gets the suite's usual two-load allowance. The cost itself is routed to the Architect and Rendering.
+test.setTimeout(READY_TIMEOUT_MS * 2);
 
 const keyButton = (page: Page, action: string) => page.locator(`button.pu-key[data-action="${action}"]`);
 
-async function open(page: Page, url: string): Promise<void> {
+/** Menu-only tests wait for the menu stage (the first screen answers input); the rest need the built world (D-ARCH-031). */
+const waitFor = (page: Page, stage: 'menu' | 'world'): Promise<unknown> =>
+  page.waitForFunction(stage === 'menu' ? "window.__perch?.stage === 'menu' || window.__perch?.stage === 'world'" : 'window.__perch?.ready === true', null, { timeout: READY_TIMEOUT_MS });
+
+async function open(page: Page, url: string, stage: 'menu' | 'world' = 'world'): Promise<void> {
   await page.goto(url);
-  await page.waitForFunction('window.__perch?.ready === true', null, { timeout: READY_TIMEOUT_MS });
+  await waitFor(page, stage);
 }
 
 /** Click an action's key button, then press the key. */
@@ -26,7 +34,7 @@ async function rebind(page: Page, action: string, key: string): Promise<void> {
 const heroY = (page: Page) => page.evaluate<number>('window.__perch.hero?.pos.y ?? 0');
 
 test('menu Options: rebind, swap on conflict, cancel, and the choice survives a reload', async ({ page }) => {
-  await open(page, '/');
+  await open(page, '/', 'menu');
   await page.getByRole('button', { name: 'Options' }).click();
   await expect(keyButton(page, 'jump')).toHaveText('Space');
 
@@ -45,7 +53,7 @@ test('menu Options: rebind, swap on conflict, cancel, and the choice survives a 
   await expect(page.locator('.pu-status')).toHaveText('Cancelled.');
 
   await page.reload();
-  await page.waitForFunction('window.__perch?.ready === true', null, { timeout: READY_TIMEOUT_MS });
+  await waitFor(page, 'menu');
   await page.getByRole('button', { name: 'Options' }).click();
   await expect(keyButton(page, 'dash')).toHaveText('J');
   await expect(keyButton(page, 'jump')).toHaveText('Left Shift');
@@ -87,8 +95,8 @@ test('a rebound Jump key jumps in the lane, and the old key no longer does', asy
 });
 
 test('Mouse 4 never navigates back, on the menu or while capturing a key', async ({ page }) => {
-  await open(page, '/?history=1');
-  await open(page, '/');
+  await open(page, '/?history=1', 'menu');
+  await open(page, '/', 'menu');
   const cdp = await page.context().newCDPSession(page);
   const press = async (): Promise<void> => {
     const at = { x: 640, y: 360, button: 'back' as const, clickCount: 1 };

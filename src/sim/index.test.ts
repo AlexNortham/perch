@@ -211,10 +211,33 @@ describe('contracts', () => {
   });
 });
 
-describe('the zipline start (GDD §3.7, D-ARCH-034, D-ARCH-035)', () => {
-  it('at tick 1 every hero rides its own lane\'s Updraft out from the station nearest its base; the view has the lane', { timeout: 30_000 }, async () => {
-    const sim = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 11 }) });
+describe('the pre-match and the zipline start (GDD §3.7, §6.6, D-ARCH-034 to -036)', () => {
+  const stepTo = (sim: Sim, tick: number): void => {
+    while (sim.tick < tick) sim.step();
+  };
+
+  it('pre-match from −0:30 in the Roost: the shop works, nothing moves, every bot owns an item by 0:00', { timeout: 60_000 }, async () => {
+    // The cheapest item costs 800 and the purse is 600 (ECONOMY.startSeeds, WP-A1's): 800 here makes one affordable.
+    const sim = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 11 }), options: { startSeeds: 800 } });
+    expect([sim.tick, sim.view.seconds, sim.view.phase]).toEqual([-30 * TICK_RATE, -30, 'prematch']);
+    const me = sim.ctx.store.getKind(sim.view.localHero!, 'hero')!;
+    const start = { ...me.pos };
+    const item = sim.itemCatalogue.find((i) => i.cost === 800 && i.component === null && !i.active)!;
+    stepTo(sim, -20 * TICK_RATE - 1);
+    sim.step([{ hero: me.id, command: { ...IDLE_COMMAND, forward: 1, buy: item.id } }]);
+    expect(me.inventory.items.map((o) => o.item), 'bought at −0:20').toContain(item.id);
+    stepTo(sim, -1);
+    expect(me.pos, 'stood still').toEqual(start);
+    expect(sim.view.phase).toBe('prematch');
+    const bare = sim.ctx.store.list('hero').filter((h) => h.hero.controller !== 'human' && h.inventory.items.length === 0);
+    expect(bare.map((h) => h.hero.heroId), 'bots without an item at 0:00').toEqual([]);
     sim.step();
+    expect([sim.tick, sim.view.phase]).toEqual([0, 'match']);
+  });
+
+  it('at 0:00 every hero rides its own lane\'s Updraft out from the station nearest its base; the view has the lane', { timeout: 60_000 }, async () => {
+    const sim = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 11 }) });
+    stepTo(sim, 1);
     const map = sim.ctx.map;
     for (const h of sim.ctx.store.list('hero')) {
       const u = h.motor.updraft === null ? undefined : map.updrafts[h.motor.updraft];
@@ -228,9 +251,41 @@ describe('the zipline start (GDD §3.7, D-ARCH-034, D-ARCH-035)', () => {
     }
   });
 
-  it('respawns on foot; laneStart: false, dummies and the Practice Hub start on foot', { timeout: 30_000 }, async () => {
-    const sim = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 11 }) });
+  it('a hands-off bird drops by its own Hawk and is alive in its own half of its lane at 1:00', { timeout: 60_000 }, async () => {
+    for (const seed of [1, 3]) {
+      const sim = await createSim({ seed, roster: humanRoster(seed, 'kingfisher', { bots: 11 }) });
+      const me = sim.ctx.store.getKind(sim.view.localHero!, 'hero')!;
+      stepTo(sim, 60 * TICK_RATE);
+      const lane = sim.ctx.map.lanes.find((l) => l.id === me.hero.lane)!;
+      const ownEnd = lane.path[0]!;
+      const middle = (lane.path[0]!.z + lane.path.at(-1)!.z) / 2;
+      expect(me.health.dead, `seed ${seed}: alive at 1:00`).toBe(false);
+      expect(me.motor.updraft, `seed ${seed}: off the cable`).toBeNull();
+      expect(Math.sign(me.pos.z - middle), `seed ${seed}: in its own half (z ${me.pos.z.toFixed(1)})`).toBe(Math.sign(ownEnd.z - middle));
+      expect(Math.abs(me.pos.x - lane.path.reduce((best, p) => (Math.abs(p.z - me.pos.z) < Math.abs(best.z - me.pos.z) ? p : best)).x), 'beside its lane')
+        .toBeLessThan(lane.halfWidth + 20);
+    }
+  });
+
+  it('a dead bird can buy and sell, as at its Roost (gap-audit-2 #12)', { timeout: 30_000 }, async () => {
+    const sim = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 1 }), options: { prematchS: 0, laneStart: false, startSeeds: 3000 } });
+    const me = sim.ctx.store.getKind(sim.view.localHero!, 'hero')!;
+    me.pos = { x: 0, y: 2, z: 0 };
+    sim.ctx.effects.apply({ kind: 'damage', amount: 1e6, type: 'talon' }, { entity: me.id, point: { ...me.pos }, dir: { x: 0, y: 0, z: 1 } },
+      { source: null, team: 'neutral', via: 'objective', ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...me.pos } });
     sim.step();
+    expect(me.health.dead).toBe(true);
+    const item = sim.itemCatalogue.find((i) => i.cost === 800 && i.component === null && !i.active)!;
+    sim.step([{ hero: me.id, command: { ...IDLE_COMMAND, buy: item.id } }]);
+    expect(me.inventory.items.map((o) => o.item)).toContain(item.id);
+    sim.step();
+    sim.step([{ hero: me.id, command: { ...IDLE_COMMAND, sell: item.id } }]);
+    expect(me.inventory.items).toHaveLength(0);
+  });
+
+  it('respawns on foot; laneStart: false, dummies and the Practice Hub start on foot', { timeout: 60_000 }, async () => {
+    const sim = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 11 }) });
+    stepTo(sim, 1);
     const me = sim.ctx.store.getKind(sim.view.localHero!, 'hero')!;
     sim.ctx.effects.apply({ kind: 'damage', amount: 1e6, type: 'talon' }, { entity: me.id, point: { ...me.pos }, dir: { x: 0, y: 0, z: 1 } },
       { source: null, team: 'neutral', via: 'objective', ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...me.pos } });
@@ -240,10 +295,10 @@ describe('the zipline start (GDD §3.7, D-ARCH-034, D-ARCH-035)', () => {
     expect(me.health.dead, 'respawned').toBe(false);
     expect(me.motor.updraft, 'a respawn is on foot').toBeNull();
     const off = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 11 }), options: { laneStart: false } });
-    off.step();
+    stepTo(off, 1);
     expect(off.ctx.store.list('hero').every((h) => h.motor.updraft === null && h.hero.lane !== undefined)).toBe(true);
     const dummies = await createSim({ seed: 3, roster: allBotRoster(3, 12).map((s) => ({ ...s, controller: 'dummy' as const })) });
-    dummies.step();
+    stepTo(dummies, 1);
     expect(dummies.ctx.store.list('hero').every((h) => h.motor.updraft === null)).toBe(true);
     const hub = await createSim({ seed: 3, map: 'arena', roster: humanRoster(3, 'kingfisher', { bots: 0 }), options: { practiceHub: true } });
     hub.step();

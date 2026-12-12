@@ -6,6 +6,7 @@ import {
   CONCEDE_AFTER_SECONDS,
   PING_LIMIT,
   PING_WINDOW_SECONDS,
+  PREMATCH_S,
   SPATIAL_CELL_SIZE,
   TEAM_SIZE,
   TRAINING_TARGET,
@@ -123,6 +124,8 @@ function resolveConfig(c: SimConfig): ResolvedSimConfig {
   }
   const waves = c.options?.waves ?? map === 'main';
   const structures = c.options?.structures ?? (map === 'main' && c.options?.waves === undefined && c.roster.length > 0);
+  const prematchS = c.options?.prematchS ?? (structures ? PREMATCH_S : 0);
+  if (!(prematchS >= 0) || !Number.isFinite(prematchS)) throw new Error(`createSim: prematchS must be a finite number ≥ 0, got ${prematchS}`);
   return {
     seed: c.seed,
     map,
@@ -133,6 +136,7 @@ function resolveConfig(c: SimConfig): ResolvedSimConfig {
       ...(start && { practiceStart: { pos: copy(start.pos), yaw: wrapYaw(start.yaw) } }),
       structures,
       laneStart: c.options?.laneStart ?? structures,
+      prematchS,
       neutrals: c.options?.neutrals ?? waves,
       unlockAbilities: c.options?.unlockAbilities ?? false,
       startSeeds: c.options?.startSeeds ?? null,
@@ -213,7 +217,9 @@ export async function createSim(config: SimConfig): Promise<Sim> {
   const cfg = resolveConfig(config);
   const bus = createBus<SimEvent>();
   const store = createStore(bus.emit);
-  const clock = { tick: 0, seconds: 0 };
+  // The clock starts below 0:00 by the pre-match (D-ARCH-036).
+  const startTick = -ticks(cfg.options.prematchS) || 0;
+  const clock = { tick: startTick, seconds: startTick / TICK_RATE };
   const spatial = createSpatialHash(SPATIAL_CELL_SIZE);
   const core: CoreContext = {
     config: cfg,
@@ -332,9 +338,14 @@ export async function createSim(config: SimConfig): Promise<Sim> {
       }
       runPhase('ai');
       latchCommands();
-      runPhase('movement');
-      spatial.rebuild(store.all());
-      for (const p of PHASES) if (p !== 'ai' && p !== 'movement') runPhase(p);
+      if (clock.tick < 0) {
+        // The pre-match (D-ARCH-036): heroes stand in the Roost and only the shop runs; bots shop in their ai phase.
+        items.phases.economy?.();
+      } else {
+        runPhase('movement');
+        spatial.rebuild(store.all());
+        for (const p of PHASES) if (p !== 'ai' && p !== 'movement') runPhase(p);
+      }
       store.flush();
       telemetry.endTick();
     },

@@ -4,7 +4,6 @@
  */
 import { ViewFlag } from '../../sim/core/contracts';
 import type { LaneId, MapData, PlayerTeam, SimView } from '../../sim/core/contracts';
-import { TICK_RATE } from '../../sim/data/core';
 import { loadMap } from '../../sim/world/map';
 import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
@@ -36,6 +35,13 @@ export function zoneName(view: SimView): string {
 const ZONE_LANE_MARGIN_M = 12;
 const NEAR_ZERO = 1e-6;
 
+/** How much of a respawn wait is left, 1 just after the spot emptied down to 0 when it returns; `total` is the longest wait seen. */
+export const timerFraction = (remainingTicks: number, totalTicks: number): number =>
+  totalTicks <= 0 ? 0 : Math.max(0, Math.min(1, remainingTicks / totalTicks));
+
+/** Entities worth a mark on the map: Nests are neutral clutter and stay off it (gap audit 2 #9). */
+export const mapMarks = (entities: SimView['entities']): SimView['entities'] => entities.filter((e) => !(e.kind === 'structure' && e.structure?.type === 'nest'));
+
 export interface MapView {
   readonly canvas: HTMLCanvasElement;
   draw(view: SimView, pings: readonly PingMark[]): void;
@@ -55,6 +61,7 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
   const ghosts = createGhosts();
   const ctx = canvas.getContext('2d');
   let lastView: SimView | null = null;
+  const waits = new Map<string, number>();
 
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0 && e.button !== 1) return;
@@ -67,7 +74,10 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
 
   return {
     canvas,
-    reset: () => ghosts.reset(),
+    reset: () => {
+      ghosts.reset();
+      waits.clear();
+    },
     draw(view, pings) {
       lastView = view;
       if (!ctx) return;
@@ -83,8 +93,21 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
       const k = width / MAP_ASPECT.width;
       const P = (p: { x: number; y: number; z: number }) => mapPoint(p, b, width, height);
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = 'rgba(12,14,18,0.82)';
+      ctx.fillStyle = MAP_STYLE.street;
       ctx.fillRect(0, 0, width, height);
+      // Building footprints as dark blocks over the lighter streets.
+      ctx.fillStyle = MAP_STYLE.block;
+      for (const bd of map.buildings ?? []) {
+        const f = bd.footprint;
+        const q = P(f.centre);
+        const sx = (f.size.x / (b.max.x - b.min.x)) * width;
+        const sz = (f.size.z / (b.max.z - b.min.z)) * height;
+        ctx.save();
+        ctx.translate(q.x, q.y);
+        ctx.rotate(-f.yaw);
+        ctx.fillRect(-sx / 2, -sz / 2, sx, sz);
+        ctx.restore();
+      }
       ctx.lineCap = 'round';
       // The local bird's assigned lane glows white under its colour for the match's first seconds (D-ARCH-035).
       const glow = startLane(view);
@@ -121,7 +144,7 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
         ctx.globalAlpha = 1;
       };
       const teamCss = (t: string): string => (t === 'dawn' || t === 'dusk' ? hex(TEAM_COLOURS[t].primary) : hex(NEUTRAL_COLOUR));
-      for (const e of view.entities) {
+      for (const e of mapMarks(view.entities)) {
         if (!mapVisible(e, team) && e.kind !== 'structure') continue;
         const ring = e.team === team ? hex(ALLY_TEAL) : e.team === 'neutral' ? undefined : hex(ENEMY_RED);
         switch (e.kind) {
@@ -152,21 +175,25 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
             break;
         }
       }
-      // Rune and Thicket camp timers sit on their spots while the spot waits to respawn.
-      const timer = (pos: { x: number; y: number; z: number }, at: number | null | undefined): void => {
-        if (at === null || at === undefined || at <= view.tick) return;
+      // Rune and Thicket camps: a small marker with a ring that empties as the spot's respawn nears (no numbers).
+      const timer = (key: string, pos: { x: number; y: number; z: number }, at: number | null | undefined, colour: string): void => {
         const q = P(pos);
-        ctx.font = `bold ${MAP_STYLE.timerFont * k}px system-ui`;
-        ctx.textAlign = 'center';
-        ctx.lineWidth = MAP_STYLE.timerStroke * k;
-        ctx.strokeStyle = '#000';
-        ctx.fillStyle = '#fff';
-        const text = String(Math.ceil((at - view.tick) / TICK_RATE));
-        ctx.strokeText(text, q.x, q.y);
-        ctx.fillText(text, q.x, q.y);
+        const r = MAP_STYLE.camp * k;
+        const left = at === null || at === undefined ? 0 : at - view.tick;
+        if (left > 0) waits.set(key, Math.max(waits.get(key) ?? 0, left));
+        ctx.fillStyle = colour;
+        ctx.globalAlpha = left > 0 ? MAP_STYLE.campWaitAlpha : 1;
+        ctx.fillRect(q.x - r / 2, q.y - r / 2, r, r);
+        ctx.globalAlpha = 1;
+        if (left <= 0) return;
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = MAP_STYLE.ring * k;
+        ctx.beginPath();
+        ctx.arc(q.x, q.y, r, -Math.PI / 2, -Math.PI / 2 + timerFraction(left, waits.get(key) ?? 0) * Math.PI * 2);
+        ctx.stroke();
       };
-      map.runeSpots.forEach((spot, i) => timer(spot.pos, view.objectives.runeAt?.[i]));
-      map.thickets.forEach((camp, i) => timer(camp.pos, view.objectives.campAt?.[i]));
+      map.runeSpots.forEach((spot, i) => timer(`r${i}`, spot.pos, view.objectives.runeAt?.[i], MAP_STYLE.runeColour));
+      map.thickets.forEach((camp, i) => timer(`c${i}`, camp.pos, view.objectives.campAt?.[i], MAP_STYLE.campColour));
       for (const g of ghosts.update(view, team)) dot(g.pos, MAP_STYLE.ghost, hex(ENEMY_RED), '#000', g.alpha * MAP_STYLE.ghostAlpha);
       // Camera cone: the local hero's facing (yaw 0 faces +z, north).
       const meEnt = view.entities.find((e) => e.id === view.localHero);

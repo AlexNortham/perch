@@ -2,6 +2,7 @@
 import { HERO_IDS } from '../../sim/core/contracts';
 import type { HeroId, ItemDef, MatchTelemetry, PlayerTeam } from '../../sim/core/contracts';
 import { HEROES, heroSwatch } from '../../sim/heroes/registry';
+import { portraitFace } from './portraits';
 import type { AppActions, ScreenContext } from '../app/contracts';
 import { ARCHETYPE_LABEL, GRAPH, hex, PERCENT, TEAM_CSS, ULTIMATE_SLOT } from './constants';
 import { AP_COSTS } from '../../sim/data/abilities';
@@ -57,6 +58,8 @@ export function heroSelectScreen(actions: AppActions, seed: number, mode: 'siege
     card.type = 'button';
     card.style.setProperty('--sw', hex(heroSwatch(id)));
     card.dataset['hero'] = id;
+    const face = el('pu-card-face', 'div', card);
+    face.append(portraitFace(id, 'dawn'));
     card.append(el('', 'b', undefined, def.name), el('', 'span', undefined, ARCHETYPE_LABEL[def.archetype]));
     const show = (): void => {
       describeHero(detail, id);
@@ -66,7 +69,16 @@ export function heroSelectScreen(actions: AppActions, seed: number, mode: 'siege
     card.addEventListener('focus', show);
     if (implemented === true) {
       card.append(el('', 'em', undefined, 'Pick'));
-      card.addEventListener('click', () => actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) }));
+      card.addEventListener('click', () => {
+        // A loading card naming the bird covers the screen while the match builds.
+        const loading = el('pu-loading', 'div', card.closest<HTMLElement>('.pu-screen') ?? grid);
+        loading.setAttribute('role', 'status');
+        const face = el('pu-card-face big', 'div', loading);
+        face.append(portraitFace(id, 'dawn'));
+        el('', 'h2', loading, `Loading ${def.name}`);
+        el('', 'p', loading, ARCHETYPE_LABEL[def.archetype]);
+        actions.startMatch({ hero: id, team: 'dawn', difficulty: 'normal', seed, ...(mode === 'siege' && { bots: FULL_MATCH_BOTS }) });
+      });
     } else {
       card.append(el('', 'em', undefined, 'Coming soon'));
       card.setAttribute('aria-disabled', 'true');

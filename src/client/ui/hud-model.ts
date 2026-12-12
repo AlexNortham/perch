@@ -1,9 +1,10 @@
 /** Pure view-to-display logic for the scoreboard bar and the contextual HUD pieces (unit tested). No DOM here. */
 import { ViewFlag } from '../../sim/core/contracts';
-import type { PlayerTeam, SimView } from '../../sim/core/contracts';
+import type { ItemDef, PlayerTeam, RecommendedBuild, SimView } from '../../sim/core/contracts';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
-import { PERCENT } from './constants';
+import { ECONOMY } from '../../sim/data/economy';
+import { EDGE_MARKER, EDGE_PULSE, LEDGER_MAX_ROWS, NUMBER_PX, PERCENT } from './constants';
 import { clock } from './model';
 
 const PATRON_NAME: Readonly<Record<PlayerTeam, string>> = { dawn: 'Elder Raven', dusk: 'Great Owl' };
@@ -17,6 +18,19 @@ export function entityName(e: Pick<EntityView, 'kind' | 'team' | 'type'>): strin
   if (e.kind === 'structure' && isFlock(e.team)) return e.type === 'patron' ? PATRON_NAME[e.team] : `${FLOCK_LABEL[e.team]} ${STRUCTURE_LABEL[e.type] ?? 'Nest'}`;
   return e.type.length > 0 ? `${e.type.slice(0, 1).toUpperCase()}${e.type.slice(1)}` : 'The world';
 }
+
+/** Pixel size of a floating damage number: bigger for bigger hits, 18 to 40 px, times the hit kind's scale (capped). */
+export const numberPx = (amount: number, scale = 1): number => {
+  const base = NUMBER_PX.min + (NUMBER_PX.max - NUMBER_PX.min) * Math.min(1, Math.max(0, amount) / NUMBER_PX.fullAt);
+  return Math.round(Math.min(NUMBER_PX.max, base * scale));
+};
+
+/** Net worth as the top bar shows it: the starting purse counts (D-EP-055), as in the reference. */
+export const shownWorth = (netWorth: number): number => netWorth + ECONOMY.startSeeds;
+
+/** A flock's total as the top bar shows it: each of its birds carries the starting purse. */
+export const shownTeamWorth = (view: Pick<SimView, 'teams' | 'heroes'>, team: PlayerTeam): number =>
+  view.teams[team].netWorth + ECONOMY.startSeeds * view.heroes.filter((h) => h.team === team).length;
 
 /** Below this trailing total a percentage lead is noise (a few Seeds against none reads "+6700%"), so none is shown. */
 export const LEAD_MIN_BASE = 1000;
@@ -136,4 +150,53 @@ export function stepChunk(prev: Chunk, share: number, dt: number): Chunk {
   const t = hit ? 0 : prev.t + dt;
   const drained = Math.min(1, Math.max(0, (t - CHUNK_HOLD_S) / CHUNK_DRAIN_S));
   return { shown: from - (from - share) * drained, from, to: share, t };
+}
+
+export interface LedgerRow {
+  readonly id: string;
+  readonly name: string;
+  readonly stacks: number;
+  readonly secs: number;
+  readonly negative: boolean;
+}
+
+/** The buff and debuff ledger (gap audit 2 #11): boons first, then harms, each soonest-ending first, at most LEDGER_MAX_ROWS. */
+export function ledgerRows(statuses: readonly { id: string; name: string; negative: boolean; stacks: number; expiresAt: number }[], tick: number): LedgerRow[] {
+  return statuses
+    .filter((st) => st.expiresAt > tick)
+    .map((st) => ({ id: st.id, name: st.name, stacks: st.stacks, secs: Math.ceil((st.expiresAt - tick) / TICK_RATE), negative: st.negative }))
+    .sort((a, b) => Number(a.negative) - Number(b.negative) || a.secs - b.secs)
+    .slice(0, LEDGER_MAX_ROWS);
+}
+
+/**
+ * Where an off-screen ally's marker sits: a point on an ellipse inside the screen edge (fractions 0 to 1, y down),
+ * in the direction of the ally from the viewer. Yaw 0 faces +z and the viewer's right is -x.
+ */
+export function edgeMarker(dx: number, dz: number, yaw: number): { readonly x: number; readonly y: number } {
+  const fwd = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+  const right = -dx * Math.cos(yaw) + dz * Math.sin(yaw);
+  const a = Math.atan2(right, fwd);
+  return { x: EDGE_MARKER.cx + EDGE_MARKER.rx * Math.sin(a), y: EDGE_MARKER.cy - EDGE_MARKER.ry * Math.cos(a) };
+}
+
+/** Opacity of the screen-edge pulse for a hit: harder hits (as a share of max HP) show stronger. */
+export const pulseAlpha = (amount: number, maxHp: number): number =>
+  Math.min(EDGE_PULSE.max, EDGE_PULSE.min + (maxHp > 0 ? (amount / maxHp) * EDGE_PULSE.perHpShare : 0));
+
+export interface BuildRow {
+  readonly label: string;
+  readonly items: readonly ItemDef[];
+}
+
+/** The shop's Recommended tab: a hero's build as Early, Mid, Late and Situational rows of catalogue items (unknown ids dropped). */
+export function recommendedRows(build: RecommendedBuild | undefined, catalogue: readonly ItemDef[]): BuildRow[] {
+  if (!build) return [];
+  const by = (ids: readonly string[]): ItemDef[] => ids.flatMap((id) => catalogue.find((d) => d.id === id) ?? []);
+  return [
+    { label: 'Early', items: by(build.early) },
+    { label: 'Mid', items: by(build.mid) },
+    { label: 'Late', items: by(build.late) },
+    { label: 'Situational', items: by(build.situational.map((x) => x.item)) },
+  ].filter((r) => r.items.length > 0);
 }
