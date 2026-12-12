@@ -2,20 +2,18 @@
  * Ability signatures (gap audit 3 #4): each of the 96 abilities gets its own cast and landing read from the shared
  * vocabulary in data/vocabulary.ts, not 96 bespoke systems. The kit gives the colours (element) and the motes (motif);
  * the ability's own data gives the form (what it does) and the reach (how far its area goes); its slot gives the
- * scale, and the ultimate adds a shockwave. Built once from the hero registry; pure (no Three).
+ * scale, and the ultimate adds a shockwave. An artist's AbilitySpec (abilities.ts, docs/vfx-abilities.md) replaces
+ * any stage it defines and adds models and area emitters. Built once from the hero registry; pure (no Three).
  */
 import type { AbilityDef, AbilityId, Effect, HeroId, Magnitude } from '../../sim/core/contracts';
 import { HEROES } from '../../sim/heroes/registry';
 import type { Part } from './constants';
-import { ELEMENTS, FORMS, KIT_IMPACT, KITS, MOTIF_EXTRA, MOTIFS, REACH, SLOT_SCALE, ULT } from './data/vocabulary';
-import type { Element, Form, Motif, Piece, Site } from './data/vocabulary';
+import { dimHex, resolveEmit, resolveModel, specOf } from './abilities';
+import type { Emit, Model, Palette, Spawn } from './abilities';
+import { BEAM_LIFE, ELEMENTS, FORMS, KIT_IMPACT, KITS, MOTIF_EXTRA, MOTIFS, REACH, SLOT_SCALE, ULT } from './data/vocabulary';
+import type { Element, Form, Motif, Piece } from './data/vocabulary';
 
-export interface Spawn {
-  readonly at: Site;
-  readonly axis: 'up' | 'aim';
-  /** One part, as a list so the mapping hands it to FxSink.parts without allocating. */
-  readonly parts: readonly [Part];
-}
+export type { Spawn } from './abilities';
 export interface Signature {
   readonly hero: HeroId;
   readonly slot: number;
@@ -24,10 +22,22 @@ export interface Signature {
   readonly form: Form;
   readonly start: readonly Spawn[];
   readonly land: readonly Spawn[];
-  /** Beam width from the caster to the target on landing; 0 for none. */
+  /** When a channel finishes or is cut short. */
+  readonly end: readonly Spawn[];
+  /** Its projectile's impact ('point' the hit, 'aim' the normal). */
+  readonly impact: readonly Spawn[];
+  /** Beam from the caster to the target on landing: width 0 for none. */
   readonly beam: number;
+  readonly beamLife: number;
+  readonly beamColour: number;
   readonly core: number;
   readonly glow: number;
+  readonly projectile?: Model;
+  readonly summon?: Model;
+  /** Emitted inside its areas. */
+  readonly area: readonly Spawn[];
+  /** An artist wrote this ability's spec (not only the derived signature). */
+  readonly bespoke: boolean;
 }
 export interface Kit {
   readonly element: Element;
@@ -38,9 +48,6 @@ export interface Kit {
   readonly impact: readonly Spawn[];
 }
 
-const CHANNELS = 0xff;
-const RED_SHIFT = 16;
-const GREEN_SHIFT = 8;
 
 /** Every effect an ability can apply, nested ones included (areas, delays, projectiles' hits, channels). */
 function effectsOf(def: AbilityDef): Effect[] {
@@ -103,11 +110,6 @@ export function reachOf(def: AbilityDef): number {
   return def.targeting === 'self' ? def.range : 0;
 }
 
-/** A hex colour with each channel scaled by k. */
-function dimHex(hex: number, k: number): number {
-  const c = (shift: number): number => Math.round(((hex >> shift) & CHANNELS) * k) << shift;
-  return c(RED_SHIFT) | c(GREEN_SHIFT) | c(0);
-}
 
 function resolve(p: Piece, motif: Motif, colours: { core: number; glow: number }, scale: number, reach: number): Spawn {
   const colour = dimHex(p.ink === 'core' ? colours.core : colours.glow, p.dim ?? 1);
@@ -142,9 +144,11 @@ function resolve(p: Piece, motif: Motif, colours: { core: number; glow: number }
   return { at: p.at, axis: p.axis, parts: [part] };
 }
 
-function build(hero: HeroId, slot: number, def: AbilityDef): Signature {
+function build(hero: HeroId, slot: number, def: AbilityDef, impact: readonly Spawn[]): Signature {
   const { element, motif } = KITS[hero];
-  const colours = ELEMENTS[element];
+  const kit = ELEMENTS[element];
+  const spec = specOf(def.id);
+  const colours: Palette = { core: spec?.palette?.core ?? kit.core, glow: spec?.palette?.glow ?? kit.glow, accent: spec?.palette?.accent ?? kit.core };
   const form = formOf(def);
   const f = FORMS[form];
   const scale = SLOT_SCALE[slot] ?? 1;
@@ -154,27 +158,47 @@ function build(hero: HeroId, slot: number, def: AbilityDef): Signature {
   const first = f.land.find((p) => p.at !== 'caster') ?? f.land[0];
   if (extra && first) land.push(resolve({ at: first.at, axis: 'up', ink: 'core', part: extra }, motif, colours, scale, reach));
   if (slot === SLOT_SCALE.length - 1) for (const p of ULT) land.push(resolve(p, motif, colours, 1, reach));
+  const emits = (list: readonly Emit[] | undefined, fallback: readonly Spawn[]): readonly Spawn[] => (list ? list.map((e) => resolveEmit(e, colours, reach)) : fallback);
+  const beam = spec?.beam;
   return {
     hero,
     slot,
     element,
     motif,
     form,
-    start: f.start.map((p) => resolve(p, motif, colours, scale, reach)),
-    land,
-    beam: f.beam * scale,
+    start: emits(spec?.cast, f.start.map((p) => resolve(p, motif, colours, scale, reach))),
+    land: emits(spec?.release, land),
+    end: emits(spec?.end, []),
+    impact: emits(spec?.impact, impact),
+    beam: beam ? beam.width : spec?.release ? 0 : f.beam * scale,
+    beamLife: beam?.life ?? BEAM_LIFE,
+    beamColour: beam?.ink === undefined ? colours.glow : typeof beam.ink === 'number' ? beam.ink : colours[beam.ink],
     core: colours.core,
     glow: colours.glow,
+    ...(spec?.projectile && { projectile: resolveModel(spec.projectile, colours) }),
+    ...(spec?.summon && { summon: resolveModel(spec.summon, colours) }),
+    area: emits(spec?.area, []),
+    bespoke: spec !== undefined,
   };
 }
 
 const SIGNATURES = new Map<AbilityId, Signature>();
 const KIT_BY_HERO = new Map<HeroId, Kit>();
+/** Summon kind → the one ability that summons it (each kind belongs to one bird today). */
+const SUMMONER = new Map<string, AbilityId | null>();
 for (const [hero, mod] of Object.entries(HEROES) as [HeroId, (typeof HEROES)[HeroId]][]) {
-  mod.def.abilities.forEach((def, slot) => SIGNATURES.set(def.id, build(hero, slot, def)));
   const { element, motif } = KITS[hero];
   const colours = ELEMENTS[element];
-  KIT_BY_HERO.set(hero, { element, motif, ...colours, impact: KIT_IMPACT.map((p) => resolve(p, motif, colours, 1, 0)) });
+  const impact = KIT_IMPACT.map((p) => resolve(p, motif, colours, 1, 0));
+  KIT_BY_HERO.set(hero, { element, motif, ...colours, impact });
+  mod.def.abilities.forEach((def, slot) => {
+    SIGNATURES.set(def.id, build(hero, slot, def, impact));
+    for (const e of effectsOf(def)) {
+      if (e.kind !== 'summon') continue;
+      // ponytail: a kind two birds summon gets no model (null); bind by owner and point when that happens.
+      SUMMONER.set(e.summon, SUMMONER.has(e.summon) && SUMMONER.get(e.summon) !== def.id ? null : def.id);
+    }
+  });
 }
 
 /** The ability's signature, or undefined for an id no bird has (the self-test's demo cast). */
@@ -187,3 +211,8 @@ export const kitOfAbility = (id: AbilityId | null | undefined): Kit | undefined 
   return s ? KIT_BY_HERO.get(s.hero) : undefined;
 };
 export const allSignatures = (): ReadonlyMap<AbilityId, Signature> => SIGNATURES;
+/** The signature of the ability that summons this kind (trap, wall, turret), when one bird owns it. */
+export const summonerOf = (kind: string): Signature | undefined => {
+  const id = SUMMONER.get(kind);
+  return id ? SIGNATURES.get(id) : undefined;
+};

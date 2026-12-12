@@ -6,7 +6,7 @@
  */
 import { Group } from 'three';
 import type { Material } from 'three';
-import type { EntityId, EntityView, PlayerTeam, SimView } from '../../sim/core/contracts';
+import type { EntityId, EntityView, PlayerTeam, SimView, Vec3 } from '../../sim/core/contracts';
 import { HEROES } from '../../sim/heroes/registry';
 import type { Renderer, Vfx } from '../app/contracts';
 import { entityById } from '../app/loop';
@@ -26,6 +26,8 @@ const NO_ENTITIES: readonly EntityView[] = [];
 /** What the effects read: the current view plus, in the self-test, its synthetic entities. */
 class World implements Lookup, Source {
   view: SimView | null = null;
+  /** The view before this step's events: their projectiles are gone from `view`. */
+  before: SimView | null = null;
   entities: readonly EntityView[] = NO_ENTITIES;
   readonly statusBits = new Map<EntityId, number>();
   readonly barriers = new Set<EntityId>();
@@ -48,6 +50,21 @@ class World implements Lookup, Source {
     if (this.self?.hitscan.has(shooter)) return true;
     const hero = this.view?.heroes.find((h) => h.id === shooter);
     return hero ? HEROES[hero.heroId].def.weapon.hitscan : false;
+  }
+
+  projectileAbility(owner: EntityId, pos: Vec3): string | null {
+    let best: string | null = null;
+    let near = Infinity;
+    for (const e of this.before?.entities ?? NO_ENTITIES) {
+      const p = e.projectile;
+      if (!p || p.owner !== owner || p.ability === null) continue;
+      const d = Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y, e.pos.z - pos.z);
+      if (d < near) {
+        near = d;
+        best = p.ability;
+      }
+    }
+    return best;
   }
 
   gun(shooter: EntityId): GunClass {
@@ -138,8 +155,9 @@ export const createVfx = (renderer: Renderer): Vfx => {
       bound.reset();
     },
     onEvents(events, view) {
-      if (events.length === 0) return;
+      world.before = world.view;
       world.view = view;
+      if (events.length === 0) return;
       mapEvents(events, world, sink);
     },
     update: () => undefined,

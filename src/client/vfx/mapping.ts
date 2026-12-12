@@ -6,7 +6,6 @@ import type { EntityId, EntityView, HeroId, MovementEvent, PlayerTeam, SimEvent,
 import { ENEMY_RED, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
 import { CHEST, GUN, GUN_CLASS, LAND_FX, LOCAL_MUZZLE_SCALE, MAPPING_DRAW, RANGED_DISTANCE, RANGED_TYPES, TRACER } from './constants';
 import type { BurstKind, GunClass, Part } from './constants';
-import { BEAM_LIFE } from './data/vocabulary';
 import { kitOf, signatureOf } from './signatures';
 import type { Spawn } from './signatures';
 
@@ -24,6 +23,8 @@ export interface Lookup {
   readonly localTeam: PlayerTeam;
   /** The local hero, whose own ride effects are drawn in screen space by the renderer (G16). */
   readonly localHero?: EntityId | null;
+  /** The ability of `owner`'s projectile that was nearest `pos` before this step (an impact's own ability). */
+  projectileAbility?(owner: EntityId, pos: Vec3): string | null;
 }
 
 export interface FxSink {
@@ -170,9 +171,10 @@ function spawn(list: readonly Spawn[], caster: EntityView, point: Vec3, sink: Fx
   const self = Math.hypot(point.x - caster.pos.x, point.z - caster.pos.z) < SELF_REACH;
   const aim = self ? { x: Math.sin(caster.yaw), y: 0, z: Math.cos(caster.yaw) } : normalised(point.x - chest.x, point.y - chest.y, point.z - chest.z);
   const target = { x: point.x, y: point.y + CHEST.hero, z: point.z };
+  const back = { x: -aim.x, y: -aim.y, z: -aim.z };
   for (const s of list) {
     const pos = s.at === 'caster' ? chest : s.at === 'feet' ? caster.pos : s.at === 'point' ? point : target;
-    sink.parts?.(s.parts, pos, s.axis === 'up' ? UP : aim, WHITE);
+    sink.parts?.(s.parts, pos, s.axis === 'up' ? UP : s.axis === 'down' ? DOWN : s.axis === 'back' ? back : aim, WHITE);
   }
 }
 
@@ -233,11 +235,15 @@ export function mapEvents(events: readonly SimEvent[], lk: Lookup, sink: FxSink)
         const target = e.target === null ? undefined : lk.entity(e.target);
         if (target?.kind === 'pickup') break; // pod.resolved draws the pod's end
         if (e.beakShot) sink.burst('beakFlash', e.pos, e.normal, WHITE);
-        // An ability's projectile lands in its bird's kit.
+        // An ability's projectile lands in its own impact (its spec's, else its bird's kit).
         const owner = e.owner === null || e.via !== 'ability' ? undefined : lk.entity(e.owner);
-        const kit = owner?.kind === 'hero' ? kitOf(owner.type as HeroId) : undefined;
-        if (kit) {
-          for (const p of kit.impact) sink.parts?.(p.parts, e.pos, e.normal, WHITE);
+        const id = owner && e.owner !== null ? lk.projectileAbility?.(e.owner, e.pos) : null;
+        const impactOf = (id ? signatureOf(id)?.impact : undefined) ?? (owner?.kind === 'hero' ? kitOf(owner.type as HeroId)?.impact : undefined);
+        if (impactOf) {
+          for (const p of impactOf) {
+            const axis = p.axis === 'up' ? UP : p.axis === 'down' ? DOWN : e.normal;
+            sink.parts?.(p.parts, p.at === 'target' ? { x: e.pos.x, y: e.pos.y + CHEST.unit, z: e.pos.z } : e.pos, axis, WHITE);
+          }
           break;
         }
         sink.burst(!target ? 'impactWorld' : target.kind === 'structure' ? 'impactStructure' : 'impactBody', e.pos, e.normal, WHITE);
@@ -294,8 +300,8 @@ export function mapEvents(events: readonly SimEvent[], lk: Lookup, sink: FxSink)
           if (e.stage === 'start') spawn(sig.start, caster, e.point, sink);
           else if (e.stage === 'land') {
             spawn(sig.land, caster, e.point, sink);
-            if (sig.beam > 0) sink.beam?.(chestOf(caster), { x: e.point.x, y: e.point.y + CHEST.hero, z: e.point.z }, sig.glow, sig.beam, BEAM_LIFE);
-          }
+            if (sig.beam > 0) sink.beam?.(chestOf(caster), { x: e.point.x, y: e.point.y + CHEST.hero, z: e.point.z }, sig.beamColour, sig.beam, sig.beamLife);
+          } else spawn(sig.end, caster, e.point, sink);
           break;
         }
         const tint = caster ? teamTint(caster.team) : WHITE;

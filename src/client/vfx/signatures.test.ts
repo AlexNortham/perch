@@ -65,7 +65,7 @@ describe('ability signatures (gap audit 3 #4)', () => {
       fx.update(0.15, draw);
       const drawn = Object.values(draw.layers).reduce((n, l) => n + l.n, 0);
       expect(drawn, def.id).toBeGreaterThan(3);
-      const biggest = Math.max(...sig.land.map((s) => Math.max(s.parts[0].s0, s.parts[0].s1, s.parts[0].len ?? 0)));
+      const biggest = Math.max(...sig.land.flatMap((s) => s.parts.map((p) => Math.max(p.s0, p.s1, p.len ?? 0))));
       expect(biggest, def.id).toBeGreaterThanOrEqual(slot === 3 ? 4 : 1);
     }
   });

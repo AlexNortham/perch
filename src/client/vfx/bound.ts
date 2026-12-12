@@ -3,7 +3,7 @@
  * projectile's first sighting): ability and gun projectiles, seed pods, areas, summon placeholders, status markers,
  * barriers, tethers, hit flashes and the movement effects that last while a flag is up (slide sparks, Updraft wind).
  */
-import { Quaternion } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { EntityId, EntityView, PlayerTeam, Vec3 } from '../../sim/core/contracts';
 import { ViewFlag } from '../../sim/core/contracts';
 import type { Frame } from '../app/contracts';
@@ -19,12 +19,22 @@ import { chestHeight } from './mapping';
 import { drawnByVfx } from '../app/drawn';
 import { faceZ, identity, rgb } from './fx';
 import type { Draw, Transients } from './fx';
-import { kitOfAbility } from './signatures';
+import type { Model } from './abilities';
+import { AREA_EMIT_EVERY, MODEL_PULSE_HZ } from './data/emitters';
+import { kitOfAbility, signatureOf, summonerOf } from './signatures';
 
 const TAU = Math.PI * 2;
 const DEG = Math.PI / HALF_TURN_DEG;
 const UP = { x: 0, y: 1, z: 0 };
 const WHITE = 0xffffff;
+const Y_UP = new Vector3(0, 1, 0);
+const Z_AXIS = new Vector3(0, 0, 1);
+const ORIGIN: readonly [number, number, number] = [0, 0, 0];
+/** Model pieces: a ring or band stood up to face forward (+y onto +z), and a half turn about y. */
+const FACE_FORWARD = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2);
+const FLIP = new Quaternion().setFromAxisAngle(Y_UP, Math.PI);
+/** Enemy projectiles with a model keep a faint red shell (friend or foe) at this strength. */
+const ENEMY_SHELL = 0.5;
 
 export interface Source {
   /** The entity in the current view or the self-test's synthetic ones. */
@@ -49,6 +59,13 @@ interface Flash {
 
 export class Bound {
   private readonly q = new Quaternion();
+  private readonly mq = new Quaternion();
+  private readonly spinQ = new Quaternion();
+  private readonly basis = new Matrix4();
+  private readonly fwd = new Vector3();
+  private readonly right = new Vector3();
+  private readonly up = new Vector3();
+  private areaEmit = false;
   private readonly colour = { r: 0, g: 0, b: 0 };
   private readonly podSeen = new Map<EntityId, number>();
   /** Where each projectile was first drawn: its trail never reaches back past it (toward the shooter's camera). */
@@ -58,7 +75,7 @@ export class Bound {
   private flashNext = 0;
   private clock = 0;
   /** Seconds since each per-frame movement effect last spawned. */
-  private readonly since = { slide: 0, wind: 0, dust: 0, trail: 0, carry: 0 };
+  private readonly since = { slide: 0, wind: 0, dust: 0, trail: 0, carry: 0, area: 0 };
   /** Birds carrying momentum (W11 carryStart/carryEnd): speed lines stream past them. */
   private readonly carrying = new Set<EntityId>();
   // Interpolated position of the entity being drawn.
@@ -141,6 +158,7 @@ export class Bound {
     const dust = this.due('dust', SLIDE_DUST_EVERY, dt);
     const trail = this.due('trail', DASH_TRAIL_EVERY, dt);
     const lines = this.due('carry', CARRY_EVERY, dt);
+    this.areaEmit = this.due('area', AREA_EMIT_EVERY, dt);
 
     for (const e of src.entities) {
       if (drawnByVfx(e)) {
@@ -194,6 +212,17 @@ export class Bound {
     }
     const flown = Math.hypot(this.x - from.x, this.y - from.y, this.z - from.z);
     const speed = Math.hypot(e.vel.x, e.vel.y, e.vel.z);
+    const model = signatureOf(e.projectile?.ability ?? '')?.projectile;
+    if (model) {
+      // The ability's own model (its spec), facing its flight.
+      const glow = kitOfAbility(e.projectile?.ability)?.glow ?? teamColour(e);
+      if (speed >= 1) this.model(model, this.x, this.y, this.z, e.vel.x / speed, e.vel.y / speed, e.vel.z / speed, 1);
+      else this.model(model, this.x, this.y, this.z, Math.sin(e.yaw), 0, Math.cos(e.yaw), 1);
+      const r = Math.max(PROJECTILE.minRadius, e.radius) * PROJECTILE.scale;
+      if (enemy) this.sphere(this.x, this.y, this.z, r * PROJECTILE.glowScale, ENEMY_RED, PROJECTILE_DRAW.glowAlpha * ENEMY_SHELL);
+      if (model.trail && speed >= 1) this.trail(e, speed, 0, Math.min(speed * PROJECTILE.trailPerSpeed, PROJECTILE.trailMax, flown), r * PROJECTILE_DRAW.trailThickness, glow, PROJECTILE_DRAW.trailAlpha);
+      return;
+    }
     const kit = kitOfAbility(e.projectile?.ability);
     if (!kit && (e.projectile?.source ?? 'weapon') === 'weapon') {
       const hex = enemy ? TRACER.enemy : TRACER.ally;
@@ -230,6 +259,30 @@ export class Bound {
     const k = BARRIER.alpha * (1 + BARRIER.pulseDepth * Math.sin(this.clock * BARRIER.pulseHz * TAU));
     this.put('band', identity(), this.x, this.y + BARRIER.chest, this.z, r, BARRIER.bandHeight, r, BARRIER.colour, k);
     this.put('band', identity(), this.x, this.y + BARRIER.shoulders, this.z, r, BARRIER.bandHeight, r, BARRIER.colour, k);
+  }
+
+  /**
+   * Draw a spec model (abilities.ts) at (x, y, z) facing (fx, fy, fz): each piece in the model's frame (x right, y
+   * up, z forward), turned by its spin and swelled by its pulse, brightness times k.
+   */
+  private model(m: Model, x: number, y: number, z: number, fx: number, fy: number, fz: number, k: number): void {
+    const { fwd, right, up } = this;
+    fwd.set(fx, fy, fz).normalize();
+    right.crossVectors(Y_UP, fwd);
+    if (right.lengthSq() < TETHER_DRAW.minLength) right.set(1, 0, 0);
+    right.normalize();
+    up.crossVectors(fwd, right);
+    this.q.setFromRotationMatrix(this.basis.makeBasis(right, up, fwd));
+    for (const p of m.pieces) {
+      const [ax, ay, az] = p.at ?? ORIGIN;
+      const q = this.mq.copy(this.q);
+      if (p.spin) q.multiply(this.spinQ.setFromAxisAngle(Z_AXIS, p.spin * this.clock));
+      if (p.flip) q.multiply(FLIP);
+      if (p.face === 'forward') q.multiply(FACE_FORWARD);
+      const swell = p.pulse ? 1 + p.pulse * Math.sin(this.clock * MODEL_PULSE_HZ * TAU) : 1;
+      const [sx, sy, sz] = p.size;
+      this.put(p.shape, q, x + right.x * ax + up.x * ay + fwd.x * az, y + right.y * ax + up.y * ay + fwd.y * az, z + right.z * ax + up.z * ay + fwd.z * az, sx * swell, sy * swell, sz * swell, p.colour, (p.gain ?? 1) * k);
+    }
   }
 
   /** A dash trail while dashing and speed lines while carrying momentum, along the bird's travel. */
@@ -286,6 +339,13 @@ export class Bound {
     const sy = Math.sin(e.yaw);
     const cy = Math.cos(e.yaw);
     const d = e.area?.dimensions;
+    // The ability's own life inside it (its spec), at random points over the footprint; never in street-sized auras.
+    const emits = this.areaEmit && r <= AREA.fillMaxRadius ? signatureOf(e.area?.ability ?? '')?.area : undefined;
+    for (const s of emits ?? []) {
+      const a = this.fx.rand() * TAU;
+      const at = Math.sqrt(this.fx.rand()) * r;
+      this.fx.parts(s.parts, { x: x + Math.cos(a) * at, y: ground, z: z + Math.sin(a) * at }, UP, WHITE);
+    }
     switch (e.type) {
       case 'sphere':
       case 'cylinder': {
@@ -352,6 +412,15 @@ export class Bound {
   /** Trap, turret and wall placeholders until the Technical Artist models them. */
   private summon(e: EntityView, local: PlayerTeam): void {
     const col = teamColour(e);
+    const model = summonerOf(e.type)?.summon;
+    if (model) {
+      // The ability's own construct (its spec), over a thin friend-or-foe ring so its side still reads.
+      this.model(model, this.x, this.y, this.z, Math.sin(e.yaw), 0, Math.cos(e.yaw), 1);
+      if (e.type !== 'wall') {
+        this.band(this.x, this.y + AREA.ringLift, this.z, Math.max(e.radius * SUMMON.trap.radiusScale, MARKER_DRAW.footMin), e.team === local ? ALLY_TEAL : ENEMY_RED, AREA.rim * AREA.rimAllyDim);
+        return;
+      }
+    }
     switch (e.type) {
       case 'trap':
         this.put('cylinder', identity(), this.x, this.y + SUMMON.trap.height / 2, this.z, e.radius * SUMMON.trap.radiusScale, SUMMON.trap.height, e.radius * SUMMON.trap.radiusScale, col, SUMMON.trap.colourDim);
