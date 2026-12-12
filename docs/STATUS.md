@@ -4163,6 +4163,12 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
   are 6–7 % lower. **For the EP / Balance:** the levers are `UPDRAFT_CLAIM` (`dropShortM`, `baseHoldM`, ride speeds)
   or the tower and wave numbers; I left them at the reference's values.
 - **Cost:** the claim pass is about 13 µs a tick with 150 lane units (loaded machine); rendering adds three draw calls.
+- **`npm run check -- --release`** (c2bb836, about 40 other agents' node processes on the machine): typecheck, lint
+  and unit tests pass; perf failed on two budgets I don't touch alone (AI 0.277 ms against 0.25, nav build 252 ms
+  against 250; world and objectives within budget), and an in-process A/B of the AI with ownership on and off gave
+  0.332 against 0.348 ms, so it's load. I ran the remaining steps by hand: sim pass, skins 30/30, e2e 114/115 with the
+  serial suites (`--no-deps`) all passing; the one failure, the walk-and-dash ratio at the spawn (13.8 against 15.6
+  m/s), passed three of three on rerun.
 **Interface change (additive, D-SYS-018):** `ObjectiveState.updrafts`, `UnitInfo.updraft`, `ViewFlag.OnUpdraft` on
 riding units; `core/updrafts.ts` is a pure helper the client may import (ARCHITECTURE §5).
 **Queued for me after this merge (EP, user):** fledgling types with a healer, and the range gate on lane structures.
