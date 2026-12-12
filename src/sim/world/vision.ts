@@ -101,6 +101,9 @@ interface Eyes {
   readonly y: number[];
   readonly z: number[];
   readonly r2: number[];
+  /** Those eyes' indices by grid cell (EYE_CELL), and the cells filled this tick. */
+  readonly cells: Map<number, number[]>;
+  readonly used: number[][];
   /** Living heroes: eye point (head) and id. */
   hn: number;
   readonly hx: number[];
@@ -117,7 +120,20 @@ interface Eyes {
   readonly tr2: number[];
 }
 
-const eyes = (): Eyes => ({ n: 0, x: [], y: [], z: [], r2: [], hn: 0, hx: [], hy: [], hz: [], feetY: [], hr2: [], tn: 0, tx: [], ty: [], tz: [], tr2: [] });
+const eyes = (): Eyes => ({ n: 0, x: [], y: [], z: [], r2: [], cells: new Map(), used: [], hn: 0, hx: [], hy: [], hz: [],
+  feetY: [], hr2: [], tn: 0, tx: [], ty: [], tz: [], tr2: [] });
+
+/**
+ * Fledgling and structure eyes sit on a grid of this cell, at least the widest eye radius, so an entity is tested only
+ * against the eyes in the 3 × 3 cells around it: the same answer, without scanning every fledgling of a flock for each
+ * entity (that scan grew with the wave sizes and was most of the objectives budget, D-ARCH-037).
+ */
+const EYE_CELL = Math.max(VISION.fledgling, VISION.structure);
+/** Cell coordinates are clamped so the packed key stays a small integer (as in core/spatial.ts). */
+const EYE_CELL_LIMIT = 0x3fff;
+const EYE_KEY_STRIDE = 0x8000;
+const eyeCell = (v: number): number => Math.max(-EYE_CELL_LIMIT, Math.min(EYE_CELL_LIMIT, Math.floor(v / EYE_CELL)));
+const eyeKey = (cx: number, cz: number): number => (cx + EYE_CELL_LIMIT) * EYE_KEY_STRIDE + (cz + EYE_CELL_LIMIT);
 
 export function createVision(ctx: SimContext, hides: Hides | null = null): { update(): void } {
   const byTeam: Record<PlayerTeam, Eyes> = { dawn: eyes(), dusk: eyes() };
@@ -148,6 +164,11 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
     E.y[i] = y;
     E.z[i] = z;
     E.r2[i] = r * r;
+    const k = eyeKey(eyeCell(x), eyeCell(z));
+    let list = E.cells.get(k);
+    if (!list) E.cells.set(k, (list = []));
+    if (list.length === 0) E.used.push(list);
+    list.push(i);
   };
 
   const gather = (): void => {
@@ -156,6 +177,8 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
       E.n = 0;
       E.hn = 0;
       E.tn = 0;
+      for (const list of E.used) list.length = 0;
+      E.used.length = 0;
     }
     for (const h of ctx.store.list('hero')) {
       if (h.health.dead) continue;
@@ -217,8 +240,15 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
     const { x, y, z } = e.pos;
     if (!invisible && aroundTarget.length === 0) {
       if (revealed) return true;
-      for (let i = 0; i < E.n; i++) {
-        if (dist2(E.x[i], E.y[i], E.z[i], x, y, z) <= E.r2[i]!) return true;
+      // Only the 3 × 3 eye cells around the entity can hold an eye within reach (EYE_CELL ≥ every eye's radius).
+      const cx = eyeCell(x);
+      const cz = eyeCell(z);
+      for (let gx = cx - 1; gx <= cx + 1; gx++) {
+        for (let gz = cz - 1; gz <= cz + 1; gz++) {
+          const list = E.cells.get(eyeKey(gx, gz));
+          if (!list) continue;
+          for (const i of list) if (dist2(E.x[i], E.y[i], E.z[i], x, y, z) <= E.r2[i]!) return true;
+        }
       }
       const py = y + aimHeight(ctx, e);
       for (let i = 0; i < E.hn; i++) {
