@@ -92,7 +92,11 @@ export const createItemSystem: SystemFactory = (ctx) => {
   }
 
   function shopZone(h: HeroEntity): number | null {
-    if (h.health.dead) return null;
+    // A dead bird trades as if at its Home Roost, where it will respawn (GDD §8.7, gap-audit-2 #12).
+    if (h.health.dead) {
+      const roost = ctx.map.shops.findIndex((shop) => shop.kind === 'roost' && shop.team === h.team);
+      return roost < 0 ? null : roost;
+    }
     for (const [index, shop] of ctx.map.shops.entries()) {
       if ((h.team === shop.team || shop.neutral) && distSq(h.pos, shop.pos) <= shop.radius ** 2) return index;
     }
@@ -219,7 +223,7 @@ export const createItemSystem: SystemFactory = (ctx) => {
   ctx.bus.on('entity.died', (e) => {
     const h = ctx.store.getKind(e.victim, 'hero');
     if (!h) return;
-    h.inventory.shopZone = null;
+    h.inventory.shopZone = shopZone(h);
     granted.delete(h.id);
     auras.delete(h.id);
     armed.delete(h.id);

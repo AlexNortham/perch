@@ -182,7 +182,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   let strafeUntil: Tick = 0;
   let ledgeAt: Tick = 0;
   let ledge = false;
-  let buyAt: Tick = 0;
+  // From the first tick, the pre-match included (negative ticks, D-ARCH-036): bots shop in the Roost before 0:00.
+  let buyAt: Tick = Number.NEGATIVE_INFINITY;
   let plan: Purchase | null = null;
   // Updraft riding.
   let latchFrom: Tick | null = null;

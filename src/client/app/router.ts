@@ -96,7 +96,7 @@ export function sceneConfig(req: SceneRequest): SimConfig {
 }
 
 /**
- * Play and `?scene=match` start on the zipline (D-ARCH-035). `?scene=lane` (the browser suites' base start) and the
- * replay (the siege-proof Owl walks from the base) start on foot.
+ * Play and `?scene=match` have the 30 s pre-match and the zipline start (D-ARCH-035, D-ARCH-036). `?scene=lane` (the
+ * browser suites' base start), the replay (the siege-proof Owl walks from the base) and `?zipline=0` start at 0:00 on foot.
  */
-export const onFoot = (c: SimConfig): SimConfig => ({ ...c, options: { ...c.options, laneStart: false } });
+export const onFoot = (c: SimConfig): SimConfig => ({ ...c, options: { ...c.options, laneStart: false, prematchS: 0 } });
