@@ -6,7 +6,7 @@
  */
 import { HERO_IDS, PLAYER_TEAMS } from '../core/contracts';
 import type {
-  Archetype, EntityId, HeroEntity, HeroId, ItemId, LaneId, PlayerTeam, Rng, SimContext, StructureEntity, SystemFactory, Tick, Vec3,
+  Archetype, EntityId, HeroEntity, HeroId, ItemId, LaneId, PlayerTeam, Rng, SimContext, StructureEntity, SystemFactory, Tick, UnitEntity, Vec3,
 } from '../core/contracts';
 import * as dmath from '../core/dmath';
 import { ticks } from '../core/math';
@@ -133,6 +133,28 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     return best;
   }
 
+  /**
+   * GDD §11.3 The Roc, as a flock (D-AI-013): once it wakes, a flock with at least rocAllies bots up that isn't
+   * outnumbered goes to the Hollow together and takes it, and a flock that sees the other at it contests it. It holds
+   * the call until the Roc dies or sleeps, or it is down to rocFallBackAlive or outnumbered by commitEdge.
+   */
+  const rocCalls = new Map<PlayerTeam, { at: Tick; roc: UnitEntity | null }>();
+  const onRoc: Record<PlayerTeam, boolean> = { dawn: false, dusk: false };
+  function rocCall(team: PlayerTeam): UnitEntity | null {
+    const cached = rocCalls.get(team);
+    if (cached && ctx.clock.tick - cached.at < TARGET.flockEveryTicks) return cached.roc;
+    const roc = ctx.map.hollow ? ctx.store.list('unit').find((u) => u.unit.type === 'roc' && !u.removed && !u.health.dead && !u.unit.asleep) : undefined;
+    const heroes = ctx.store.list('hero');
+    const mine = heroes.filter((h) => h.team === team && !h.health.dead && isBot(h)).length;
+    const theirs = heroes.filter((h) => h.team !== team && !h.health.dead).length;
+    const start = mine >= OBJECTIVE.rocAllies && theirs - mine < OBJECTIVE.commitEdge;
+    const stop = mine <= OBJECTIVE.rocFallBackAlive || theirs - mine >= OBJECTIVE.commitEdge;
+    onRoc[team] = !!roc && (onRoc[team] ? !stop : start);
+    const out = onRoc[team] && roc ? roc : null;
+    rocCalls.set(team, { at: ctx.clock.tick, roc: out });
+    return out;
+  }
+
   /** Last tick each flock killed the Roc (GDD §7.12): a push window. */
   const rocKilledAt: Record<PlayerTeam, Tick> = { dawn: -Infinity, dusk: -Infinity };
   ctx.bus.on('entity.died', (e) => {
@@ -241,6 +263,7 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
       pushLane,
       siege,
       homeThreat,
+      rocCall,
     };
     for (const h of heroes) {
       if (!isBot(h)) continue;
@@ -317,7 +340,7 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     hash(h) {
       for (const b of bots) b.hash(h);
       h.value(orders);
-      h.value([committed, rocKilledAt]);
+      h.value([committed, rocKilledAt, onRoc]);
     },
   };
 };

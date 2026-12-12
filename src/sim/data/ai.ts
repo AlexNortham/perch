@@ -308,15 +308,13 @@ export const OBJECTIVE = {
   meleeReachM: 2.2,
   /** Heavy melee: holds Melee this long (heavy commits at 0.35 s). */
   heavyHoldS: 0.45,
-  /** Starts the Roc with at least this many allies alive; the rocBots bots nearest the Hollow go, and fight it from rocRingM. */
+  /**
+   * The Roc call (D-AI-013): a flock with at least rocAllies bots up, not outnumbered by commitEdge, takes the awake Roc
+   * together, fighting it from rocRingM round it, and drops the call at rocFallBackAlive up.
+   */
   rocAllies: 4,
-  rocNearM: 40,
-  rocBots: 5,
+  rocFallBackAlive: 2,
   rocRingM: 10,
-  /** … and either this many enemies dead or no enemy hero seen within rocClearM for rocClearS. */
-  rocDeadEnemies: 2,
-  rocClearM: 80,
-  rocClearS: 10,
   /** The three healthiest within this distance claim the Embers. */
   emberM: 25,
   emberBots: 3,
