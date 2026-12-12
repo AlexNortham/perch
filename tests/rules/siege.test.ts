@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { Button, Layer, LANE_IDS, type EntityId, type LaneId, type PlayerTeam, type StructureEntity, type StructureType, type Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { DEFENCE, STRUCTURE_BODY } from '../../src/sim/data/world';
 import { createSandbox, type Sandbox } from '../helpers/sandbox';
 
-const PHASE_ONE_HP = 15_000;
-const PHASE_TWO_HP = 20_000;
+const PHASE_ONE_HP = STRUCTURE_BODY.patron.hp;
+const PHASE_TWO_HP = DEFENCE.transition.hp;
 const TRANSITION_TICKS = 3 * TICK_RATE;
 const FINISHING_HIT = 100_000;
 const SIEGE_LANE = 'riverbank';
