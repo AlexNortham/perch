@@ -1042,8 +1042,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if (h.inventory.shopZone == null || now < buyAt) return;
     plan ??= choosePurchase(h, w.catalogue, policy(), phaseOf(clock.seconds, BUILDS.phases), slots(), shopRng);
     if (!plan) {
-      // Nothing to buy: look again at the next decision.
-      buyAt = next;
+      // Nothing to buy: look again a decision interval on (before 0:00 no decision runs to move `next`).
+      buyAt = Math.max(next, now + decisionTicks);
       return;
     }
     buyAt = now + SHOP.buyEveryTicks;
