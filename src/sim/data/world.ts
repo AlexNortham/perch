@@ -431,3 +431,23 @@ export const INTERACTABLES = {
   lookout: { radiusM: 3, sight: 60 },
   ivy: { ignoreWithinM: 3 },
 } as const;
+
+/**
+ * Updraft ownership (D-SYS-018, docs/reference/zipline-reference.md): each lane's cable is owned in short stretches.
+ * Fledglings on foot under a stretch claim it for their flock; heroes ride, and fledglings ride out from the gate, only
+ * over their own flock's stretches. On with waves and structures.
+ */
+export const UPDRAFT_CLAIM = {
+  /** Stretch length: the user asked for small stretches and lots of them, so the front moves in fine steps. */
+  segmentM: 4,
+  /** A fledgling on foot within this horizontal distance of the cable's line on the ground is under it. */
+  underM: 6,
+  /** Each flock always owns this much of the cable from its own end; the other flock can't claim it (the reference's uncapturable nodes by each base). */
+  baseHoldM: 12,
+  /** Fledglings ride from the gate to this far short of their flock's front, landing behind the fledglings holding it … */
+  dropShortM: 6,
+  /** … and walk instead when that leaves a ride shorter than this. */
+  minRideM: 12,
+  /** A riding fledgling's feet hang this far over the ride line, just under the drawn cable (D-ART-015 draws it 2.3 m up). */
+  hangAboveM: 1.2,
+} as const;

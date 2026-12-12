@@ -12,6 +12,7 @@ import type {
 import { muzzlePoint, toWorld } from '../core/aim';
 import * as dmath from '../core/dmath';
 import { ticks } from '../core/math';
+import { ownedTo } from '../core/updrafts';
 import { canSee } from '../core/vision';
 import { AIM, AP_PRIORITY, CAST, DIFFICULTIES, FIGHT, LANE, NAV, OBJECTIVE, RETREAT, RIDE, SHOP, SIEGE, TARGET } from '../data/ai';
 import { BUILDS } from '../data/builds';
@@ -902,7 +903,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       return true;
     }
     if (!wanted || danger || now < rideCooldown || Math.abs(left) < RIDE.minM || me.off > LANE.corridorM ||
-      h.stats.conditions.has('eggCarrier')) {
+      h.stats.conditions.has('eggCarrier') || ownRun(updraft, sign) < RIDE.minM) {
       latchFrom = null;
       return false;
     }
@@ -921,6 +922,17 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if ((h.command.held & Button.Jump) === 0) cmd.pressed |= Button.Jump;
     jumpReleased = false;
     return true;
+  }
+
+  /**
+   * How much of the cable its flock owns from here toward `sign` (D-SYS-018; the cable runs in the lane path's order):
+   * a ride ends where the flock's stretches do. Unlimited without ownership.
+   */
+  function ownRun(updraft: number, sign: number): number {
+    const owners = ctx.objectives.updrafts?.[updraft];
+    if (!owners) return Infinity;
+    const at = ctx.physics.updraftInReach(h.pos);
+    return at ? Math.abs(ownedTo(owners, at.t, sign > 0 ? 1 : -1, team) - at.t) : 0;
   }
 
   // ── Abilities and item actives (GDD §11.2) ────────────────────────────────────────────────────────────────
