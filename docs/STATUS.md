@@ -3725,6 +3725,35 @@ Commits 386d389, d0b22de, a780531, 51b0aba, then the merge f8c6818. D-RENDER-019
 - Environment Artist: posting the bake's `covered` list first would let the blockout overlap the bake (up to 1.9 s).
 **Interface requests:** none. **Blocked:** nothing.
 
+### W10 wave 2 · Rendering & VFX · WP-E Light and effects · 12/12/2026
+**Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` eb50737, with 31e7cf5 (lane dressing, sculpted
+creatures) merged. Gap 6 is 929df0d and d3a0a8b (hit flash), gap 5 is e094437. D-RENDER-020.
+**Done:**
+- **Gap 5, blue hour (G21):** a cool key from the bright south-western sky, a blue hemisphere, deep blue fog, and a
+  sky with a warm afterglow low in the south-west. The scenery's albedo is scaled to 72 %; windows and lanterns keep
+  full emissive and bloom.
+- **Gap 6, effects (G16, G17):** gun tracers are a flying 3 px core with a dim trail. Areas are a ground footprint
+  (≤ 25 %) with a thin friend-or-foe rim. The chimney shimmer is edge-only. A hit flash is capped at 1 m: a struck
+  Hawk had been flashing a 6 m white bubble over the view.
+- **Gap 18, team readability:** captured at 15, 40 and 80 m. Every enemy is identifiable at all three ranges (red
+  outline), so no change was needed.
+- **Style guide:** §0, §10.1, §10.2, §10.5's value bands, §10.6, the canopy row and rubric E1 are rewritten for blue
+  hour. V6 `t07140` is the lighting target.
+**Acceptance** (`out/wpe-capture.ts`, frames in `out/wpe/before|after/`, git-ignored):
+- **#5:** on the dressed map, the eight lane views have environment mean value 0.14–0.27 (≤ 0.35; 0.18–0.47
+  before). Birds are 3.03×, 2.39× and 2.53× their background at 15, 40 and 80 m (≥ 1.2×; 1.27×, 1.07× and 1.44×
+  before). Lit windows are 38–40 % (≥ 30 %).
+- **#6:** `vfx.test.ts` passes: tracer core 2.9 px at 10 m; every area shape has fill ≤ 25 % and stands no taller
+  than its 4 cm rim; a struck structure flashes at most 1 m. The Practice Hub zone is now a ground rim, not a quarter-screen slab. The ride captures show no
+  wide element in the central 50 %.
+- **#18:** at 40 m every enemy shows the red outline (crop of `teams-40m-ui`).
+**Verified:**
+- `npm run check -- --release` on fdb44ce: typecheck, lint and test pass. Perf fails on four sim timing tests on a heavily
+  loaded machine; this branch has no sim or tools change from 31e7cf5. The check stops there.
+- Draw budgets on the merged state, run separately: 3/3 pass from the first frame.
+- Full e2e before the merge (`--workers=2`): 81 passed. The two `scoreboard-bar` failures are the same as on
+  `integrate/w5`. 30 specs did not run because the run hit its 30-minute limit.
+**Interface requests:** none. **Blocked:** nothing.
 ### W10 · Balance & Data · WP-A1 economy and power curve · 12/12/2026
 **Branch:** `worktree-agent-a2b0b29f72af4887f`, from `integrate/w5` e461fbf with d33bcba (WP-B) merged in at 313d103.
 Edits only WP-A1's paths (`src/sim/data/economy.ts`, `data/combat.ts` respawn, `data/heroes/**`, `src/sim/economy/**`,

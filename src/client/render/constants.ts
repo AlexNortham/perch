@@ -21,52 +21,57 @@ export const QUALITY_PRESETS: Readonly<Record<Quality, QualityPreset>> = {
   high: { maxPixelRatio: 2, renderScale: 1, antialias: true, shadowMapSize: 2048, fogDensity: 0.0052, post: 'full' },
 };
 
-/** Late golden hour (§10.1): the sun 24° up from the south-west. */
+/**
+ * Blue hour (§10.1, D-EP-055): the sun is below the horizon. The one shadow caster is the cool key of the bright
+ * western sky, low and soft; the hemisphere carries most of the light.
+ */
 export const SUN = {
-  elevationDeg: 24,
-  /** Horizontal direction toward the sun: south-west is −x (west) and −z (south). */
+  elevationDeg: 30,
+  /** Horizontal direction toward the key: south-west is −x (west) and −z (south). */
   azimuth: { x: -Math.SQRT1_2, z: -Math.SQRT1_2 },
-  /** Key to fill about 3 : 1 outdoors (§10.1), in multiples of the surface colour (see LIGHT_UNIT). */
-  intensity: 2.4,
-  hemiIntensity: 0.8,
+  /** Key to fill about 1.5 : 1 (§10.1), in multiples of the surface colour (see LIGHT_UNIT). */
+  intensity: 1.3,
+  hemiIntensity: 1.35,
 } as const;
 
 /** §10.1–§10.2 colours (sRGB). They replace GDD §14.5's, so the renderer keeps its own copy. */
 export const LIGHT = {
-  sun: 0xffd9a0,
-  hemiSky: 0x8fa6c9,
-  hemiGround: 0x4a4a3a,
-  /** Warm lavender haze. */
-  fog: 0xa99bb0,
+  sun: 0xa9c2ea,
+  hemiSky: 0x5c86b6,
+  hemiGround: 0x262c3a,
+  /** Deep blue haze. */
+  fog: 0x2b3f63,
 } as const;
 
-/** §10.2 sky: the GDD gradient, a soft sun glow and thin cloud bands. */
+/** §10.2 sky: deep blue overhead, a warm afterglow low over the sunset side, dark cloud bands lit from below it. */
 export const SKY = {
-  southHorizon: 0xf6c9a0,
-  southZenith: 0x9cc3d9,
-  northHorizon: 0x8c86c9,
-  northZenith: 0x5e6fa8,
-  sunGlow: 0xffe2b0,
-  /** Glow falloff (higher = tighter) and strength around the sun's direction. */
-  glowPower: 24,
-  glowStrength: 0.55,
-  /** A wide halo under the glow. */
-  haloPower: 4,
-  haloStrength: 0.18,
-  cloud: 0xf4e6dc,
+  zenith: 0x0c1636,
+  horizon: 0x2f4a78,
+  /** The horizon under the afterglow, and the afterglow itself just above it. */
+  duskHorizon: 0x6c6f9c,
+  afterglow: 0xe39a6c,
+  /** Where the sun set: south-west, a few degrees under the horizon. */
+  glowAzimuth: { x: -Math.SQRT1_2, z: -Math.SQRT1_2 },
+  /** Afterglow falloff around its azimuth (higher = narrower), its height (sine of altitude) and strength. */
+  glowPower: 3,
+  glowHeight: 0.09,
+  glowStrength: 0.85,
+  cloud: 0x26324f,
+  /** Cloud undersides toward the afterglow. */
+  cloudLit: 0x8a6a78,
   /** Cloud bands: count, their elevation band (sine of altitude), strength. */
   cloudBands: 4,
   cloudLow: 0.06,
   cloudHigh: 0.38,
-  cloudStrength: 0.22,
+  cloudStrength: 0.45,
   cloudWidth: 0.025,
   /** Streaks around the sky per band, and a phase per band so bands don't line up. */
   cloudWaves: 5,
   cloudPhase: 1.7,
   /** Fraction of fog colour mixed into the horizon so distant ground meets the sky without a seam. */
   horizonHaze: 0.45,
-  /** Gradient exponent: >1 keeps the horizon colour lower. */
-  curve: 0.6,
+  /** Gradient exponent: <1 brings the zenith colour down. */
+  curve: 0.55,
   width: 512,
   height: 256,
 } as const;
@@ -76,14 +81,14 @@ export const SKY = {
  * guide's numbers are art values, so they are scaled by this, then tone-mapped.
  */
 export const LIGHT_UNIT = Math.PI;
-export const TONE_EXPOSURE = 1.05;
+export const TONE_EXPOSURE = 1.2;
 
 /** Soft PCF filter radius in shadow-map texels. */
 export const SHADOW_RADIUS = 1.2;
 export const SHADOW_BIAS = -0.0004;
 export const SHADOW_NORMAL_BIAS = 0.08;
-/** How much of the sun a shadow removes (1 = all): shadow faces stay cool blue-violet at 25–35 % value (§10.1). */
-export const SHADOW_INTENSITY = 0.85;
+/** How much of the key a shadow removes (1 = all): soft at blue hour, the sky lights the shadows (§10.1). */
+export const SHADOW_INTENSITY = 0.6;
 /** The shadow box follows the camera's target: half-size = camera-to-target distance × this, clamped. */
 export const SHADOW_FIT = 1.1;
 export const SHADOW_MIN_HALF = 45;
@@ -113,15 +118,15 @@ export const FAR_MAX = 3000;
 /** Post-processing (§10.4): bloom picks up emissive only; a gentle warm/cool split tone and a 10 % vignette. */
 export const POST = {
   /**
-   * In scene-linear units before tone mapping: above the brightest sunlit surface (a white bird, about 2.6), below emissive layers
-   * (scaled by EMISSIVE_HDR), so only lights bloom. The guide's 0.9 is display-referred.
+   * In scene-linear units before tone mapping: above the brightest lit surface at blue hour (a white bird, about 1.5),
+   * below emissive layers (scaled by EMISSIVE_HDR), so only lights bloom. The guide's 0.9 is display-referred.
    */
-  bloomThreshold: 2.8,
-  bloomStrength: 0.35,
+  bloomThreshold: 2.2,
+  bloomStrength: 0.45,
   bloomRadius: 0.4,
   /** Split tone: highlights lean warm, shadows cool, by this much. */
-  warm: { r: 1.02, g: 1.0, b: 0.97 },
-  cool: { r: 0.97, g: 0.99, b: 1.04 },
+  warm: { r: 1.03, g: 1.0, b: 0.97 },
+  cool: { r: 0.96, g: 0.99, b: 1.05 },
   vignette: 0.1,
   /** MSAA samples on the HDR scene target: High, and Medium (where the resolve costs an iGPU most). */
   samples: 4,

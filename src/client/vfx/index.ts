@@ -5,6 +5,7 @@
  * means, bound.ts redraws what follows entities. Owner: Rendering & VFX.
  */
 import { Group } from 'three';
+import type { Material } from 'three';
 import type { EntityId, EntityView, PlayerTeam, SimView } from '../../sim/core/contracts';
 import { HEROES } from '../../sim/heroes/registry';
 import type { Renderer, Vfx } from '../app/contracts';
@@ -12,7 +13,7 @@ import { entityById } from '../app/loop';
 import { hostOf } from '../app/render-host';
 import { Bound } from './bound';
 import type { Source } from './bound';
-import { MARKER_BITS, STATUS_MARKERS, TRACER } from './constants';
+import { MARKER_BITS, STATUS_MARKERS } from './constants';
 import { createDraw, Transients } from './fx';
 import { mapEvents } from './mapping';
 import type { FxSink, Lookup } from './mapping';
@@ -98,7 +99,7 @@ export const createVfx = (renderer: Renderer): Vfx => {
   const self = import.meta.env.DEV && new URLSearchParams(location.search).has('vfxdemo') ? createSelfTest() : null;
   const sink: FxSink = {
     burst: (kind, pos, axis, tint) => fx.burst(kind, pos, axis, tint),
-    tracer: (from, to, colour, width) => fx.tracer(from, to, colour, width, TRACER.life),
+    tracer: (from, to, colour, width) => fx.tracer(from, to, colour, width),
     hitFlash: (id) => bound.hitFlash(id),
     tether: (source, target, on) => bound.tether(source, target, on),
   };
@@ -134,7 +135,7 @@ export const createVfx = (renderer: Renderer): Vfx => {
         l.mesh.geometry.dispose();
         l.mesh.dispose();
       }
-      draw.material.dispose();
+      for (const l of layers) (l.mesh.material as Material).dispose();
     },
   };
 };

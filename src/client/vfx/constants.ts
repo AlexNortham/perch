@@ -1,26 +1,38 @@
 /** VFX presentation constants (D-EP-009). Colours are 0xRRGGBB sRGB; sizes in metres, times in seconds. */
 import { ALLY_TEAL, ENEMY_RED } from '../app/palette';
 
-export type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'ring';
+export type Shape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'ring' | 'band';
 
 /** Instance capacity per shape: a full instanced mesh drops new effects instead of growing. */
-export const CAPACITY: Readonly<Record<Shape, number>> = { box: 1024, sphere: 1024, cylinder: 128, cone: 64, ring: 256 };
+export const CAPACITY: Readonly<Record<Shape, number>> = { box: 1024, sphere: 1024, cylinder: 128, cone: 64, ring: 256, band: 128 };
 /** Transient effect records (tracers, sparks, puffs, rings); the oldest is overwritten when all are live. */
 export const TRANSIENT_CAPACITY = 1024;
 export const HIT_FLASH_CAPACITY = 16;
 export const MAX_TETHERS = 16;
 
-/** Weapons (GDD §14.4, §14.7): talon tracers are white-gold; enemy shots carry a red tint. */
+/**
+ * Weapons (GDD §14.4, §14.7, style guide §10.7): a short bright core that flies from the muzzle to the hit with a dim
+ * trail behind it. Talon tracers are white-gold; enemy shots carry a red tint.
+ */
 export const TRACER = {
   ally: 0xfff0b8,
   enemy: 0xff8a7a,
-  width: 0.07,
-  life: 0.09,
+  /** Core width: 0.03 m is about 3 px at 10 m at 1080p and the 90° view (§10.7: 2–4 px). */
+  width: 0.03,
+  coreLength: 2.2,
+  /** The core is this much brighter than its colour (above the bloom threshold, so it glows). */
+  coreGain: 2.4,
+  trailLength: 7,
+  trailDim: 0.3,
+  /** m/s; a 60 m shot is on screen for about a quarter second. */
+  speed: 260,
+  /** The core starts this far past the muzzle, so the first frame is not a wide bar beside the camera. */
+  skip: 1.5,
   /** Length of a hitscan shot that hit nothing. */
   missLength: 60,
   /** Fledglings and structures: wider, in the team's light colour. */
-  unitWidth: 0.09,
-  structureWidth: 0.22,
+  unitWidth: 0.04,
+  structureWidth: 0.12,
 } as const;
 /** A unit or structure shot from further than this is drawn as a tracer, nearer as a melee swipe. */
 export const RANGED_DISTANCE = 5;
@@ -42,7 +54,8 @@ export const PROJECTILE = {
   coreEnemy: 0xffb0a0,
 } as const;
 
-export const HIT_FLASH = { life: 0.1, colour: 0xffffff, scale: 1.6, minRadius: 0.5, lift: 0.9 } as const;
+/** A struck entity flashes white for a moment; at most maxRadius, so a structure never fills the view (§10.7). */
+export const HIT_FLASH = { life: 0.1, colour: 0xffffff, scale: 1.6, minRadius: 0.5, maxRadius: 1, lift: 0.9 } as const;
 
 /** Seed pods (GDD §8.2): rise 0.6 s, ripe 1.4 s, then wither. */
 export const POD = {
@@ -60,16 +73,21 @@ export const POD = {
 } as const;
 
 /** Areas: the sim view gives a radius and a shape only (interface request), so sizes derive from the radius. */
+/**
+ * Areas (§10.7, G17): a ground footprint at most 25 % strong and a thin bright rim in the friend-or-foe colour; no
+ * standing volumes. The rim is a band this tall (about 4 px at 10 m) or, for boxes and cones, edge strips this wide.
+ */
 export const AREA = {
   fill: 0.16,
-  rim: 0.9,
+  rim: 1,
   rimAllyDim: 0.7,
-  cylinderHeight: 3,
+  rimHeight: 0.04,
+  rimWidth: 0.05,
+  fillHeight: 0.02,
   coneHalfAngleDeg: 30,
   boxWidthPerRadius: 0.7,
   boxLengthPerRadius: 1.7,
-  boxHeight: 3,
-  ringLift: 0.12,
+  ringLift: 0.06,
   pulseHz: 1.2,
   pulseDepth: 0.2,
 } as const;
@@ -253,7 +271,7 @@ export const HALF_TURN_DEG = 180;
 export const SLIDE_SPARK = { trail: 0.05, lift: 0.1 } as const;
 export const PROJECTILE_DRAW = { glowAlpha: 0.45, trailThickness: 0.9, trailAlpha: 0.7 } as const;
 export const POD_DRAW = { witherShrink: 0.6, haloAlpha: 0.22 } as const;
-export const AREA_DRAW = { coneLift: 0.3, coneFillBoost: 1.5, ringFillBoost: 3, innerScale: 0.9, rimFade: 0.5 } as const;
+export const AREA_DRAW = { innerScale: 0.9 } as const;
 export const SUMMON_DRAW = { trapCore: 0.5, trapAlpha: 0.6, turretAlpha: 0.7 } as const;
 export const MELEE_DRAW = {
   chargeSwell: 0.3, chargeAt: 0.5, heavyWidth: 0.5, lightWidth: 0.25, thickness: 0.12, alpha: 0.7, guardAt: 0.6,
@@ -267,7 +285,7 @@ export const TETHER_DRAW = { minLength: 1e-3, alpha: 0.9 } as const;
 export const HIT_FLASH_DRAW = { radiusScale: 1.2, alpha: 0.55 } as const;
 /** Particle pool: instance colour is RGB, and the generator is a fixed-seed LCG so effects look the same every run. */
 export const FX_DRAW = {
-  colourComponents: 3, seed: 12345, minLength: 1e-6, coneBaseShift: 0.5, tracerTail: 0.25, jitterCentre: 0.5,
+  colourComponents: 3, seed: 12345, minLength: 1e-6, coneBaseShift: 0.5, jitterCentre: 0.5,
   boxFlatten: 0.6, speedFloor: 0.6, speedRange: 0.4, lifeFloor: 0.85, lifeRange: 0.3, half: 0.5,
 } as const;
 export const MAPPING_DRAW = { beamWidthScale: 0.6, reachForward: 1.2, deathLift: 0.8 } as const;

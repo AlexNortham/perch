@@ -1,11 +1,13 @@
-import { Group } from 'three';
+import { Color, Group, Matrix4, Vector3 } from 'three';
+import type { InstancedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { EntityId, EntityView, SimEvent, Team, Vec3 } from '../../sim/core/contracts';
 import { ViewFlag } from '../../sim/core/contracts';
 import type { Frame } from '../app/contracts';
 import { Bound } from './bound';
 import type { Source } from './bound';
-import { CAPACITY, TRACER, TRANSIENT_CAPACITY } from './constants';
+import { AREA, CAPACITY, HIT_FLASH, TRACER, TRANSIENT_CAPACITY } from './constants';
+import { ENEMY_RED } from '../app/palette';
 import type { BurstKind } from './constants';
 import { drawnByVfx } from '../app/drawn';
 import { createDraw, Transients } from './fx';
@@ -137,7 +139,7 @@ describe('pooling', () => {
     const buffers = Object.values(draw.layers).map((l) => l.mesh.instanceMatrix.array);
     for (let frame = 0; frame < 600; frame++) {
       for (let i = 0; i < 10; i++) {
-        fx.tracer(v(), v(0, 0, 50), TRACER.ally, TRACER.width, TRACER.life);
+        fx.tracer(v(), v(0, 0, 50), TRACER.ally, TRACER.width);
         fx.burst('impactBody', v(0, 1, 50), v(0, 0, -1), 0);
         fx.burst('beakFlash', v(0, 1, 50), null, 0);
       }
@@ -157,9 +159,9 @@ describe('pooling', () => {
   it('retires effects after their life and draws nothing once they are gone', () => {
     const fx = new Transients();
     const draw = createDraw(new Group());
-    fx.tracer(v(), v(0, 0, 10), TRACER.ally, TRACER.width, TRACER.life);
+    fx.tracer(v(), v(0, 0, 10), TRACER.ally, TRACER.width);
     expect(fx.liveCount).toBe(1);
-    fx.update(TRACER.life * 2, draw);
+    fx.update(1, draw);
     expect(fx.liveCount).toBe(0);
   });
 
@@ -202,5 +204,69 @@ describe('bound visuals', () => {
     expect(drawnByVfx(ent(1, 'pickup', 'egg'))).toBe(false);
     expect(drawnByVfx(ent(1, 'unit', 'decoy'))).toBe(false);
     expect(drawnByVfx(ent(1, 'hero', 'shrike'))).toBe(false);
+  });
+});
+
+describe('effect readability (G16, G17, style guide §10.7)', () => {
+  // The default view: 90° horizontal at 16:9, 1080 px high.
+  const HEIGHT_PX = 1080;
+  const ASPECT = 16 / 9;
+  const pxPerMetreAt = (d: number): number => HEIGHT_PX / (2 * d * (Math.tan(Math.PI / 4) / ASPECT));
+  const instances = (layer: { n: number; mesh: InstancedMesh }): { scale: Vector3; colour: number }[] => {
+    const out: { scale: Vector3; colour: number }[] = [];
+    const m = new Matrix4();
+    for (let i = 0; i < layer.n; i++) {
+      layer.mesh.getMatrixAt(i, m);
+      const c = layer.mesh.instanceColor;
+      out.push({ scale: new Vector3().setFromMatrixScale(m), colour: c ? Math.max(c.getX(i), c.getY(i), c.getZ(i)) : 0 });
+    }
+    return out;
+  };
+
+  it('draws a gun tracer as a core of 2–4 px at 10 m that flies to the target with a dimmer trail', () => {
+    const px = TRACER.width * pxPerMetreAt(10);
+    expect(px).toBeGreaterThanOrEqual(2);
+    expect(px).toBeLessThanOrEqual(4);
+    const fx = new Transients();
+    const draw = createDraw(new Group());
+    fx.tracer(v(), v(0, 0, 40), TRACER.ally, TRACER.width);
+    draw.layers.box.reset();
+    fx.update(0.05, draw);
+    const [core, trail] = instances(draw.layers.box);
+    // 13 m out after 50 ms: a short core, not a beam from the muzzle to the target.
+    expect(core?.scale.z).toBeCloseTo(TRACER.coreLength, 5);
+    expect(core?.scale.x).toBeCloseTo(TRACER.width, 6);
+    expect(trail?.colour ?? 0).toBeLessThan(core?.colour ?? 0);
+  });
+
+  it('flashes a struck structure with a small spark, not a white bubble its own size', () => {
+    const draw = createDraw(new Group());
+    const bound = new Bound(draw, new Transients());
+    const hawk = { ...ent(7, 'structure', 'hawk', 'dusk'), radius: 5 };
+    bound.hitFlash(hawk.id);
+    bound.frame({ prev: { entities: [hawk], seconds: 1 }, curr: { entities: [hawk], seconds: 1 }, alpha: 1, dt: 1 / 60 } as unknown as Frame, {
+      entity: () => hawk, entities: [hawk], statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+    });
+    const spheres = instances(draw.layers.sphere);
+    expect(spheres.length).toBe(1);
+    expect(spheres[0]?.scale.x ?? 0).toBeLessThanOrEqual(HIT_FLASH.maxRadius + 1e-9);
+  });
+
+  it('draws every area as a footprint at most 25 % strong with a thin rim, and no standing volume', () => {
+    const colour = new Color(ENEMY_RED);
+    const brightest = Math.max(colour.r, colour.g, colour.b);
+    for (const shape of ['sphere', 'cylinder', 'cone', 'ring', 'box']) {
+      const draw = createDraw(new Group());
+      const e = ent(3, 'area', shape, 'dusk');
+      new Bound(draw, new Transients()).frame({ prev: { entities: [e], seconds: 1 }, curr: { entities: [e], seconds: 1 }, alpha: 1, dt: 1 / 60 } as unknown as Frame, {
+        entity: () => e, entities: [e], statusBits: new Map(), localTeam: 'dawn', now: null, podBorn: null, timeScale: 1,
+      });
+      const all = Object.values(draw.layers).flatMap(instances);
+      expect(all.length).toBeGreaterThan(0);
+      for (const i of all) expect(i.scale.y).toBeLessThanOrEqual(Math.max(AREA.rimHeight, AREA.fillHeight) + 1e-9);
+      const fills = all.filter((i) => Math.abs(i.scale.y - AREA.fillHeight) < 1e-9);
+      for (const f of fills) expect(f.colour).toBeLessThanOrEqual(0.25 * brightest + 1e-9);
+      expect(all.some((i) => Math.abs(i.scale.y - AREA.rimHeight) < 1e-9)).toBe(true);
+    }
   });
 });

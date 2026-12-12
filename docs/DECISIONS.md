@@ -2956,6 +2956,37 @@ were never compiled ahead. Measured on this machine (dev server, second load of 
 - Pre-menu sim and navigation take 150–200 ms.
 - The world time follows the worker bake. Posting `covered` first would let the blockout overlap the rest of the bake
   (up to about 1.9 s).
+
+### D-RENDER-020 · 12/12/2026 — Blue hour, flying tracers and rimmed areas (WP-E: gaps 5, 6, 18)
+**Decision:**
+- **Light (gap 5, D-EP-055):**
+  - The key is a cool, soft light from the bright south-western sky (#A9C2EA, 30°, shadows at 60 %). It is still
+    the one shadow caster.
+  - A blue hemisphere (#5C86B6 over #262C3A) carries most of the light. Fog is #2B3F63 and exposure 1.2.
+  - The sky runs from deep blue overhead to a warm afterglow low in the south-west, with dark cloud bands warmed from
+    below.
+  - The material library scales the scenery's albedo to 72 % (`DUSK_ALBEDO`), so birds, structures and effects (none
+    of them library materials) sit above it under the same light. Emissive windows and lanterns keep full strength.
+  - Bloom threshold 2.2, strength 0.45; the split tone is cooler in the shadows.
+  - Style guide §0, §10.1, §10.2, §10.5's value bands and §10.6 are rewritten. V6 `t07140` is the lighting target.
+- **Effects (gap 6, G16, G17):**
+  - A gun tracer is a 0.03 m core (about 3 px at 10 m) and 2.2 m long. It flies from the muzzle to the hit at
+    260 m/s with a 7 m trail at 30 %. It replaces the full-length beam that faded where it stood.
+  - An area is a ground footprint at most 25 % strong plus a thin bright rim in the friend-or-foe colour: an open band
+    layer for round areas, edge strips for boxes and cones. The 3 m standing volumes are gone.
+  - The chimney shimmer adds light only at its silhouette. Its face-on body was the tall pale bars in the ride view.
+  - A hit flash is capped at a 1 m radius. A struck structure had flashed a white sphere its own size (6 m for a
+    Hawk) over the middle of the view.
+- **Team readability (gap 18):** no rendering change. On the capture of a 3v3 at 15, 40 and 80 m, every enemy carries
+  the red outline and occluded allies the teal x-ray at all three ranges. The build has no overhead bars or names to
+  retune; those would be UI (WP-D).
+**Why:** every reference video is night or deep dusk. Measured on the WP-E captures (`out/wpe-capture.ts`, eight lane
+views, a 3v3 on the river lane in the pre-match, the Practice Hub, the start ride):
+- **Environment mean value:** 0.18–0.47 before, 0.14–0.27 after on the dressed map (target ≤ 0.35).
+- **Birds against the background behind them:** 1.07–1.44× before (40 m failed), 2.4–3.0× after (target ≥ 1.2×).
+- **Lit windows:** 38–40 % of windows, from the Environment Artist's generator (target ≥ 30 %).
+- **Areas:** the Briar Patch went from a pale slab over about a quarter of the screen to a ground rim.
+- **Ride:** no element inside the central 50 % is over 3 px wide.
 ### D-BAL-007 · 12/12/2026 — WP-A1: the economy and power curve follow the reference's scoreboard (D-DIR-017)
 **Decision:** measured with `npx tsx tools/pacing.ts` (20 seeded normal-bot matches, medians per hero at the D-DIR-017
 marks, start purse included; also gun time-to-kill per archetype pair against feel-reference §6):
