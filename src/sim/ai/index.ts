@@ -234,6 +234,15 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     if (cached && ctx.clock.tick - cached.at < TARGET.flockEveryTicks) return cached.threat;
     let worst: { structure: StructureEntity; defenders: number } | null = null;
     let most = 0;
+    // A base race (D-AI-014): the flock further into the enemy base (more enemy Shrines down) keeps attacking and doesn't
+    // turn back, unless its own Patron is open. The side ahead finishes instead of both turtling.
+    const shrinesUp = (t: PlayerTeam): number => towers.filter((s) => s.team === t && s.structure.type === 'shrine').length;
+    const enemy: PlayerTeam = team === 'dawn' ? 'dusk' : 'dawn';
+    const ownPatronOpen = towers.some((s) => s.team === team && s.structure.type === 'patron' && !s.stats.conditions.has('invulnerable'));
+    if (shrinesUp(enemy) < shrinesUp(team) && !ownPatronOpen) {
+      threats.set(team, { at: ctx.clock.tick, threat: null });
+      return null;
+    }
     for (const s of towers) {
       if (s.team !== team || s.structure.lane !== null || s.stats.conditions.has('invulnerable')) continue;
       let heroes = 0;
@@ -320,8 +329,12 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     for (const team of PLAYER_TEAMS) {
       const foes = ctx.store.list('hero').filter((h) => h.team !== team && !h.health.dead && canSee(team, h));
       if (foes.length < OBJECTIVE.defendHeroes) continue;
+      const enemy: PlayerTeam = team === 'dawn' ? 'dusk' : 'dawn';
+      const shrinesUp = (t: PlayerTeam): number => towers.filter((s) => s.team === t && s.structure.type === 'shrine').length;
+      // Ahead in a base race (D-AI-014), lane towers are not worth turning back for.
+      const racing = shrinesUp(enemy) < shrinesUp(team);
       for (const s of ctx.store.list('structure')) {
-        if (s.team !== team || s.structure.type === 'nest' || s.removed) continue;
+        if (s.team !== team || s.structure.type === 'nest' || s.removed || (racing && s.structure.lane !== null)) continue;
         if (ctx.clock.tick - (struck.get(s.id) ?? -Infinity) > ticks(OBJECTIVE.defendS)) continue;
         const attackers = foes.filter((f) => dmath.hypot(f.pos.x - s.pos.x, f.pos.z - s.pos.z) <= OBJECTIVE.defendM).length;
         if (attackers < OBJECTIVE.defendHeroes) continue;
