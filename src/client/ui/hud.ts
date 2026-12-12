@@ -11,10 +11,10 @@ import { COMBAT } from '../../sim/data/combat';
 import { TICK_RATE } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import type { AppActions, Bindings, Frame } from '../app/contracts';
-import { ABILITY_SLOTS, ALLY_CSS, BASE_ITEM_SLOTS, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
+import { ABILITY_SLOTS, ALLY_CSS, BASE_ITEM_SLOTS, EDGE_PULSE, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
 import { abilityDisplay, ammoText, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
 import { attr, cell, display, el, flag, pct, text } from './dom';
-import { entityName, FULL_CHUNK, meleeTargetNear, statusWord, stepChunk } from './hud-model';
+import { entityName, FULL_CHUNK, ledgerRows, pulseAlpha, meleeTargetNear, statusWord, stepChunk } from './hud-model';
 import type { Chunk } from './hud-model';
 import { abilityIcon, itemIcon } from './icons';
 import { dummies, upgradeDisplay } from './model';
@@ -97,6 +97,10 @@ export function createHud(actions: AppActions): Hud {
   const ap = el('pu-ap', 'span', wallet);
   const seeds = el('pu-seeds', 'span', wallet);
   // Stat badges and the item grid (2 x 6 base slots, then the flex slots) at the bottom left (gap audit 2 #7).
+  const ledger = el('pu-ledger', 'div', root);
+  let ledgerSig = '';
+  const edge = el('pu-edge', 'div', root);
+  edge.setAttribute('aria-hidden', 'true');
   const badges = el('pu-badges', 'div', root);
   const setKda = text(el('badge', 'span', badges));
   const setHits = text(el('badge', 'span', badges));
@@ -320,6 +324,10 @@ export function createHud(actions: AppActions): Hud {
       for (const e of events) {
         if (practice && e.type === 'damage.applied' && e.source === me) lastFeedback.set(e.target, `Hit -${Math.round(e.amount)}${e.beakShot ? ' (beak shot)' : ''}`);
         else if (practice && e.type === 'heal.applied' && e.source === me) lastFeedback.set(e.target, `Healed +${Math.round(e.amount)}`);
+        if (e.type === 'damage.applied' && e.target === me && e.amount > 0) {
+          const maxHp = view.entities.find((x) => x.id === me)?.maxHp ?? 0;
+          edge.animate([{ opacity: pulseAlpha(e.amount, maxHp) }, { opacity: 0 }], EDGE_PULSE.ms);
+        }
         if (e.type === 'damage.applied' && e.source === me && e.target !== me) {
           const m = HIT_MARKER[hitKind(e)];
           hit.style.setProperty('--c', m.colour);
@@ -394,6 +402,17 @@ export function createHud(actions: AppActions): Hud {
       setAp(`AP ${h.ap}`);
       setApOn(h.ap > 0 || upgrading);
       setSeeds(`Seeds ${h.seeds.toLocaleString('en-GB')}`);
+      const rows = ledgerRows(h.statuses, curr.tick);
+      const lsig = rows.map((r) => `${r.id}:${r.stacks}:${r.secs}`).join(',');
+      if (lsig !== ledgerSig) {
+        ledgerSig = lsig;
+        ledger.replaceChildren();
+        for (const r of rows) {
+          const row = el(r.negative ? 'row bad' : 'row', 'div', ledger);
+          el('', 'span', row, `${r.name}${r.stacks > 1 ? ` x${r.stacks}` : ''}`);
+          el('', 'b', row, `${r.secs}s`);
+        }
+      }
       setKda(`K/D/A ${h.kills}/${h.deaths}/${h.assists}`);
       setHits(`Last hits ${h.lastHits}`);
       setLevelBadge(`Level ${h.level}`);

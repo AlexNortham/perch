@@ -41,7 +41,8 @@ test('Play from the menu as Kingfisher: earn, level, buy and sell in the shop zo
   const shop = page.getByRole('dialog', { name: "Magpie's Hoard" });
   await page.keyboard.press('KeyB');
   await expect(shop).toBeVisible();
-  const card = shop.locator('.pu-item', { hasText: ITEM });
+  await shop.getByRole('tab', { name: 'Talon' }).click(); // buying from a tab takes two clicks (gap audit 2 #7)
+  const card = shop.locator('.pu-item:visible', { hasText: ITEM });
   await card.click();
   await expect.poll(() => seedsOf(page), { message: 'buying spends Seeds' }).toBeLessThan(start);
   const spent = await seedsOf(page);
