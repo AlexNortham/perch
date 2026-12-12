@@ -174,23 +174,44 @@ function finish<T>(g: Generator<void, T>): T {
 }
 
 /** Bake in a Web Worker so the page stays responsive; inline where a worker cannot run. */
-async function bakeLater(map: MapData): Promise<Baked> {
-  if (typeof Worker === 'undefined') return bake(map);
-  let worker: Worker | null = null;
-  try {
-    const { default: BakeWorker } = await import('./bake.worker?worker&inline');
-    const w = (worker = new BakeWorker());
-    return await new Promise<Baked>((resolve, reject) => {
-      w.onmessage = (e: MessageEvent<Baked>) => resolve(e.data);
-      w.onerror = (e) => reject(new Error(e.message));
-      w.postMessage(map);
-    });
-  } catch (err) {
-    console.warn('PERCH environment: baking on the main thread, the worker failed:', err);
-    return bake(map);
-  } finally {
-    worker?.terminate();
-  }
+function bakeLater(map: MapData): { covered: Promise<readonly number[]>; baked: Promise<Baked> } {
+  let covered: (c: readonly number[]) => void = () => undefined;
+  const early = new Promise<readonly number[]>((resolve) => (covered = resolve));
+  const baked = (async (): Promise<Baked> => {
+    if (typeof Worker === 'undefined') return bake(map);
+    let worker: Worker | null = null;
+    try {
+      const { default: BakeWorker } = await import('./bake.worker?worker&inline');
+      const w = (worker = new BakeWorker());
+      return await new Promise<Baked>((resolve, reject) => {
+        // First what the layer covers, then the geometry.
+        w.onmessage = (e: MessageEvent<Baked | { covered: number[] }>) => ('passes' in e.data ? resolve(e.data) : covered(e.data.covered));
+        w.onerror = (e) => reject(new Error(e.message));
+        w.postMessage(map);
+      });
+    } catch (err) {
+      console.warn('PERCH environment: baking on the main thread, the worker failed:', err);
+      return bake(map);
+    } finally {
+      worker?.terminate();
+    }
+  })();
+  // Without a worker (or if it failed) the covered set comes with the geometry.
+  void baked.then((b) => covered(b.covered));
+  return { covered: early, baked };
+}
+
+/** The map for the blockout: without the prims and climbs the environment draws itself. */
+function blockoutOf(map: MapData, covered: readonly number[]): MapData {
+  const skip = new Set(covered);
+  return {
+    ...map,
+    prims: map.prims.filter((_, i) => !skip.has(i)),
+    // Vines are drawn as flowering vines in rope frames (§1.4).
+    climbs: map.climbs.filter((c) => c.kind !== 'vine'),
+    // Updraft stations are the environment's woven masts; the blockout keeps the cables.
+    updrafts: map.updrafts.map((u) => ({ ...u, stations: [] })),
+  };
 }
 
 function* environment(map: MapData, quality: Quality, baked: Baked): Generator<void, Environment> {
@@ -206,7 +227,7 @@ function* environment(map: MapData, quality: Quality, baked: Baked): Generator<v
   let canvas: HTMLCanvasElement | null = null;
   // The old batches' GL objects died with the old context: drop them without deleting them.
   const restore = (): void => {
-    void bakeLater(map).then((b) => {
+    void bakeLater(map).baked.then((b) => {
       if (!disposed) finish(draw(b, false));
     });
   };
@@ -248,16 +269,8 @@ function* environment(map: MapData, quality: Quality, baked: Baked): Generator<v
   }
   yield* draw(baked);
 
-  const covered = new Set(baked.covered);
   const triangles = baked.triangles;
-  const blockoutMap: MapData = {
-    ...map,
-    prims: map.prims.filter((_, i) => !covered.has(i)),
-    // Vines are drawn as flowering vines in rope frames (§1.4).
-    climbs: map.climbs.filter((c) => c.kind !== 'vine'),
-    // Updraft stations are the environment's woven masts; the blockout keeps the cables.
-    updrafts: map.updrafts.map((u) => ({ ...u, stations: [] })),
-  };
+  const blockoutMap = blockoutOf(map, baked.covered);
 
   return {
     root,
@@ -286,16 +299,21 @@ export function buildEnvironment(map: MapData, quality: Quality): Environment {
 
 /**
  * The layer's build as steps for `runSliced` (D-ARCH-031, D-RENDER-019). The geometry starts baking in a Web Worker
- * at this call, so it overlaps whatever runs before the steps do; the steps await it (a yielded promise), then batch
- * on the main thread an entry at a time.
+ * at this call, so it overlaps whatever runs before the steps do. `blockoutMap` resolves as soon as the worker knows
+ * what the layer covers (before it packs the geometry), so the blockout can build meanwhile; the steps await the
+ * geometry (a yielded promise), then batch on the main thread an entry at a time.
  */
-export function buildEnvironmentSteps(map: MapData, quality: Quality): Generator<unknown, Environment, void> {
+export function buildEnvironmentSteps(map: MapData, quality: Quality): { blockoutMap: Promise<MapData>; steps: Generator<unknown, Environment, void> } {
   const out: { baked?: Baked } = {};
-  const baking = bakeLater(map).then((b) => {
+  const { covered, baked } = bakeLater(map);
+  const baking = baked.then((b) => {
     out.baked = b;
   });
-  return (function* steps(): Generator<unknown, Environment, void> {
-    yield baking;
-    return yield* environment(map, quality, out.baked!);
-  })();
+  return {
+    blockoutMap: covered.then((c) => blockoutOf(map, c)),
+    steps: (function* steps(): Generator<unknown, Environment, void> {
+      yield baking;
+      return yield* environment(map, quality, out.baked!);
+    })(),
+  };
 }

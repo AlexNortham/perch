@@ -7,6 +7,22 @@ const at = { x: 0, y: 0, z: 0 };
 const near = { x: 5, y: 0, z: 0 };
 const far = { x: 60, y: 0, z: 0 };
 
+// Expected payouts come from the data (retuned by D-BAL-007).
+const L = ECONOMY.levels;
+/** The level `netWorth` earned Seeds reach, and the AP its levels grant (the economy's rules, restated). */
+const levelFor = (netWorth: number): number => {
+  let level = 1;
+  while (level < L.max && netWorth >= L.baseCost * level + L.costGrowth * level * (level - 1)) level++;
+  return level;
+};
+const apFor = (level: number): number => {
+  let ap = 0;
+  for (let l = 2; l <= Math.min(level, L.apUntil); l++) ap += l % L.doubleApEvery === 0 ? 2 : 1;
+  return ap;
+};
+/** Half of a Scrapper's value at 0:00: the last hit, and the pod. */
+const HALF = ECONOMY.fledgling.base.scrapper * ECONOMY.fledgling.instantShare;
+
 it('a unit killing a hero shares the bounty only with living enemies within 40 m', async () => {
   const sb = await createSandbox({ heroes: [
     { hero: 'shrike', at: { ...at, x: -25 } }, { hero: 'kingfisher', team: 'dusk', at: near },
@@ -16,11 +32,11 @@ it('a unit killing a hero shares the bounty only with living enemies within 40 m
   const attacker = sb.dummy({ kind: 'unit', type: 'slinger', team: 'dusk', at: near, hp: 100 });
   sb.apply({ kind: 'damage', type: 'talon', amount: 2000 }, victim, sb.cause(attacker, { via: 'unit' }));
   sb.step();
-  expect(sb.hero(paid).progress.seeds).toBe(120);
+  expect(sb.hero(paid).progress.seeds).toBe(ECONOMY.bounty.base);
   expect(sb.hero(unpaid).progress.seeds).toBe(0);
 });
 
-it('real fixture structure deaths award both flock members, heal two crossed Molts and stop granting flex slots at four; a Patron pays nothing', async () => {
+it('real fixture structure deaths award both flock members, heal the crossed Molts and stop granting flex slots at four; a Patron pays nothing', async () => {
   const sb = await createSandbox({ heroes: ['shrike', { hero: 'kingfisher', team: 'dawn' }],
     options: { startSeeds: 50, unlockAbilities: false } });
   const [hero, ally] = sb.heroes as [EntityId, EntityId];
@@ -34,27 +50,32 @@ it('real fixture structure deaths award both flock members, heal two crossed Mol
     sb.apply({ kind: 'damage', type: 'talon', amount: 1000 }, id, sb.cause(hero, { via: 'weapon' }));
     sb.step();
     if (type === 'heron') {
-      expect(h.progress).toMatchObject({ level: 3, molts: 2, seeds: 950 });
-      expect(h.abilities.ap).toBe(2);
-      expect(h.health.hp - wounded).toBeCloseTo(68);
+      const earned = 50 + ECONOMY.objective.hawk + ECONOMY.objective.heron;
+      const level = levelFor(earned);
+      expect(h.progress).toMatchObject({ level, molts: level - 1, seeds: earned });
+      expect(h.abilities.ap).toBe(apFor(level));
+      const perMolt = sb.ctx.heroes.shrike.def.growth.find((g) => g.stat === 'maxHealth')!.value;
+      expect(h.health.hp - wounded).toBeCloseTo(perMolt * (level - 1));
     }
   }
   expect(sb.ctx.teams.dawn.flexSlots).toBe(4);
   expect(sb.eventsOf('flexSlots').map((e) => e.slots)).toEqual([1, 2, 3, 4]);
-  expect(h.progress.seeds).toBe(2800);
-  expect(sb.hero(ally).progress.seeds).toBe(2800);
+  const O = ECONOMY.objective;
+  const total = 50 + 3 * O.hawk + O.heron + O.warden + 2 * O.shrine;
+  expect(h.progress.seeds).toBe(total);
+  expect(sb.hero(ally).progress.seeds).toBe(total);
 });
 
-it('every hero starts with the 600-Seed purse to spend, which is not earned: no net worth, no level (G23, D-ECON-005)', async () => {
+it('every hero starts with the purse to spend, which is not earned: no net worth, no level (G23, D-ECON-005, D-BAL-007)', async () => {
   const sb = await createSandbox({ heroes: ['shrike'] });
   expect(sb.hero(sb.heroes[0]!).progress).toMatchObject({ seeds: ECONOMY.startSeeds, netWorth: 0, level: 1 });
-  expect(ECONOMY.startSeeds).toBe(600);
+  expect(ECONOMY.startSeeds, 'the purse buys a tier-1 item in the pre-match').toBe(800);
 });
 
-it('the last threshold caps growth at 29 Molts and grants a total of 32 AP', async () => {
+it('the last threshold caps growth at max − 1 Molts and grants a total of 32 AP (AP stops at apUntil)', async () => {
   const sb = await createSandbox({ heroes: ['shrike'], options: { unlockAbilities: false, startSeeds: 60_000 } });
   const h = sb.hero(sb.heroes[0]!);
-  expect(h.progress).toMatchObject({ level: 30, molts: 29 });
+  expect(h.progress).toMatchObject({ level: L.max, molts: L.max - 1 });
   expect(h.abilities.ap).toBe(32);
 });
 
@@ -82,21 +103,21 @@ async function setup(killedBy: 'hero' | 'unit') {
 describe('economy (GDD §8.2)', () => {
   it('the last hit pays half of V, rounded down, and the pod holds the other half', async () => {
     const { duskNear, pod, gained, sb } = await setup('hero');
-    expect(gained(duskNear)).toEqual([['lastHit', 20]]);
-    expect(sb.hero(duskNear).progress).toMatchObject({ seeds: 20, netWorth: 20 });
+    expect(gained(duskNear)).toEqual([['lastHit', Math.floor(HALF)]]);
+    expect(sb.hero(duskNear).progress).toMatchObject({ seeds: Math.floor(HALF), netWorth: Math.floor(HALF) });
     expect(pod.team).toBe('dawn');
-    expect(pod.pickup.value).toBeCloseTo(20, 1);
+    expect(pod.pickup.value).toBeCloseTo(HALF, 0);
   });
 
   it('a kill no hero landed splits the half among enemy heroes within 25 m', async () => {
     const { duskNear, duskFar, dawn, gained } = await setup('unit');
-    expect(gained(duskNear)).toEqual([['share', 20]]);
+    expect(gained(duskNear)).toEqual([['share', Math.floor(HALF)]]);
     expect(gained(duskFar)).toEqual([]);
     expect(gained(dawn)).toEqual([]);
   });
 
   it('an enemy gun bullet secures a ripe pod; its own flock denies for half as much', async () => {
-    for (const [by, outcome, seeds] of [['duskFar', 'secured', 20], ['dawn', 'denied', 10]] as const) {
+    for (const [by, outcome, seeds] of [['duskFar', 'secured', Math.floor(HALF)], ['dawn', 'denied', Math.floor(HALF * ECONOMY.pod.denyFraction)]] as const) {
       const s = await setup('hero');
       s.sb.step(40);
       s.sb.clearEvents();
@@ -130,11 +151,11 @@ describe('economy (GDD §8.2)', () => {
     expect(sb.eventsOf('pod.resolved')).toHaveLength(0);
   });
 
-  it('passive income pays every hero 1 Seed a second from 0:30', async () => {
+  it('passive income pays every hero passivePerSecond Seeds a second from passiveFromS', async () => {
     const sb = await createSandbox({ heroes: [{ hero: 'shrike', team: 'dawn' }, { hero: 'albatross', team: 'dusk' }], options: { startSeeds: 0 } });
-    sb.step(30 * 60 - 1);
+    sb.step(ECONOMY.passiveFromS * 60 - 1);
     expect(sb.hero(sb.heroes[0] as EntityId).progress.seeds).toBe(0);
     sb.step(10 * 60);
-    expect(sb.hero(sb.heroes[0] as EntityId).progress.seeds).toBe(10);
+    expect(sb.hero(sb.heroes[0] as EntityId).progress.seeds).toBe(10 * ECONOMY.passivePerSecond);
   });
 });

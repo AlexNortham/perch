@@ -26,6 +26,7 @@ import type { Camera, Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BlockoutPrim, Climb, MapData, MaterialTag, PlayerTeam, Vec3 } from '../../sim/core/contracts';
 import { CellBatch, LodInstances, updateBands } from './batch';
+import { runNow } from '../app/stages';
 import { bakeAO, compactGeometry, paint, retarget } from './materials';
 import type { MaterialId, MaterialLibrary, PaintOptions } from './materials';
 import { chamferBox, column, leafClump, stairs, trunk, tube, wedge } from './shapes';
@@ -638,25 +639,43 @@ function backdrop(map: MapData, lib: MaterialLibrary, toSun: Vector3, low: boole
   return { objects: [floor], instances: [trunks, leaves, coreSet] };
 }
 
+/** The map layer, built at once (tests, a quality change). */
 export function buildBlockout(map: MapData, lib: MaterialLibrary): Blockout {
+  return runNow(blockoutSteps(map, lib));
+}
+
+/**
+ * The map layer as a stepped build: it yields between prims, cells and bake chunks, so a deferred job can run it in
+ * slices (runSliced) without freezing the page (D-RENDER-019).
+ */
+export function* blockoutSteps(map: MapData, lib: MaterialLibrary): Generator<unknown, Blockout, void> {
   const root = new Group();
   root.name = 'blockout';
   const toSun = new Vector3(SUN.azimuth.x * Math.cos(SUN.elevationDeg * ART.deg), Math.sin(SUN.elevationDeg * ART.deg), SUN.azimuth.z * Math.cos(SUN.elevationDeg * ART.deg)).normalize();
   const ctx: Ctx = { batch: new CellBatch(CELL.size, { shadowProxies: true }), foliage: map.prims.filter((p) => p.material === 'foliage' && p.shape === 'cylinder'), district: districts(map), toSun, low: lib.quality === 'low', inBuilding: footprints(map) };
-  map.prims.forEach((p) => shadowProxy(ctx, p));
-  map.prims.forEach((p, i) => {
+  for (const p of map.prims) {
+    shadowProxy(ctx, p);
+    yield;
+  }
+  for (let i = 0; i < map.prims.length; i++) {
+    const p = map.prims[i];
+    if (!p) continue;
     if (p.shape === 'box') boxPrim(ctx, p, i);
     else if (p.shape === 'ramp') rampPrim(ctx, p, i);
     else cylinderPrim(ctx, p, i);
-  });
+    yield;
+  }
   lanes(ctx, map);
   updrafts(ctx, map);
+  yield;
   vines(ctx, map.climbs);
   shops(ctx, map);
-  const mapRoot = ctx.batch.build(lib, 'map');
+  yield;
+  const mapRoot = yield* ctx.batch.buildSteps(lib, 'map');
   root.add(mapRoot);
   const shimmer = chimneys(map);
   if (shimmer) root.add(shimmer);
+  yield;
   const back = backdrop(map, lib, toSun, ctx.low);
   root.add(...back.objects, ...back.instances.map((x) => x.root));
   return {

@@ -1879,6 +1879,27 @@ from there (`rigs/ride.ts`, one mesh and one draw call per rider, shown only whi
 **Why:** lowering the model under the line would split it from its hitboxes, muzzle point and camera, which all come
 from the sim position. Moving the rider down would change the sim, and hitboxes are frozen. Drawing the cable higher
 changes nothing the sim sees: the latch reach (cable 0.5–14 m over the feet) is measured to the line.
+### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+**Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
+bird pipeline without touching its shared files.
+- **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
+  into `models/data/world/` (byte-checked by `world-skins.test.ts`). Eyes, bills, talons and feathers come from the
+  anatomy helpers. Nothing is skinned: `world-mesh.ts` merges a skin and its Sculpt parts into one static geometry, and
+  doubles the feather blades back to back so the single-sided solid material draws them from both sides.
+- **Materials:** statues and units use the bird solid material with a state glow. A finish glow above 1 is scaled by a
+  uniform per structure (eyes and cores at 30 % idle and 100 % while targeting, the Roc's flames) or by a per-instance
+  attribute (each creature family's tell while it fights). Architecture uses the material library's opaque material,
+  which the kit takes from the renderer (`createModelKit(…, { library })`). That makes two draw calls per structure.
+- **Instancing:** fledglings, creatures, Nests, Feeders and pickups are instanced per kind, packed (a despawn moves the
+  last instance into its slot, so no hidden instance is drawn or counted). Each picks its level from the camera of the
+  last render: fledglings and creatures change level at 30 m (≤ 700 / 250 and ≤ 1,200 / 400 triangles), so they cost
+  two draw calls per kind rather than the guide's one. Nests and small pickups are culled past 45 m, Feeders past 80 m.
+- **States the view cannot show:** a destroyed structure despawns as it dies, so the kit leaves a ruin where a tracked
+  structure vanished from the view; a new match clears ruins. The view has no summon owner, so a decoy is drawn as the
+  Lyrebird, the only hero that summons one.
+
+**Why:** D-EP-047 and gap-audit-2 gap 10 retire every placeholder shape, and §11.3 caps fledglings and creatures. At
+LOD0 alone, 150 fledglings would exceed the 90k Medium row, which is why they need a far level.
 
 ### D-SYS-006 · 19/11/2026 — The Updraft latch, read exactly (GDD §3.7, D-EP-039)
 **Decision:** `updraftInReach` is the nearer of two tests per segment: the column (feet within 2.5 m of the cable's
@@ -2908,3 +2929,63 @@ The geometry that meets these rules:
 **Why:** the audit's reference frames show 4–8 storey fronts and paved streets, where PERCH had 1–2 storey terraces,
 long plain walls and lawns. The rules turn "closer to the reference" into numbers the next map change can't quietly
 undo.
+
+### D-RENDER-019 · 12/12/2026 — Start-up work runs in slices and workers; programs link before they are drawn
+**Decision:**
+- **Scheduler** (`app/stages.ts`, for the Architect): `deferWork(label, job)` is unchanged (a job may return a promise).
+  `runSliced(steps, budgetMs = SLICE_MS)` runs a generator in slices of about `SLICE_MS` (40 ms), giving the page a
+  task turn (`yieldToPage`, a MessageChannel task) between slices and awaiting any promise the generator yields (a
+  worker's answer, a shader link). `runNow(steps)` runs the same generator at once: tests, a quality change, a later
+  map. Usage: `deferWork('x', () => runSliced(steps()))`.
+- **Textures:** the material library paints its layers in Web Workers (`?worker&inline`, up to 4). It is usable at once
+  with 1-texel placeholder layers and swaps the real layers in at `lib.ready`; it falls back to main-thread slices.
+- **Stepped builds:** the renderer (`createRendererAsync`, the app's `renderer` job), the sky, the anchor structures
+  and the map layer (`blockoutSteps`, `CellBatch.buildSteps`, `bakeAOAllSteps`, `compactSteps`). The synchronous names
+  (`createRenderer`, `buildBlockout`, `build`, `bakeAOAll`, `compactGeometry`) drive the same steps with `runNow`. The
+  first map's job runs the Environment Artist's `buildEnvironmentSteps`, then the stepped dress, in one `runSliced`. A
+  dress that a newer map overtakes gives way.
+- **`relink()`** links every program the next frame needs off the main thread (`compileAsync`,
+  KHR_parallel_shader_compile) and holds draws until they are linked. It runs at the first frame, after a map is
+  dressed and after a quality change. Its keys match the frame's: the scene with the composer's target bound (the
+  RenderPass draws into it, so no tone mapping), the post passes' materials (OutputPass's defines set ahead, a quad
+  without normals), stand-in depth materials for shadow casters (drawn without fog) and a stand-in for the background
+  box. Instance colours exist from the first instance added. Each program's first use (three's synchronous checks and
+  uniform reads) then runs in relink's own task, not in the frame that uploads new textures and buffers.
+**Why:** QA measured a 3.1 s `renderer` block and a 7.3 s `environment` block, with the menu frozen. CPU profiles
+aligned to the long tasks showed four costs: texture painting 1.7 s, structure models 1.1 s, the map layer's AO bake
+and weld 1.3–1.9 s, and 0.5–1.4 s of synchronous shader links in the first frames. The scene's compile had run
+without the composer's target, so the RenderPass programs differed from it; the post, depth and background programs
+were never compiled ahead. Measured on this machine (dev server, second load of a fresh browser, alternating runs):
+- **Old path** (3361b95): two blocks, the renderer 2.4–2.5 s and the environment 4.8–5.0 s. World 8.0–8.3 s after boot,
+  median 8.2.
+- **This work with the old in-thread environment:** world 6.7 and 7.7 s.
+- **Merged with the environment worker** (edb5590): no block in Rendering's code over 100 ms except the map's first
+  frame, 95–119 ms, which uploads the map's vertex buffers (about 85 ms of `bufferData`). World 7.5–12.1 s, median 8.3.
+  The environment job spends about 3.3 s awaiting the worker bake, then 1.9 s on the blockout, which needs the bake's
+  `covered` list.
+**Left, for other owners:**
+- The first structure model takes 300–400 ms (the feather card atlas, `models/feathers.ts`) and an arch or statue
+  110–130 ms (`models/structures.ts`).
+- Pre-menu sim and navigation take 150–200 ms.
+- The world time follows the worker bake. Posting `covered` first would let the blockout overlap the rest of the bake
+  (up to about 1.9 s).
+### D-BAL-007 · 12/12/2026 — WP-A1: the economy and power curve follow the reference's scoreboard (D-DIR-017)
+**Decision:** measured with `npx tsx tools/pacing.ts` (20 seeded normal-bot matches, medians per hero at the D-DIR-017
+marks, start purse included; also gun time-to-kill per archetype pair against feel-reference §6):
+- **Purse 800** (was 600): the cheapest tier-1 item is 800, so every bird can buy one in the 30 s pre-match, as in the
+  reference; tier-1 prices stay. Sim net worth still counts only earned Seeds (levels come from earnings), so the UI
+  keeps adding the purse on the top bar.
+- **Income about ×4:** fledglings 120 / 150 at 0:00 (were 40 / 50), growing 10% a minute to a cap of ×3 at 20:00; passive
+  3 Seeds a second from 1:00 (was 1 from 0:30); hero bounty base 480, streak 240 a kill to 1,440; tower bounties ×3
+  (×4 overshot the curve after 20:00, when towers fall); Thicket
+  creatures, Nest sprigs, Bell Feeders, the Roc and Embers ×4.
+- **Levels:** the same quadratic with base 460 and growth 18 (was 400 and 50), so the reference's net worth lands
+  within two levels of its level at every mark; the cap rises from 30 to 36. AP comes with levels up to 30 only, so
+  the 32-AP total is unchanged (G25).
+- **Growth per level:** max HP ×1.22 (about 7% of base), weapon damage +16% (gun carries +13%; were 3% and 4%: their
+  items already carry them, and at +16% they killed tanks in half the window),
+  Song power +5 (was +1), melee +6 (was +3), so gun time-to-kill falls from lane to late as the reference's does.
+- **Respawn:** min(75, 4.5 + 1.5 × minutes): 33 s at 19:00 and 60 s at 37:00, as the reference shows (gap 15).
+Tests that hard-coded the GDD's economy numbers now read the data, so later tuning moves one file.
+**Why:** D-EP-054 and D-DIR-017. Before this, net worth was about a quarter of the reference's at every mark (2.3k
+against 8k at 10:00), heroes were level 4 at 10:00 against 13, and max HP grew ×1.8 by 30:00 against ×4.8.

@@ -592,7 +592,7 @@ const perchPole: Builder = (c) => {
 
 const nestCrown: Builder = (c) => {
   const { x: sx, y: sy } = c.p.size;
-  nest(c.M(2), 0, 0, 0, sx / 2, sy, c.seed, 1 + Math.floor(hash2(c.seed, 1) * 2), 18);
+  nest(c.M(2), 0, 0, 0, sx / 2, sy, c.seed, 1 + Math.floor(hash2(c.seed, 1) * 2), 18, c.M(1));
 };
 
 /** Wires strung between buildings (§1.1): 2–4 lines sagging 3–5 % of the span; dressing only. */

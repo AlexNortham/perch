@@ -103,7 +103,7 @@ function dovecote(c: Ctx): void {
   });
   rail(c.M(1, bframe(c)), R, top, 8, c.seed);
   pennant(c.M(1, bframe(c)), -R + 0.4, top, 0, 4.6, flockTint(c.cz), c.seed);
-  nest(c.M(2, bframe(c)), R * 0.45, top, -R * 0.45, 0.8, 0.6, c.seed + 9, 2);
+  nest(c.M(2, bframe(c)), R * 0.45, top, -R * 0.45, 0.8, 0.6, c.seed + 9, 2, 14, c.M(1, bframe(c)));
 }
 
 /** An octagonal (or n-sided) deck rail of posts and a dowel top rail, radius r, standing on y. */
@@ -171,7 +171,7 @@ function belfry(c: Ctx): void {
     gs.lathe([[0.1, 0], [0.16, 0.15], [0.06, 0.5], [0.15, 0.62], [0.001, 0.8]], 8);
     gs.box(0, 0.35, 0, 1.0, 0.045, 0.045);
   });
-  nest(c.M(2, f), 1.6, top + 2.2, 1.6, 0.9, 0.6, c.seed + 6, 1);
+  nest(c.M(2, f), 1.6, top + 2.2, 1.6, 0.9, 0.6, c.seed + 6, 1, 14, c.M(1, f));
   // The roof cylinder is wholly inside the drum.
   c.w.map.prims.forEach((q, i) => {
     if (q.shape === 'cylinder' && q.material === 'roof' && Math.hypot(q.centre.x - c.cx, q.centre.z - c.cz) < 0.5) c.w.covered.add(i);

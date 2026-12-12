@@ -38,8 +38,11 @@ export const COMBAT = {
   combatStateS: 4,
   /** INTERFACES §6: assist window. */
   assistWindowS: 12,
-  /** GDD §8.9: respawn = min(maxS, baseS + perMinuteS × minutes), rounded to roundS, × emberMult with the Ember. */
-  respawn: { baseS: 8, perMinuteS: 1.2, maxS: 55, roundS: 0.1, emberMult: 0.5 },
+  /**
+   * GDD §8.9: respawn = min(maxS, baseS + perMinuteS × minutes), rounded to roundS, × emberMult with the Ember. Fitted to
+   * the reference (gap audit 2 #15, D-BAL-007): 33 s at 19:00 and 60 s at 37:00 (seen 41–66 s), 29 s at 16:20 (seen 31).
+   */
+  respawn: { baseS: 4.5, perMinuteS: 1.5, maxS: 75, roundS: 0.1, emberMult: 0.5 },
   /** GDD §7.12 Rekindle: a hero who dies while its flock holds a charge revives where it fell this long after. */
   reviveS: 3,
   /** GDD §9.19: a spun-up gun (WeaponDef.spinUp) loses its spin over this long once it stops firing. */

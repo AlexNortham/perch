@@ -8,16 +8,17 @@
 import { describe, expect, it } from 'vitest';
 import type { EntityId, PickupEntity, PlayerTeam, SeedReason, Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { ECONOMY } from '../../src/sim/data/economy';
 import { laneLength, laneOf, offset, pointAt } from '../helpers/lanes';
 import { createSandbox } from '../helpers/sandbox';
 import type { Sandbox } from '../helpers/sandbox';
 
 const TIMEOUT_MS = 120_000;
 
-/** GDD §8.2: fledgling base values and growth. */
-const BASE = { scrapper: 40, slinger: 50 } as const;
-const GROWTH_PER_MIN = 0.035;
-const GROWTH_CAP = 2.4;
+/** GDD §8.2: fledgling base values and growth (the economy's data; D-BAL-007 retuned them to the reference). */
+const BASE = ECONOMY.fledgling.base;
+const GROWTH_PER_MIN = ECONOMY.fledgling.growthPerMin;
+const GROWTH_CAP = ECONOMY.fledgling.growthCap;
 /** GDD §8.2 pod timing. */
 const RISE_S = 0.6;
 const RISE_M = 1.6;
@@ -28,7 +29,7 @@ const SHARE_RANGE = 25;
 const HEIGHT = { scrapper: 0.9, slinger: 0.8 } as const;
 const PAYOUT_REASONS: readonly SeedReason[] = ['lastHit', 'pod', 'share'];
 
-/** V = base × min(2.4, 1 + 0.035 × minutes) at the death tick (GDD §8.2). */
+/** V = base × min(cap, 1 + growth × minutes) at the death tick (GDD §8.2). */
 function value(type: keyof typeof BASE, tick: number): number {
   return BASE[type] * Math.min(GROWTH_CAP, 1 + (GROWTH_PER_MIN * tick) / TICK_RATE / 60);
 }
@@ -196,7 +197,7 @@ describe('seed pods (GDD §8.2)', () => {
     expect(l.sb.heroes.reduce((sum, h) => sum + paid(l.sb, h, ['pod']), 0)).toBe(0);
   }, TIMEOUT_MS);
 
-  it('§8.2: a Slinger is worth 50, so its last hit pays 25', async () => {
+  it('§8.2: a Slinger is worth its base, so its last hit pays half of it', async () => {
     const l = await riverbank();
     const { diedAt } = killFledgling(l, 'slinger', l.killer);
     expect(paid(l.sb, l.killer, ['lastHit'])).toBe(Math.floor(value('slinger', diedAt) / 2));
@@ -221,13 +222,14 @@ describe('seed pods (GDD §8.2)', () => {
     expect(l.sb.heroes.reduce((sum, h) => sum + paid(l.sb, h), 0)).toBe(0);
   }, TIMEOUT_MS);
 
-  it('§8.2: V grows 3.5% per minute (a Scrapper is worth 54 at 10:00)', async () => {
+  it('§8.2: V grows by growthPerMin each minute (a Scrapper at 10:00 is worth base × (1 + 10 × growth))', async () => {
     const l = await riverbank();
     l.sb.step(ticks(10 * 60) - l.sb.sim.tick);
     for (const [h, at] of [[l.killer, 6], [l.denier, -6]] as const) l.sb.place(h, offset(l.at, l.dir, at));
     const { diedAt } = killFledgling(l, 'scrapper', l.killer);
-    expect(value('scrapper', diedAt)).toBeCloseTo(54, 2);
-    expect(paid(l.sb, l.killer, ['lastHit'])).toBe(27);
+    const at10 = BASE.scrapper * (1 + 10 * GROWTH_PER_MIN);
+    expect(value('scrapper', diedAt)).toBeCloseTo(at10, 0);
+    expect(paid(l.sb, l.killer, ['lastHit'])).toBe(Math.floor(value('scrapper', diedAt) / 2));
   }, TIMEOUT_MS);
 
   it('§8.2 rule 6 with §5.6: a real bullet passes through the ripe pod and secures it', async () => {

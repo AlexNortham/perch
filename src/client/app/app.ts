@@ -9,7 +9,7 @@ import { loadMap } from '../../sim/world/map';
 import { createAudio } from '../audio';
 import { createCamera, rayWorldPoint } from '../camera';
 import { createInput } from '../input';
-import { createRenderer } from '../render';
+import { createRendererAsync } from '../render';
 import { createUi } from '../ui';
 import { createVfx } from '../vfx';
 import type { AppActions, CameraPose, CameraPreset, Frame, HudIntent, Renderer, Screen, Settings, UiAction, Vfx } from './contracts';
@@ -211,10 +211,9 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   document.addEventListener('mouseup', (e) => panelKey('Mouse' + e.button, false, e), true);
   session = await startSession(firstConfig, req.cam, req.t, req.scene === 'replay');
   performance.mark('perch:sim');
-  // ponytail: the whole renderer is one deferred job until Rendering and the Environment Artist queue their own
-  // generation (deferWork); then createRenderer is cheap and moves back here, so the menu gets its 3D backdrop at once.
-  deferWork('renderer', () => {
-    renderer = createRenderer(stage, loadMap(session.curr.map), quality);
+  // The renderer builds in slices between frames (runSliced, D-RENDER-019), so the menu stays live while it loads.
+  deferWork('renderer', async () => {
+    renderer = await createRendererAsync(stage, loadMap(session.curr.map), quality);
     vfx = createVfx(renderer);
     resize();
   });
@@ -280,7 +279,9 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       const drive = replay && hero !== null ? siegeAgent(sim, hero) : null;
       // A long fast-forward yields to the browser every slice, so the page keeps answering clicks while it runs.
       let sliceStart = performance.now();
-      for (let i = 0, n = Math.round(fastForwardS * TICK_RATE); i < n && !sim.isOver; i++) {
+      // `?t=N` is match-clock seconds (0:00 is the start), so the pre-match (negative ticks) is run on top of it.
+      const target = fastForwardS > 0 ? Math.round(fastForwardS * TICK_RATE) - sim.view.tick : 0;
+      for (let i = 0; i < target && !sim.isOver; i++) {
         sim.step(drive && hero !== null ? [{ hero, command: drive() }] : undefined);
         if (performance.now() - sliceStart > FAST_FORWARD_SLICE_MS) {
           await new Promise((resolve) => setTimeout(resolve, 0));

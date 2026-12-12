@@ -307,7 +307,7 @@ describe('the pre-match and the zipline start (GDD §3.7, §6.6, D-ARCH-034 to -
 });
 
 describe('concession', () => {
-  it('ends the match for the other flock only from 15:00', async () => {
+  it('ends the match for the other flock only from 15:00', { timeout: 60_000 }, async () => {
     // The human alone: concession needs no opponent, and a bot's 15 minutes of AI quadrupled the run (it hit 5 s under load).
     const sim = await createSim({ seed: 9, map: 'arena', roster: humanRoster(9, 'owl', { bots: 0 }) });
     const hero = sim.view.localHero as number;

@@ -105,7 +105,7 @@ export interface Damage {
   hash(h: Hasher): void;
 }
 
-/** GDD §8.9: min(55, 8 + 1.2 × minutes) s rounded to 0.1 s, halved while the hero's flock holds the Ember. */
+/** GDD §8.9: min(maxS, baseS + perMinuteS × minutes) s (COMBAT.respawn) rounded to 0.1 s, halved while the hero's flock holds the Ember. */
 export function respawnSeconds(matchSeconds: number, ember: boolean): number {
   const { baseS, perMinuteS, maxS, roundS, emberMult } = COMBAT.respawn;
   const s = Math.round(Math.min(maxS, baseS + (perMinuteS * matchSeconds) / SECONDS_PER_MINUTE) / roundS) * roundS;
