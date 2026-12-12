@@ -4090,3 +4090,8 @@ pre-match and the new economy.
 ### W11 · Docs & Wiki · Release 2 docs · 13/12/2026
 **Done (integrate/w5 3e1bba5):** `PLAYABLE.md` gains "Stage 4 (M3 — Release 2, closer to the reference)": pre-match and launch, pacing (measured medians from WP-A1/A2), map, blue hour and sculpted units, HUD, loading, `?t=`, known limits (Roc and Pinewood 2.5, Dawn 14 / Dusk 6, soak heap growth). Wiki regenerated (53 pages, 271 images, 0 fallbacks): modes (match start), economy (pacing), map (fronts, dressing), controls (screen features), bots, patch notes (two Stage 4 sections with distinct anchors). `tests/wiki` 12 passed.
 **Note:** the HUD top-bar objective strip was removed by WP-D, so the wiki no longer describes it.
+
+### EP · 13/12/2026 · Stage 4 Release 2 (closeness update) pushed to main
+- `main` is fast-forwarded to this commit and pushed to GitHub, which also deploys the Pages site.
+- It carries gap audit 2's wave 1 and wave 2, the loading-freeze fixes and the docs.
+- It passed three green `--release` runs, 20/20 decided release matches with 0 crashes, and a stable 30-minute soak.
