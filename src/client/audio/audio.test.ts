@@ -15,7 +15,7 @@ const fakeContext = () => {
     const n: FakeNode = {
       connect() {}, disconnect() {}, start() {}, stop() {}, setValueAtTime() {},
       gain: { value: 0, setTargetAtTime(v: number) { n.gain.value = v; }, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
-      frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+      frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} },
       Q: { value: 0 }, detune: { value: 0 },
       positionX: { value: 0 }, positionY: { value: 0 }, positionZ: { value: 0 },
     };
