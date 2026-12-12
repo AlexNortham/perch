@@ -175,10 +175,10 @@ export const woodpeckerDef: HeroDef = {
     meleeDamage: 50,
   },
   growth: [
-    { stat: 'maxHealth', op: 'add', value: 35 },
-    { stat: 'weaponDamage', op: 'pct', value: 0.04 },
-    { stat: 'songPower', op: 'add', value: 1 },
-    { stat: 'meleeDamage', op: 'add', value: 3 },
+    { stat: 'maxHealth', op: 'add', value: 43 },
+    { stat: 'weaponDamage', op: 'pct', value: 0.09 },
+    { stat: 'songPower', op: 'add', value: 2 },
+    { stat: 'meleeDamage', op: 'add', value: 6 },
   ],
   weapon: {
     name: 'Drum Drill',

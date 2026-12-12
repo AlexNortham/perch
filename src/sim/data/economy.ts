@@ -1,24 +1,31 @@
 /**
  * Economy tuning (GDD §8). Owner: Economy & Items (Balance & Data from W7).
  * Units: metres, seconds; fractions where 0.5 means 50%.
+ * D-BAL-007 (WP-A1): every Seed source is about four times the GDD's (fledglings ×4.5, passive ×3, the rest ×4), so
+ * a bot match follows the reference's net-worth curve (D-DIR-017). `npx tsx tools/pacing.ts` measures it.
  */
 export const ECONOMY = {
   /** GDD §8.1: Seeds a hero starts with (SimOptions.startSeeds overrides it); 600 per the feel reference (G23). */
   startSeeds: 600,
-  /** GDD §8.4: passive income, Seeds per second per hero from `passiveFromS` (assumed in the GDD). */
-  passivePerSecond: 1,
+  /** GDD §8.4: passive income, Seeds per second per hero from `passiveFromS` (D-BAL-007: ×3 for the reference's curve). */
+  passivePerSecond: 3,
   passiveFromS: 30,
   secondsPerMinute: 60,
-  levels: { max: 30, baseCost: 400, costGrowth: 50, doubleApEvery: 10, ultimate: 6, ultimateSlot: 3 },
+  /**
+   * Level L needs baseCost × (L − 1) + costGrowth × (L − 1) × (L − 2) earned Seeds (D-BAL-007: about levels 3, 13, 19,
+   * 28 and 33 at the reference's 3:00 to 30:00 net worth). AP comes with every level up to `apUntil` (one, two on each
+   * tenth), so the 32-AP total is unchanged; later levels add Molts only.
+   */
+  levels: { max: 36, baseCost: 480, costGrowth: 16, apUntil: 30, doubleApEvery: 10, ultimate: 6, ultimateSlot: 3 },
   bounty: {
-    base: 120, worthFraction: 0.03, freeKills: 2, perStreakKill: 60, streakCap: 360,
+    base: 480, worthFraction: 0.03, freeKills: 2, perStreakKill: 240, streakCap: 1440,
     comebackRate: 2, comebackCap: 0.5, shareRange: 40,
   },
-  objective: { hawk: 300, heron: 600, warden: 250, shrine: 500 },
+  objective: { hawk: 1200, heron: 2400, warden: 1000, shrine: 2000 },
   flexAwards: { hawk: 2, heron: 1, warden: 0, shrine: 1 },
   fledgling: {
     /** GDD §8.2: base value by type; V = base × min(growthCap, 1 + growthPerMin × minutes). */
-    base: { scrapper: 40, slinger: 50 },
+    base: { scrapper: 180, slinger: 225 },
     growthPerMin: 0.035,
     growthCap: 2.4,
     /** Fraction of V paid at once to the last hitter (or split among enemy heroes in range). */
@@ -27,16 +34,16 @@ export const ECONOMY = {
     shareRange: 25,
   },
   /** GDD §7.8: seeds per creature at the base, × (1 + perMinute × minutes), split with allies who hit it in the last windowS. */
-  thicket: { perCreature: { beetle: 45, weasel: 100, rat: 60, toad: 150, badger: 560, cub: 120 } as Readonly<Record<string, number>>, perMinute: 0.015, windowS: 5 },
+  thicket: { perCreature: { beetle: 180, weasel: 400, rat: 240, toad: 600, badger: 2240, cub: 480 } as Readonly<Record<string, number>>, perMinute: 0.015, windowS: 5 },
   /** GDD §7.9: seed sprigs from a broken Nest (twig: a chance of a small one; woven: always a bigger one). */
-  nest: { twig: { chance: 0.6, base: 24, perMinute: 1.8 }, woven: { chance: 1, base: 48, perMinute: 3.6 }, pickupRadius: 1.5, sprigLifeS: 60 },
+  nest: { twig: { chance: 0.6, base: 96, perMinute: 7.2 }, woven: { chance: 1, base: 192, perMinute: 14.4 }, pickupRadius: 1.5, sprigLifeS: 60 },
   /** GDD §7.14: F = base + perMinute × minutes, set at the first hit. */
-  feeder: { base: 300, perMinute: 3, lightShare: 1 / 16, heavyShare: 1 / 8, breakShare: 1 / 2, windowS: 5 },
+  feeder: { base: 1200, perMinute: 12, lightShare: 1 / 16, heavyShare: 1 / 8, breakShare: 1 / 2, windowS: 5 },
   /** GDD §7.11: the Egg hatches into this many golden pods; the courier splits a securer's pod; a denier gets denyFraction. */
   egg: { pods: 6, courierSplit: 0.5, denyFraction: 0.25, ringM: 2.5 },
   /** GDD §7.12: the Roc's kill reward (every hero of the killing flock) and each Ember claim (the claimer). */
-  roc: { base: 300, perMinute: 5 },
-  ember: { base: 200, perMinute: 5 },
+  roc: { base: 1200, perMinute: 20 },
+  ember: { base: 800, perMinute: 20 },
   pod: {
     /** Fraction of V held by the pod; the securer gets all of it. */
     shareOfValue: 0.5,

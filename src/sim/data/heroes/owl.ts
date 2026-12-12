@@ -222,10 +222,10 @@ export const owlDef: HeroDef = {
     meleeDamage: 50,
   },
   growth: [
-    { stat: 'maxHealth', op: 'add', value: 30 },
-    { stat: 'weaponDamage', op: 'pct', value: 0.03 },
-    { stat: 'songPower', op: 'add', value: 1 },
-    { stat: 'meleeDamage', op: 'add', value: 3 },
+    { stat: 'maxHealth', op: 'add', value: 37 },
+    { stat: 'weaponDamage', op: 'pct', value: 0.07 },
+    { stat: 'songPower', op: 'add', value: 2 },
+    { stat: 'meleeDamage', op: 'add', value: 6 },
   ],
   weapon: {
     name: 'Hush Rifle',
