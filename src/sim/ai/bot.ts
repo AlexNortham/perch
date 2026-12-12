@@ -202,6 +202,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   let assist: { button: number; ally: EntityId; until: Tick } | null = null;
   /** Enemy heroes seen at the last decision (positions stay live). */
   let seen: HeroEntity[] = [];
+  /** The last tick's aim and line-of-sight verdicts on the target (debug only). */
+  let aimOk = false;
 
   const hpFrac = (): number => fraction(h);
   const shot = (): number => h.stats.final.weaponDamage * def.weapon.pellets;
@@ -444,6 +446,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     const score = near.length > 0 ? fightScore(foes, friends) : Infinity;
     const hp = hpFrac();
     const was = mode;
+    // Picked before the reset so the current target keeps its switch bonus (FIGHT.switchRatio).
+    const prey = fightTarget(foes);
     target = null;
     claim = null;
     strafe = false;
@@ -468,10 +472,15 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     // Retreat (GDD §11.3): HP under the threshold → the Home Roost until healed; outnumbered or losing → fall back.
     // Committed to an open base, a bot stays in until a lower threshold ("commit everyone to the push").
     const atBase = sg.commit && sg.target !== null && sg.target.structure.lane === null;
-    if ((homeRetreat && hp < RETREAT.healedHp) || hp < (atBase ? RETREAT.committedHp : d.retreatHp)) {
+    // A kill in hand comes first: a target in gun range lower than us is finished before going home.
+    const finishing = prey !== null && reach(prey) <= gunRange && fraction(prey) < hp;
+    if (!finishing && ((homeRetreat && hp < RETREAT.healedHp) || hp < (atBase ? RETREAT.committedHp : d.retreatHp))) {
       homeRetreat = true;
       mode = 'retreat';
       goal = { ...home };
+      // Home by the lane's Updraft when under it; shoots back at a chaser in range on the way.
+      rideOk = true;
+      if (prey && reach(prey) <= gunRange) target = prey.id;
       return;
     }
     homeRetreat = false;
@@ -485,7 +494,6 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       const len = dmath.hypot(dx, dz) || 1;
       const back = s0.structure.body.radius + OBJECTIVE.homeStandM;
       goal = len > back ? { x: s0.pos.x + (dx / len) * back, y: s0.pos.y, z: s0.pos.z + (dz / len) * back } : null;
-      const prey = fightTarget(foes);
       target = prey?.id ?? laneTarget(foes, true)?.id ?? null;
       strafe = d.strafe && prey !== null;
       return;
@@ -495,19 +503,40 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if (outnumbered || (!sg.commit && (score < FIGHT.retreatScore || (was === 'retreat' && near.length > 0 && score < FIGHT.regroupScore)))) {
       mode = 'retreat';
       goal = geom ? lanePoint(Math.max(0, myProgress() - FIGHT.fallBackM)) : { ...home };
-      const e = fightTarget(near);
-      if (e && reach(e) <= gunRange) target = e.id;
+      if (prey && reach(prey) <= gunRange) target = prey.id;
       return;
     }
-    // Fight: an enemy hero within 35 m and the fight score at least 0.9.
-    const prey = fightTarget(foes);
+    // Fight: an enemy hero within FIGHT.engageM and the fight score at least FIGHT.engageScore.
     // Committed to an open enemy base, only an enemy this close stops the walk; others are shot on the way (siegeOn).
     if (prey && score >= FIGHT.engageScore && !(atBase && flat(prey.pos, h.pos) > FIGHT.siegeEngageM)) {
       mode = 'fight';
-      target = prey.id;
       strafe = d.strafe;
-      const gap = flat(prey.pos, h.pos);
-      goal = gap > sweet ? { ...prey.pos } : gap < sweet * FIGHT.tooCloseFraction ? away(prey.pos) : null;
+      // No line to it (a corner, a ledge, another level): shoot another hero in range that has one (a few rays at
+      // most), else close in until there is one.
+      let mark: HeroEntity = prey;
+      let blind = losFor === prey.id && !losOk;
+      if (blind) {
+        let tries = FIGHT.losTries;
+        for (const e of [...foes].sort((a, b) => flat(a.pos, h.pos) - flat(b.pos, h.pos))) {
+          if (tries <= 0) break;
+          if (e === prey || reach(e) > gunRange) continue;
+          tries--;
+          if (clear(e, aimPoint(e, false))) {
+            mark = e;
+            blind = false;
+            break;
+          }
+        }
+      }
+      target = mark.id;
+      const gap = flat(mark.pos, h.pos);
+      // Still no line within range: step out sideways to where there is one (a peek), else walk at it.
+      const peek = blind && gap <= gunRange ? peekAt(mark) : null;
+      if (peek) {
+        goal = peek;
+        return;
+      }
+      goal = gap > sweet || blind ? { ...mark.pos } : gap < sweet * FIGHT.tooCloseFraction ? away(mark.pos) : null;
       return;
     }
     // Chase a lost fight target to where it was last seen (Raptor).
@@ -552,6 +581,15 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     }
     // Objectives: the Egg, runes, Embers and the Roc.
     if (objectives(foes, friends, eggEntity, false)) return;
+    // Join a fight (GDD §11.3): an ally trading with an enemy hero within FIGHT.joinM draws a healthy bot, so lane trades
+    // grow into skirmishes and team fights.
+    const fray = hp >= FIGHT.joinHp ? joinable(foes, friends) : null;
+    if (fray) {
+      mode = 'fight';
+      goal = { ...fray.pos };
+      target = laneTarget(foes, true)?.id ?? null;
+      return;
+    }
     // Shop trips (GDD §11.3 Shop; §11.2 shopping by difficulty).
     const stall = shopTrip(near.length > 0);
     if (stall) {
@@ -591,6 +629,46 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     // On the way in: an enemy hero in gun range, else nothing (no fledglings, pods or Nests to stop for).
     const prey = shootable ? null : fightTarget(foes);
     target = shootable ? t.id : prey && reach(prey) <= gunRange ? prey.id : t.structure.lane === null ? null : (laneTarget(foes, true)?.id ?? null);
+  }
+
+  /**
+   * The nearest seen enemy hero within FIGHT.joinM, outside idle enemy tower reach, that an ally is fighting, or that
+   * stands in this bot's own lane with no more HP (a lane trade).
+   */
+  function joinable(foes: readonly HeroEntity[], friends: readonly HeroEntity[]): HeroEntity | null {
+    let best: HeroEntity | null = null;
+    let bestD: number = FIGHT.joinM;
+    for (const e of foes) {
+      const gap = flat(e.pos, h.pos);
+      if (gap > bestD || towerThreat(e.pos) !== null) continue;
+      const trade = lane === homeLane && !!geom && geom.project(e.pos).off <= LANE.corridorM && hpFrac() >= fraction(e);
+      if (!trade && !friends.some((a) => a.id !== h.id && flat(a.pos, e.pos) <= FIGHT.engageM)) continue;
+      best = e;
+      bestD = gap;
+    }
+    return best;
+  }
+
+  /** A spot FIGHT.peekM to either side (the strafe side first) with a clear shot at e, on ground no lower than a ledge. */
+  function peekAt(e: HeroEntity): Vec3 | null {
+    const p = aimPoint(e, false);
+    const dx = p.x - h.pos.x;
+    const dz = p.z - h.pos.z;
+    const len = dmath.hypot(dx, dz) || 1;
+    for (const s of [strafeDir, -strafeDir]) {
+      const x = h.pos.x - (dz / len) * FIGHT.peekM * s;
+      const z = h.pos.z + (dx / len) * FIGHT.peekM * s;
+      const y = ctx.physics.groundHeight(x, z, h.pos.y + NAV.eyeM);
+      if (y === null || y < h.pos.y - NAV.ledgeDropM) continue;
+      const from = { x, y: y + body.muzzle.up, z };
+      const rx = p.x - from.x;
+      const ry = p.y - from.y;
+      const rz = p.z - from.z;
+      const rl = dmath.hypot(rx, ry, rz);
+      const hit = ctx.physics.raycast(from, { x: rx / rl, y: ry / rl, z: rz / rl }, rl, LAYERS_SOLID, h.id);
+      if (!hit || hit.entity === e.id || hit.distance > rl - TARGET.losSlackM) return { x, y, z };
+    }
+    return null;
   }
 
   /** A point straight away from p, for backing off. */
@@ -884,7 +962,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     const sign = Math.sign(left) || 1;
     const d0 = geom.dir(me.s);
     const along = dmath.atan2(d0.x * sign, d0.z * sign);
-    const wanted = rideOk && (mode === 'lane' || mode === 'push');
+    const wanted = rideOk && (mode === 'lane' || mode === 'push' || mode === 'retreat');
+    // Riding home is the escape: a chaser doesn't stop it.
+    const threat = danger && mode !== 'retreat';
     if (h.motor.updraft !== null) {
       latchFrom = null;
       lookAlong(aim, along, 0, d);
@@ -893,7 +973,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         jumpReleased = true;
         return true;
       }
-      if (Math.abs(left) <= RIDE.offM || danger || !wanted) {
+      if (Math.abs(left) <= RIDE.offM || threat || !wanted) {
         cmd.held |= Button.Jump;
         cmd.pressed |= Button.Jump;
         rideCooldown = now + ticks(RIDE.giveUpS);
@@ -901,7 +981,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       }
       return true;
     }
-    if (!wanted || danger || now < rideCooldown || Math.abs(left) < RIDE.minM || me.off > LANE.corridorM ||
+    if (!wanted || threat || now < rideCooldown || Math.abs(left) < RIDE.minM || me.off > LANE.corridorM ||
       h.stats.conditions.has('eggCarrier')) {
       latchFrom = null;
       return false;
@@ -1170,6 +1250,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       const lateral = Math.abs((t.vel.x * (p.z - h.pos.z) - t.vel.z * (p.x - h.pos.x)) / span);
       const size = (t.kind === 'structure' ? t.structure.body.radius : t.radius) / Math.max(1, dist3(p, h.pos));
       const ready = track(aim, h, body, led, lateral, size, now, d, rng);
+      aimOk = ready;
       if (ready && reach(t) <= gunRange && !h.weapon.reloading && lineOfSight(t, p, now)) cmd.held |= Button.Fire;
       cast(now, foe);
       // Light melee anything right on top of us while reloading.
@@ -1266,9 +1347,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     },
     fired: () => kick(aim),
     mode: () => mode,
-    debug: () => ({ mode, goal, target, claim, step, route: route?.nodes.length ?? null, latchFrom, riding: h.motor.updraft !== null }),
+    debug: () => ({ mode, goal, target, claim, aimOk, losOk, step, route: route?.nodes.length ?? null, latchFrom, riding: h.motor.updraft !== null }),
     hash(hh) {
-      hh.value([mode, goal, target, claim, step, aim.yaw, aim.pitch, aim.errYaw, aim.errPitch, aim.target, aim.fireFrom, next, plan,
+      hh.value([mode, goal, target, claim, step, aim.yaw, aim.pitch, aim.errYaw, aim.errPitch, aim.target, aim.fireFrom, aim.seenYaw, aim.seenPitch, aim.seenAt, next, plan,
         latchFrom, strafeDir, homeRetreat, jumpUntil, meleeUntil, castAt]);
     },
   };

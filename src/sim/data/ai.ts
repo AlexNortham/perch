@@ -72,6 +72,8 @@ export const AIM = {
   errorEveryS: 0.45,
   /** A flick overshoots by this many aim-error deviations, then settles at the tracking rate. */
   flickOvershoot: 1.5,
+  /** Share of the target's angular speed the look follows on its own (smooth pursuit), before the smoothing. */
+  pursuit: 0.9,
   /** Flicks move this many times faster than tracking. */
   flickSpeed: 2.5,
   /** Look pitch climbs this much per shot (the hand riding the gun's kick); tracking pulls it back. */
@@ -119,7 +121,7 @@ export const LANE = {
 /** Targets and fights (GDD §11.3). */
 export const FIGHT = {
   /** Fight state: an enemy hero visible within this … */
-  engageM: 35,
+  engageM: 40,
   /** … and the local fight score (radius below) at least this. */
   scoreRadiusM: 30,
   engageScore: 0.9,
@@ -152,6 +154,13 @@ export const FIGHT = {
   /** Parries a heavy wind-up from this close (the heavy lunge plus melee reach). */
   parryM: 6.5,
   meleeEveryS: 0.7,
+  /** Joins an ally fighting an enemy hero (or trades with its lane opponent) within this distance, with at least joinHp. */
+  joinM: 60,
+  joinHp: 0.7,
+  /** With no line to its target, tries this many other heroes in range (one ray each), nearest first. */
+  losTries: 2,
+  /** … then looks for a clear shot this far to either side and steps there (a peek). */
+  peekM: 3,
   /** Back to fighting after a tactical retreat once the fight score recovers to this. */
   regroupScore: 1.1,
   /** Chases a lost target to its last-seen point for this long. */
