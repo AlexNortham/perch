@@ -282,14 +282,19 @@ export function rocWing(side: 1 | -1, pose: RocWingPose, lod: 0 | 1 | 2): Buffer
 /** A Phoenix Ember (GDD §7.12): a curled flame feather round a glowing core, with sparks. Centred, about 1 m tall. */
 export function emberGeometry(): BufferGeometry {
   const k = new Sculpt();
-  k.mesh(new SphereGeometry(0.2, 12, 8), { paint: 0xffb050, finish: { glow: STATE(1.4), gloss: 1 } });
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    k.card({ at: [Math.sin(a) * 0.08, -0.25, Math.cos(a) * 0.08], dir: [Math.sin(a) * 0.35, 1, Math.cos(a) * 0.35], face: [Math.sin(a), 0, Math.cos(a)], len: 0.7, wid: 0.22, cell: CARD.ragged, root: 0xe08a30, tip: EMBER_HEX, curl: 0.6, sweep: 0.4, segs: 4, finish: { glow: STATE(1.1) } });
+  // A hot core and, rising from it, one tall phoenix plume: a flame feather with a white-hot tip, curling at the top.
+  k.mesh(new SphereGeometry(0.17, 12, 8), { paint: EMBER_HOT, finish: { glow: STATE(1.6), gloss: 1 } });
+  for (const face of [[0, 0, 1], [1, 0, 0]] as const) {
+    k.card({ at: [0, -0.2, 0], dir: [0, 1, 0.05], face, len: 0.95, wid: 0.28, cell: CARD.ragged, root: EMBER_HEX, tip: EMBER_HOT, curl: 0.5, sweep: 0.25, segs: 5, finish: { glow: STATE(1.4) } });
+  }
+  // Smaller flames curling out round its foot, and sparks lifting off.
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    k.card({ at: [Math.sin(a) * 0.1, -0.24, Math.cos(a) * 0.1], dir: [Math.sin(a) * 0.6, 1, Math.cos(a) * 0.6], face: [Math.sin(a), 0, Math.cos(a)], len: 0.42, wid: 0.16, cell: CARD.ragged, root: 0xc85a20, tip: EMBER_HEX, curl: 0.8, sweep: 0.3, segs: 3, finish: { glow: STATE(1.1) } });
   }
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + 0.3;
-    k.mesh(new SphereGeometry(0.035, 5, 3), { at: [Math.sin(a) * 0.32, 0.1 + 0.25 * Math.sin(i * 2.1), Math.cos(a) * 0.32], paint: 0xffc070, finish: { glow: STATE(1.6) } });
+    k.mesh(new SphereGeometry(0.03, 5, 3), { at: [Math.sin(a) * 0.26, 0.25 + 0.3 * Math.abs(Math.sin(i * 2.1)), Math.cos(a) * 0.26], paint: EMBER_HOT, finish: { glow: STATE(1.8) } });
   }
   return new StaticMesh().sculpt(k).build();
 }
