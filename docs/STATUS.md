@@ -4170,7 +4170,16 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - **#4:** `signatures.test.ts` checks that all 96 ids map to distinct recipes, that no two birds share a kit, that
   forms are read from data, and that something at least 1 m (4 m for ultimates) shows within 0.3 s of every cast.
   `abilities.test.ts` checks the spec API, batch 1's completeness and models, and area emits.
-**Verified:** see the `npm run check -- --release` line below.
+**Verified:** `npm run check -- --release` on c567cf8, with the machine at 85–94 % CPU from other agents:
+- typecheck, lint and test (unit) PASS.
+- perf FAIL: bot AI 0.29–0.34 ms against 0.25, physics and objectives over by a little on other runs. The sim is
+  untouched here, and the `integrate/w5` sim fails the same way under this load (bot AI 0.41 ms).
+- Run by hand after perf: sim PASS (seed 1, 3 min, hash ff93f74a488e2228) and skins PASS (30/30).
+- e2e app project: 82 of 83 pass each run, with a different load flake each time (all-heroes `goto` abort, play dash
+  ratio 15.17 against 15.50), and each passes on a rerun. Draw budget, tracers and smoke pass.
+- e2e serial project: result and preview regressions pass; one audio offline render times out (30 s) per run, a
+  different test each time, and the rest of that serial spec then skips. This branch does not touch `e2e/` or
+  `src/client/audio/`.
 **Open:**
 - **For the movement package:** with all of 008e3e1, `src/sim/ai/ai.test.ts` "bots reach all three lanes and trade
   shots … by 1:05" fails (no bot reaches Pinewood). It passes without it, so this branch carries only its contract.
