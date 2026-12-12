@@ -73,6 +73,11 @@ export const MATCH_STYLES = `
 .pu-verdict{margin:0;font-size:84px;letter-spacing:.12em}
 .pu-end{gap:10px;overflow:auto;justify-content:safe center}
 .pu-end>*{flex-shrink:0}
+.pu-endhero{display:flex;align-items:center;gap:8px}
+.pu-endface{position:relative;display:inline-block;width:34px;height:34px;border-radius:50%;overflow:hidden;border:2px solid var(--team);flex:none}
+.pu-enditems{display:flex;flex-wrap:wrap;gap:3px}
+.pu-enditems .ico{display:block;width:24px;height:24px;line-height:0}
+.pu-enditems .ico svg{width:100%;height:100%}
 .pu-endtable{width:min(1300px,92vw);background:${PANEL_BG};text-shadow:none}
 .pu-graph{width:min(600px,80vw);height:100px;background:${PANEL_BG};border-radius:6px}
 `;

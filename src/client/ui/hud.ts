@@ -81,6 +81,8 @@ export function createHud(actions: AppActions): Hud {
   const deadSecs = el('', 'b', dead);
   const recapBox = el('pu-recap', 'div', dead);
   const recapHint = el('hint', 'small', dead);
+  const overBanner = el('pu-over', 'div', root);
+  const setOver = text(overBanner);
   const countdown = el('pu-countdown', 'div', root);
   const countNum = el('', 'b', countdown);
   el('', 'small', countdown, 'Spend your Seeds in the shop: press B');
@@ -377,6 +379,10 @@ export function createHud(actions: AppActions): Hud {
     },
     update({ curr, dt }) {
       clock += dt;
+      // Victory or Defeat over the live scene while the match holds before the scoreboard.
+      const mineTeam = curr.heroes.find((x) => x.id === curr.localHero)?.team;
+      setOver(curr.winner === null || !mineTeam ? '' : curr.winner === mineTeam ? 'VICTORY' : 'DEFEAT');
+      overBanner.dataset['result'] = curr.winner === null || !mineTeam ? '' : curr.winner === mineTeam ? 'win' : 'loss';
       const h = curr.heroes.find((x) => x.id === curr.localHero);
       const ent = h && curr.entities.find((x) => x.id === h.id);
       if (!h || !ent) {

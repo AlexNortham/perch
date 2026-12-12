@@ -49,6 +49,8 @@ const READY_FRAMES = 3;
 /** The page behind the first screen until the renderer's canvas covers it: the sky's horizon haze. */
 const LOADING_SKY = 'linear-gradient(#8fb3c9, #d9c7a1)';
 const MS_PER_SECOND = 1000;
+/** How long a Victory or Defeat holds over the live scene before the scoreboard. */
+const END_HOLD_S = 4;
 /** Wall-clock time per frame the replay spends stepping the sim (about 20 frames a second while it fast-forwards). */
 const REPLAY_FRAME_MS = 45;
 /** The longest the sim fast-forward runs before it lets the page breathe. */
@@ -92,6 +94,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   const camera = createCamera(settings);
   const step = createFixedStep();
   let screen: Screen = 'menu';
+  let overAt: number | null = null;
   let session: Session;
   let shotsFired = 0;
   let lastMelee: EventOf<'melee'> | null = null;
@@ -387,7 +390,11 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       ui.onEvents(events, s.curr);
       audio.onEvents(events, s.curr);
     }
-    if (screen === 'match' && s.sim.isOver) show('end');
+    // The verdict holds over the live scene for END_HOLD_S before the scoreboard (gap audit 3 #5).
+    if (screen === 'match' && s.sim.isOver) {
+      overAt ??= performance.now();
+      if (performance.now() - overAt >= END_HOLD_S * MS_PER_SECOND) show('end');
+    } else overAt = null;
     const f: Frame = { prev: s.prev, curr: s.curr, alpha: running && !s.drive ? step.alpha : 1, dt };
     pose = camera.update(f, s.heroId, input.look, s.cam);
     if (s.cam === 'player' && screen === 'match') {

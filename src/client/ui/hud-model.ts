@@ -230,3 +230,6 @@ export function recapRows(hits: readonly RecapHit[], tick: number): RecapRow[] {
     .sort((a, b) => b.amount - a.amount)
     .slice(0, RECAP_ROWS);
 }
+
+/** Structure and Roc deaths earn a feed line; Nests are neutral clutter and never do (gap audit 3 #7). */
+export const objectiveFeedDeath = (victimKind: string, victimType: string): boolean => (victimKind === 'structure' && victimType !== 'nest') || victimType === 'roc';

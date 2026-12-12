@@ -4,7 +4,7 @@ import type { EntityView, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { BUILDS } from '../../sim/data/builds';
 import { ITEMS } from '../../sim/data/items';
-import { clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { objectiveFeedDeath, clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
@@ -201,5 +201,14 @@ describe('pre-match countdown and death recap (gap audit 2 #12)', () => {
       { label: 'Owl: Hush', amount: 150 },
       { label: 'Dusk Hawk', amount: 40 },
     ]);
+  });
+});
+
+describe('kill feed (gap audit 3 #7)', () => {
+  it('a Nest breaking is not a feed line, a Hawk or the Roc is', () => {
+    expect(objectiveFeedDeath('structure', 'nest')).toBe(false);
+    expect(objectiveFeedDeath('structure', 'hawk')).toBe(true);
+    expect(objectiveFeedDeath('unit', 'roc')).toBe(true);
+    expect(objectiveFeedDeath('unit', 'beetle')).toBe(false);
   });
 });

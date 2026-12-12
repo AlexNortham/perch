@@ -64,6 +64,9 @@ test('Play from the menu, Concede from the pause menu at 15:00, and the Defeat s
   await expect(state(page).then((s) => s.screen), 'one click only arms it').resolves.toBe('pause');
   await page.getByRole('button', { name: 'Confirm concede' }).click();
 
+  // The verdict holds over the live scene before the scoreboard (gap audit 3 #5).
+  await expect(page.locator('.pu-over'), 'DEFEAT over the scene').toHaveText('DEFEAT');
+  expect(await page.locator('.pu-end').count(), 'the scoreboard waits').toBe(0);
   const screen = page.locator('.pu-end');
   await expect(screen.getByRole('heading', { name: 'Defeat' })).toBeVisible();
   await expect(screen.getByText('Dusk Flock wins')).toBeVisible();
@@ -71,6 +74,8 @@ test('Play from the menu, Concede from the pause menu at 15:00, and the Defeat s
   const row = screen.locator('tr', { hasText: 'Albatross (Dawn)' });
   await expect(row).toBeVisible();
   await expect(row.locator('td').nth(1), 'K/D/A').toHaveText(/^\d+\/\d+\/\d+$/);
+  await expect(screen.getByRole('columnheader', { name: 'Net worth' }), 'a net-worth column').toBeVisible();
+  await expect(screen.locator('.pu-enditems .ico svg').first(), 'owned items show as icons').toBeVisible();
   await expect(screen.getByRole('img', { name: 'Flock net worth over time' })).toBeVisible();
   expect(await state(page)).toMatchObject({ screen: 'end', over: true, winner: 'dusk' });
   await shot(page, 'result-defeat');
