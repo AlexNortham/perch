@@ -3,6 +3,7 @@ import type { EntityView, SimView } from '../../sim/core/contracts';
 import { ECONOMY } from '../../sim/data/economy';
 import { shownTeamWorth, shownWorth } from './hud-model';
 import { CAMP_TIER_STYLE } from './constants';
+import { LEGEND, pickupGlyph, shopGlyph } from './mapglyphs';
 import { campUp, mapMarks, timerFraction } from './minimap';
 
 const structure = (id: number, type: string): EntityView => ({ id, kind: 'structure', type, structure: { type } }) as unknown as EntityView;
@@ -41,5 +42,26 @@ describe('Thicket camp marks (user request)', () => {
     expect(campUp(undefined, 100)).toBe(true);
     expect(campUp(100, 100)).toBe(true);
     expect(campUp(101, 100)).toBe(false);
+  });
+});
+
+describe('map glyphs and legend', () => {
+  it('each pickup kind has its own glyph, sprigs and crumbs have none, and shops map to roost, stall and den', () => {
+    const kinds = ['berry', 'rune', 'keepsake', 'egg', 'ember'] as const;
+    const ids = kinds.map((k) => pickupGlyph(k));
+    expect(new Set(ids).size).toBe(kinds.length);
+    expect(ids.every((g) => g !== null && !g.startsWith('camp'))).toBe(true);
+    expect(pickupGlyph('sprig')).toBeNull();
+    expect(pickupGlyph('crumb')).toBeNull();
+    expect(pickupGlyph('pod')).toBeNull();
+    expect(shopGlyph({ kind: 'roost' })).toBe('roost');
+    expect(shopGlyph({ kind: 'stall' })).toBe('stall');
+    expect(shopGlyph({ kind: 'stall', neutral: true })).toBe('den');
+  });
+
+  it('the legend names every glyph once', () => {
+    const ids = LEGEND.map((l) => l.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const g of ['berry', 'rune', 'keepsake', 'roost', 'stall', 'den', 'station', 'camp1', 'camp2', 'camp3'] as const) expect(ids).toContain(g);
   });
 });

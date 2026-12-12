@@ -59,6 +59,8 @@ export const MAP_STYLE = {
   block: '#151a22',
   camp: 2.4,
   campWaitAlpha: 0.35,
+  glyph: 3.2,
+  roost: 1.6,
   campRing: 1.5,
   diamond: 1.2,
   campOutline: 0.6,
