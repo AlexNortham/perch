@@ -12,7 +12,7 @@ const TICKS_PER_S = 60;
 
 test('Play: pre-match in the Roost, then the lane\'s Updraft from 0:00 with no input, alive in its own half at 1:00', async ({ page }) => {
   await open(page, '/');
-  await pickHero(page, 'Play', 'Kingfisher');
+  await pickHero(page, 'Play', 'Shrike');
   const before = await page.evaluate(() => window.__perch!.state);
   expect(before.seconds, 'the clock starts below 0:00').toBeLessThan(0);
   await expect(page.getByRole('status', { name: 'Your lane' })).toContainText(/You're on (Hedgerow|Riverbank|Pinewood)/);

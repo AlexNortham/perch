@@ -3639,5 +3639,13 @@ countdown for WP-D is −seconds.
 - `e2e/lane-start.spec.ts`: Play → pre-match → riding at 0:00 → alive in its own half at 1:00.
 **Open, for WP-A1:** the cheapest item costs 800 and the purse is 600, so in a real match nobody can buy before 0:00.
 "Bots own an item at 0:00" needs `ECONOMY.startSeeds` ≥ 800.
-**Verified:** RELEASE_CHECK.
+**Verified:**
+- `npm run check -- --release` on af990ad, with the machine heavily loaded: typecheck and lint PASS. test: 1,506 of
+  1,508 passed. The two failures were timeouts, concession at 60 s and the cassowary skin at 5 s, and both pass alone.
+- The check stops at the first failure, so sim was run by hand: 3 min, 12 bots, no crash.
+- **e2e is blocked by integrate/w5, not by WP-B.** The hero-select cards from WP-D's merge overlap at 1280×720.
+  Clicking Kingfisher is intercepted by the Peacock card, and clicking Shrike by the Penguin card, so `lane-start`
+  times out in `pickHero`. Every spec that picks a bird (match, play, scoreboard-bar) will do the same. This goes to
+  WP-D.
+- The sim tests above cover the behaviour.
 **Interface requests:** none. **Blocked:** nothing.
