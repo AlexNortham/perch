@@ -273,6 +273,10 @@ export const FLEDGLING = {
   deadSink: 0.1,
   phasePerId: 1.7,
   moveSpeed: 0.5,
+  /** Riding out on an Updraft (D-SYS-018): no waddle, a slow pendulum swing under the strap and a forward tilt. */
+  rideSwing: 0.12,
+  rideSwingRate: 2.4,
+  rideTilt: 0.15,
   body: 0xf2d98a,
   bill: 0xe8872a,
   foot: 0xd9722a,

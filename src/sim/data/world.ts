@@ -3,7 +3,7 @@
  * neutral objectives (GDD §§7.8–7.15). Owner: Objectives (Balance & Data from W7). Units: metres, seconds; fractions
  * where 0.015 means 1.5%.
  */
-import type { StatId, StatOp, StatusDef, StructureType, ThicketFamily } from '../core/contracts';
+import type { LaneId, StatId, StatOp, StatusDef, StructureType, ThicketFamily } from '../core/contracts';
 import { HEAL_REDUCTION } from './combat';
 
 const DEG = Math.PI / 180;
@@ -444,10 +444,15 @@ export const UPDRAFT_CLAIM = {
   underM: 6,
   /** Each flock always owns this much of the cable from its own end; the other flock can't claim it (the reference's uncapturable nodes by each base). */
   baseHoldM: 12,
+  /**
+   * Fledglings ride their lane's cable this fast (m/s): the reference's lane zipline speeds, 18 on the middle lane and 21
+   * on the outer ones, the same for troopers as for heroes (docs/reference/zipline-reference.md).
+   */
+  rideSpeed: { riverbank: 18, hedgerow: 21, pinewood: 21 } as Readonly<Record<LaneId, number>>,
   /** Fledglings ride from the gate to this far short of their flock's front, landing behind the fledglings holding it … */
   dropShortM: 6,
   /** … and walk instead when that leaves a ride shorter than this. */
   minRideM: 12,
-  /** A riding fledgling's feet hang this far over the ride line, just under the drawn cable (D-ART-015 draws it 2.3 m up). */
-  hangAboveM: 1.2,
+  /** A riding fledgling's feet hang this far over the ride line, a strap's length under the drawn cable (D-ART-015 draws it 2.3 m up). */
+  hangAboveM: 0.6,
 } as const;

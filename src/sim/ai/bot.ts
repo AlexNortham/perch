@@ -395,7 +395,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     let ownFront = -Infinity;
     let enemyFront = Infinity;
     for (const u of ctx.store.list('unit')) {
-      if (u.unit.lane !== lane || !alive(u)) continue;
+      // Fledglings still riding out on the cable (D-SYS-018) aren't a wave's front on the ground yet.
+      if (u.unit.lane !== lane || !alive(u) || u.unit.updraft != null) continue;
       const f = geom.forward(team, geom.project(u.pos).s);
       if (f < LANE.gateM || f > geom.length - LANE.gateM) continue;
       if (u.team === team) ownFront = Math.max(ownFront, f);

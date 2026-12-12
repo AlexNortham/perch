@@ -5,13 +5,12 @@
  * for their flock, unless the other flock's are under it too, or it lies in the other flock's base hold.
  *
  * Fledglings also ride: a new fledgling boards its lane's cable at the gate and rides its flock's stretches to just
- * short of the front, then drops and marches on. Damage, a stun or a root drops it early, as a shot-down trooper does
+ * short of the front at the reference's zipline speed, then drops and marches on. Damage, a stun or a root drops it early, as a shot-down trooper does
  * in the reference. Heroes' riding is in physics (controller.ts).
  */
 import { PLAYER_TEAMS } from '../core/contracts';
 import type { LaneId, PlayerTeam, SimContext, UnitEntity, Vec3 } from '../core/contracts';
 import { TICK_SECONDS } from '../data/core';
-import { UPDRAFT } from '../data/movement';
 import { UPDRAFT_CLAIM } from '../data/world';
 import { arcLengthAt, makeLine, ownedTo, pointOnLine, projectFlat, segmentCount } from '../core/updrafts';
 import type { Line } from '../core/updrafts';
@@ -23,6 +22,8 @@ export interface UnitRide {
   s: number;
   readonly dir: 1 | -1;
   readonly hp: number;
+  /** m/s (UPDRAFT_CLAIM.rideSpeed for its lane). */
+  readonly speed: number;
   /** Metres to the right of the cable (its file in the column). */
   readonly side: number;
 }
@@ -137,7 +138,7 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
       const dir = out[i]?.[e.team] ?? 1;
       const s = arcLengthAt(line, e.pos);
       if (dir * (dropAt(owners, line, s, dir, e.team) - s) < UPDRAFT_CLAIM.minRideM) return null;
-      const r: UnitRide = { line: i, s, dir, hp: e.health.hp, side };
+      const r: UnitRide = { line: i, s, dir, hp: e.health.hp, speed: UPDRAFT_CLAIM.rideSpeed[map.updrafts[i]?.lane ?? 'riverbank'], side };
       e.unit.updraft = i;
       place(e, r, line);
       return r;
@@ -155,7 +156,7 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
         e.vel.z = 0;
         return false;
       }
-      r.s += r.dir * Math.min(UPDRAFT.rideSpeed * TICK_SECONDS, left);
+      r.s += r.dir * Math.min(r.speed * TICK_SECONDS, left);
       place(e, r, line);
       return true;
     },
@@ -175,9 +176,9 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
     e.pos.x = P.x - fz * r.side;
     e.pos.y = P.y + UPDRAFT_CLAIM.hangAboveM;
     e.pos.z = P.z + fx * r.side;
-    e.vel.x = fx * UPDRAFT.rideSpeed;
+    e.vel.x = fx * r.speed;
     e.vel.y = 0;
-    e.vel.z = fz * UPDRAFT.rideSpeed;
+    e.vel.z = fz * r.speed;
     if (Math.abs(fx) + Math.abs(fz) > 0) e.yaw = dmath.atan2(fx, fz);
   }
 }

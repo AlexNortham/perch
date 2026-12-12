@@ -580,7 +580,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       camera.updateMatrixWorld();
       const seconds = frame.prev.seconds + (frame.curr.seconds - frame.prev.seconds) * frame.alpha;
       blockout?.update(camera, seconds);
-      owners?.update(frame.curr.objectives);
+      owners?.update(frame);
       lib.tick(seconds);
       fitShadow(pose);
       // The first frame's models exist only now (entities.sync): link their programs before anything is drawn.
