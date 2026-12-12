@@ -184,7 +184,9 @@ describe('axes, buttons and mouse', () => {
     expect(input.look.yaw).toBeCloseTo((-6 * Math.PI) / 180, 9);
     move(0, -100);
     expect(input.look.pitch).toBeCloseTo((6 * Math.PI) / 180, 9);
-    for (let i = 0; i < 10; i++) move(0, -1e6);
+    move(0, -900);
+    move(0, -900);
+    move(0, -900); // the first of these falls in the post-lock settle window and is dropped
     expect(input.look.pitch).toBeCloseTo((80 * Math.PI) / 180, 9);
     const inv = rig({ ...DEFAULT_SETTINGS, invertY: true, sensitivity: 2 });
     inv.move(0, -100);
@@ -212,12 +214,20 @@ describe('axes, buttons and mouse', () => {
       expect(input.look.yaw).toBeCloseTo(before, 9);
     });
 
-    it('never turns the view more than the per-event cap in one event, however big the delta', () => {
+    it('drops a lone huge event in mid-play, but not a sustained fast flick of 600 to 900 counts a frame', () => {
       const { input, move } = rig();
       for (let i = 0; i < LOCK_EVENTS; i++) move(0, 0);
+      for (let i = 0; i < 10; i++) move(3, 0);
       const before = input.look.yaw;
       move(-5000, 0);
-      expect(Math.abs(input.look.yaw - before)).toBeLessThanOrEqual(400 * 0.06 * DEG + 1e-9);
+      expect(input.look.yaw).toBe(before);
+      const flick = [600, 900, 800]; // 126 degrees, short of the yaw wrap
+      let sum = 0;
+      for (const c of flick) {
+        move(c, 0);
+        sum += c;
+      }
+      expect(input.look.yaw).toBeCloseTo(before - sum * 0.06 * DEG, 6);
     });
 
     it('a normal hand movement is untouched at any time', () => {
