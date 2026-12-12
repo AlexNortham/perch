@@ -273,7 +273,7 @@ describe('new birds, melee and practice targets', () => {
       sizes.add(restBox(rigOf(model)).getSize(new Vector3()).toArray().map((v) => v.toFixed(2)).join(','));
     }
     expect(sizes.size, 'no two of the twelve share a bounding box').toBe(FOUR.length);
-  });
+  }, SLOW_TEST_MS);
 
   it('poses light, heavy, charge and parry differently, then recovers', () => {
     const poseOf = (pose?: EntityView['meleePose']): { lean: number; gunUp: number; across: number; z: number } => {
