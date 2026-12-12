@@ -4191,7 +4191,10 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
 - **On screen** (`out/shots/muzzle-shrike.png`, `-albatross.png`, player camera): Shrike's gun now reads beside the
   bird. Albatross's short gun is still mostly behind the wing; that is gun mesh and grip work for the Technical
   Artist.
-**Verified:** RELEASE_CHECK.
+**Verified:**
+- `npm run check -- --release`: typecheck, lint, test (1,608), perf, skins and sim PASS.
+- e2e: 85 passed, 1 failed. The failure was `scoreboard-bar` "dead bird", which timed out at 180 s with about 35
+  node processes on the machine; it passes alone (4.2 min).
 ### W10 · Balance & Data · side balance check · 12/12/2026
 **Question (EP):** is the release matches' Dawn 14, Dusk 6 split real?
 **Answer: no.** On 21137d1, 100 fresh seeds (21–120) with normal bots and `npm run sim`, 3 wide (130 min):
