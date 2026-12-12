@@ -575,12 +575,13 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
 
   /**
    * Push on a siege target (GDD §11.3 Sieging, §7.6 Brood Ward). A lane tower or an unwarded base structure: from its
-   * stand, shooting it (a Warded one only while no enemy hero is in sight). A Warded base structure: escort the wave in
-   * behind its front, clearing the defenders' fledglings, until one of ours is within the Ward's 30 m.
+   * stand, shooting it. A Warded base structure with enemy heroes in sight: escort the wave in behind its front,
+   * clearing the defenders' fledglings (§11.3: no hitting Warded structures while enemy heroes are visible); with none
+   * in sight, go to the stand and shoot it through the Ward (D-AI-014).
    */
   function siegeOn(t: StructureEntity, foes: readonly HeroEntity[]): void {
     rideOk = true;
-    if (t.structure.lane === null && warded(t)) {
+    if (t.structure.lane === null && warded(t) && foes.length > 0) {
       goal = laneStand();
       target = laneTarget(foes, true)?.id ?? null;
       return;
