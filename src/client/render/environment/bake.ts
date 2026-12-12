@@ -62,7 +62,11 @@ const XYZ = 3;
 const MIN_EXTENT = 0.01;
 
 export function bake(map: MapData): Baked {
-  const world = generate(map);
+  return packWorld(generate(map));
+}
+
+/** A generated world's buckets as packed typed arrays (the slower half of a bake, after `covered` is known). */
+export function packWorld(world: World): Baked {
   const triangles: [number, number, number] = [0, 0, 0];
   const passes = PASSES.map((pass) => {
     const entries: BakedEntry[] = [];
