@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadMap } from '../../../sim/world/map';
 import type { MapData } from '../../../sim/core/contracts';
 import { generate } from './index';
-import { BAND_REACH } from './constants';
+import { BAND_REACH, CAMP_CLEAR } from './constants';
 import type { World } from './world';
 import { HEROES } from '../../../sim/heroes/registry';
 import { aimRay, pivotHeight } from '../../../sim/core/aim';
@@ -141,5 +141,53 @@ describe("camera clearance (the player's first sight)", () => {
       }
     }
     expect(rays).toBeGreaterThan(0);
+  }, 300_000);
+});
+
+describe('Thicket camps (their creatures read from above and from the side)', () => {
+  it('keeps every camp yard clear of the layer over and around its creatures', () => {
+    const solids = main.prims.filter((pr) => pr.solid && !pr.blocks);
+    const free = (p: Vector3): boolean => !solids.some((pr) => inPrim(pr, p, 0.1));
+    const hit = new Vector3();
+    for (const t of main.thickets) {
+      const { x, y, z } = t.pos;
+      // The layer's triangles near the camp, less the skins on collision (walls, floors, ceilings of indoor camps).
+      const area = new Box3(new Vector3(x - 8, y - 1, z - 8), new Vector3(x + 8, y + CAMP_CLEAR.height + 2, z + 8));
+      const tris: [Vector3, Vector3, Vector3][] = [];
+      for (const b of world.buckets.values()) {
+        const g = b.mesher.build();
+        if (!g?.boundingBox?.intersectsBox(area) || !g.index) continue;
+        const pos = g.getAttribute('position');
+        for (let i = 0; i < g.index.count; i += 3) {
+          const v = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(pos, g.index!.getX(i + k))) as [Vector3, Vector3, Vector3];
+          const mid = v[0].clone().add(v[1]).add(v[2]).divideScalar(3);
+          if (area.containsPoint(mid) && !solids.some((pr) => inPrim(pr, mid, 0.35))) tris.push(v);
+        }
+      }
+      // From above: straight up from where the creatures stand (over a toad's back; ground clutter lower is fine) to
+      // the sky or the ceiling. From the side: out across the yard from the anchor on its open side (away from the
+      // den), at a creature's height, to the yard's edge.
+      const front = Math.atan2(Math.sin(t.yaw), Math.cos(t.yaw));
+      const spots = [new Vector3(x, y, z), ...[0, 1, 2, 3, 4, 5].map((k) => new Vector3(x + Math.sin(k * 1.05) * 1.8, y, z + Math.cos(k * 1.05) * 1.8))];
+      const rays: { o: Vector3; d: Vector3; len: number; what: string }[] = [];
+      for (const s of spots) {
+        const o = s.clone().setY(y + 0.5);
+        let up = 0.25;
+        while (up < CAMP_CLEAR.height && free(o.clone().setY(o.y + up))) up += 0.25;
+        rays.push({ o, d: new Vector3(0, 1, 0), len: up, what: 'above' });
+      }
+      for (const a of [0, -0.8, 0.8, -1.57, 1.57]) {
+        const d = new Vector3(Math.sin(front + a), 0, Math.cos(front + a));
+        const o = new Vector3(x, y + 0.6, z);
+        let len = 0.25;
+        while (len < CAMP_CLEAR.yard && free(o.clone().addScaledVector(d, len))) len += 0.25;
+        rays.push({ o, d, len, what: `side ${a}` });
+      }
+      const blocked = rays.filter(({ o, d, len }) => tris.some(([a, b, c]) => {
+        const at = new Ray(o, d).intersectTriangle(a, b, c, false, hit);
+        return at !== null && at.distanceTo(o) <= len;
+      })).map((r) => `${r.what} from ${r.o.x.toFixed(1)},${r.o.z.toFixed(1)}`);
+      expect(blocked, `${t.family ?? `tier ${t.tier}`} camp at ${x},${z}`).toEqual([]);
+    }
   }, 300_000);
 });

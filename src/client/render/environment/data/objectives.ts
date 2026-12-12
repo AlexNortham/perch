@@ -13,6 +13,7 @@ import type { Mesher } from '../mesher';
 import { RIDE } from '../../rigs/ride';
 import { hash2 } from '../world';
 import type { Pass, World } from '../world';
+import { CAMP_CLEAR } from '../constants';
 import type { Band } from '../constants';
 import { barrel, lantern, lanternPost } from './buildings';
 import { clump } from './nature';
@@ -172,7 +173,9 @@ function camp(w: World, p: Vec3, yaw: number, family: string, seed: number): voi
   }
   g.poly(ring, new Vector3(0, 1, 0));
   const back = new Vector3(Math.sin(yaw + Math.PI), 0, Math.cos(yaw + Math.PI));
-  const den = new Vector3(p.x, p.y, p.z).addScaledVector(back, 4.2);
+  // The den stands back from the yard: a sett mound's near edge stays 2.6 m from the anchor (the creatures roam 1.8 m).
+  const denR = family === 'badgers' ? 2.4 : family === 'weasels' ? 1.7 : 0;
+  const den = new Vector3(p.x, p.y, p.z).addScaledVector(back, Math.max(4.2, 2.6 + denR));
   const gd = m(w, 2, den, 'cast');
   switch (family) {
     case 'beetles': {
@@ -186,7 +189,7 @@ function camp(w: World, p: Vec3, yaw: number, family: string, seed: number): voi
     case 'weasels':
     case 'badgers': {
       // A sett mound of earth and stones with dark entrance holes.
-      const r = family === 'badgers' ? 2.4 : 1.7;
+      const r = denR;
       gd.paint({ mat: 'earth' }, seed).within(placed(den.x, den.y, den.z, 0), () => gd.lathe([[r, -0.05], [r * 0.8, r * 0.3], [r * 0.45, r * 0.5], [0.001, r * 0.55]], 12));
       gd.paint({ mat: 'timberDark', shade: 0.12 }, seed);
       for (let k = 0; k < 2; k++) {
@@ -220,7 +223,7 @@ function camp(w: World, p: Vec3, yaw: number, family: string, seed: number): voi
   const gc = m(w, 1, den, 'cutout');
   for (let k = 0; k < 6; k++) {
     const a = yaw + Math.PI + (k - 2.5) * 0.45;
-    clump(gc, p.x + Math.sin(a) * (5.5 + hash2(seed, k) * 1.5), p.y + 0.7, p.z + Math.cos(a) * (5.5 + hash2(seed, k) * 1.5), 1.0 + hash2(seed, k + 1) * 0.5, seed + k, 0x5a7a4e);
+    clump(gc, p.x + Math.sin(a) * (CAMP_CLEAR.radius + 2.2 + hash2(seed, k) * 1.5), p.y + 0.7, p.z + Math.cos(a) * (CAMP_CLEAR.radius + 2.2 + hash2(seed, k) * 1.5), 1.0 + hash2(seed, k + 1) * 0.5, seed + k, 0x5a7a4e);
   }
   const gr = m(w, 1, p);
   for (let k = 0; k < 9; k++) {

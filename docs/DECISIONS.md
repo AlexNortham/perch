@@ -3059,6 +3059,19 @@ its wave count from `WAVES`, because the 30 s pre-match had cut it to five.
 
 After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–0.32), and the fledgling world test
 +0.148 and +0.133 against 0.5 (it was +0.44).
+### D-DIR-018 · 13/12/2026 — Fight intensity targets; tracers must read
+**Decision:** for D-EP-054, gap audit 3 adds two targets from the reference's own scoreboard and frames.
+- **Fights:** a median of 1.2–1.6 hero kills a minute and at least 600 hero damage a hero a minute over 20 seeded
+  normal-bot matches, with D-DIR-017's pacing still met. The reference's 33-minute match had about 47 kills and about
+  25k player damage a hero; PERCH bots make 0.83 kills a minute and 331 damage.
+- **Tracers:** a gun's shot reads as a bright streak with a round head, 3–6 px near, 3–6 m long, on screen for
+  0.1–0.15 s, with a muzzle flash and a recoil kick. This replaces the "2–4 px core" of D-DIR-014 and the style guide's
+  §10.7 projectile line, which made shots too faint to see in Release 2.
+**Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
+play is how often birds fight and kill, and how shooting feels.
+
+### D-AUDIO-006 · 12/12/2026 — Movement sound set
+**Decision:** `data/movement.ts` gives each technique its own cue (jump, airJump, wallJump, dash, dashJump, airDash, downDash, slide start, slideHop, mantle, mantleGlide, climb grip and release). Landing weight comes from the hero's downward speed on the previous frame (events carry none), 0 to 1 between 4 and 20 m/s. The wind of speed is a band-passed noise bed on the local hero's speed, from 10 to 32 m/s. Unknown actions (airDash, slideHop) are wired already and play when the Movement engineer emits them.
 
 ### D-PHYS-003 · 13/12/2026 — One movement event per technique, with direction and speed (W11, for VFX and Audio)
 **Decision:** physics names each movement technique in its own `MovementAction` and puts the hero's horizontal `dir`
@@ -3128,3 +3141,61 @@ decides corner or edge instead.
 **Why:** with the gun stopped during a ground dash, bots lost 0.68 s of fire per dash, and the first Pinewood trade
 slipped from 56 s to 75 s (the G22 test). The reference's own advice is to instant-air-dash in fights, to keep
 shooting. Measured after the change: first trades at 50, 56 and 56 s in the three lanes.
+### D-ARCH-038 · 12/12/2026 — Play has the neutral objectives (hotfix)
+**Decision:** `matchConfig` (Play, and through it the zipline-start matches) sets `neutrals: true`, so Thicket camps,
+Nests, Feeders, Berries, runes, the Egg and the Roc spawn in Play. `onFoot` (`?scene=lane`, the replay, `?zipline=0`)
+sets `neutrals: false`, because those suites measure walks, shops and sieges from the base. `__perch.state.creatures`
+counts the neutral units in the view, by type, for e2e.
+**Why:** the user saw no jungle camps in the release. The cause was not the pre-match clock, the vision eye grid or
+the creature models: with neutrals on, every objective appears at its first time and renders without errors.
+`matchConfig` had carried `neutrals: false` since W3.5, from before the Stage 4 objectives existed. Headless matches
+(the CLI, release matches, the Build Lab) default neutrals to on, so every sim measure had them while Play never did.
+Two tests now cover it: a Play config steps through every objective's first time, pre-match included
+(`app.test.ts`), and `e2e/camps.spec.ts` checks beetles in the view at 2:40 with no page errors.
+
+### D-RENDER-021 · 12/12/2026 — The soak's heap climb was cached structure damage stages (and an unbounded ground cache)
+**Decision:**
+- A structure's damage-stage arch is freed once no rig shows it. `StructureRig` counts the rigs showing each stage per
+  build; at zero, the stage leaves the build's cache and the `ModelLoader`, and its geometry is disposed. A stage
+  needed again is rebuilt in slices while the rig keeps its old one. Statues, rings and ruins stay cached.
+- The sim's unit ground cache is a fixed direct-mapped table (2^15 slots of up to 6 surfaces), not a `Map` of every
+  0.25 m cell any unit crossed. A column is a pure function of the statics, so the sim hash is unchanged.
+- `tools/soak.ts` gates second-half heap growth at 0.2 MB/min (was 2), as a least-squares slope over every
+  second-half sample.
+These are fixes in the Technical Artist's and the Character Controller's code (D-EP-018).
+**Why:**
+- Two heap snapshots 12 minutes apart: +9.7 MB of ArrayBuffer data, all of it `BufferGeometry` under
+  `ModelLoader.done`. The new keys were the Hawks' arch pieces for damage stages 1 and 2 (about 1 MB at LOD0).
+- The sampling heap profiler also found the ground cache: about 1.4 MB of `Float64Array` in 17 minutes.
+- Soak, 30 minutes, least squares: 0.67 MB/min with the ground fix alone, 0.17 MB/min with both. The last 9 minutes
+  sit at 238–239 MB, and the run ends at 241 MB against 249 before.
+
+### D-RENDER-022 · 12/12/2026 — "Render distance too low" is the sim's vision, not the renderer
+**Decision:** no render change.
+- Heroes keep their last level of detail without a far end, and fledglings have no cull distance.
+- The far plane is at least 300 m at player height.
+- At 160 m the 3v3 still draws (red outlines, teal x-ray) at 1.84× its background.
+- `render/distance.test.ts` holds those limits.
+**Why:** in a 12-bot match (seed 1, 3:00–13:00), enemies visible by distance from the nearest allied hero:
+- Enemy heroes: 89 % within 20 m, 71 % at 20–40 m, 28 % at 40–60 m, 15–19 % at 60–100 m, about 0 % beyond 100 m
+  (farthest 108 m).
+- Enemy fledglings: 96 %, 83 %, 38 %, 17–21 %, then 9–19 %.
+
+That is VISION (hero 40 m, fledgling 20 m, structure 30 m, with line of sight). The reference shows enemies and
+troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the EP to route.
+
+### D-RENDER-023 · 12/12/2026 — World health bars: one instanced screen-space layer, fog-of-war filtered
+**Decision:** `render/bars.ts` draws health bars over other entities after the scene, before the ride overlay.
+- **Fledglings, both flocks:** compact (34 × 4 px at 1080 lines) in the flock colour; they fade out at 40–55 m.
+- **Thicket creatures:** 42 × 5 px, neutral colour.
+- **The Roc:** 140 × 9 px, to 120 m. Its HUD boss bar was already there.
+- **Every other hero:** 76 × 7 px in the flock colour, with a pale shield segment after the health, a level badge
+  and the bird's name in the friend-or-foe colour; to 100 m.
+- **When they show:** always, for what the local flock sees (the same fog of war as the models), never the local bird
+  (the HUD has it). Nothing is drawn behind the camera or off screen. Identity rims and outlines are unchanged.
+- **Cost:** every quad samples one canvas atlas (a white cell, digits, the 24 names), so the whole layer is one
+  instanced draw call, and none when no bar shows.
+- **Dev:** `?renderReveal` shows every entity and its bar whatever the fog of war, for captures.
+**Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
+compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
+at any distance; they fade out instead of shrinking.

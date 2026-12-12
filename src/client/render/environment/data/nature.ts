@@ -8,6 +8,7 @@
 import { Vector3 } from 'three';
 import type { BlockoutPrim, CylinderPrim, Vec3 } from '../../../../sim/core/contracts';
 import type { PropAnchor } from '../../../../sim/core/contracts';
+import { CAMP_CLEAR } from '../constants';
 import type { Band } from '../constants';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
@@ -475,9 +476,16 @@ function bramble(w: World, p: PropAnchor, seed: number, berries = true): void {
   const g0 = m(w, 0, p.pos.x, p.pos.z, 'opaque', p.pos.y);
   const mounds = Math.max(2, Math.round((sx * sz) / 6));
   for (let k = 0; k < mounds; k++) {
-    const cx = p.pos.x + (hash2(seed, k) - 0.5) * sx * 0.75;
-    const cz = p.pos.z + (hash2(seed, k + 50) - 0.5) * sz * 0.75;
+    let cx = p.pos.x + (hash2(seed, k) - 0.5) * sx * 0.75;
+    let cz = p.pos.z + (hash2(seed, k + 50) - 0.5) * sz * 0.75;
     const r = Math.min(sx, sz) * (0.25 + hash2(seed, k + 100) * 0.15);
+    // A Thicket camp's yard stays clear (its creatures are knee-high): a mound in it moves out to the yard's rim.
+    const camp = w.map.thickets.find((t) => Math.hypot(cx - t.pos.x, cz - t.pos.z) < CAMP_CLEAR.radius + r);
+    if (camp) {
+      const a = Math.atan2(cz - camp.pos.z, cx - camp.pos.x) || hash2(seed, k + 150) * Math.PI * 2;
+      cx = camp.pos.x + Math.cos(a) * (CAMP_CLEAR.radius + r + 0.3);
+      cz = camp.pos.z + Math.sin(a) * (CAMP_CLEAR.radius + r + 0.3);
+    }
     g.paint(TWIG, seed + k);
     for (let j = 0; j < 7; j++) {
       const a = hash2(seed, k * 10 + j) * Math.PI * 2;
@@ -533,7 +541,7 @@ function mossPatch(w: World, p: PropAnchor, seed: number): void {
   }
 }
 
-function mushrooms(g: Mesher, x: number, y: number, z: number, spread: number, seed: number): void {
+export function mushrooms(g: Mesher, x: number, y: number, z: number, spread: number, seed: number): void {
   for (let k = 0; k < 4; k++) {
     const px = x + (hash2(seed, k) - 0.5) * spread;
     const pz = z + (hash2(seed, k + 4) - 0.5) * spread;
@@ -663,7 +671,9 @@ function groundCover(w: World): void {
       if (buildings.some((b) => inVolume(b.footprint, { x: px, y: b.footprint.centre.y, z: pz }, 0.4))) continue;
       const probe = { x: px, y: 0.3, z: pz };
       if ((cellsOf.get(`${Math.floor(px / GRID)},${Math.floor(pz / GRID)}`) ?? []).some((q) => inPrim(q, probe, 0.25))) continue;
-      const pathD = Math.min(Infinity, ...zones.flatMap((j) => j.paths.map((pp) => distToPath(pp, px, pz))));
+      // A Thicket camp's yard is kept like a path: litter only, nothing that stands up round its creatures.
+      const yard = w.map.thickets.some((t) => Math.hypot(t.pos.x - px, t.pos.z - pz) < CAMP_CLEAR.radius);
+      const pathD = yard ? 0 : Math.min(Infinity, ...zones.flatMap((j) => j.paths.map((pp) => distToPath(pp, px, pz))));
       const r = hash2(k, 3);
       const g0 = m(w, 0, px, pz, 'cutout');
       if (jungle) {
@@ -774,7 +784,7 @@ function tuft(g: Mesher, x: number, y: number, z: number, h: number, seed: numbe
   }
 }
 
-function fern(g: Mesher, x: number, y: number, z: number, h: number, seed: number): void {
+export function fern(g: Mesher, x: number, y: number, z: number, h: number, seed: number): void {
   for (let k = 0; k < 5; k++) {
     const a = (k / 5) * Math.PI * 2 + hash2(seed, k) * 0.5;
     const out = new Vector3(Math.cos(a), 0, Math.sin(a));

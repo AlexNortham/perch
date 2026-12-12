@@ -1,6 +1,8 @@
 /** Pure view-to-display logic for the scoreboard bar and the contextual HUD pieces (unit tested). No DOM here. */
 import { ViewFlag } from '../../sim/core/contracts';
-import type { ItemDef, PlayerTeam, RecommendedBuild, SimView } from '../../sim/core/contracts';
+import type { HeroId, ItemDef, PlayerTeam, RecommendedBuild, SimView, StatId } from '../../sim/core/contracts';
+import { STAT_DEFAULTS } from '../../sim/core/contracts/stats';
+import { HEROES } from '../../sim/heroes/registry';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { ECONOMY } from '../../sim/data/economy';
@@ -230,3 +232,51 @@ export function recapRows(hits: readonly RecapHit[], tick: number): RecapRow[] {
     .sort((a, b) => b.amount - a.amount)
     .slice(0, RECAP_ROWS);
 }
+
+/** Structure and Roc deaths earn a feed line; Nests are neutral clutter and never do (gap audit 3 #7). */
+export const objectiveFeedDeath = (victimKind: string, victimType: string): boolean => (victimKind === 'structure' && victimType !== 'nest') || victimType === 'roc';
+
+export interface StatRow {
+  readonly id: StatId;
+  readonly label: string;
+  readonly base: number;
+  readonly value: number;
+  /** Shown as a percentage (a share, not a quantity). */
+  readonly percent: boolean;
+}
+
+const SHEET: readonly { id: StatId; label: string; percent: boolean }[] = [
+  { id: 'maxHealth', label: 'Health', percent: false },
+  { id: 'weaponDamage', label: 'Gun damage', percent: false },
+  { id: 'magazine', label: 'Magazine', percent: false },
+  { id: 'moveSpeed', label: 'Move speed', percent: false },
+  { id: 'songPower', label: 'Song power', percent: false },
+  { id: 'cooldownReduction', label: 'Cooldown reduction', percent: true },
+  { id: 'talonResist', label: 'Talon resist', percent: true },
+  { id: 'songResist', label: 'Song resist', percent: true },
+];
+
+/**
+ * The shop's stat sheet: the bird's level 1 base with the owned items' passive modifiers applied
+ * ((base + adds) x (1 + pct) x muls). It ignores level growth, conditions and stacking: an at-a-glance guide.
+ */
+export function statSheet(hero: HeroId, owned: readonly ItemDef[]): StatRow[] {
+  const baseStats = HEROES[hero].def.stats;
+  return SHEET.map((row) => {
+    const base = baseStats[row.id] ?? STAT_DEFAULTS[row.id];
+    let add = 0;
+    let pct = 0;
+    let mul = 1;
+    for (const d of owned)
+      for (const m of d.passive.stats ?? []) {
+        if (m.stat !== row.id) continue;
+        if (m.op === 'add') add += m.value;
+        else if (m.op === 'pct') pct += m.value;
+        else if (m.op === 'mul') mul *= m.value;
+      }
+    return { id: row.id, label: row.label, base, value: (base + add) * (1 + pct) * mul, percent: row.percent };
+  });
+}
+
+/** The first queued item that can be bought now (queue order), else null. */
+export const nextQueued = (queue: readonly string[], canBuy: (id: string) => boolean): string | null => queue.find((id) => canBuy(id)) ?? null;

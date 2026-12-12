@@ -46,6 +46,11 @@ const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const HALF = 0.5;
 /** Tolerance on the walkable-normal test. */
 const NORMAL_EPS = 1e-3;
+/** Unit ground table: an empty slot, a column with too many surfaces to keep, and Fibonacci hashing (2^32 / φ). */
+const EMPTY_SLOT = -1;
+const UNCACHED = 255;
+const FIB_HASH = 0x9e3779b1;
+const INT_BITS = 32;
 const WALKABLE_NY = dmath.cos(GROUND.maxSlope) - NORMAL_EPS;
 /** Room checks lift the capsule this far so resting on the floor isn't an overlap. */
 const FIT_LIFT = CONTROLLER.skin * 2;
@@ -168,7 +173,7 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
     if (!staticDirty) return;
     statics.step();
     staticDirty = false;
-    groundCache.clear();
+    slotKey.fill(EMPTY_SLOT);
   };
 
   const syncBodies = (): void => {
@@ -189,21 +194,24 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
   };
 
   // ---- Cheap ground for units: every surface top in a cell's column, cached until the statics change. ----
+  // A fixed direct-mapped table, not a Map: the Map kept every cell any unit had crossed, so it grew all match (the
+  // 30-minute soak's heap climb). A column is a pure function of the statics, so a slot taken by another cell only
+  // costs a re-cast; the sim stays deterministic. A column with more than unitGroundTops surfaces is cast every time.
   const cell = CONTROLLER.unitGroundCell;
   const cellsX = Math.ceil((map.bounds.max.x - map.bounds.min.x) / cell) + 1;
   const cellsZ = Math.ceil((map.bounds.max.z - map.bounds.min.z) / cell) + 1;
-  const groundCache = new Map<number, Float64Array>();
+  const SLOTS = 1 << CONTROLLER.unitGroundSlotBits;
+  const TOPS = CONTROLLER.unitGroundTops;
+  const slotKey = new Int32Array(SLOTS).fill(EMPTY_SLOT);
+  const slotCount = new Uint8Array(SLOTS);
+  const slotTops = new Float64Array(SLOTS * TOPS);
   const columnRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   const columnTop = map.bounds.max.y + COLUMN_PAD;
   const columnLength = columnTop - map.killY + COLUMN_PAD;
   const tops: number[] = [];
 
-  const column = (x: number, z: number): Float64Array => {
-    const ix = Math.min(cellsX - 1, Math.max(0, Math.floor((x - map.bounds.min.x) / cell)));
-    const iz = Math.min(cellsZ - 1, Math.max(0, Math.floor((z - map.bounds.min.z) / cell)));
-    const key = ix * cellsZ + iz;
-    let col = groundCache.get(key);
-    if (col) return col;
+  /** Cast the column of cell (ix, iz) into `tops`, highest first. */
+  const cast = (ix: number, iz: number): void => {
     columnRay.origin.x = map.bounds.min.x + (ix + HALF) * cell;
     columnRay.origin.y = columnTop;
     columnRay.origin.z = map.bounds.min.z + (iz + HALF) * cell;
@@ -219,14 +227,29 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
       undefined,
       MOVE_GROUPS,
     );
-    col = Float64Array.from(tops).sort().reverse();
-    groundCache.set(key, col);
-    return col;
+    tops.sort((a, b) => b - a);
   };
 
   /** Highest cached surface at or below `fromY`, or null. */
   const unitGround = (x: number, z: number, fromY: number): number | null => {
-    for (const y of column(x, z)) if (y <= fromY) return y;
+    const ix = Math.min(cellsX - 1, Math.max(0, Math.floor((x - map.bounds.min.x) / cell)));
+    const iz = Math.min(cellsZ - 1, Math.max(0, Math.floor((z - map.bounds.min.z) / cell)));
+    const key = ix * cellsZ + iz;
+    // Fibonacci hashing spreads neighbouring cells across the table.
+    const slot = Math.imul(key, FIB_HASH) >>> (INT_BITS - CONTROLLER.unitGroundSlotBits);
+    if (slotKey[slot] !== key || slotCount[slot] === UNCACHED) {
+      cast(ix, iz);
+      slotKey[slot] = key;
+      slotCount[slot] = tops.length > TOPS ? UNCACHED : tops.length;
+      for (let i = 0; i < Math.min(tops.length, TOPS); i++) slotTops[slot * TOPS + i] = tops[i] ?? 0;
+      for (const y of tops) if (y <= fromY) return y;
+      return null;
+    }
+    const n = slotCount[slot] ?? 0;
+    for (let i = 0; i < n; i++) {
+      const y = slotTops[slot * TOPS + i] ?? 0;
+      if (y <= fromY) return y;
+    }
     return null;
   };
 

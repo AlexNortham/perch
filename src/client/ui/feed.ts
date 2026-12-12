@@ -8,7 +8,7 @@ import { HEROES } from '../../sim/heroes/registry';
 import type { Frame } from '../app/contracts';
 import { FEED_LINES, FEED_OBJECTIVE_S, FEED_S, PING_LABEL, TEAM_CSS } from './constants';
 import { el } from './dom';
-import { entityName } from './hud-model';
+import { entityName, objectiveFeedDeath } from './hud-model';
 import { portraitFace } from './portraits';
 import type { Callout } from './streaks';
 
@@ -86,7 +86,7 @@ export function createFeed(): Feed {
                 'kill',
                 FEED_S,
               );
-            } else if (e.victimKind === 'structure' || e.victimType === 'roc') {
+            } else if (objectiveFeedDeath(e.victimKind, e.victimType)) {
               add([killerMark, `${killerName} → ${entityName({ kind: e.victimKind, team: e.victimTeam, type: e.victimType })}`], 'obj', FEED_OBJECTIVE_S);
             }
             break;

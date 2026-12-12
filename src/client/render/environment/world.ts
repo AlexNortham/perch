@@ -7,7 +7,7 @@ import type { Matrix4 } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
 import type { MapDressing } from '../../../sim/core/contracts';
 import { CAMERA } from '../../../sim/data/core';
-import { CAMERA_CLEAR, CELL } from './constants';
+import { CAMERA_CLEAR, CAMP_CLEAR, CELL } from './constants';
 import type { Band } from './constants';
 import { Mesher, groundOcclusion } from './mesher';
 
@@ -47,7 +47,8 @@ export class World {
   /**
    * Camera space kept clear of visual-only dressing: a vertical cylinder round every spawn (every respawn point) and
    * every shop, as wide as the longest boom plus the shoulder and a margin, from the floor to above the highest
-   * camera. Cards and leaf clumps never grow into it.
+   * camera; and every Thicket camp's yard (CAMP_CLEAR), so its creatures read from any side. Cards and leaf clumps
+   * never grow into it.
    */
   readonly keepOut: { readonly x: number; readonly z: number; readonly r: number; readonly y0: number; readonly y1: number }[];
 
@@ -56,6 +57,7 @@ export class World {
     this.keepOut = [
       ...map.spawns.map((s) => ({ x: s.pos.x, z: s.pos.z, r: reach, y0: s.pos.y - 1, y1: s.pos.y + CAMERA_CLEAR.height })),
       ...map.shops.map((s) => ({ x: s.pos.x, z: s.pos.z, r: s.radius + reach, y0: s.pos.y - 1, y1: s.pos.y + CAMERA_CLEAR.height })),
+      ...map.thickets.map((t) => ({ x: t.pos.x, z: t.pos.z, r: CAMP_CLEAR.radius, y0: t.pos.y - 1, y1: t.pos.y + CAMP_CLEAR.height })),
     ];
   }
 

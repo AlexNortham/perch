@@ -3,14 +3,17 @@
 import { envelope, hiss, later, notes, seq, tone, type Voice } from '../synth';
 
 // ---- Combat and movement (§13.2) ----
-export const hit: Voice = seq((c, o, t) => tone(c, o, t, { f: 120, dur: 0.06, g: 0.5 }), (c, o, t) => hiss(c, o, t, { f: 1500, dur: 0.02, g: 0.3 }));
+export const hit: Voice = seq((c, o, t) => tone(c, o, t, { f: 120, f2: 60, dur: 0.09, g: 0.55 }), (c, o, t) => tone(c, o, t, { f: 70, dur: 0.12, g: 0.35 }), (c, o, t) => hiss(c, o, t, { f: 1500, dur: 0.03, g: 0.3 }));
 export const beakTick: Voice = seq(hit, (c, o, t) => tone(c, o, t, { f: 2800, dur: 0.04, g: 0.45 }));
 export const weakPointHit: Voice = seq(beakTick, (c, o, t) => tone(c, o, t, { f: 1900, f2: 1200, dur: 0.12, type: 'triangle', g: 0.3 }));
-export const killConfirm: Voice = notes([880, 1318], 0.08, { dur: 0.12, g: 0.4 });
+export const killConfirm: Voice = seq(
+  (c, o, t) => tone(c, o, t, { f: 90, f2: 45, dur: 0.25, g: 0.5 }),
+  (c, o, t) => hiss(c, o, t, { f: 600, f2: 3000, dur: 0.18, g: 0.2 }),
+  later(0.04, notes([660, 880, 1318], 0.07, { dur: 0.16, g: 0.35, type: 'triangle' })));
 export const hitTaken: Voice = seq((c, o, t) => tone(c, o, t, { f: 80, f2: 50, dur: 0.12, g: 0.55 }), (c, o, t) => hiss(c, o, t, { f: 900, dur: 0.15, g: 0.2, type: 'lowpass' }));
 export const shieldHit: Voice = (c, o, t) => [3000, 3040].forEach((f) => tone(c, o, t, { f, dur: 0.08, g: 0.2 }));
 export const swish = (heavy: boolean): Voice => (c, o, t) => hiss(c, o, t, { f: 500, f2: 3000, dur: heavy ? 0.28 : 0.15, g: 0.35, q: 1.5 });
-export const crack: Voice = (c, o, t) => hiss(c, o, t, { f: 1200, dur: 0.05, g: 0.5, type: 'highpass' });
+export const crack: Voice = seq((c, o, t) => hiss(c, o, t, { f: 1200, dur: 0.06, g: 0.5, type: 'highpass' }), (c, o, t) => tone(c, o, t, { f: 100, f2: 45, dur: 0.15, g: 0.55 }));
 export const clink: Voice = (c, o, t) => { // FM bell
   const m = c.createOscillator(), mg = c.createGain();
   m.frequency.value = 1400; mg.gain.value = 900;

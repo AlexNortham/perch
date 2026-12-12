@@ -452,3 +452,30 @@ export const GHOST_OPACITY = 0.35;
 export const LOCAL_FADE_M = 1;
 /** Height of the local hero's head above its feet for the fade distance. */
 export const LOCAL_HEAD_M = 1.6;
+
+/**
+ * World health bars (bars.ts): sizes in px at 1080 lines (scaled with the window), lift above the feet in metres (or
+ * per metre of radius for creatures), and the distance band over which each fades out.
+ */
+export const BARS = {
+  unit: { w: 34, h: 4, lift: 1.65, fadeFrom: 40, fadeTo: 55 },
+  creature: { w: 42, h: 5, lift: 0, perRadius: 2.4, fadeFrom: 40, fadeTo: 55 },
+  roc: { w: 140, h: 9, lift: 0, perRadius: 1.6, fadeFrom: 90, fadeTo: 120 },
+  hero: { w: 76, h: 7, lift: 2.55, fadeFrom: 70, fadeTo: 100 },
+  /** The dark backing shows this many px round the bar, at this opacity; the empty part of the bar is this dark. */
+  border: 1,
+  backing: 0.72,
+  empty: 0.16,
+  /** Shield after the health, pale. */
+  shield: 0xe8f2ff,
+  /** Hero labels: level badge and name heights in px, the gap above the bar. */
+  badge: 13,
+  name: 13,
+  gap: 3,
+  /** Off-screen margin (NDC) beyond which a bar is not drawn. */
+  margin: 1.1,
+  capacity: 2048,
+  /** The atlas: size, its white cell, glyph cells and the font size they are drawn at. */
+  atlas: { width: 1024, height: 256, white: 4, cellW: 20, cellH: 32, font: 24, pad: 6, outline: 4 },
+  lines: 1080,
+} as const;

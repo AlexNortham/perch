@@ -27,7 +27,7 @@ export interface EntityLayer {
    * Create, pose and retire models for this frame. Returns whether any structure entity exists. `eye` (the camera
    * position) drives the local hero's fade when the camera is within LOCAL_FADE_M of it.
    */
-  sync(frame: Frame, eye?: Vec3): boolean;
+  sync(frame: Frame, eye?: Vec3, reveal?: boolean): boolean;
 }
 
 const ORIGINAL = 'perchOriginalMaterials';
@@ -66,13 +66,13 @@ export function createEntityLayer(parent: Object3D, kit: ModelKit): EntityLayer 
   const seen = new Set<EntityId>();
   const identities = new WeakMap<Object3D, Identity | null>();
   return {
-    sync(frame, eye) {
+    sync(frame, eye, reveal = false) {
       seen.clear();
       const localId = frame.curr.localHero;
       const local = frame.curr.heroes.find((h) => h.id === localId)?.team ?? 'dawn';
       let structures = false;
       for (const e of frame.curr.entities) {
-        if (drawnByVfx(e) || !visible(e, local)) continue;
+        if (drawnByVfx(e) || (!reveal && !visible(e, local))) continue;
         seen.add(e.id);
         if (e.kind === 'structure') structures = true;
         const key = `${e.kind}:${e.type}:${e.team}`;

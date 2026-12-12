@@ -52,3 +52,8 @@ export const PROUD = { skin: 0.03, max: 0.25 } as const;
  * (boom plus shoulder plus `margin` wide, `height` tall), and fades within `fade` of the camera-to-hero line at runtime.
  */
 export const CAMERA_CLEAR = { margin: 2.5, height: 9, fade: { near: 1.0, far: 1.4, dither: 0.25 } } as const;
+/**
+ * A Thicket camp: its creatures stand within THICKET.spreadM (1.8 m) of the anchor, so nothing of the layer stands over
+ * `yard` (that plus a badger's body); leaves, canopy and brambles keep out to `radius`, up to `height`.
+ */
+export const CAMP_CLEAR = { yard: 2.8, radius: 4.5, height: 10 } as const;

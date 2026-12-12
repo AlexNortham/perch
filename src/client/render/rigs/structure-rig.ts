@@ -5,7 +5,8 @@
  *   library's opaque material) and the statue (its own glow material: one program shared by every structure), plus a
  *   Shrine's turning rings. Two draw calls per structure.
  * - States: idle (eyes and core at 30 % glow), targeting (100 %, eased), the Patron's transition (shaking, flickering)
- *   and phase two (the darker variant with glowing seams, eyes at full glow pulsing at 1 Hz, the heart-feather).
+ *   and phase two (the second form: wings raised and spread, darker with glowing seams, eyes at full glow pulsing at
+ *   1 Hz, the heart-feather, and the arena lit by a pool and a column of light in the flock's glow colour).
  *   Damage below 66 % and 33 % HP swaps in cracked and broken architecture (chips, torn banners).
  * - Destroyed: the sim despawns a structure as it dies, so the kit calls `ruin()` and keeps what it returns: rubble that
  *   stays for the match, the statue toppling to the ground, dust for 10 s and the glow dying over 2 s.
@@ -14,8 +15,8 @@
  * Everything is read from EntityView: hp, structure.phase, transitionUntil, broodWard, target, weakPoint.
  */
 import {
-  BufferGeometry, Color, DoubleSide, Euler, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, LOD, Matrix4,
-  Mesh, MeshBasicMaterial, Quaternion, ShaderMaterial, SphereGeometry, Vector3,
+  AdditiveBlending, BufferGeometry, Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedBufferAttribute,
+  InstancedMesh, LOD, Matrix4, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, ShaderMaterial, SphereGeometry, Vector3,
 } from 'three';
 import type { Material } from 'three';
 import type { EntityView, SimView } from '../../../sim/core/contracts';
@@ -25,6 +26,19 @@ import type { Damage, Lod, StructureBuild } from '../models/structures';
 import { glowMaterial, makeNow, placeholderGeometry } from '../models/world-mesh';
 import type { PieceMake } from '../models/world-mesh';
 import type { GlowMaterial } from '../models/world-mesh';
+
+/** Drops a built piece from wherever the rig's pieces come from (the kit's ModelLoader), so it can be freed. */
+export type PieceForget = (key: string) => void;
+const forgetNothing: PieceForget = () => undefined;
+
+/**
+ * How many rigs show each damage stage's arch, per build. A stage's arch (about 1 MB at LOD0) is freed once no rig
+ * shows it: kept for the whole match, every stage every structure passed through piled up (the 30-minute soak's
+ * 0.65 MB/min heap climb). A stage needed again is rebuilt in slices while the rig keeps showing its old one.
+ */
+const archUsers = new WeakMap<StructureBuild, Map<number, number>>();
+const archKey = (lod: number, damage: number): number => lod * DAMAGE_STAGES + damage;
+const DAMAGE_STAGES = 4;
 
 /** Glow levels (style guide §9.2) and how fast they ease (per second). */
 export const STRUCTURE_GLOW = { idle: 0.3, target: 1, ease: 4, dying: 2, heartRate: 1, ringSpin: 0.12, dust: 10, shatter: 0.8 } as const;
@@ -88,6 +102,71 @@ void main() {
   gl_FragColor = vec4(col, a);
 }
 `;
+
+const ARENA_VERTEX = /* glsl */ `
+varying vec2 vUv;
+varying vec3 vNormalV;
+varying vec3 vViewPos;
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vViewPos = mv.xyz;
+  vNormalV = normalize(normalMatrix * normal);
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+// The pool: bright at the centre, gone at the rim. The column: a sleeve of light, brightest at its edges and its foot,
+// with slow streaks climbing it.
+const ARENA_FRAGMENT = /* glsl */ `
+uniform vec3 uColour;
+uniform float uLevel;
+uniform float uTime;
+uniform float uColumn;
+uniform float uStreaks;
+varying vec2 vUv;
+varying vec3 vNormalV;
+varying vec3 vViewPos;
+void main() {
+  float a;
+  if (uColumn > 0.5) {
+    float facing = abs(dot(normalize(vNormalV), normalize(-vViewPos)));
+    float rim = pow(1.0 - facing, 1.5);
+    float streak = 0.7 + 0.3 * sin(vUv.x * 6.2832 * uStreaks + vUv.y * 4.0 - uTime * 1.2);
+    a = (0.2 + 0.8 * rim) * pow(1.0 - vUv.y, 1.4) * streak;
+  } else {
+    a = pow(max(0.0, 1.0 - length(vUv - 0.5) * 2.0), 1.6);
+  }
+  gl_FragColor = vec4(uColour * a * uLevel, 1.0);
+}
+`;
+
+/** The Patron's phase-two arena light: a pool on the dais top and a column of light around the statue. */
+interface ArenaPart { readonly level: { value: number }; readonly time: { value: number }; readonly peak: number }
+function arenaLight(arena: NonNullable<StructureBuild['arena']>): { group: Group; parts: ArenaPart[] } {
+  const group = new Group();
+  group.name = 'patronArena';
+  const parts: ArenaPart[] = [];
+  const make = (column: boolean, peak: number): ShaderMaterial => {
+    const level = { value: 0 };
+    const time = { value: 0 };
+    parts.push({ level, time, peak });
+    return new ShaderMaterial({
+      uniforms: { uColour: { value: new Color(arena.colour) }, uLevel: level, uTime: time, uColumn: { value: column ? 1 : 0 }, uStreaks: { value: S.arenaStreaks } },
+      vertexShader: ARENA_VERTEX, fragmentShader: ARENA_FRAGMENT, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+    });
+  };
+  const pool = new Mesh(new PlaneGeometry(arena.radius * 2, arena.radius * 2).rotateX(-Math.PI / 2), make(false, S.arenaPool));
+  pool.position.set(0, arena.floor + 0.03, 0);
+  const h = S.arenaColumnHeight;
+  const column = new Mesh(new CylinderGeometry(S.arenaColumnRadius, S.arenaColumnRadius * 1.15, h, 32, 1, true).translate(0, h / 2, 0), make(true, S.arenaColumn));
+  column.position.set(arena.statue[0], arena.floor, arena.statue[2]);
+  for (const m of [pool, column]) {
+    m.renderOrder = 5;
+    group.add(m);
+  }
+  return { group, parts };
+}
 
 /** A sphere whose triangles are each a shard (each vertex knows its triangle's centre). */
 function shardSphere(segments: number): BufferGeometry {
@@ -264,6 +343,8 @@ export class StructureRig extends Group {
   private readonly statues: Mesh[] = [];
   private readonly rings: Mesh[] = [];
   private readonly heart: Mesh | null = null;
+  private readonly arena: { group: Group; parts: ArenaPart[] } | null = null;
+  private arenaLevel = 0;
   private readonly glow: GlowMaterial;
   private slot = -1;
   /** Ward bookkeeping: whether the dome is up, and seconds since it broke (-1 while it stands or is gone). */
@@ -272,12 +353,14 @@ export class StructureRig extends Group {
   private readonly wardAt = new Vector3();
   private damage: Damage = 0;
   private variant = 0;
+  /** The damage stage each LOD's arch shows (-1: a placeholder). */
+  private readonly archStage: number[] = [];
   private glowNow: number = STRUCTURE_GLOW.idle;
 
   /** Whether every piece for the current damage stage and variant is in place. */
   private complete = false;
 
-  constructor(private readonly build: StructureBuild, private readonly mat: StructureMaterials, private readonly domes: DomeGroup, private readonly pieces: PieceSource = buildNow) {
+  constructor(private readonly build: StructureBuild, private readonly mat: StructureMaterials, private readonly domes: DomeGroup, private readonly pieces: PieceSource = buildNow, private readonly forget: PieceForget = forgetNothing) {
     super();
     this.glow = glowMaterial('material');
     this.glow.glow.value = STRUCTURE_GLOW.idle;
@@ -292,6 +375,7 @@ export class StructureRig extends Group {
         level.add(m);
       }
       this.arch.push(a);
+      this.archStage.push(-1);
       this.statues.push(s);
       if (build.rings) {
         const r = new Mesh(placeholderGeometry(), mat.arch());
@@ -307,6 +391,11 @@ export class StructureRig extends Group {
       this.heart = new Mesh(build.heart, mat.heart);
       this.heart.visible = false;
       this.inner.add(this.heart);
+    }
+    if (build.arena) {
+      this.arena = arenaLight(build.arena);
+      this.arena.group.visible = false;
+      this.add(this.arena.group);
     }
     this.addEventListener('added', () => {
       this.slot = domes.take();
@@ -386,6 +475,16 @@ export class StructureRig extends Group {
       this.heart.scale.multiplyScalar(pulse);
       this.heart.rotation.y = t * S.heartSpin;
     }
+    // The arena light comes up through the transition (flickering with it) and pulses with the heart in phase two.
+    if (this.arena) {
+      const target = phase2 ? 0.85 + 0.15 * Math.sin(t * Math.PI * 2 * STRUCTURE_GLOW.heartRate) : transition ? (Math.sin(t * S.shakeRate * S.flashRatio) > 0 ? 0.8 : 0.2) : 0;
+      this.arenaLevel += (target - this.arenaLevel) * Math.min(1, dt * S.arenaEase * (transition ? 4 : 1));
+      this.arena.group.visible = this.arenaLevel > 0.01;
+      for (const p of this.arena.parts) {
+        p.level.value = this.arenaLevel * p.peak;
+        p.time.value = t;
+      }
+    }
 
     // Brood Ward dome: up while info.broodWard; when it breaks it shatters and fades.
     const up = info?.broodWard ?? false;
@@ -419,7 +518,29 @@ export class StructureRig extends Group {
       if (g) m.geometry = g;
       else all = false;
     };
-    this.arch.forEach((m, i) => take(m, `arch:${i}:${damage}`, () => b.archSteps(i as Lod, damage)));
+    this.arch.forEach((m, i) => {
+      const g = this.pieces(`arch:${i}:${damage}`, () => b.archSteps(i as Lod, damage));
+      if (!g) {
+        all = false;
+        return;
+      }
+      m.geometry = g;
+      const old = this.archStage[i] ?? -1;
+      if (old === damage) return;
+      this.archStage[i] = damage;
+      const users = archUsers.get(b) ?? new Map<number, number>();
+      archUsers.set(b, users);
+      users.set(archKey(i, damage), (users.get(archKey(i, damage)) ?? 0) + 1);
+      if (old < 0) return;
+      const left = (users.get(archKey(i, old)) ?? 1) - 1;
+      if (left > 0) {
+        users.set(archKey(i, old), left);
+        return;
+      }
+      users.delete(archKey(i, old));
+      this.forget(`arch:${i}:${old}`);
+      b.forgetArch(i as Lod, old as Damage);
+    });
     this.statues.forEach((m, i) => take(m, `statue:${i}:${variant}`, () => b.statueSteps(i as Lod, variant)));
     const rings = b.rings;
     if (rings) this.rings.forEach((m, i) => take(m, `rings:${i}`, () => rings(i as Lod)));

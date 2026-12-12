@@ -9,6 +9,7 @@ import { BIG_MAP_FALLBACK_PX, BIG_MAP_SCREEN_SHARE, LANE_BANNER_MS, MAP_ASPECT, 
 import { button, el } from './dom';
 import { createFeed } from './feed';
 import { createHud } from './hud';
+import { mapLegend } from './mapglyphs';
 import { createMapView, zoneName } from './minimap';
 import { laneBanner } from './model';
 import { optionsScreen } from './options';
@@ -57,6 +58,7 @@ export function createUi(root: HTMLElement, actions: AppActions): Ui {
   };
   const big = createMapView(el('pu-bigmap-box', 'div', hud.root), 'pu-bigmap', bigSize, actions);
   const bigBox = big.canvas.parentElement ?? hud.root;
+  bigBox.append(mapLegend());
   bigBox.hidden = true;
 
   // Ping wheel: four wheel pings placed at what the crosshair was on when it opened.
@@ -79,7 +81,7 @@ export function createUi(root: HTMLElement, actions: AppActions): Ui {
     wheel.append(b);
   }
 
-  hud.root.append(topbar.root, feed.root, world.root, shop.root);
+  hud.root.append(topbar.root, feed.root, world.root, shop.root, shop.toast);
   host.append(hud.root, screens);
   root.append(styleEl, host);
 
@@ -169,6 +171,7 @@ export function createUi(root: HTMLElement, actions: AppActions): Ui {
       feed.update(frame);
       world.update(frame);
       mini.draw(view, world.pings);
+      hud.root.classList.toggle('map-open', !bigBox.hidden);
       if (!bigBox.hidden) big.draw(view, world.pings);
       zoneLabel.textContent = zoneName(view);
       shop.update(view);
