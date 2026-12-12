@@ -59,6 +59,23 @@ export const EMITTERS = {
     { shape: 'sphere', count: 10, speed: 3.5, spread: 0.25, s0: 0.1, s1: 0.03, life: 0.7, scatter: 0.45, gravity: -2 },
     { shape: 'ring', count: 1, speed: 3, spread: 0, s0: 0.7, s1: 0.3, life: 0.45, ink: 'core' },
   ],
+  /**
+   * Batch 3 (for abilities whose effect lands later than any event: delays, channel pulses). Sizes as `size` 1:
+   * a ring that closes from `size` metres onto its site over `life` seconds, with no centre (a pull, or a telegraph
+   * that shuts as the blow lands).
+   */
+  converge: [{ shape: 'ring', count: 1, speed: 0, spread: 0, s0: 1, s1: 0.1, life: 1 }],
+  /**
+   * A ring hidden for the first half of its life, then opening to `size` metres: a pulse that arrives later. Its
+   * scale is negative until then, so the one-sided ring faces away; fire it with axis 'up', seen from above. It shows
+   * at half its life (life 2 shows at 1 s).
+   */
+  wave: [{ shape: 'ring', count: 1, speed: 0, spread: 0, s0: -1, s1: 1, life: 1 }],
+  /**
+   * Debris that bursts out of the ground about `size` seconds later (0.55–1 × size): fire it with axis 'down' at a
+   * ground site; the floor hides it until it turns and comes back up.
+   */
+  erupt: [{ shape: 'sphere', count: 8, speed: 3, spread: 0.2, s0: 0.12, s1: 0.3, life: 1.6, gravity: -6, scatter: 0.4, ink: 'core' }],
 } as const satisfies Record<string, readonly EmitterPart[]>;
 export type EmitterName = keyof typeof EMITTERS;
 
