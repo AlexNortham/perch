@@ -3079,3 +3079,52 @@ and `speed`, its vertical `vy` and, on touchdowns, `fallSpeed` on every hero mov
 **Why:** the user wants an effect and a sound for every technique the reference shows. One event per technique lets
 the client switch on the action alone, and the speed and direction size and point the effect. Additive only, at the
 EP's request (acting for the Architect, D-EP-018).
+### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+**Decision:** for gap audit 3 #3 and D-DIR-018:
+- **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
+  a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
+- **What each class sets.** The class picks the muzzle flash, scales the tracer within D-DIR-018's band (core 3–6 px
+  at 10 m, streak 3–6 m, a round head) and picks the recoil.
+- **Tracer timing.** A tracer's flight is stretched or squeezed so it is on screen 0.12–0.15 s at any range.
+- **Recoil.** The camera sees a shot as a drop in ammo. The kick moves the camera along its own ray, up and sideways,
+  and narrows the FOV. It never rotates the camera, and it is back at rest within `RECOIL.recoverS` (0.25 s, which
+  WP-L's recoil pose reads).
+**Why:**
+- **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
+  the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
+- **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
+### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+**Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
+- **A derived signature for every ability (`signatures.ts`).**
+  - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
+  - The ability's own effects give the form (dash, bolt, cone, shield, heal, link, summon, blast, nova, mode or buff),
+    and its area gives the size.
+  - The slot gives the scale, and the ultimate adds a shockwave.
+- **An artist's `AbilitySpec` overrides it, stage by stage** (`abilities.ts`, `docs/vfx-abilities.md`):
+  - cast, release, end and impact emits from shared emitters;
+  - a beam;
+  - projectile and summon models made of the effect layers' unit shapes;
+  - emitters inside its areas.
+- **Specs live in three batch files, one per artist.**
+- **How the client finds the ability.**
+  - An impact finds its ability from the projectile that was nearest it before the step.
+  - A summon finds it from its kind, while each kind belongs to one bird.
+**Why:**
+- **Every ability reads today.** The defaults cover all 96 from data, so a batch can land in any order and still
+  improve on a working base.
+- **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
+- **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
+### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+**Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
+- air moves draw pale streaks and rings;
+- ground and wall moves draw dust and chips;
+- landings scale with `fallSpeed`, and `hardLand` adds a shockwave;
+- dashes leave a trail while `Dashing`;
+- carried momentum (`carryStart`/`carryEnd`) streams speed lines past other birds.
+For the local bird, `render/ride.ts` draws the same screen-space lines as the Updraft ride at 0.6 of their strength,
+with the sim's 1.25/1.1 × run-speed hysteresis. The local bird gets no world-space dash streaks; it keeps the camera's
+dash kick.
+**Why:**
+- **Every technique needs its effect.** The user wants one for each technique the reference shows.
+- **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
+  (G16), as `move-slow.jpg` showed before the change.
