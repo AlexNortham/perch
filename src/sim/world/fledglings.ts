@@ -32,7 +32,7 @@ import type {
 import { distSq, ticks } from '../core/math';
 import { canSee } from '../core/vision';
 import { TICK_RATE, TICK_SECONDS } from '../data/core';
-import { AIR, GROUND } from '../data/movement';
+import { DISPLACE, GROUND } from '../data/movement';
 import type { HeroThreat } from './structures';
 import { DEFENCE, EMBERS, FLEDGLING_AI as AI, FLEDGLINGS, STRUCTURE_RADIUS, WAVES } from '../data/world';
 import type { FledglingDef, FledglingType } from '../data/world';
@@ -435,7 +435,7 @@ export function createFledglings(ctx: SimContext): Fledglings {
       mx *= max / l;
       mz *= max / l;
     }
-    e.vel.y = e.vel.y - AIR.gravity * TICK_SECONDS;
+    e.vel.y = e.vel.y - DISPLACE.gravity * TICK_SECONDS;
     delta.x = mx;
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;

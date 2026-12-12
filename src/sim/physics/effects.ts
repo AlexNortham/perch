@@ -17,7 +17,7 @@
 import type { CoreContext, DisplaceEffect, EffectCause, EffectTarget, EntityId, HeroEntity, PhysicsService, UnitEntity, Vec3 } from '../core/contracts';
 import { lookDir } from '../core/aim';
 import { ticks } from '../core/math';
-import { AIR, CONTROLLER, DASH, DEGREES_PER_HALF_TURN, DISPLACE } from '../data/movement';
+import { CONTROLLER, DASH, DEGREES_PER_HALF_TURN, DISPLACE } from '../data/movement';
 import type { Controller, Slam } from './controller';
 import type { UnitMover } from './units';
 import * as dmath from '../core/dmath';
@@ -47,7 +47,7 @@ export function registerEffects(ctx: CoreContext, ctrl: Controller, service: Phy
    * or pull with no direction.
    */
   const launch = (e: DisplaceEffect, distance: number, pos: Vec3, target: EffectTarget, cause: EffectCause): Vec3 | null => {
-    if (e.mode === 'up') return { x: 0, y: Math.sqrt(2 * AIR.gravity * distance), z: 0 };
+    if (e.mode === 'up') return { x: 0, y: Math.sqrt(2 * DISPLACE.gravity * distance), z: 0 };
     let dx = e.mode === 'along' ? target.dir.x : pos.x - cause.origin.x;
     let dz = e.mode === 'along' ? target.dir.z : pos.z - cause.origin.z;
     if (e.mode === 'pull') {
@@ -57,7 +57,7 @@ export function registerEffects(ctx: CoreContext, ctrl: Controller, service: Phy
     const len = dmath.hypot(dx, dz);
     if (len === 0) return null;
     const range = e.mode === 'pull' ? Math.min(distance, len) : distance;
-    const speed = Math.sqrt((range * AIR.gravity) / dmath.sin(2 * LAUNCH));
+    const speed = Math.sqrt((range * DISPLACE.gravity) / dmath.sin(2 * LAUNCH));
     const h = speed * dmath.cos(LAUNCH);
     return { x: (dx / len) * h, y: speed * dmath.sin(LAUNCH), z: (dz / len) * h };
   };

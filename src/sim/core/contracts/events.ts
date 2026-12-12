@@ -270,8 +270,20 @@ export type MovementAction =
   | 'dash'
   /** An airborne dash started; `dir` may point up or down (W11). */
   | 'airDash'
+  /** Dash and Jump in the same tick on the ground: an air dash at ground height with no air drag (W11). */
+  | 'instantAirDash'
   /** A dash (ground or air) ran its full length; `speed` is what the hero carries out of it (W11). */
   | 'dashEnd'
+  /** A Crouch press cut a dash short; the hero keeps the dash's velocity (W11). */
+  | 'dashCancel'
+  /** A ground jump right after a dash cancel: a smaller dash-jump for one pip, keeping the dash's speed (W11). */
+  | 'shortHop'
+  /** A wall jump off a ledge-high wall (top 0.9–2.4 m above the feet): launched forward and up at fixed speeds (W11). */
+  | 'edgeBoost'
+  /** A wall jump with a ledge's top at the hero's lower body: the wall jump's push, launched mostly up (W11). */
+  | 'cornerBoost'
+  /** Jump pressed again with Crouch held during a mantle: launched off the ledge forward and up (W11). */
+  | 'mantleBoost'
   /** Touchdown; `fallSpeed` is the downward speed it ended (W11). */
   | 'land'
   /** Touchdown at AIR.hardLandSpeed or faster (instead of 'land'); `fallSpeed` as for 'land' (W11). */
