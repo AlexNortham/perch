@@ -8,16 +8,19 @@
 import { TorusGeometry } from 'three';
 import type { BodyPlan } from '../../../sim/core/contracts/heroes';
 import type { TeamColours } from '../palette';
-import { add, beak, eye, foldedWings, hackles, inBone, legsOf, lerp3, mul, norm, sub, tailFan, wingsOf } from './anatomy';
+import { add, beak, eye, foldedWings, hackles, inBone, legsOf, lerp3, mul, norm, shingle, sub, tailFan, wingsOf } from './anatomy';
 import type { LegStyle, WingStyle } from './anatomy';
-import { bodyField, COCKATOO_HEAD, cockatooAnchors, flipX, FRIGATEBIRD_HEAD, frigatebirdAnchors, skinFor, TRUNK } from './bodies';
+import { bodyField, COCKATOO_HEAD, cockatooAnchors, flipX, FRIGATEBIRD_HEAD, frigatebirdAnchors, KIWI_HEAD, kiwiAnchors, skinFor, SWAN_HEAD, swanAnchors, TRUNK } from './bodies';
 import { SKIN as COCKATOO_SKIN } from './data/skins/cockatoo';
 import { SKIN as FRIGATEBIRD_SKIN } from './data/skins/frigatebird';
+import { SKIN as KIWI_SKIN } from './data/skins/kiwi';
+import { SKIN as SWAN_SKIN } from './data/skins/swan';
 import { CARD, TILE } from './feathers';
-import { band, bead, block, BRASS, buckle, carve, GEAR, LEATHER, lathe, plume, pouch, sash, scope, stud, WOOD } from './gear';
+import { band, bead, block, BRASS, buckle, carve, GEAR, LEATHER, lathe, plume, pouch, ring, sash, scope, stud, WOOD } from './gear';
 import type { Detail, SculptedBird, SculptedSpec } from './sculpted';
 import { hinge, jitter, mix, shade } from './sculpt';
 import type { Morphs, Sculpt, V3 } from './sculpt';
+import type { Field } from './sdf';
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const len3 = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
@@ -519,4 +522,429 @@ function screechHorn(s: number, d: Detail): SculptedSpec['gun'] {
   };
 }
 
-export const B3_BUILDS: Readonly<Record<string, SculptedBird>> = { frigatebird, cockatoo };
+// =================================================================================================================
+// Swan: the white heart with a long neck. A smooth teardrop body carried level and low on short black legs, a long
+// S-neck, and the hero shape: the wings raised and arched behind the back, each a fan of broad white flight feathers,
+// so from behind or in front the two lobes and the tail between them draw a heart round the neck. An orange bill with
+// a black knob and a black face; the head and upper neck stained a warm buff. A flock-colour ribbon at the neck's base
+// tied in a bow, a sash with a healer's satchel. Support: the Lake Lance, a slim birch lance with a glowing ice-blue
+// blade, silver bands, a glowing vial and a swan-neck stock.
+
+const SWAN = {
+  white: 0xf7f6f2,
+  shade: 0xd9dde2,
+  buff: 0xe2cfa6,
+  bill: 0xf07a22,
+  billTip: 0xd8601a,
+  black: 0x17171a,
+  leg: 0x232326,
+  iris: 0x2a1a12,
+  birch: 0xe6dcc8,
+  silver: 0xc8d0d8,
+  ice: 0x9fdcff,
+} as const;
+
+/** Webbing between the forward toes: a thin fan on the ground under them (left foot; mirrored on the right). */
+function web(k: Sculpt, ankle: number, toes: LegStyle['toes'], hex: number, side: 1 | -1, d: Detail): void {
+  if (d.level >= 2) return;
+  const fwd = toes.filter((t) => Math.abs(t.yaw) < 1.2);
+  const lo = Math.min(...fwd.map((t) => t.yaw));
+  const hi = Math.max(...fwd.map((t) => t.yaw));
+  const mid = ((lo + hi) / 2) * side;
+  const len = Math.min(...fwd.map((t) => t.len)) * 0.92;
+  const half = (hi - lo) / 2;
+  const y = -ankle + 0.006;
+  const rings = [0.12, 0.4, 0.7, 0.95].map((u) => ({ c: [Math.sin(mid) * len * u, y, Math.cos(mid) * len * u] as V3, w: Math.max(0.004, Math.sin(half) * len * u), up: 0.003, dn: 0.002 }));
+  k.loft(rings, { seg: 6, ref: [0, 1, 0], paint: shade(hex, 0.88), finish: { gloss: 0.3 } });
+}
+
+/**
+ * The trailing edge of one raised wing (`x` +1 left, -1 right): the lobe itself is sculpted in the body ('busk', its
+ * flock wing bar painted on); here broad, round-tipped secondaries hang from its outer and lower rim, lying down and
+ * back over the edge so it scallops the heart's outline without spiking it. Lifts on a cast.
+ */
+function heartEdge(k: Sculpt, x: 1 | -1, s: number, field: Field, d: Detail): void {
+  if (d.level >= 3) return;
+  const P = SWAN;
+  const FEATHER = { tile: TILE.scales, size: 0.07, gloss: 0.2 } as const;
+  const hub: V3 = [x * 0.16 * s, 1.0 * s, -0.26 * s];
+  const m: Morphs = { display: hinge(hub, [0, 0, 1], x * 0.18) };
+  // Rays across the lobe from an axis through its thickness (out and back): the rim where each ray leaves the lobe.
+  const centre: V3 = [x * 0.27 * s, 1.26 * s, -0.36 * s];
+  const across = norm([x * 0.75, 0, -0.66]);
+  const lobe = field.only('busk').surface(add(centre, mul(across, -0.1 * s)), add(centre, mul(across, 0.1 * s)), [0, 1, 0]);
+  const face: V3 = [across[0], 0.15, across[2]];
+  // The surface's angle runs from the neck side on the left lobe and from the outside on the right; θ = 0 is out.
+  const rim = (theta: number): V3 => {
+    const p = lobe.at(0.5, x > 0 ? Math.PI - theta : theta, -0.02 * s);
+    return [p.p.x, p.p.y, p.p.z];
+  };
+  const n = d.keep(9, 4);
+  for (let i = 0; i < n; i++) {
+    const u = n === 1 ? 0.5 : i / (n - 1);
+    const edge = rim(Math.PI * (0.3 - 0.85 * u));
+    const at = lerp3(centre, edge, 0.82);
+    const dir = norm(add(mul(norm(sub(edge, centre)), 0.45), [0, -0.75, -0.45]));
+    k.card({
+      at, dir, face, len: (0.2 + 0.06 * Math.sin(Math.PI * u)) * s * (0.94 + 0.12 * jitter(i, 83 + x)), wid: 0.11 * s * Math.min(1.6, (9 / n) ** 0.5), cell: CARD.tail,
+      root: mix(P.shade, P.white, 0.6), tip: P.white, curl: -0.3, segs: d.rows, cup: d.level < 2 ? 0.1 : 0, finish: FEATHER, morph: m,
+    });
+  }
+}
+
+function swan(plan: BodyPlan, team: TeamColours, d: Detail): SculptedSpec {
+  const H = plan.height;
+  const hr = plan.head.radius;
+  const A = swanAnchors(plan);
+  const s = A.s;
+  const P = SWAN;
+  const PLUME = { tile: TILE.scales, size: 0.08, gloss: 0.18 } as const;
+  const field = bodyField('swan', plan);
+  // A warm buff stain on the head and upper neck, fading into white down the neck.
+  const stain = (p: { y: number }): number => mix(P.white, P.buff, 0.6 * clamp01((p.y - 1.55 * s) / (0.25 * s)));
+  const skin = skinFor('swan', plan, SWAN_SKIN, d.level, {
+    back: { paint: (p) => mix(P.white, P.shade, clamp01((0.62 * s - p.y) / (0.25 * s))), finish: PLUME },
+    mantle: { paint: mix(P.white, P.shade, 0.35), finish: PLUME },
+    scapular: { paint: mix(P.white, P.shade, 0.25), finish: PLUME },
+    shoulder: { paint: P.white, finish: PLUME },
+    coverts: { paint: P.white, finish: PLUME },
+    // The raised wings: white, shading cool toward their feet on the back.
+    // The flock wing bar runs across both lobes, read from behind and in front.
+    busk: { paint: (p) => mix(mix(P.white, P.shade, 0.45 * clamp01((1.2 * s - p.y) / (0.3 * s))), team.primary, clamp01((0.055 * s - Math.abs(p.y - 1.13 * s)) / (0.015 * s))), finish: { ...PLUME, size: 0.07 } },
+    breast: { paint: P.white, finish: { ...PLUME, size: 0.07 } },
+    belly: { paint: mix(P.white, P.shade, 0.4), finish: PLUME },
+    thigh: { paint: P.shade, finish: { ...PLUME, size: 0.05 } },
+    neck: { paint: (p) => stain(p), finish: { ...PLUME, size: 0.05 } },
+    crown: { paint: mix(P.buff, P.white, 0.35), finish: { ...PLUME, size: 0.04 } },
+    nape: { paint: (p) => stain(p), finish: { ...PLUME, size: 0.04 } },
+    face: { paint: mix(P.buff, P.white, 0.6), finish: { ...PLUME, size: 0.035 } },
+    cheek: { paint: mix(P.buff, P.white, 0.5), finish: { ...PLUME, size: 0.035 } },
+    brow: { paint: mix(P.buff, P.white, 0.45), finish: { ...PLUME, size: 0.035 } },
+    throat: { paint: mix(P.buff, P.white, 0.6), finish: PLUME },
+    lores: { paint: P.black, finish: { gloss: 0.3 } },
+    knob: { paint: P.black, finish: { gloss: 0.55 } },
+    bill: { paint: P.bill, finish: { gloss: 0.5 } },
+    socket: { paint: P.black, finish: { gloss: 0.3 } },
+  });
+  const leg: LegStyle = {
+    skin: P.leg, claw: P.black, thick: A.legThick, thigh: P.shade, fringe: 0.5, skinned: { r: 0.06 * s, at: 0.35 },
+    toes: [{ yaw: -0.5, len: 0.12 * s, r: 0.016 * s }, { yaw: 0, len: 0.14 * s, r: 0.017 * s }, { yaw: 0.5, len: 0.12 * s, r: 0.016 * s }, { yaw: Math.PI, len: 0.04 * s }],
+    clawLen: 0.025 * s,
+  };
+  const wing: WingStyle = {
+    covert: P.white, secondary: mix(P.white, P.shade, 0.4), primary: P.white, primaryTip: P.shade, trim: team.primary,
+    thick: 0.04 * s, chord: 0.26 * s, primaries: 5, secondaries: 4, primaryLen: 0.5, secondaryLen: 0.7, finish: PLUME,
+  };
+
+  const body = (k: Sculpt): void => {
+    const torso = field.only(...TRUNK).surface([0, 0.62 * s, -0.7 * s], [0, 0.78 * s, 0.3 * s], [0, 1, 0]);
+    const base = field.only('neck').surface([0, 0.86 * s, 0.3 * s], [0, 1.16 * s, 0.4 * s], [0, 0, 1]);
+    // The heart: both wings raised and arched behind the back.
+    for (const x of [1, -1] as const) heartEdge(k, x, s, field, d);
+    // The flock ribbon round the base of the neck, tied in a bow at the back, its ends trailing down the back.
+    band(k, base, 0.5, { width: 0.055 * s, thick: 0.014 * s, hex: team.primary, stitch: team.light, off: 0.005 * s, finish: { gloss: 0.3 } }, d);
+    if (d.level < 3) {
+      const knot = base.at(0.5, -Math.PI / 2, 0.025 * s);
+      const at: V3 = [knot.p.x, knot.p.y, knot.p.z];
+      for (const x of [1, -1]) {
+        // Two loops of the bow and two tails.
+        k.mesh(new TorusGeometry(0.035 * s, 0.01 * s, 4, d.n(10, 6)), { at: add(at, [x * 0.04 * s, 0.01 * s, -0.01 * s]), rot: [0.2, x * 0.5, x * 0.6], scale: [1, 0.6, 1], paint: team.primary, finish: { gloss: 0.3 } });
+        k.card({ at, dir: norm([x * 0.35, -1, -0.3]), face: [0, 0.2, -1], len: (x > 0 ? 0.22 : 0.18) * s, wid: 0.05 * s, cell: CARD.cloth, root: team.primary, tip: team.dark, curl: 0.15, sweep: x * 0.2, segs: d.level === 0 ? 4 : 2 });
+      }
+      stud(k, at, 0.018 * s, team.dark);
+    }
+    // A sash over the left shoulder to the right hip, with the healer's satchel of reed vials on the flank.
+    sash(k, torso, 0.7, 0.12, Math.PI * 0.45, { width: 0.05 * s, thick: 0.012 * s, hex: GEAR.leather, stitch: team.light, off: 0.012 * s, finish: LEATHER }, d);
+    const bag = torso.at(0.45, Math.PI * 0.05, 0.01 * s);
+    pouch(k, bag, [0.12 * s, 0.13 * s, 0.07 * s], GEAR.leather, d);
+    if (d.level < 2) {
+      for (let i = 0; i < 3; i++) {
+        const at = add([bag.p.x, bag.p.y, bag.p.z], [-0.07 * s, 0.07 * s, (i - 1) * 0.03 * s]);
+        bead(k, at, 0.013 * s, i === 1 ? P.ice : 0xa8e8c8, 0.5, d, [1, 1.6, 1]);
+      }
+    }
+  };
+
+  const head = (k: Sculpt): void => {
+    // Hackles down the back of the upper neck: rows of small buff-white feathers.
+    const neckAxis: [V3, V3] = [[0, A.head[1] - 0.42 * s, -0.06 * s], [0, A.head[1] + hr, -0.03 * s]];
+    hackles(k, inBone(field.only('neck', 'nape', 'crown').surface(...neckAxis, [0, 0, 1]), A.head), {
+      t: [0.2, 0.62], a: [-Math.PI * 0.82, -Math.PI * 0.18], rows: 3, cols: 4, len: 0.075 * s, wid: 0.05 * s, lift: 0.2,
+      paint: (t) => mix(P.white, P.buff, t), finish: PLUME, seed: 91,
+    }, d);
+    // A soft tuft at the back of the crown breaks the round of the skull.
+    if (d.level < 3) {
+      for (let i = 0; i < d.keep(4, 2); i++) {
+        const u = i / Math.max(1, d.keep(4, 2) - 1) - 0.5;
+        const at: V3 = [u * hr * 0.4, hr * 0.8, -hr * 0.55];
+        k.card({ at, dir: norm([u * 0.5, -0.1, -1]), face: [0, 1, -0.2], len: hr * 0.9, wid: hr * 0.35, cell: CARD.contour, root: P.buff, tip: mix(P.buff, P.white, 0.4), curl: -0.25, segs: d.rows, finish: PLUME });
+      }
+    }
+    const E = SWAN_HEAD.eye;
+    for (const x of [1, -1]) eye(k, [x * hr * E[0], hr * E[1], hr * E[2]], [x * 0.75, 0.0, 0.66], { r: hr * 0.19, iris: P.iris, ring: P.black, lid: P.black, ringW: hr * 0.035 }, d);
+    // The orange bill, its black nail at the tip.
+    const B = SWAN_HEAD.bill;
+    beak(k, { at: [0, hr * B[1], hr * (B[2] - 0.1)], len: hr * 1.85, w: hr * 0.36, up: hr * 0.3, dn: hr * 0.18, curve: hr * 0.16, hook: hr * 0.08, base: P.bill, tip: P.billTip, lower: shade(P.bill, 0.85), open: 0.3, bands: [[0, P.bill], [0.9, P.black]] }, d);
+  };
+
+  const tail = (k: Sculpt): void => {
+    // A short pointed tail, raised a little behind the heart.
+    tailFan(k, { count: 8, len: 0.22 * s, wid: 0.07 * s, spread: 1.5, droop: -0.4, centreLonger: 0.35, root: P.white, tip: mix(P.white, P.shade, 0.5), cell: CARD.contour, curl: 0.3, finish: PLUME }, d);
+  };
+
+  return {
+    body, head, tail, skin,
+    wing: wingsOf(wing, d),
+    leg: (k, seg, side, upper, lower, ankle) => {
+      legsOf(leg, d)(k, seg, side, upper, lower, ankle);
+      if (seg === 'foot') web(k, ankle, leg.toes, P.leg, side, d);
+    },
+    gun: lakeLance(s, team, d),
+    pivot: { wingL: A.wing, wingR: flipX(A.wing), legL: A.hip, legR: flipX(A.hip), tail: A.tail },
+    legLen: A.legLen, legThick: leg.thick, wingLen: H * 0.42,
+    // Grace Link (reaching to the ally), Hiss (a sweep of the wing), Lake Glide, Swan Song.
+    casts: ['throw', 'sweep', 'raise', 'raise'],
+    sway: 0.08, castTail: -0.2,
+  };
+}
+
+/** Lake Lance: a slim birch lance with a glowing ice-blue blade, silver bands, a glowing vial and a swan-neck stock. */
+function lakeLance(s: number, team: TeamColours, d: Detail): SculptedSpec['gun'] {
+  const L = 0.8 * s;
+  const P = SWAN;
+  return {
+    main: [0, -0.055 * s, -L * 0.7],
+    support: [0, -0.026 * s, 0],
+    slideAt: [0, -0.01 * s, -L * 0.52],
+    travel: 0.02 * s,
+    build(k, part) {
+      if (part === 'slide') {
+        if (d.level >= 3) return;
+        lathe(k, [[0.016 * s, 0.05 * s], [0.021 * s, 0.035 * s], [0.021 * s, -0.035 * s], [0.016 * s, -0.05 * s]], { seg: d.n(10, 4), paint: (t) => (Math.sin(t * 24) > 0.6 ? P.silver : P.birch), finish: WOOD });
+        return;
+      }
+      if (part !== 'gun') return;
+      // The blade: a long leaf of glowing ice, the healing light (the muzzle).
+      lathe(k, [[0, 0], [0.016 * s, -0.04 * s], [0.02 * s, -0.08 * s], [0.012 * s, -0.12 * s]], { seg: d.n(8, 4), paint: P.ice, finish: { glow: 0.7, gloss: 1 }, flat: 0.45 });
+      if (d.level >= 2) {
+        lathe(k, [[0.012 * s, -0.12 * s], [0.012 * s, -L * 0.62], [0.024 * s, -L * 0.7], [0.022 * s, -L]], { seg: 4, paint: P.birch });
+        return;
+      }
+      // The silver crown that seats the blade, and the long birch shaft with silver bands.
+      lathe(k, [[0.014 * s, -0.115 * s], [0.02 * s, -0.125 * s], [0.016 * s, -0.15 * s]], { seg: d.n(10, 5), paint: P.silver, finish: BRASS });
+      lathe(k, [[0.011 * s, -0.15 * s], [0.01 * s, -L * 0.4], [0.013 * s, -L * 0.55], [0.016 * s, -L * 0.62]], { seg: d.n(9, 4), paint: (t) => (Math.abs(t - 0.3) < 0.02 || Math.abs(t - 0.7) < 0.02 ? P.silver : P.birch), finish: WOOD });
+      // The vial: a glowing glass chamber in a silver cage, the ammo read.
+      bead(k, [0, 0.022 * s, -L * 0.34], 0.016 * s, P.ice, 0.85, d, [1, 1, 2.2]);
+      if (d.level < 1) for (const x of [1, -1]) lathe(k, [[0.003 * s, -L * 0.29], [0.003 * s, -L * 0.39]], { at: [x * 0.016 * s, 0.022 * s, 0], seg: 4, paint: P.silver, finish: BRASS });
+      // The action, the grip and the swan-neck stock curving down and back.
+      block(k, [0.03 * s, 0.045 * s, 0.11 * s], [0, -0.004 * s, -L * 0.66], P.silver, BRASS, d);
+      carve(k, [[-L * 0.66, -0.022 * s], [-L * 0.73, -0.022 * s], [-L * 0.79, -0.1 * s], [-L * 0.71, -0.104 * s]], 0.026 * s, P.birch, WOOD, d);
+      carve(k, [[-L * 0.72, 0.018 * s], [-L * 0.82, 0.03 * s], [-L * 0.92, 0.012 * s], [-L, -0.04 * s], [-L * 0.98, -0.075 * s], [-L * 0.9, -0.06 * s], [-L * 0.84, -0.02 * s], [-L * 0.76, -0.03 * s]], 0.028 * s, P.birch, WOOD, d);
+      if (d.level < 1) plume(k, [0, -0.01 * s, -L * 0.9], [0, -1, -0.4], 0.12 * s, 0.035 * s, team.primary, CARD.cloth, [1, 0, 0], team.dark);
+    },
+  };
+}
+
+// =================================================================================================================
+// Kiwi: a furry ball with a long curved needle. A round, shaggy brown ball on strong grey legs, no tail and only hairy
+// stubs of wings, a small dark head low on the front with tiny eyes, whiskers, and the hero shape: a very long, thin,
+// down-curved ivory bill that probes the ground ahead, nostrils at its tip. Streaked hair over the body, a darker
+// head and nape. A miner's lamp on a flock-colour head strap, a flock bandolier of shells round the ball and a spade
+// slung across the back for Burrow. Assassin: the Burrow Blunderbuss, short, with a flared brass bell and a needle
+// bayonet under the barrel.
+
+const KIWI = {
+  brown: 0x7a5434,
+  light: 0xa47c52,
+  dark: 0x46301e,
+  belly: 0x957452,
+  head: 0x4e3a2a,
+  bill: 0xdcc8a6,
+  billTip: 0xa88e6c,
+  leg: 0x7c6e66,
+  claw: 0x2a2420,
+  iris: 0x120c08,
+  shell: 0xb23a2a,
+} as const;
+
+function kiwi(plan: BodyPlan, team: TeamColours, d: Detail): SculptedSpec {
+  const H = plan.height;
+  const hr = plan.head.radius;
+  const A = kiwiAnchors(plan);
+  const s = A.s;
+  const K = KIWI;
+  const HAIR = { tile: TILE.wood, size: 0.2, gloss: 0.12 } as const;
+  const FUZZ = { tile: TILE.scales, size: 0.05, gloss: 0.1 } as const;
+  const CARDS = { gloss: 0.1 } as const;
+  const field = bodyField('kiwi', plan);
+  // Long hair streaks running down the ball: light and dark strands round it.
+  const streak = (p: { x: number; z: number; y: number }, base: number): number => {
+    const a = Math.atan2(p.x, p.z + 0.18 * s);
+    const w = 0.5 + 0.5 * Math.sin(a * 23 + Math.sin(p.y * 31) * 0.8);
+    return w > 0.78 ? mix(base, K.light, (w - 0.78) * 2.2) : w < 0.2 ? mix(base, K.dark, (0.2 - w) * 2.5) : base;
+  };
+  const skin = skinFor('kiwi', plan, KIWI_SKIN, d.level, {
+    back: { paint: (p) => streak(p, K.brown), finish: HAIR },
+    mantle: { paint: (p) => streak(p, shade(K.brown, 0.9)), finish: HAIR },
+    scapular: { paint: (p) => streak(p, K.brown), finish: HAIR },
+    shoulder: { paint: K.brown, finish: HAIR },
+    coverts: { paint: (p) => streak(p, shade(K.brown, 0.92)), finish: HAIR },
+    shag: { paint: (p) => streak(p, mix(K.brown, K.dark, 0.25)), finish: HAIR },
+    breast: { paint: (p) => streak(p, mix(K.brown, K.belly, 0.5)), finish: HAIR },
+    belly: { paint: (p) => streak(p, K.belly), finish: HAIR },
+    thigh: { paint: mix(K.brown, K.dark, 0.2), finish: { ...HAIR, size: 0.08 } },
+    // A darker head and nape over the streaked ball: the value break from the player camera.
+    neck: { paint: (p) => mix(K.head, K.brown, clamp01((A.head[1] - 0.12 * s - p.y) / (0.1 * s))), finish: { ...HAIR, size: 0.08 } },
+    crown: { paint: K.head, finish: { ...HAIR, size: 0.06 } },
+    nape: { paint: K.head, finish: { ...HAIR, size: 0.06 } },
+    face: { paint: mix(K.head, K.brown, 0.3), finish: { ...HAIR, size: 0.05 } },
+    cheek: { paint: mix(K.head, K.brown, 0.25), finish: { ...HAIR, size: 0.05 } },
+    brow: { paint: K.head, finish: { ...HAIR, size: 0.05 } },
+    throat: { paint: mix(K.head, K.belly, 0.4), finish: HAIR },
+    bill: { paint: K.bill, finish: { gloss: 0.45 } },
+    socket: { paint: K.dark, finish: { gloss: 0.3 } },
+  });
+  const leg: LegStyle = {
+    // Strong legs: thick, grey and scaly, three big forward toes, a small hind toe and long digging claws.
+    skin: K.leg, claw: K.claw, thick: A.legThick, thigh: mix(K.brown, K.dark, 0.2), fringe: 0.8, fringeCell: CARD.hair, skinned: { r: 0.075 * s, at: 0.6 },
+    toes: [{ yaw: -0.42, len: 0.1 * s, r: 0.02 * s }, { yaw: 0, len: 0.115 * s, r: 0.022 * s }, { yaw: 0.42, len: 0.1 * s, r: 0.02 * s }, { yaw: Math.PI, len: 0.04 * s, r: 0.016 * s }],
+    clawLen: 0.045 * s,
+  };
+  // Hairy stubs of wings, just enough to hold the gun.
+  const wing: WingStyle = {
+    covert: K.brown, secondary: mix(K.brown, K.dark, 0.3), primary: K.brown, primaryTip: K.dark, trim: team.primary,
+    thick: 0.03 * s, chord: 0.11 * s, primaries: 3, secondaries: 3, primaryLen: 0.35, secondaryLen: 0.7, cell: CARD.hair, secondaryCell: CARD.hair, finish: FUZZ,
+  };
+
+  const body = (k: Sculpt): void => {
+    const torso = field.only(...TRUNK).surface([0, 0.26 * s, -0.18 * s], [0, 0.98 * s, -0.16 * s], [0, 0, 1]);
+    // Shaggy hair hanging round the lower ball, breaking its outline into strands.
+    shingle(k, torso, {
+      t: [0.12, 0.34], a: [-Math.PI, Math.PI], rows: 2, cols: 9, len: 0.13 * s, wid: 0.07 * s, cell: CARD.hair, lift: 0.12, seed: 97,
+      paint: (t, a) => mix(K.brown, K.dark, 0.2 + 0.3 * jitter(Math.round(t * 9 + a * 5), 7)), finish: CARDS, toward: [0, -1, 0],
+    }, d);
+    // The flock bandolier round the ball, with shotgun shells in loops at the front and sides.
+    const off = 0.012 * s;
+    band(k, torso, 0.5, { width: 0.06 * s, thick: 0.015 * s, hex: team.primary, stitch: team.light, off, finish: { gloss: 0.25 } }, d);
+    if (d.level < 2) {
+      for (let i = 0; i < 5; i++) {
+        const p = torso.at(0.5, Math.PI * (0.25 + 0.12 * i), 0.03 * s);
+        lathe(k, [[0.0105 * s, 0.024 * s], [0.0105 * s, -0.012 * s], [0.012 * s, -0.016 * s], [0.012 * s, -0.026 * s]], { at: [p.p.x, p.p.y, p.p.z], rot: [Math.PI / 2, 0, 0], seg: 6, paint: (t) => (t > 0.7 ? GEAR.brass : K.shell), finish: { gloss: 0.4 } });
+      }
+    }
+    buckle(k, torso.at(0.5, Math.PI * 1.05, off + 0.02 * s), 0.05 * s, d);
+    // A leather strap over the left shoulder and the spade slung across the back on it (Burrow).
+    sash(k, torso, 0.66, 0.16, Math.PI * 0.4, { width: 0.04 * s, thick: 0.012 * s, hex: GEAR.leatherDark, stitch: team.light, off: off + 0.004 * s, finish: LEATHER }, d);
+    if (d.level < 3) {
+      const c = torso.at(0.6, -Math.PI / 2, 0.05 * s);
+      const mid: V3 = [c.p.x, c.p.y, c.p.z];
+      const along = norm([0.6, 0.8, -0.05]);
+      const top = add(mid, mul(along, 0.24 * s));
+      const foot = add(mid, mul(along, -0.16 * s));
+      // The handle, lying on the back from the right hip up over the left shoulder.
+      k.loft([{ c: foot, w: 0.012 * s, up: 0.012 * s }, { c: top, w: 0.012 * s, up: 0.012 * s }], { seg: d.n(6, 4), ref: norm([c.n.x, c.n.y, c.n.z]), caps: true, paint: GEAR.wood, finish: WOOD });
+      if (d.level < 2) {
+        // The handle's grip and the iron blade at the foot.
+        block(k, [0.05 * s, 0.03 * s, 0.022 * s], add(top, mul(along, 0.015 * s)), GEAR.woodDark, WOOD, d, [0, 0, -Math.atan2(along[0], along[1])]);
+        k.loft([{ c: add(foot, mul(along, 0.02 * s)), w: 0.04 * s, up: 0.006 * s }, { c: add(foot, mul(along, -0.07 * s)), w: 0.05 * s, up: 0.006 * s }, { c: add(foot, mul(along, -0.13 * s)), w: 0.0, up: 0.002 * s }], { seg: 6, ref: norm([c.n.x, c.n.y, c.n.z]), paint: GEAR.iron, finish: { gloss: 0.6 } });
+      }
+    }
+    pouch(k, torso.at(0.4, Math.PI * 0.95, off), [0.09 * s, 0.09 * s, 0.05 * s], GEAR.leather, d);
+  };
+
+  const head = (k: Sculpt): void => {
+    // Hairy hackles down the nape.
+    const neckAxis: [V3, V3] = [[0, A.head[1] - 0.26 * s, -0.04 * s], [0, A.head[1] + hr, -0.03 * s]];
+    hackles(k, inBone(field.only('neck', 'nape', 'crown').surface(...neckAxis, [0, 0, 1]), A.head), {
+      t: [0.25, 0.65], a: [-Math.PI * 0.85, -Math.PI * 0.15], rows: 2, cols: 5, len: 0.09 * s, wid: 0.05 * s, lift: 0.2, cell: CARD.hair,
+      paint: (t) => mix(K.dark, K.head, t), finish: CARDS, seed: 99,
+    }, d);
+    // The miner's lamp: a flock-colour strap round the head, a brass lamp with a glowing lens on the brow.
+    const headAxis: [V3, V3] = [[0, A.head[1] - hr * 1.2, -hr * 0.1], [0, A.head[1] + hr * 1.3, -hr * 0.25]];
+    const crown = inBone(field.only('crown', 'brow', 'nape', 'face').surface(...headAxis, [0, 0, 1]), A.head);
+    band(k, crown, 0.68, { width: 0.04 * s, thick: 0.01 * s, hex: team.primary, stitch: team.light, off: 0.004 * s, finish: { gloss: 0.25 } }, d);
+    const lamp = crown.at(0.68, Math.PI / 2, 0.02 * s);
+    const lampAt: V3 = [lamp.p.x, lamp.p.y + 0.01 * s, lamp.p.z];
+    lathe(k, [[0.02 * s, 0.035 * s], [0.026 * s, 0.03 * s], [0.026 * s, 0.0], [0.018 * s, -0.012 * s]], { at: lampAt, seg: d.n(10, 5), paint: GEAR.brass, finish: BRASS });
+    bead(k, add(lampAt, [0, 0, 0.034 * s]), 0.018 * s, 0xfff2b0, 0.9, d, [1, 1, 0.4]);
+    if (d.level < 2) {
+      const knot = crown.at(0.68, -Math.PI / 2, 0.015 * s);
+      for (const x of [1, -1]) k.card({ at: [knot.p.x, knot.p.y, knot.p.z], dir: norm([x * 0.4, -0.6, -1]), face: [0, 1, -0.3], len: 0.11 * s, wid: 0.035 * s, cell: CARD.cloth, root: team.primary, tip: team.dark, curl: -0.25, sweep: x * 0.2, segs: 2 });
+    }
+    const E = KIWI_HEAD.eye;
+    for (const x of [1, -1]) eye(k, [x * hr * E[0], hr * E[1], hr * E[2]], [x * 0.75, 0.0, 0.66], { r: hr * 0.15, iris: K.iris, ring: K.dark, lid: K.head, ringW: hr * 0.03, pupil: 0.55 }, d);
+    // The bill: very long, thin and curving down to probe the ground ahead, nostrils at its tip.
+    const B = KIWI_HEAD.bill;
+    const len = hr * 4.2;
+    const curve = hr * 1.65;
+    const by = hr * B[1];
+    const bz = hr * (B[2] - 0.05);
+    beak(k, { at: [0, by, bz], len, w: hr * 0.13, up: hr * 0.13, dn: hr * 0.08, curve, base: K.bill, tip: K.billTip, lower: shade(K.bill, 0.88), open: 0.12, lowerLen: 0.97 }, d);
+    if (d.level < 2) {
+      for (const x of [1, -1]) {
+        k.mesh(new TorusGeometry(hr * 0.018, hr * 0.008, 3, 6), { at: [x * hr * 0.035, by - curve * 0.82 + hr * 0.01, bz + len * 0.9], rot: [0, x * 0.6, 0], paint: K.dark, finish: { gloss: 0.3 } });
+        // Whiskers: long bristles round the bill base, flaring on a cast.
+        for (let i = 0; i < 3; i++) {
+          const at: V3 = [x * hr * 0.2, by + hr * (0.06 - 0.08 * i), bz + hr * 0.05];
+          k.card({ at, dir: norm([x * (0.5 + 0.15 * i), -0.15 - 0.2 * i, 1]), face: [0, 1, 0], len: hr * (1.3 - 0.15 * i), wid: hr * 0.07, cell: CARD.hair, root: K.dark, tip: mix(K.dark, K.light, 0.4), curl: 0.2, segs: 2, morph: { display: hinge(at, [0, 1, 0], x * 0.45) } });
+        }
+      }
+    }
+  };
+
+  const tail = (k: Sculpt): void => {
+    // No tail to speak of: a tuft of hair at the rump.
+    tailFan(k, { count: 6, len: 0.11 * s, wid: 0.06 * s, spread: 1.2, droop: 1.1, root: K.brown, tip: K.dark, cell: CARD.hair, finish: CARDS }, d);
+  };
+
+  return {
+    body, head, tail, skin,
+    wing: wingsOf(wing, d),
+    leg: legsOf(leg, d),
+    gun: burrowBlunderbuss(s, team, d),
+    pivot: { wingL: A.wing, wingR: flipX(A.wing), legL: A.hip, legR: flipX(A.hip), tail: A.tail },
+    legLen: A.legLen, legThick: leg.thick, wingLen: H * 0.44,
+    // Burrow (dives head first into the ground), Probe (a braced lunge with the bill), Night Sense, Ambush Pit.
+    casts: ['leap', 'aim', 'raise', 'leap'],
+    sway: 0.1, castTail: -0.2,
+  };
+}
+
+/** Burrow Blunderbuss: short and stocky, a flared brass bell, a needle bayonet under the barrel, shells on the stock. */
+function burrowBlunderbuss(s: number, team: TeamColours, d: Detail): SculptedSpec['gun'] {
+  const L = 0.34 * s;
+  return {
+    main: [0, -0.05 * s, -L * 0.72],
+    support: [0, -0.022 * s, 0],
+    slideAt: [0, -0.012 * s, -L * 0.42],
+    travel: 0.02 * s,
+    build(k, part) {
+      if (part === 'slide') {
+        if (d.level >= 3) return;
+        lathe(k, [[0.02 * s, 0.035 * s], [0.025 * s, 0.025 * s], [0.025 * s, -0.025 * s], [0.02 * s, -0.035 * s]], { seg: d.n(10, 4), paint: (t) => (Math.sin(t * 20) > 0.6 ? GEAR.rope : GEAR.woodDark), finish: WOOD });
+        return;
+      }
+      if (part !== 'gun') return;
+      // The bell: a wide flared brass mouth (the blunderbuss read at any distance).
+      lathe(k, [[0.05 * s, 0], [0.044 * s, -0.01 * s], [0.026 * s, -0.04 * s], [0.018 * s, -0.08 * s], [0.017 * s, -L * 0.55]], { seg: d.n(14, 5), paint: (t) => (t < 0.1 ? GEAR.brass : t < 0.4 ? shade(GEAR.brass, 0.9) : GEAR.iron), finish: BRASS });
+      if (d.level >= 2) {
+        lathe(k, [[0.024 * s, -L * 0.55], [0.03 * s, -L * 0.7], [0.03 * s, -L]], { seg: 4, paint: GEAR.woodDark });
+        return;
+      }
+      bead(k, [0, 0, -0.05 * s], 0.012 * s, 0xffb347, 0.85, d);
+      // The needle bayonet: a long thin spike under the barrel, past the bell.
+      lathe(k, [[0, 0.11 * s], [0.004 * s, 0.0], [0.006 * s, -0.06 * s], [0.008 * s, -0.09 * s]], { at: [0, -0.034 * s, 0], seg: 5, paint: GEAR.iron, finish: { gloss: 0.8 } });
+      ring(k, [0, -0.03 * s, -0.08 * s], 0.012 * s, 0.004 * s, d, GEAR.brassDark, undefined, [0, 0, 0]);
+      // The lock, grip and short stock, with two spare shells on its side.
+      block(k, [0.034 * s, 0.045 * s, 0.09 * s], [0, -0.004 * s, -L * 0.66], GEAR.woodDark, WOOD, d);
+      carve(k, [[-L * 0.66, -0.022 * s], [-L * 0.74, -0.022 * s], [-L * 0.8, -0.09 * s], [-L * 0.72, -0.095 * s]], 0.026 * s, GEAR.wood, WOOD, d);
+      carve(k, [[-L * 0.74, 0.02 * s], [-L * 0.92, 0.024 * s], [-L, 0.01 * s], [-L, -0.06 * s], [-L * 0.94, -0.07 * s], [-L * 0.8, -0.03 * s]], 0.032 * s, GEAR.wood, WOOD, d);
+      if (d.level < 1) {
+        for (let i = 0; i < 2; i++) lathe(k, [[0.009 * s, 0.018 * s], [0.009 * s, -0.012 * s], [0.0105 * s, -0.016 * s], [0.0105 * s, -0.022 * s]], { at: [0.02 * s, -0.01 * s - i * 0.02 * s, -L * 0.86], seg: 6, paint: (t) => (t > 0.7 ? GEAR.brass : KIWI.shell), finish: { gloss: 0.4 } });
+        plume(k, [0, 0.0, -L * 0.98], [0, -1, -0.3], 0.07 * s, 0.025 * s, team.primary, CARD.cloth, [1, 0, 0], team.dark);
+      }
+    },
+  };
+}
+
+export const B3_BUILDS: Readonly<Record<string, SculptedBird>> = { frigatebird, cockatoo, swan, kiwi };

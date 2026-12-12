@@ -921,6 +921,8 @@ export const BODIES = {
   puffin: puffinBody,
   secretarybird: secretarybirdBody,
   starling: starlingBody,
+  swan: swanBody,
+  kiwi: kiwiBody,
 } as const satisfies Record<string, (plan: BodyPlan) => Body>;
 
 /** A bird's baked skin at a level of detail, painted with its region styles. */
@@ -1303,6 +1305,121 @@ export function cockatooBody(plan: BodyPlan): Body {
       // Markings: the bare pale skin round each eye, and a pale sulphur wash over the ear coverts.
       ...pair(ell(at(hc, hr, [0.76, 0.12, 0.68]), mulS([0.3, 0.3, 0.28], hr), 'head', 'ring', { mark: true, soft: 0.004 })),
       ...pair(ell(at(hc, hr, [0.78, -0.25, 0.05]), mulS([0.3, 0.32, 0.42], hr), 'head', 'ear', { mark: true, soft: 0.02 })),
+    ],
+  };
+}
+
+// =================================================================================================================
+// Swan: a smooth white teardrop carried level and low on short legs, its full breast forward under the neck and the
+// body tapering back to a raised tail; a long S-neck rising from the breast, swinging forward, back and forward again
+// into a small head; a black face from the eye to the bill, and the black knob at the bill's base.
+
+export function swanAnchors(plan: BodyPlan): Anchors {
+  const s = plan.height / 2.0;
+  const R = plan.radius;
+  return {
+    s, wing: [R * 0.62, 1.0 * s, 0.06 * s], hip: [R * 0.32, plan.height * 0.15, -0.08 * s], tail: [0, 0.72 * s, -0.78 * s],
+    legLen: plan.height * 0.15, legThick: 0.035 * s,
+    head: [-plan.head.centre.right, plan.head.centre.up, plan.head.centre.forward], hr: plan.head.radius,
+  };
+}
+
+export const SWAN_HEAD: HeadShape = {
+  skull: [1.06, 1.06, 1.3], skullAt: [0, 0.02, -0.1], face: [0.6, 0.52, 1.0], faceAt: [0, -0.12, 0.66],
+  cheek: [0.46, 0.44, 0.55], cheekAt: [0.46, -0.3, 0.3], brow: [0.42, 0.15, 0.42], browAt: [0.46, 0.36, 0.46], browTilt: 0.15,
+  nape: [0.78, 0.72, 0.7], napeAt: [0, -0.5, -0.5], throat: [0.56, 0.48, 0.6], throatAt: [0, -0.7, 0.18],
+  eye: [0.64, 0.12, 0.62], socket: 0.2, bill: [0, -0.16, 1.4], billW: 0.34, billH: 0.3,
+};
+
+export function swanBody(plan: BodyPlan): Body {
+  const a = swanAnchors(plan);
+  const s = a.s;
+  const hc = a.head;
+  const hr = a.hr;
+  return {
+    tris: [2500, 760, 210, 136], cell: 0.009,
+    ops: [
+      // The raised wings (the hero shape): a broad feathered lobe each side, growing up and out from the back and
+      // leaning back over it, faces turned to the rear, so the two draw a heart round the neck from behind or in front.
+      ...pair(ell([0.27 * s, 1.28 * s, -0.34 * s], [0.075 * s, 0.33 * s, 0.27 * s], 'body', 'busk', { rot: [0.3, 0.9, -0.28], k: 0.07, flow: [0, -1, -0.4] })),
+      ...pair(ell([0.2 * s, 1.02 * s, -0.38 * s], [0.1 * s, 0.16 * s, 0.3 * s], 'body', 'busk', { rot: [0, 0.6, -0.4], k: 0.08, flow: [0, -1, -0.4] })),
+      // The teardrop: broad and full at the breast, carried level, tapering back to the tail.
+      ell([0, 0.66 * s, -0.22 * s], [0.34 * s, 0.32 * s, 0.56 * s], 'body', 'back', { rot: [-0.08, 0, 0], k: 0.06 }),
+      ...pair(ell([0.11 * s, 0.7 * s, 0.14 * s], [0.2 * s, 0.26 * s, 0.24 * s], 'body', 'breast', { k: 0.08, rot: [-0.25, 0.25, 0] })),
+      ell([0, 0.68 * s, 0.26 * s], [0.09 * s, 0.24 * s, 0.13 * s], 'body', 'breast', { k: 0.06, rot: [-0.3, 0, 0] }),
+      ell([0, 0.48 * s, -0.12 * s], [0.28 * s, 0.17 * s, 0.42 * s], 'body', 'belly', { k: 0.09 }),
+      ell([0, 0.9 * s, -0.24 * s], [0.25 * s, 0.1 * s, 0.4 * s], 'body', 'mantle', { k: 0.08, rot: [-0.05, 0, 0] }),
+      cone([0, 0.74 * s, -0.66 * s], [0, 0.78 * s, -0.86 * s], 0.15 * s, 0.06 * s, 'tail', 'coverts', { k: 0.07, boneSoft: 0.06 }),
+      ...shoulders(a, { scapular: [0.16 * s, 0.92 * s, -0.1 * s], scapularR: [0.12 * s, 0.09 * s, 0.24 * s], root: 0.075 * s, inset: 0.08 }),
+      ...thighs(a, { r: 0.08 * s, rKnee: 0.05 * s, reach: 0.45, root: [0.12 * s, 0.42 * s, -0.08 * s] }),
+      // The S-neck: forward off the breast, back under the middle, forward again under the head.
+      ...neck([[0, 0.8 * s, 0.26 * s], [0, 1.0 * s, 0.4 * s], [0, 1.2 * s, 0.37 * s], [0, 1.42 * s, 0.14 * s], [0, 1.6 * s, -0.08 * s], [0, 1.75 * s, -0.09 * s], [0, hc[1] - 0.06 * s, -0.04 * s]], [0.15 * s, 0.1 * s, 0.085 * s, 0.078 * s, 0.078 * s, 0.08 * s, 0.085 * s], 'neck', 0.72),
+      ...head(hc, hr, SWAN_HEAD),
+      // The black knob at the base of the bill, and the black face between the eye and the bill.
+      ell(at(hc, hr, [0, 0.16, 1.36]), mulS([0.26, 0.3, 0.3], hr), 'head', 'knob', { k: 0.05 * hr }),
+      ell(at(hc, hr, [0, -0.06, 1.12]), mulS([0.5, 0.3, 0.32], hr), 'head', 'lores', { mark: true, soft: 0.005 }),
+    ],
+  };
+}
+
+// =================================================================================================================
+// Kiwi: a round, shaggy ball set back on strong drumstick legs, no tail and only stubs of wings, a short thick neck
+// into a small head low on the front of the ball, small eyes, and the bill base for the long probing bill. The ball
+// sits behind the gun so the stock rests against the chest instead of in it.
+
+export function kiwiAnchors(plan: BodyPlan): Anchors {
+  const s = plan.height / 1.2;
+  const R = plan.radius;
+  return {
+    s, wing: [R * 0.5, 0.78 * s, 0.08 * s], hip: [R * 0.32, plan.height * 0.2, -0.08 * s], tail: [0, 0.44 * s, -0.52 * s],
+    legLen: plan.height * 0.2, legThick: 0.05 * s,
+    head: [-plan.head.centre.right, plan.head.centre.up, plan.head.centre.forward], hr: plan.head.radius,
+  };
+}
+
+export const KIWI_HEAD: HeadShape = {
+  skull: [1.06, 1.0, 1.14], skullAt: [0, 0, -0.05], face: [0.62, 0.52, 0.62], faceAt: [0, -0.14, 0.5],
+  cheek: [0.5, 0.46, 0.5], cheekAt: [0.48, -0.3, 0.28], brow: [0.4, 0.15, 0.36], browAt: [0.46, 0.38, 0.5], browTilt: 0.25,
+  nape: [0.9, 0.78, 0.7], napeAt: [0, -0.42, -0.45], throat: [0.62, 0.5, 0.58], throatAt: [0, -0.7, 0.22],
+  eye: [0.66, 0.14, 0.6], socket: 0.16, bill: [0, -0.2, 0.96], billW: 0.2, billH: 0.18,
+};
+
+/** The kiwi's shag: two tiers of hanging locks round the lower ball, so its outline is hair, not an egg. */
+function kiwiShag(s: number): Op[] {
+  const ops: Op[] = [];
+  const tiers = [{ n: 16, y: 0.36, rx: 0.33, rz: 0.37, len: 0.12, w: 0.05, tilt: 0.35 }, { n: 14, y: 0.56, rx: 0.36, rz: 0.41, len: 0.1, w: 0.048, tilt: 0.45 }];
+  tiers.forEach((t, tier) => {
+    for (let i = 0; i < t.n; i++) {
+      const phi = ((i + 0.5 * tier) / t.n) * Math.PI * 2;
+      const j = 0.85 + 0.3 * (((i * 5 + tier * 3) % 7) / 6);
+      const c: V3 = [Math.sin(phi) * t.rx * s, (t.y - t.len * 0.5) * s, (-0.18 + Math.cos(phi) * t.rz) * s];
+      ops.push(ell(c, [t.w * s, t.len * j * s, t.w * 0.7 * s], 'body', 'shag', { k: 0.03, rot: [0, phi + Math.PI / 2, -t.tilt], flow: [0, -1, 0] }));
+    }
+  });
+  return ops;
+}
+
+export function kiwiBody(plan: BodyPlan): Body {
+  const a = kiwiAnchors(plan);
+  const s = a.s;
+  const hc = a.head;
+  const hr = a.hr;
+  return {
+    tris: [2500, 800, 230, 88],
+    ops: [
+      ...kiwiShag(s),
+      // The ball: round, set back over the legs, the top rising to the shoulders behind the head.
+      ell([0, 0.6 * s, -0.18 * s], [0.36 * s, 0.35 * s, 0.4 * s], 'body', 'back', { k: 0.06 }),
+      ell([0, 0.62 * s, 0.0], [0.22 * s, 0.26 * s, 0.17 * s], 'body', 'breast', { k: 0.08 }),
+      ell([0, 0.42 * s, -0.12 * s], [0.3 * s, 0.2 * s, 0.34 * s], 'body', 'belly', { k: 0.08 }),
+      ell([0, 0.84 * s, -0.22 * s], [0.27 * s, 0.13 * s, 0.3 * s], 'body', 'mantle', { k: 0.07 }),
+      cone([0, 0.5 * s, -0.48 * s], [0, 0.42 * s, -0.58 * s], 0.14 * s, 0.06 * s, 'tail', 'coverts', { k: 0.06, boneSoft: 0.05 }),
+      ...shoulders(a, { scapular: [0.17 * s, 0.8 * s, -0.1 * s], scapularR: [0.11 * s, 0.12 * s, 0.16 * s], root: 0.045 * s, inset: 0.06, drop: 0.05 }),
+      // Strong drumsticks, feathered (haired) almost to the ankle.
+      ...thighs(a, { r: 0.085 * s, rKnee: 0.06 * s, reach: 0.7, root: [0.12 * s, 0.36 * s, -0.08 * s] }),
+      // A short, thick neck: the small head sits low on the front of the ball.
+      ...neck([[0, 0.82 * s, -0.04 * s], [0, 0.9 * s, -0.01 * s], [0, hc[1] - 0.06 * s, 0]], [0.19 * s, 0.17 * s, 0.15 * s], 'neck', 0.5),
+      ...head(hc, hr, KIWI_HEAD),
     ],
   };
 }

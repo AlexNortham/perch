@@ -3931,3 +3931,68 @@ before: `out/env/c2a/`.
     failure is `m2.spec.ts:111`: passive Seeds stay at 600 while the upgrade key is held. That is sim or app
     behaviour; this branch changes only `environment/**` and the render hook.
 **Next:** Pinewood bunting anchored to lane-edge poles where no front faces another; the riverside block's lane face.
+
+### W10 · Technical Artist · WP-F part 2: Swan, Kiwi and the ride hang (gaps 16 and 13) · 12/12/2026
+**Branch:** `worktree-agent-ae2834bbf29365e8d` from `integrate/w5` 5ee09f7, with 31e7cf5 merged. D-ART-015.
+**Done:**
+- **Gap 16: all 24 birds are now sculpted.** Swan (08c5abb) and Kiwi (c8ff5e6) are built on the v2.1 pipeline in
+  `birds-b3.ts`, with their bodies in `bodies.ts`. The Frigatebird and Cockatoo merged earlier (544027f).
+  - **Swan, "white heart with a long neck":**
+    - The raised wings are sculpted lobes in the body, faces turned back, with a scalloped secondary fringe and the
+      flock wing bar painted across both lobes.
+    - A long S-neck, a buff-stained head, an orange bill with a black knob and black lores, and a flock ribbon with a
+      bow.
+    - The Lake Lance: a birch lance with a glowing ice blade.
+    - **The WIP's failing heavy-pose grip, fixed at the cause.** The heavy swing raised the fore-end beyond the reach
+      of the low, wide shoulders. The shoulders now sit at the top of the back, the wing chain is 0.42 × height and
+      the fore-end grip is at 0.52 of the lance.
+  - **Kiwi, "furry ball with a long curved needle":**
+    - A shaggy, streaked ball on strong legs, a darker head and a long, thin, down-curved bill with nostrils at the
+      tip.
+    - Gear: a miner's lamp on a flock head strap, a flock bandolier of shells and a spade across the back.
+    - The Burrow Blunderbuss, with a needle bayonet.
+    - Burrow and Ambush Pit cast as a head-first dive while the rig sinks.
+    - The light swing outran its wing stubs, so the wing roots now sit forward on the chest and the chain is
+      0.44 × height.
+- **Gap 13, pose half (D-ART-015).** On an Updraft the bird hangs from a pulley on the cable, by a strap to a hook
+  between its shoulders. Its legs dangle, it swings slightly, and the gun stays held (`rigs/ride.ts`, `bird-rig.ts`).
+  - The sim keeps the rider's feet on the line, and hitboxes, muzzle and camera follow them. So the cable is drawn
+    2.3 m over the line instead.
+  - This took two small edits outside my paths, made with `RIDE.cableAbove`: the cable and blockout masts in
+    `blockout.ts`, and the Environment Artist's `updraftMast` in `environment/data/objectives.ts`.
+  - The hook is one mesh and one draw call per rider, drawn only while riding.
+
+| Bird | Level 0 / 1 / 2 / 3 triangles | Player camera: bird / gun | Score, front and three-quarter | Score, player camera |
+|---|---|---|---|---|
+| Frigatebird | 8,944 / 3,480 / 1,196 / 376 | 8.0 % / 0.38 % | 3 | 3 |
+| Cockatoo | 7,782 / 3,208 / 964 / 358 | 4.0 % / 0.51 % | 3 | 3 |
+| Swan | 8,128 / 3,104 / 1,090 / 400 | 4.8 % / 0.21 % | 3 | 3 |
+| Kiwi | 8,374 / 3,322 / 998 / 390 | 3.5 % / 0.32 % | 3 | 3 (2.5 up close: the hair reads as broad locks) |
+
+**Evidence** (git-ignored, `out/art/b3/`): triptychs `<bird>.png`, player views `<bird>-player.png`, in-game golden hour
+`<bird>-game-front.png` and `-back.png`, the line-ups `lineup-10.png`, `lineup-40.png` and `lineup-80.png` (the four
+with the Shrike), and the ride `ride-shrike.png` (match at 0:03, the Shrike under the cable, left of centre, the cable
+about 0.5 m over its head). At 80 m the Swan's far level had dropped its neck; 136 skin triangles keep it (61fc038).
+**Verified:**
+- Model, rig, attachment, blockout, environment and camera tests: 194/194. `rigs/ride.test.ts` checks the pulley on the
+  cable, the hook on the back, head clearance and dangling legs for the Shrike, Swan, Kiwi and Frigatebird.
+- `npm run check -- --release` on 93aad5d (31e7cf5 merged), on a heavily loaded machine:
+  - typecheck, lint and test pass (test 273 s).
+  - **perf fails** only on sim timing budgets, all well over: objectives 0.89 ms against 0.3, bots 0.36 against 0.25,
+    world 0.66 against 0.5, wave samples and map generation 6.5 s against 6.0. My changes are render-only.
+  - The check stops at perf, so the rest was run by hand:
+    - sim: 3 minutes, 12 bots, no crash, hash fe5d383783f1dea7.
+    - e2e: 82 passed and 1 failed. The failure is `m2.spec.ts:111` (passive Seeds held at 600), which WP-C2 already
+      reported on `integrate/w5`.
+- Before the merge, the full skin re-bake (`skins.slow`) was byte-identical for all 24 birds. `bot-shopping.slow`, which
+  the same pattern picks up, timed out in its 900 s hook.
+- The models test that builds every bird ran 5.9 s against the 5 s default under load, so it now takes the file's
+  `SLOW_TEST_MS` like its siblings (501238b).
+**Still short:**
+- The Kiwi's hair tile reads as broad locks at 1–2 m, not fine strands.
+- The Swan's head stays a full sphere from behind, because the hitbox floors the skull.
+- The cable clears 1.75 m birds by 0.5 m, against the audit's 0.3 m. One cable height has to clear the 2 m birds.
+  The 2.2–2.4 m birds meet it at the head.
+**Interface requests:** EP, please confirm the two cross-path edits (`blockout.ts`, `environment/data/objectives.ts`) with
+their owners. Both are needed for the cable to run over the riders.
+**Blocked:** nothing.
