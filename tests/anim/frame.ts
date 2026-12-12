@@ -98,22 +98,39 @@ const label = (text: string, x: number, y: number, size = 22): void => {
 };
 
 /**
- * Share of the screen covered by the given rigs: all of them, only their gun bones (other bones collapsed), or all but
- * the gun (gun bones collapsed). Everything minus no-gun is the gun the camera actually sees past the bird.
+ * Share of the screen covered by the given rigs, optionally only their gun bones (other bones collapsed). `seen`: only
+ * the gun pixels the camera actually sees, the whole scene drawn first in black for depth (gap-audit-3 gap 10).
  */
-function coverage(rigs: readonly BirdRig[], gunOnly: boolean | 'noGun'): number {
+function coverage(rigs: readonly BirdRig[], gunOnly: boolean | 'noGun', seen = false): number {
   const target = new WebGLRenderTarget(W, H);
   const white = new MeshBasicMaterial({ color: 0xffffff });
   const cut = new MeshBasicMaterial({ color: 0xffffff, map: cardAtlas(), alphaTest: 0.5 });
+  const black = new MeshBasicMaterial({ color: 0 });
+  const blackCut = new MeshBasicMaterial({ color: 0, map: cardAtlas(), alphaTest: 0.5 });
   const saved = new Map<Object3D, Material | Material[]>();
   const scales = new Map<Bone, Vector3>();
+  const skins: SkinnedMesh[] = [];
   scene.traverse((o) => {
     if (o === ground) o.visible = false;
     if (o instanceof SkinnedMesh) {
       saved.set(o, o.material);
-      o.material = o.name.startsWith('feathers') ? cut : white;
+      skins.push(o);
     }
   });
+  const paint = (lit: boolean): void => {
+    for (const o of skins) o.material = o.name.startsWith('feathers') ? (lit ? cut : blackCut) : lit ? white : black;
+  };
+  const bg = scene.background;
+  const fog = scene.fog;
+  scene.background = new Color(0);
+  scene.fog = null;
+  renderer.toneMapping = 0;
+  renderer.setRenderTarget(target);
+  if (seen) {
+    paint(false);
+    renderer.render(scene, camera);
+  }
+  paint(true);
   if (gunOnly === true) for (const r of rigs) for (const [name, b] of Object.entries(r.bones)) if (!['gun', 'slide', 'spin'].includes(name) && b.parent?.type !== 'Bone') {
     scales.set(b, b.scale.clone());
     b.scale.setScalar(1e-6);
@@ -122,13 +139,12 @@ function coverage(rigs: readonly BirdRig[], gunOnly: boolean | 'noGun'): number 
     scales.set(r.bones.gun, r.bones.gun.scale.clone());
     r.bones.gun.scale.setScalar(1e-6);
   }
-  const bg = scene.background;
-  const fog = scene.fog;
-  scene.background = new Color(0);
-  scene.fog = null;
-  renderer.toneMapping = 0;
-  renderer.setRenderTarget(target);
+  // A colour background forces a clear, so the second pass draws over the first with none.
+  const clear = renderer.autoClear;
+  renderer.autoClear = !seen;
+  if (seen) scene.background = null;
   renderer.render(scene, camera);
+  renderer.autoClear = clear;
   const px = new Uint8Array(W * H * 4);
   renderer.readRenderTargetPixels(target, 0, 0, W, H, px);
   renderer.setRenderTarget(null);
@@ -169,10 +185,12 @@ if (mode === 'player') {
   renderer.render(scene, camera);
   stats['bird'] = coverage([rig], false);
   stats['gun'] = coverage([rig], true);
-  // The gun the player actually sees: what disappears when the gun alone is taken away (gap-audit-3 gap 10).
-  stats['gunSeen'] = Math.max(0, stats['bird'] - coverage([rig], 'noGun'));
+  // Gap-audit-3 gap 10: how much of the gun the player sees at all, and how much stands clear of the bird's silhouette.
+  stats['gunSeen'] = coverage([rig], true, true);
+  stats['gunClear'] = Math.max(0, stats['bird'] - coverage([rig], 'noGun'));
   renderer.render(scene, camera);
-  label(`${HEROES[hero].def.name} from the player camera (${stateName}): bird ${(stats['bird'] * 100).toFixed(1)} % of the screen, gun ${(stats['gun'] * 100).toFixed(2)} %, ${Math.round((100 * stats['gunSeen']) / Math.max(1e-9, stats['gun']))} % of it seen`, 16, 12);
+  const pct = (k: string): number => Math.round((100 * (stats[k] ?? 0)) / Math.max(1e-9, stats['gun'] ?? 0));
+  label(`${HEROES[hero].def.name} from the player camera (${stateName}): bird ${(stats['bird'] * 100).toFixed(1)} % of the screen, gun ${(stats['gun'] * 100).toFixed(2)} % (${pct('gunSeen')} % seen, ${pct('gunClear')} % clear of the body)`, 16, 12);
 } else if (mode === 'cost') {
   // The feather surface's GPU cost (§11.1–11.2): the player-camera view of `hero` with 11 more birds (`ids`, cycled)
   // from 4 to 20 m (near=<k> scales that), drawn `frames` times each way, alternating: with the feather surface, with it compiled out, and
