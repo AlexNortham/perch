@@ -48,7 +48,7 @@ import { MATERIAL_TIERS, MACRO_VARIATION, PLACEHOLDER, TEXTURE_WORKERS, EMISSIVE
 export { MATERIAL_IDS, RECIPES } from './data/recipes';
 export type { MaterialId, Recipe } from './data/recipes';
 export { MATERIAL_TIERS } from './constants';
-export { compactGeometry, geometryBytes } from './compact';
+export { compactGeometry, compactSteps, geometryBytes } from './compact';
 
 /** Which shared material a mesh uses: opaque surfaces or alpha-tested, double-sided cards. */
 export type MaterialKind = 'opaque' | 'cutout';

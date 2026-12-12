@@ -16,6 +16,7 @@ import {
   HalfFloatType,
   HemisphereLight,
   InstancedMesh,
+  Material,
   LinearSRGBColorSpace,
   MathUtils,
   Matrix4,
@@ -24,6 +25,7 @@ import {
   PCFShadowMap,
   PCFSoftShadowMap,
   PerspectiveCamera,
+  PlaneGeometry,
   PMREMGenerator,
   Scene,
   SRGBColorSpace,
@@ -107,6 +109,8 @@ const BYTE = 255;
 /** Shadow box half-sizes snap to this step so the texel size (and edge shimmer) only changes in jumps. */
 const SHADOW_HALF_STEP = 5;
 const UP = new Vector3(0, 1, 0);
+/** Stands in for each post pass's full-screen quad when its program is linked ahead (relink). */
+const QUAD = new PlaneGeometry(2, 2);
 const TO_SUN = new Vector3(SUN.azimuth.x * Math.cos(SUN.elevationDeg * DEG), Math.sin(SUN.elevationDeg * DEG), SUN.azimuth.z * Math.cos(SUN.elevationDeg * DEG)).normalize();
 const MB = 1_048_576;
 /** The ?renderTeams demo: three a side, 3 m apart, each side this far either side of the target. */
@@ -362,7 +366,6 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       layer?.dispose();
       const env = buildEnvironment(next, layerQuality);
       layer = env;
-      scene.add(env.root);
       yield;
       const made = yield* blockoutSteps(env.blockoutMap, lib);
       if (mine !== dressed) {
@@ -374,9 +377,10 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
         if (off.includes('cards') && o instanceof Mesh && o.material === lib.cutout) o.visible = false;
       });
       blockout = made;
-      scene.add(made.root);
-      // Compile the new scenery's shaders off the main thread (KHR_parallel_shader_compile), not at its first frame.
-      if (sliced) yield gl.compileAsync(scene, camera);
+      scene.add(env.root, made.root);
+      // Draws wait while the new scenery's programs link off the main thread; a sliced build waits for them too.
+      const linked = relink();
+      if (sliced) yield linked;
     }
     if (dressLater) deferWork('environment', () => runSliced(dress(true)));
     else runNow(dress(false));
@@ -431,6 +435,30 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     sun.position.copy(centre).addScaledVector(TO_SUN, SHADOW_DISTANCE);
   };
 
+  /**
+   * Links every program the next frame needs off the main thread (KHR_parallel_shader_compile) and holds draws until
+   * they are ready, so new content never freezes a frame compiling shaders: the scene as the composer's RenderPass
+   * draws it (into a render target, hence the bound target: no tone mapping, linear output) and the post passes' own
+   * materials. ponytail: shadow-depth and background programs still link at first use (two programs, about 100 ms
+   * cold); precompile them with proxies if that shows up again.
+   */
+  function relink(): Promise<unknown> {
+    const post = new Scene();
+    for (const pass of composer?.passes ?? []) {
+      for (const v of Object.values(pass) as unknown[]) for (const m of Array.isArray(v) ? (v as unknown[]) : [v]) if (m instanceof Material) post.add(new Mesh(QUAD, m));
+    }
+    gl.setRenderTarget(composer?.renderTarget1 ?? null);
+    const ready = Promise.all([gl.compileAsync(scene, camera), gl.compileAsync(post, camera)]);
+    gl.setRenderTarget(null);
+    held = ready;
+    void ready.then(() => {
+      if (held === ready) held = null;
+    });
+    return ready;
+  }
+  let held: Promise<unknown> | null = null;
+  let warmed = false;
+
   const poseAnchors = (frame: Frame, show: boolean): void => {
     anchors.visible = show;
     if (!show) return;
@@ -463,6 +491,12 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       blockout?.update(camera, seconds);
       lib.tick(seconds);
       fitShadow(pose);
+      // The first frame's models exist only now (entities.sync): link their programs before anything is drawn.
+      if (!warmed) {
+        warmed = true;
+        void relink();
+      }
+      if (held) return;
       if (composer) composer.render();
       else gl.render(scene, camera);
       ride.render(gl, frame, size.width, size.height);
@@ -477,11 +511,8 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       // Antialiasing is fixed when a WebGL context is created, so a new preset gets a new context.
       preset = next;
       lib = getMaterialLibrary(q);
+      warmed = false;
       layerQuality = q;
-      // The map layer is built per tier (§11.6: Low has no geometric bevels or trims): rebuild it.
-      const map = current;
-      current = null;
-      if (map) setMap(map);
       shadowHalf = 0;
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
@@ -490,6 +521,10 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       old.domElement.replaceWith(gl.domElement);
       old.dispose();
       old.forceContextLoss();
+      // The map layer is built per tier (§11.6: Low has no geometric bevels or trims): rebuild it, on the new context.
+      const map = current;
+      current = null;
+      if (map) setMap(map);
     },
     resize(width, height) {
       size = { width: Math.max(1, width), height: Math.max(1, height) };
@@ -511,8 +546,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       gl.dispose();
     },
   };
-  // The first screen's shaders compile off the main thread, and the scene counts as built once its textures are in.
-  yield gl.compileAsync(scene, camera);
+  // The scene counts as built once its textures are in.
   yield lib.ready;
   registerHost(renderer, host);
   if (import.meta.env.DEV) {

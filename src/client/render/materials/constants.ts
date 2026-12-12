@@ -41,6 +41,8 @@ export const TEXTURE_WORKERS = { max: 4, fallbackCores: 4 } as const;
 export const PLACEHOLDER = { byte: 255, alpha: 3, roughness: 204, flat: 128 } as const;
 /** compactGeometry: weld keys (positions to 1 mm, other attributes to 1/1000), hash constants, packing ranges. */
 export const COMPACT = {
+  /** A stepped weld may pause every this many vertices. */
+  stepEvery: 8192,
   positionSteps: 1000,
   attributeSteps: 1000,
   hashSeed: -2128831035,

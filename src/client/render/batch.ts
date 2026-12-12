@@ -16,7 +16,7 @@
 import { BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
 import type { BufferGeometry, Camera, Color, Material, Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bakeAOAllSteps, compactGeometry } from './materials';
+import { bakeAOAllSteps, compactSteps } from './materials';
 import { runNow } from '../app/stages';
 import type { MaterialKind, MaterialLibrary } from './materials';
 import { CELL, LOD, SHADOW_LAYER } from './constants';
@@ -129,7 +129,7 @@ export class CellBatch {
       }
       if (!mergedG) continue;
       // Weld and pack: indexed, small attribute types (vertex memory, W5b joint pass with the Environment Artist).
-      const g = compactGeometry(mergedG);
+      const g = yield* compactSteps(mergedG);
       const mesh = new Mesh(g, b.kind === 'cutout' ? lib.cutout : lib.opaque);
       mesh.name = `${name}:${b.cell}:${b.kind}:${b.band}`;
       if (b.kind === 'shadow') {
