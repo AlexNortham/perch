@@ -4,7 +4,7 @@
 // action after the hero appears is a real key press or mouse click.
 import { expect, test, type Page } from '@playwright/test';
 import { HEALTH_CSS } from '../src/client/ui/constants';
-import { levelView, lockPointer, open, pickHero, shot, turn, walkTo, VIEWPORT, READY_TIMEOUT_MS } from './game';
+import { hero, levelView, lockPointer, open, pickHero, shot, turn, walkTo, VIEWPORT, READY_TIMEOUT_MS } from './game';
 
 test.use({ viewport: VIEWPORT });
 test.setTimeout(READY_TIMEOUT_MS * 3);
@@ -19,6 +19,10 @@ const HEDGEROW_ROUTE = [{ x: -40, z: -114 }, { x: -95, z: -80 }, { x: -95, z: -2
  */
 const FIRING_LEG = [{ x: -95, z: 9 }] as const;
 const SWEEP_STEPS = 24;
+const LANE_ATTEMPTS = 3;
+const RESPAWN_WAIT_MS = 60_000;
+/** ViewFlag.Dead (contracts/view.ts). */
+const VIEW_FLAG_DEAD = 0x1000;
 const SWEEP_DEG = 15;
 const SWEEP_MS = 700;
 const seedsOf = async (page: Page) => Number((await page.locator('.pu-seeds').innerText()).replace(/[^\d]/g, ''));
@@ -76,14 +80,25 @@ test('Play from the menu as Kingfisher: earn, level, buy and sell in the shop zo
       }
     }).observe(document.body, { childList: true, subtree: true });
   }, HEALTH_CSS);
-  await page.mouse.down();
+  // The 11 bots can kill an idle human on the way (a dead bird fires nothing): when that happens wait out the respawn and
+  // walk the lane again, up to three tries (QA W6, D-QA-021).
+  const isDead = async (): Promise<boolean> => ((await hero(page)).flags & VIEW_FLAG_DEAD) !== 0;
   let seen = false;
   try {
-    await walkTo(page, FIRING_LEG, WALK_LIMIT_MS);
-    seen = await page.evaluate(() => (window as { sawDamage?: boolean }).sawDamage === true);
-    for (let i = 0; i < SWEEP_STEPS && !seen; i++) {
-      await turn(page, SWEEP_DEG);
-      seen = await page.waitForFunction('window.sawDamage === true', null, { timeout: SWEEP_MS }).then(() => true, () => false);
+    for (let attempt = 0; attempt < LANE_ATTEMPTS && !seen; attempt++) {
+      if (attempt > 0) {
+        await page.mouse.up();
+        await page.waitForFunction(`(window.__perch.hero?.flags & ${VIEW_FLAG_DEAD}) === 0`, null, { timeout: RESPAWN_WAIT_MS });
+        await levelView(page);
+        await walkTo(page, HEDGEROW_ROUTE, WALK_LIMIT_MS);
+      }
+      await page.mouse.down();
+      await walkTo(page, FIRING_LEG, WALK_LIMIT_MS);
+      seen = await page.evaluate(() => (window as { sawDamage?: boolean }).sawDamage === true);
+      for (let i = 0; i < SWEEP_STEPS && !seen && !(await isDead()); i++) {
+        await turn(page, SWEEP_DEG);
+        seen = await page.waitForFunction('window.sawDamage === true', null, { timeout: SWEEP_MS }).then(() => true, () => false);
+      }
     }
     await shot(page, 'match-damage-numbers');
     expect(seen, 'a shot landed and showed a damage number').toBe(true);
