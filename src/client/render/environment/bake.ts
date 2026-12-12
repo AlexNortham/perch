@@ -15,7 +15,8 @@ import { dressObjectives } from './data/objectives';
 import { dressInteriors } from './data/interiors';
 import { dressWalls } from './data/walls';
 import { dressLife } from './data/life';
-import { dressLanes } from './data/lanes';
+import { bridgeDecks, dressLanes } from './data/lanes';
+import { dressPinewood } from './data/pinewood';
 
 const EMPTY_DRESSING = { buildings: [], props: [] } as const;
 
@@ -30,6 +31,7 @@ export function generate(map: MapData): World {
   dressObjectives(world);
   dressWalls(world);
   dressLanes(world);
+  dressPinewood(world, bridgeDecks(world));
   dressLife(world);
   return world;
 }
