@@ -3767,7 +3767,17 @@ Overall about 3.1.
 
 **Shots:** `out/env/c2final/` (hedge-street, hedge-lanecam, river-street, river-bridge, pine-street, overview);
 before: `out/env/c2a/`.
-**Verified:** render unit 94/94 (one structures test timed out under load and passes alone). Env perf 6/6, spawn
-clearance included; the load-time test now times the first (cold) generation. Draw-budget e2e: see the release check
-below.
+**Verified:** `npm run check -- --release` on 5933d70 (`integrate/w5` 4d88c8f merged), on a heavily loaded machine.
+- **Passed:** typecheck, lint, and test (1,526).
+- **Perf stopped the check.**
+  - My load-time test took 8.9 s against 6 s under load; it passes on rerun (6/6, spawn clearance included). A
+    quiet run takes 1.2–1.3 s.
+  - The sim objectives and world budgets fail in the same run; this branch changes no sim code.
+- **Remaining steps, run one by one:**
+  - skins: 22 passed. The run fails on `tests/rules/bot-shopping.slow.test.ts`, a 900 s hook timeout (sim bots,
+    not mine).
+  - sim seed 1: hash 031807f6d33e707e.
+  - e2e (2 workers): 82 passed, 1 failed, 30 did not run. All three draw budgets pass from the first frame. The
+    failure is `m2.spec.ts:111`: passive Seeds stay at 600 while the upgrade key is held. That is sim or app
+    behaviour; this branch changes only `environment/**` and the render hook.
 **Next:** Pinewood bunting anchored to lane-edge poles where no front faces another; the riverside block's lane face.
