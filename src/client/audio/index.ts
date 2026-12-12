@@ -82,6 +82,7 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
   let wind: AudioBufferSourceNode | null = null;
   let roomNoise: AudioBufferSourceNode | null = null;
   let rushNoise: AudioBufferSourceNode | null = null;
+  let carrying = false; // the sim says the local hero is carrying speed (movement carryStart/carryEnd)
   let rushGain: GainNode, rushFilter: BiquadFilterNode;
   let fallSpeed = new Map<number, number>(); // hero id -> downward speed last frame, for landing weight
   let ticker: ReturnType<typeof setInterval> | undefined;
@@ -221,7 +222,7 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
   const reset = (): void => {
     for (const v of active) v.bus.disconnect();
     active = [];
-    lastCall = new Map(); shots = new Map(); fallSpeed = new Map(); near = new Map(); lit = new Set(); nestVariant = new Map();
+    lastCall = new Map(); shots = new Map(); fallSpeed = new Map(); carrying = false; near = new Map(); lit = new Set(); nestVariant = new Map();
     lastFight = lastAlarm = lastBeat = lastPulse = announceUntil = -Infinity;
     firstBlood = ended = false;
     eggCarried = false;
@@ -353,9 +354,15 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
         break;
       case 'movement': {
         const at = posOf(e.hero);
+        const sp = e.speed ?? 0;
+        const fall = e.fallSpeed ?? fallSpeed.get(e.hero) ?? 0;
+        if (e.hero === me && (e.action === 'carryStart' || e.action === 'carryEnd')) carrying = e.action === 'carryStart';
         const voice: Partial<Record<string, S.Voice>> = {
-          dash: M.dash, dashJump: M.dashJump, airDash: M.airDash, downDash: M.downDash, jump: M.jump, airJump: M.airJump, wallJump: M.wallJump,
-          land: M.landing(M.landStrength(fallSpeed.get(e.hero) ?? 0)), slide: M.slideStart, slideHop: M.slideHop, mantle: M.mantle, mantleGlide: M.mantleGlide,
+          dash: M.bySpeed(M.dash, sp), dashJump: M.bySpeed(M.dashJump, sp), airDash: M.bySpeed(M.airDash, sp), dashEnd: M.bySpeed(M.dashEnd, sp),
+          downDash: M.downDash, jump: M.jump, airJump: M.airJump, wallJump: M.wallJump,
+          land: M.landing(M.landStrength(fall)), hardLand: M.landing(Math.max(M.HARD_LAND_MIN, M.landStrength(fall))),
+          slide: M.slideStart, slideEnd: M.bySpeed(M.slideEnd, sp), slideHop: M.bySpeed(M.slideHop, sp), bunnyHop: M.bySpeed(M.bunnyHop, sp),
+          mantle: M.mantle, mantleGlide: M.mantleGlide, carryStart: M.carryStart, carryEnd: M.carryEnd,
           climbOn: M.climbGrip, climbOff: M.climbOff, updraftBoost: C.dash, updraftOn: N.latch, updraftOff: N.dismount,
         };
         const v0 = voice[e.action as string];
@@ -487,7 +494,7 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
       if (f.curr.over && !ended) { ended = true; const mineTeam = f.curr.heroes.find((h) => h.id === f.curr.localHero)?.team; if (mineTeam) say(f.curr.winner === mineTeam ? 'victory' : 'defeat'); }
       for (const h of f.curr.entities) if (h.kind === 'hero') fallSpeed.set(h.id, Math.max(0, -h.vel.y));
       const speed = me ? Math.hypot(me.vel.x, me.vel.y, me.vel.z) : 0;
-      const rush = M.rushLevel(speed);
+      const rush = Math.max(M.rushLevel(speed), carrying ? M.CARRY_FLOOR : 0);
       rushGain.gain.setTargetAtTime(rush * M.RUSH.gain, c.currentTime, M.RUSH.smooth);
       rushFilter.frequency.setTargetAtTime(M.RUSH.loHz + rush * (M.RUSH.hiHz - M.RUSH.loHz), c.currentTime, M.RUSH.smooth);
       music.tick(c.currentTime);

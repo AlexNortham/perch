@@ -303,15 +303,26 @@ test.describe('movement sounds', () => {
   const frame = (vel: string) => `v.entities[1].vel = ${vel}; a.update({ curr: v, prev: v, alpha: 1, dt: 0.016 }, { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: -1 }, fovDeg: 90 });`;
   const prep = `{ prep: (v) => { v.entities.forEach((e) => { e.flags = 0; e.seenBy = 3; }); } }`;
   test('each technique has its own non-silent sound', async ({ page }) => {
+    test.setTimeout(120_000);
     await setup(page);
     const bed = await run(page, '', prep);
     const sigs = new Set<number>([bed.sig]);
-    for (const action of ['jump', 'airJump', 'wallJump', 'dash', 'dashJump', 'airDash', 'downDash', 'slide', 'slideHop', 'mantle', 'mantleGlide', 'climbOn', 'climbOff']) {
+    for (const action of ['jump', 'airJump', 'wallJump', 'dash', 'dashJump', 'airDash', 'downDash', 'slide', 'slideHop', 'mantle', 'mantleGlide', 'climbOn', 'climbOff', 'dashEnd', 'slideEnd', 'bunnyHop', 'hardLand', 'carryStart', 'carryEnd']) {
       const r = await run(page, mv(action), prep);
       expect(Math.sqrt(Math.max(0, r.rms ** 2 - bed.rms ** 2)), action).toBeGreaterThan(5e-4);
       expect(sigs.has(r.sig), action + ' duplicates another sound').toBe(false);
       sigs.add(r.sig);
     }
+  });
+  test('speed and fall speed in the event scale the sound', async ({ page }) => {
+    await setup(page);
+    const bed = await run(page, '', prep);
+    const net = (r: Out) => Math.sqrt(Math.max(0, r.rms ** 2 - bed.rms ** 2));
+    const ev = (action: string, extra: string) => run(page, `a.onEvents([{ type: 'movement', hero: 2, action: '${action}', ${extra} }], v);`, prep);
+    expect(net(await ev('slideHop', 'speed: 36'))).toBeGreaterThan(net(await ev('slideHop', 'speed: 6')) * 1.3);
+    expect(net(await ev('hardLand', 'fallSpeed: 30'))).toBeGreaterThan(net(await ev('hardLand', 'fallSpeed: 12')));
+    const carry = await run(page, `a.onEvents([{ type: 'movement', hero: 1, action: 'carryStart' }], v); a.update({ curr: v, prev: v, alpha: 1, dt: 0.016 }, { position: { x: 0, y: 0, z: 0 }, target: { x: 0, y: 0, z: -1 }, fovDeg: 90 });`, prep);
+    expect(carry.second).toBeGreaterThan(bed.second * 1.1); // the wind bed holds while the sim says the hero carries speed
   });
   test('a landing is heavier the faster the fall', async ({ page }) => {
     await setup(page);
