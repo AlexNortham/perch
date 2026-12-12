@@ -119,6 +119,11 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   const rng = ctx.rng.stream('ai/' + h.hero.heroId);
   const shopRng = ctx.rng.stream('ai/' + h.hero.heroId + '/shop');
   const team = h.team;
+  /**
+   * The map mirrors Dawn's half onto Dusk's across z = 0, which swaps left and right: every turn to a side (strafes,
+   * peeks, the siege fan, sliding past a tower) is multiplied by this so mirrored bots make mirrored choices.
+   */
+  const hand: 1 | -1 = team === 'dawn' ? 1 : -1;
   /** The lane it plays: its own, or the flock's push lane once pushing (GDD §11.3 sieging). */
   let lane = homeLane;
   let geom = w.lanes.get(lane);
@@ -180,7 +185,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   let meleeAt: Tick = 0;
   let castAt: Tick = 0;
   let dashAt: Tick = 0;
-  let strafeDir: 1 | -1 = side;
+  let strafeDir: 1 | -1 = side === hand ? 1 : -1;
   let strafeUntil: Tick = 0;
   let ledgeAt: Tick = 0;
   let ledge = false;
@@ -387,7 +392,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   // ── Decisions (GDD §11.3) ─────────────────────────────────────────────────────────────────────────────────
   function lanePoint(f: number): Vec3 {
     if (!geom) return { ...home };
-    const off = Math.min(LANE.sideM, Math.max(0, geom.halfWidth - 1)) * side * (team === 'dawn' ? 1 : -1);
+    // The same side of the lane line for both flocks: the mirror maps the lane's right-of-Dawn offset onto itself.
+    const off = Math.min(LANE.sideM, Math.max(0, geom.halfWidth - 1)) * side;
     return geom.at(geom.fromForward(team, f), off);
   }
   /** Where to stand in the lane: behind the own wave, short of the enemy wave and outside enemy tower reach. */
@@ -710,8 +716,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     let pick: Vec3 | null = null;
     for (const k of SIEGE.fan) {
       for (const ring of SIEGE.rings) {
-        const x = t.pos.x + dmath.sin(base + k) * r * ring;
-        const z = t.pos.z + dmath.cos(base + k) * r * ring;
+        const x = t.pos.x + dmath.sin(base + k * hand) * r * ring;
+        const z = t.pos.z + dmath.cos(base + k * hand) * r * ring;
         const y = ctx.physics.groundHeight(x, z, t.pos.y + SIEGE.probeUpM);
         if (y === null || r * ring < SIEGE.minM) continue;
         const from = { x, y: y + body.muzzle.up, z };
@@ -859,8 +865,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       const miss = dmath.hypot(perpX, perpZ);
       if (miss >= r) continue;
       // Slide past on the side the heading already leans to.
-      const sx = miss > 0 ? -perpX / miss : -cz / c;
-      const sz = miss > 0 ? -perpZ / miss : cx / c;
+      const sx = miss > 0 ? -perpX / miss : (-cz / c) * hand;
+      const sz = miss > 0 ? -perpZ / miss : (cx / c) * hand;
       x += (sx * (r - miss)) / r;
       z += (sz * (r - miss)) / r;
     }
