@@ -105,7 +105,10 @@ export const createVfx = (renderer: Renderer): Vfx => {
   const fx = new Transients();
   const bound = new Bound(draw, fx);
   const world = new World();
-  const self = import.meta.env.DEV && new URLSearchParams(location.search).has('vfxdemo') ? createSelfTest() : null;
+  const query = new URLSearchParams(location.search);
+  const self = import.meta.env.DEV && query.has('vfxdemo') ? createSelfTest() : null;
+  // Dev builds, `?vfxslow=0.1`: effects age at that fraction of real time so captures catch short ones (the sim is untouched).
+  const slow = import.meta.env.DEV ? Number(query.get('vfxslow')) || 1 : 1;
   const sink: FxSink = {
     burst: (kind, pos, axis, tint, scale) => fx.burst(kind, pos, axis, tint, scale),
     parts: (parts, pos, axis, tint) => fx.parts(parts, pos, axis, tint),
@@ -121,7 +124,7 @@ export const createVfx = (renderer: Renderer): Vfx => {
   host.beforeRender = (frame) => {
     const demo = self ? self.frame(frame) : null;
     world.sync(frame.curr, demo);
-    world.timeScale = self?.timeScale ?? 1;
+    world.timeScale = self?.timeScale ?? slow;
     if (demo?.events) mapEvents(demo.events, world, sink);
     for (const l of layers) l.reset();
     bound.frame(frame, world);

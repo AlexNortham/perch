@@ -77,7 +77,8 @@ const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.m
 /**
  * Movement techniques (W11, D-PHYS-003): each action its own effect, along the event's direction (the facing when it
  * has none). Air moves draw pale streaks and rings, ground and wall moves dust and chips; landings scale with fall
- * speed. The local bird's own dash bursts are drawn smaller, as its muzzle flash is.
+ * speed. The local bird's own dash streaks are left out: they trail toward the camera and read as slabs (G16); its
+ * dashes keep the FOV kick, the dust at its feet and the screen-space speed lines (render/ride.ts).
  */
 function movement(e: MovementEvent, h: EntityView, local: boolean, sink: FxSink): void {
   const feet = h.pos;
@@ -85,26 +86,25 @@ function movement(e: MovementEvent, h: EntityView, local: boolean, sink: FxSink)
   const yaw = e.yaw ?? h.yaw;
   const dir = e.dir ?? { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) };
   const back = { x: -dir.x, y: 0, z: -dir.z };
-  const near = local ? LOCAL_MUZZLE_SCALE : 1;
   switch (e.action) {
     case 'dash':
-      sink.burst('dash', chest, dir, WHITE, near);
+      if (!local) sink.burst('dash', chest, dir, WHITE);
       sink.burst('dashKick', feet, back, WHITE);
       break;
     case 'dashJump':
-      sink.burst('dash', chest, dir, WHITE, near);
+      if (!local) sink.burst('dash', chest, dir, WHITE);
       sink.burst('jump', feet, UP, WHITE);
       break;
     case 'airDash': {
       const s = e.speed ?? 1;
-      sink.burst('airDash', chest, normalised(dir.x * s, e.vy ?? 0, dir.z * s), WHITE, near);
+      if (!local) sink.burst('airDash', chest, normalised(dir.x * s, e.vy ?? 0, dir.z * s), WHITE);
       break;
     }
     case 'dashEnd':
       sink.burst('dashEnd', chest, dir, WHITE);
       break;
     case 'downDash':
-      sink.burst('downDash', chest, DOWN, WHITE, near);
+      if (!local) sink.burst('downDash', chest, DOWN, WHITE);
       break;
     case 'jump':
     case 'mantle':

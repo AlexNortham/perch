@@ -422,7 +422,7 @@ export const BURSTS = {
     { shape: 'box', count: 8, speed: 7, spread: 0.8, s0: 0.07, s1: 0.05, len: 0.15, life: 0.5, colour: 0xb0a488, gravity: 16 },
   ],
   /** Axis = backwards from the slide. */
-  slideStart: [{ shape: 'sphere', count: 4, speed: 2, spread: 0.6, s0: 0.15, s1: 0.45, life: 0.4, colour: 0x7a7260 }],
+  slideStart: [{ shape: 'sphere', count: 4, speed: 2, spread: 0.6, s0: 0.12, s1: 0.4, life: 0.4, colour: 0x5a5448 }],
   slideEnd: [{ shape: 'sphere', count: 3, speed: 1.2, spread: 0.8, s0: 0.15, s1: 0.4, life: 0.35, colour: 0x7a7260 }],
   slideDust: [{ shape: 'sphere', count: 1, speed: 0.8, spread: 0.6, s0: 0.12, s1: 0.4, life: 0.4, colour: 0x5e5a4c }],
   /** Others' birds carrying momentum (axis = travel): faint air lines streaming past them. */
