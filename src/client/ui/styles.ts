@@ -29,6 +29,11 @@ export const STYLES = `
 .pu-loading{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(8,10,14,.96)}
 .pu-loading .pu-card-face{position:static;width:160px;height:160px}
 .pu-loading h2{margin:0;font-size:34px}
+.pu-hero-big{display:flex;align-items:center;gap:14px;margin-bottom:8px}
+.pu-hero-big .face{position:relative;width:120px;height:120px;border-radius:50%;overflow:hidden;border:3px solid ${TEXT_DIM};flex:none}
+.pu-hero-big .icons{display:flex;gap:8px}
+.pu-hero-big .ico{display:block;width:48px;height:48px;line-height:0}
+.pu-hero-big .ico svg{width:100%;height:100%}
 .pu-card b{font-size:18px}
 .pu-card span{font-size:13px;color:${TEXT_DIM}}
 .pu-card em{margin-top:auto;font-style:normal;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:${TEAM_CSS.dawn}}
