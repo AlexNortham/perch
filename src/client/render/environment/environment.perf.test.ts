@@ -12,10 +12,14 @@ import { inPrim } from './data/buildings';
 
 const main = loadMap('main');
 let world: World;
+/** The first (cold) generation, as the page bakes it once in its worker; later runs here slow under the retained worlds. */
+let firstMs = 0;
 const built: { band: number; pass: string; box: Box3; tris: number; hash: number }[] = [];
 
 beforeAll(() => {
+  const t0 = performance.now();
   world = generate(main);
+  firstMs = performance.now() - t0;
   for (const b of world.buckets.values()) {
     const g = b.mesher.build();
     if (!g) continue;
@@ -81,10 +85,8 @@ describe('environment layer', () => {
   });
 
   it('generates the main map within its load-time share', () => {
-    // Geometry generation runs behind the loading screen next to the material library's (§11.5).
-    const t0 = performance.now();
-    generate(main);
-    expect(performance.now() - t0).toBeLessThan(6_000);
+    // Geometry generation runs in a worker behind the first screen (D-ARCH-031, §11.5).
+    expect(firstMs).toBeLessThan(6_000);
   });
 });
 
