@@ -124,7 +124,7 @@ export const hornbillDef: HeroDef = {
     height: 1.95,
     radius: 0.38,
     head: { centre: { right: 0, up: 1.72, forward: 0 }, radius: 0.2 },
-    muzzle: { right: 0.25, up: 1.38, forward: 0.35 },
+    muzzle: { right: 0.53, up: 1.38, forward: 0.5 },
   },
   stats: {
     maxHealth: 620,

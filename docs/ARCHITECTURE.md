@@ -272,7 +272,7 @@ Per D-EP-006 and D-EP-010:
 - **Effect vocabulary gaps.** If a kit can't be expressed, use a `hook` effect first and file an interface request
   for a new kind; never implement another owner's effect kind locally.
 - **Vision cost.** The §11.1 rule needs line-of-sight raycasts; sim/world should test only hero-to-hero pairs within
-  40 m and stagger checks across ticks if needed (`seenBy` may lag by a few ticks, never more than 0.25 s).
+  150 m (D-ARCH-040) and stagger checks across ticks if needed (`seenBy` may lag by a few ticks, never more than 0.25 s).
 
 ## 12. Stage 3 match and presentation ownership
 

@@ -173,7 +173,7 @@ export const toucanDef: HeroDef = {
     height: 1.7,
     radius: 0.32,
     head: { centre: { right: 0, up: 1.5, forward: 0 }, radius: 0.17 },
-    muzzle: { right: 0.25, up: 1.2, forward: 0.35 },
+    muzzle: { right: 0.47, up: 1.2, forward: 0.5 },
   },
   stats: {
     maxHealth: 540,

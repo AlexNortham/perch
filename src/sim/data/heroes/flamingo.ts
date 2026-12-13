@@ -186,7 +186,7 @@ export const flamingoDef: HeroDef = {
     height: 2.3,
     radius: 0.26,
     head: { centre: { right: 0, up: 2.15, forward: 0 }, radius: 0.14 },
-    muzzle: { right: 0.2, up: 1.6, forward: 0.3 },
+    muzzle: { right: 0.41, up: 1.6, forward: 0.45 },
   },
   stats: {
     maxHealth: 560,

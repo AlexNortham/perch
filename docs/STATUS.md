@@ -4308,6 +4308,21 @@ Not started.
 **Notes:** `?scene=replay` ignores `t` and runs to the result. `npm run shots` times out at 60 s, which is too short
 for `t` ≥ about 1,000 s on a busy machine, so I used a git-ignored copy with a longer timeout. The recoil pose keeps
 its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/constants.ts`.
+
+### W10 · Technical Architect (for hero data, Combat, Ability Systems) · guns beside the bird · 12/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 829673e. D-ARCH-039.
+- **Muzzles:** all 24 are now the capsule radius + 0.15 m right and 0.15 m further forward.
+- **Shots:** they still converge muzzle → crosshair point. A wall-hugging muzzle is pulled back out of the wall.
+- **Caster cones:** they point from the caster at the aimed point. Kiwi's Probe missed without this.
+- **Tests:** the muzzle rule; the wall-hugging shot (fails without the fix); the falloff tolerance. Gun, ability,
+  attachment, model and bot tests pass.
+- **On screen** (`out/shots/muzzle-shrike.png`, `-albatross.png`, player camera): Shrike's gun now reads beside the
+  bird. Albatross's short gun is still mostly behind the wing; that is gun mesh and grip work for the Technical
+  Artist.
+**Verified:**
+- `npm run check -- --release`: typecheck, lint, test (1,608), perf, skins and sim PASS.
+- e2e: 85 passed, 1 failed. The failure was `scoreboard-bar` "dead bird", which timed out at 180 s with about 35
+  node processes on the machine; it passes alone (4.2 min).
 ### W10 · Balance & Data · side balance check · 12/12/2026
 **Question (EP):** is the release matches' Dawn 14, Dusk 6 split real?
 **Answer: no.** On 21137d1, 100 fresh seeds (21–120) with normal bots and `npm run sim`, 3 wide (130 min):
@@ -4417,3 +4432,35 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
 **Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
 `tests/preview-aim.test.ts` still fits.
+
+### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
+- **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
+  line of sight. The minimap reveals them within 65 m of an allied hero's line of sight. Shooting and tower range
+  also reveal. No trooper or structure radii are published.
+- **PERCH now (data `VISION`):**
+  - hero line of sight 150 m (was 40 m) in the world and for bots, minimap within 65 m (`worldOnlySeenBy`, additive
+    contract field);
+  - Lookout minimap 100 m;
+  - structures always visible;
+  - fledglings 20 m and structures 30 m unchanged (their targeting);
+  - shot-reveals and the 2 s linger are not modelled.
+- **Bots** read `canSee` (fairness rule). Their fight, score and engage radii (30–35 m) are their own, so longer sight
+  feeds memory (`lastSeen`), the lane front and defend counts. Release matches stay healthy.
+- **Tests:** on the main map, 50 m on the map, 95 and 140 m world only, 158 m unseen. Arena world-only versus map;
+  Lookout 71 m; fledgling sight behind a wall. World 106/106, AI, core, UI and contracts pass.
+- **Release matches:** 20/20 decided, 0 crashed, 29.2–55.5 min, median 35.1 (target 33–40). Dusk 13, Dawn 7; 100 seeds
+  had them level.
+- **Perf:** the machine was never quiet (66 node processes, CPU at 97 %), so these are an alternating A/B on one load:
+
+  | Run | World, new radii | World, old radii | Objectives, new radii | Objectives, old radii |
+  |---|---|---|---|---|
+  | 1 | +0.46 | +0.47 | +0.49 | +0.27 |
+  | 2 | +0.50 | +0.57 | +0.72 | +0.66 |
+
+  The objectives scale with each run's own "without" baseline (1.68× against 1.63× in run 1), so the larger radii
+  cost nothing measurable. Line-of-sight rays in a 12-bot match go from 9.5 to 29.5 per tick. The D-ARCH-037 eye grid
+  is unchanged, because hero sight is a separate loop. A quiet rerun of `npm run perf` should confirm both budgets.
+- **For the Game Designer:** GDD §11.1 (rule at line ~2015), §6.8 glossary (line 82), the Lookout row (line 1191) and
+  line 893 still say 40 m and 60 m.
+**Blocked:** nothing.

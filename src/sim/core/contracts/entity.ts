@@ -77,6 +77,11 @@ export interface EntityBase {
   seenBy: number;
   /** Extra map-only visibility bits, written by world. */
   mapOnlySeenBy?: number;
+  /**
+   * Bits of `seenBy` that are world-only: a flock sees it in the world (a hero's line of sight beyond VISION.heroMap)
+   * but not on its minimap, as in the reference (D-ARCH-040). Written by world; absent until first set.
+   */
+  worldOnlySeenBy?: number;
 }
 
 /**

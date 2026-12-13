@@ -3286,3 +3286,49 @@ dash kick.
 - **Every technique needs its effect.** The user wants one for each technique the reference shows.
 - **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
   (G16), as `move-slow.jpg` showed before the change.
+### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
+**Decision:**
+- Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
+  more than before. The 24 hero data files keep the numbers explicit, and a unit test holds the rule over all 24.
+- Shots still go from the muzzle to the crosshair's world point, so they converge as before.
+- Because the muzzle is now outside the capsule, combat pulls a muzzle that would sit inside a wall the bird hugs back
+  to 5 cm short of the wall (one ray per shot from the bird's axis).
+- A shape attached to its caster (Kiwi's Probe cone, and the like) now points from the caster at the aimed point,
+  not along the muzzle-to-aim ray. That ray is now 0.3–0.55 m to the side and skewed short cones off target.
+**Why:** from the player camera 36–95 % of each gun was drawn but only 0–19 % cleared the body. The reference
+holds the weapon out to the right. Acting for the hero data owners, Combat and Ability Systems (D-EP-018).
+**Tests:**
+- the rule over all 24 birds;
+- a wall-hugging Albatross's shot starts on its own side of the wall; this fails without the pull-back.
+The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
+
+### D-ARCH-040 · 12/12/2026 — Vision matched to the reference: long line of sight in the world, 65 m on the minimap
+**Research** ([deadlock.wiki/Vision](https://deadlock.wiki/Vision), mechanics reference only, D-EP-002):
+- In the world, enemies are seen wherever a hero has line of sight. There is no fog in the 3D view beyond occlusion
+  by walls.
+- The minimap reveals an enemy within **65 m** of an allied hero's line of sight, centre to centre with no blockers.
+- A reveal lasts about 2 s after the action that caused it. Weapon damage to troopers or heroes reveals the shooter,
+  and so does being damaged by troopers or being inside a guardian's, walker's, shrine's or the patron's targeting
+  radius.
+- Troopers have no proximity sight of their own. Buildings are in plain sight.
+- The wiki gives no trooper or structure sight radii.
+
+**Decision (in data, `VISION`, and world vision):**
+- **Heroes:** line of sight out to `hero` 150 m. That is what the world draws and what bots perceive (`seenBy`). An
+  enemy goes on the minimap only within `heroMap` 65 m; beyond that it is seen in the world only, the new
+  `EntityBase.worldOnlySeenBy`, which the view subtracts from `mapSeenBy`. A Lookout (GDD §6.8, PERCH's own) now raises
+  the minimap sight to 100 m (`INTERACTABLES.lookout.sight`, was 60 m of world sight).
+- **Structures** are always visible, as the map is.
+- **Fledglings and structures** keep their short proximity sight (20 m and 30 m). Fledgling and tower targeting need
+  it, and the fledgling part is a deliberate difference from the reference.
+- **Long-range checks:** units at their stagger. Heroes as targets also every `staggerTicks`, holding the last
+  world-only sight in between; their near and minimap checks still run every tick. Projectiles and areas get the
+  65 m sight only.
+- **Not modelled:** reveals on shooting, on being shot by troopers, and the 2 s reveal linger. Line of sight to
+  150 m covers most of what those make visible.
+
+**Why:** the user saw enemies and minions vanish at 40 m. Rendering proved the renderer draws to 160 m, and the sim's
+40 m hero sight was the limit.
+
+**Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
+staggering the far checks and taking structures out.

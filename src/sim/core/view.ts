@@ -126,7 +126,7 @@ function entityView(e: Entity): EntityView {
     ...(e.kind === 'unit' && e.unit.camp != null && { camp: e.unit.camp }),
     mode: e.kind === 'hero' ? e.motor.mode : null,
     seenBy: e.seenBy,
-    mapSeenBy: e.seenBy | (e.mapOnlySeenBy ?? 0),
+    mapSeenBy: (e.seenBy & ~(e.worldOnlySeenBy ?? 0)) | (e.mapOnlySeenBy ?? 0),
     ...(e.kind === 'unit' && { statuses: e.statuses.map(statusView) }),
     ...(e.kind === 'pickup' && { expiresAt: e.pickup.expiresAt }),
     ...(e.kind === 'projectile' && { projectile: { ...e.projectile } }),

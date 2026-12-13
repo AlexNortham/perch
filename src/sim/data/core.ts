@@ -18,6 +18,8 @@ export const TICK_SECONDS = 1 / TICK_RATE;
 export const TEAM_SIZE = 6;
 /** The pre-match before 0:00 in standard matches (SimOptions.prematchS, D-ARCH-036). */
 export const PREMATCH_S = 30;
+/** Every BodyPlan muzzle sits this far right of the body capsule, so the gun reads beside the bird (D-ARCH-039). */
+export const MUZZLE_CLEARANCE_M = 0.15;
 
 /** Lane assignment (core/lanes.ts, D-ARCH-034): frontline archetypes pair with backline ones (GDD §11.3). */
 export const LANE_FRONTLINE: readonly Archetype[] = ['tank', 'skirmisher', 'assassin'];
