@@ -4637,11 +4637,11 @@ d7513ed; one commit per bird: d52c3b2 Cassowary, 4e34f74 Toucan, 340265b Woodpec
   flooding the screen yellow, rings that faced away from the caster, and erupt debris flying too high. Captures are in
   `out/vfx3/` (git-ignored).
 
-**D-RENDER-026 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
+**D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
 Ambush Pit land later than any event, and the Shriek's pulses have no event. Their specs time a `converge` ring to shut
 as the blow lands, and `erupt` and `upheave` burst out of the floor at about that moment, all fired at the cast. If a
-delay changes, the spec has to change too, until the interface request below lands. (The number skips 024–025 for the
-batch 1 and 2 artists; renumber at merge if it clashes.)
+delay changes, the spec has to change too, until the interface request below lands. (Renumbered from 026 at merge, which
+the docs pass had taken.)
 
 **Interface requests (WP-I, VFX engineer):**
 - **Events for delayed bursts and channel pulses** (above), so the specs can stop guessing the timing.

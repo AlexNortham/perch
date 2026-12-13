@@ -3391,3 +3391,18 @@ The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
 
 **Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
 staggering the far checks and taking structures out.
+
+### D-RENDER-024 · 13/12/2026 — The soak plays two matches and gates the heap carried between end screens
+**Decision:** `npm run soak` plays a full Play match to its end screen, then "Play again" for the same match in the
+same page (`--matches`, at least 2). The gate is the end-screen heap of the last match against the first, per minute of
+play between them: at most 0.2 MB/min. Frame p95 of the last match against the first is also gated.
+**Why:** with zipline claiming, matches end before 30 minutes, and the old 30-minute soak's second half measured the
+late game's first-time growth (damage stages, ruins, effect pools filling up to their caps), not a leak: replaying the
+last minutes twice in one page added 17 MB, then 0.8 MB. A leak is growth that survives a match.
+**Measured (Release 3):** end-screen heap 257.4 → 262.0 MB, 0.16 MB/min, frame p95 ×1.03, 0 page errors.
+
+### D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast
+**Decision:** abilities whose blow lands later than any sim event (Fruit Lob, Seed Crack, Fruit Barrage, Ambush Pit)
+and the Shriek's pulses (no event) time their effects from the cast: a `converge` ring shuts as the blow lands, and
+`erupt` and `upheave` burst from the floor at about that moment. If a delay changes, the spec must change with it until
+the sim emits events for delayed bursts and channel pulses (interface request in STATUS). Full note in STATUS.
