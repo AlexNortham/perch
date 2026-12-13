@@ -1,4 +1,4 @@
-/** Category investment display (D-ITEM-INVEST): a bar per category with a tick at every threshold. */
+/** Category investment display (D-SYS-022): a bar per category with a tick at every threshold. */
 import type { InvestmentSpend, ItemCategory } from '../../sim/core/contracts';
 import { INVESTMENT, investmentBonus } from '../../sim/data/investment';
 import { ITEM_CATEGORY_CSS, PERCENT } from './constants';

@@ -216,7 +216,7 @@ GDD §5.2 is the rule; this is who does each step. Every source of damage goes t
   `rooted`, named `values` (magnitudes may name them; upgrades add to them), effects, `selfEffects` (on the caster),
   channel effects, three upgrade tiers (value deltas, cooldown, charges, range, extra effects and self effects), `hook`. AP costs and unlock rules live in
   `src/sim/data/abilities.ts`.
-- **Investment** (D-ITEM-INVEST): `InvestmentSpend` (Seeds per category), `InvestmentTier`, `InvestmentTable` in contracts/items.ts. `HeroView.investment` is the spend, derived from owned items (list cost, a sale drops it, an upgrade counts once). Thresholds: `INVESTMENT` in sim/data/investment.ts. Applied by sim/items under stat key `items:investment`.
+- **Investment** (D-SYS-022): `InvestmentSpend` (Seeds per category), `InvestmentTier`, `InvestmentTable` in contracts/items.ts. `HeroView.investment` is the spend, derived from owned items (list cost, a sale drops it, an upgrade counts once). Thresholds: `INVESTMENT` in sim/data/investment.ts. Applied by sim/items under stat key `items:investment`.
 - **Items**: id (kebab-case), category (talon, plumage, song), tier 1–4, cost, component, passive `ModifierSet`,
   `procs` (`TriggerDef[]`), optional active (cooldown, targeting, range, effects, `whileSilenced`).
 - **Statuses**: inline `StatusDef`s; shared ones exported from `src/sim/data/combat.ts`.

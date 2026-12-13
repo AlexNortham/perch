@@ -1,4 +1,4 @@
-// Category investment (D-ITEM-INVEST): buying a Talon item fills the Talon bar in the shop.
+// Category investment (D-SYS-022): buying a Talon item fills the Talon bar in the shop.
 import { expect, test } from '@playwright/test';
 import { lockPointer, open, pickHero, READY_TIMEOUT_MS, VIEWPORT } from './game';
 

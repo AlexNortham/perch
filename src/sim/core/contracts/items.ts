@@ -98,7 +98,7 @@ export interface BuildData {
   readonly builds: Readonly<Partial<Record<HeroId, RecommendedBuild>>>;
 }
 
-// ---- Category investment (D-ITEM-INVEST). Seeds spent on the items a hero owns, per category, earn lasting
+// ---- Category investment (D-SYS-022). Seeds spent on the items a hero owns, per category, earn lasting
 // ---- bonuses at spend thresholds (the reference's investment spikes). Derived, never stored: it is the sum of
 // ---- the list cost of the owned items in a category (an upgrade counts its full cost, a sale drops it).
 

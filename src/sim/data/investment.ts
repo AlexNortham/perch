@@ -1,6 +1,6 @@
 import type { InvestmentSpend, InvestmentTable, ItemCategory, ItemDef, OwnedItem } from '../core/contracts';
 
-/** Spend thresholds and cumulative bonuses per category (docs/reference/investment-reference.md, D-ITEM-INVEST). */
+/** Spend thresholds and cumulative bonuses per category (docs/reference/investment-reference.md, D-SYS-022). */
 const SPENDS = [800, 1600, 2400, 3200, 4800, 6400, 8000, 11200, 16000, 22400, 28800] as const;
 const row = (bonuses: readonly number[]) => SPENDS.map((spend, i) => ({ spend, bonus: bonuses[i]! }));
 export const INVESTMENT: InvestmentTable = {

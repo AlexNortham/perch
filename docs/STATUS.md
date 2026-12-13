@@ -4665,10 +4665,10 @@ re-bake and the 3-minute sim step.
 ## Category investment (Items & Economy, branch feature/investment-bonuses)
 
 **Done:** reference note, `sim/data/investment.ts` thresholds, stat modifiers from `sim/items`, `HeroView.investment`,
-shop bars and crossing toast, tests (sim, UI model, e2e). Decision D-ITEM-INVEST. Match-length effect: see the
+shop bars and crossing toast, tests (sim, UI model, e2e). Decision D-SYS-022. Match-length effect: see the
 release-matches note in the commit message.
 
 **Investment verification:** typecheck, lint and `npx vitest run` (130 files, 1664 tests) pass. Release matches 20/20
 decided, 0 crashed, Dawn 8 / Dusk 12, 24.7 to 32.2 min, mean 28.0 (the previous release's median was 31.2): the bonuses
 shorten matches by about 10%. Balance may want to retune. Item tests that assert exact passives run with
-`options.investment: false`. e2e not run in this pass (spec added: `e2e/investment.spec.ts`).
+`options.investment: false`. e2e `investment.spec.ts` passes.

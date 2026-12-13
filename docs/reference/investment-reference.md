@@ -1,8 +1,8 @@
 # Category investment: the reference's "spikes"
 
-Source: deadlock.wiki, Items page (fetched 13/12/2026; the page text was read in full only for the first 100k of 161k
-characters, and the figures below are a summary of its table, so re-check against the page before tuning).
-Mechanics only (D-EP-002); names and art stay PERCH originals.
+Source: deadlock.wiki, Items page (fetched 13/12/2026). The whole page was read: the investment table sits in the
+first 100k characters and the remaining 61k hold only item tables, trivia and navigation. A second fetch of the table
+matched every figure below (individual and accumulative columns agree). Mechanics only (D-EP-002); names and art stay PERCH originals.
 
 **Rule.** Souls (PERCH: Seeds) spent on items of one category (Weapon, Vitality, Spirit; PERCH: Talon, Plumage, Song)
 grant a lasting bonus at each spend threshold. The bonus is the cumulative figure of the highest threshold reached.
@@ -28,6 +28,6 @@ cost, or all of it inside the shop-visit window.
 **Components and upgrades.** The page implies the full list cost of an owned item counts, so an upgrade (which
 consumes its component) is worth its total list cost, not the sum of both. It does not state this outright.
 
-**UI (from the wiki's description and general knowledge of the shop; no frames were available).** Each category column
-header in the shop shows a bar of Souls spent with milestone ticks at the thresholds and the current bonus; the
-bonus text updates as thresholds pass. No dedicated crossing notification was found; PERCH adds a small toast.
+**UI.** The wiki says nothing about a shop bar, milestone ticks or a threshold notification for investment (the only
+UI text is a caption on the shop screenshot). The bars, ticks and crossing toast are PERCH's own design; no reference
+frames were checked.

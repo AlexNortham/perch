@@ -3392,7 +3392,7 @@ The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
 **Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
 staggering the far checks and taking structures out.
 
-### D-ITEM-INVEST · 13/12/2026 — Category investment bonuses (the reference's spend spikes)
+### D-SYS-022 · 13/12/2026 — Category investment bonuses (the reference's spend spikes)
 
 **Decision:** Seeds invested per category (Talon, Plumage, Song) earn cumulative bonuses at 11 thresholds
 (800 to 28,800), copied from the reference (`docs/reference/investment-reference.md`, D-EP-054). Investment is derived,

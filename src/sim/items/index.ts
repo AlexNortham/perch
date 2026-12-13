@@ -82,7 +82,7 @@ export const createItemSystem: SystemFactory = (ctx) => {
     if (item.aura) endAura(h, item.id);
   }
 
-  /** Category investment bonuses (D-ITEM-INVEST): derived from what is owned, so buy, sell and upgrade all reach it. */
+  /** Category investment bonuses (D-SYS-022): derived from what is owned, so buy, sell and upgrade all reach it. */
   function invest(h: HeroEntity): void {
     if (ctx.config.options.investment === false) return;
     const spend = investmentSpend(h.inventory.items, ctx.itemCatalogue ?? ITEMS);

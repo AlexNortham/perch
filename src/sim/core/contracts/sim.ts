@@ -162,7 +162,7 @@ export interface SimOptions {
   readonly neutrals?: boolean;
   /** Every ability unlocked from the start (ability sandboxes). Default false. Honoured by sim/abilities. */
   readonly unlockAbilities?: boolean;
-  /** Category investment bonuses (D-ITEM-INVEST). Default true; item tests that assert exact passives turn it off. Honoured by sim/items. */
+  /** Category investment bonuses (D-SYS-022). Default true; item tests that assert exact passives turn it off. Honoured by sim/items. */
   readonly investment?: boolean;
   /** Seeds each hero starts with; null uses economy data. Honoured by sim/economy. */
   readonly startSeeds?: number | null;
