@@ -47,8 +47,6 @@ const ARC = 4;
 const WALKABLE_NY = dmath.cos(GROUND.maxSlope);
 const SLIDE_MIN_SLOPE_TAN = dmath.tan(SLIDE.minSlope);
 const JUMP_SPEED = Math.sqrt(2 * AIR.gravity * AIR.jumpApex);
-/** Flat-ground slide friction (m/s²): a slide from SLIDE.maxStartSpeed slows to crouch walk in SLIDE.decayS (D-PHYS-001). */
-const SLIDE_FRICTION = (SLIDE.maxStartSpeed - GROUND.crouchSpeed) / SLIDE.decayS;
 const TOBOGGAN_HOP_SPEED = Math.sqrt(2 * AIR.gravity * AIR.tobogganHopApex);
 /** Mantle probes start this far above the highest reachable ledge. */
 const PROBE_PAD = 0.05;
@@ -70,6 +68,7 @@ const T = {
   sprintDelay: ticks(GROUND.sprintDelayS),
   afterCombat: ticks(GROUND.sprintDelayS - COMBAT.combatStateS),
   slideBoost: ticks(SLIDE.boostCooldownS),
+  slidePenalty: ticks(SLIDE.penaltyS),
   mantle: ticks(MANTLE.durationS),
   latchHold: ticks(UPDRAFT.latchHoldS),
   attach: ticks(UPDRAFT.attachS),
@@ -183,8 +182,10 @@ export interface HeroState {
   carrying: boolean;
   /** Feet height where the hero last stood (mantle reach is measured from here). */
   groundY: number;
-  /** Drop per metre along the last grounded move (positive downhill); slides speed up on slopes. */
+  /** Drop per metre along the last two grounded moves, the lesser (positive downhill); slides speed up on slopes. */
   downhill: number;
+  /** Drop per metre along the last grounded move. */
+  lastDrop: number;
   airTicks: number;
   jumpBufferUntil: number;
   dashUntil: number;
@@ -210,6 +211,12 @@ export interface HeroState {
   slideZ: number;
   slideSpeed: number;
   slideBoostAt: number;
+  /** A slide started before this tick is the slide penalty's (D-PHYS-007); set by a ground dash. */
+  slidePenaltyUntil: number;
+  /** The current slide is penalised: a jump out of it keeps only run speed. */
+  slidePenalised: boolean;
+  /** Airborne from a slide hop or bunny hop: holding along the motion bleeds speed (AIR.hopDrag) until landing. */
+  hopDrag: boolean;
   mantle: Mantle | null;
   ride: Ride | null;
   boostReadyAt: number;
@@ -241,6 +248,7 @@ function freshState(groundY: number): HeroState {
     carrying: false,
     groundY,
     downhill: 0,
+    lastDrop: 0,
     airTicks: 0,
     jumpBufferUntil: NEVER,
     dashUntil: NEVER,
@@ -265,6 +273,9 @@ function freshState(groundY: number): HeroState {
     slideZ: 1,
     slideSpeed: 0,
     slideBoostAt: NEVER,
+    slidePenaltyUntil: NEVER,
+    slidePenalised: false,
+    hopDrag: false,
     mantle: null,
     ride: null,
     boostReadyAt: NEVER,
@@ -463,6 +474,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   const land = (h: HeroEntity, s: HeroState, fallSpeed: number): void => {
     if (s.airTicks >= T.land) emit(h, fallSpeed >= AIR.hardLandSpeed ? 'hardLand' : 'land', fallSpeed);
     s.landedAt = clock.tick;
+    s.hopDrag = false;
     s.airTicks = 0;
     s.airDashUsed = false;
     s.airJumpUsed = false;
@@ -525,7 +537,12 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     }
     if (m.grounded) {
       const along = dmath.hypot(r.moved.x, r.moved.z);
-      s.downhill = along > 0 ? -r.moved.y / along : 0;
+      // A slope shows on two grounded ticks running (D-PHYS-007). A touchdown's move is mostly the fall, and the
+      // controller settles by up to ~1 cm a tick on flat ground; counting either as a slope gave every slide-hop landing
+      // slope gravity (+0.4 m/s a hop, up to maxSlopeSpeed) and started slides at crouch-walk speed.
+      const drop = was && along > 0 ? -r.moved.y / along : 0;
+      s.downhill = Math.min(drop, s.lastDrop);
+      s.lastDrop = drop;
       const fallSpeed = Math.max(0, -v.y);
       v.y = 0;
       s.lastGroundTick = clock.tick;
@@ -695,6 +712,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.dashX = input > 0 ? W.x : f.x;
     s.dashZ = input > 0 ? W.z : f.z;
     s.dashGround = m.grounded;
+    if (m.grounded) s.slidePenaltyUntil = clock.tick + T.slidePenalty;
     s.dashSpeed = m.grounded ? DASH.groundDistance / DASH.durationS : DASH.airDistance / DASH.airDurationS;
     s.dashStarted = clock.tick;
     s.dashUntil = clock.tick + (m.grounded ? T.dash : T.airDash);
@@ -714,6 +732,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   const startSlide = (h: HeroEntity, s: HeroState, speed: number): void => {
     const boost = clock.tick >= s.slideBoostAt ? SLIDE.boost : 0;
     s.slideSpeed = Math.max(speed, Math.min(speed + boost, SLIDE.maxStartSpeed));
+    // The slide penalty (D-PHYS-007): only the first slide after a ground dash; a fresh one (double crouch) is free.
+    s.slidePenalised = clock.tick < s.slidePenaltyUntil;
+    s.slidePenaltyUntil = NEVER;
+    if (s.slidePenalised) s.slideSpeed = Math.min(s.slideSpeed, SLIDE.penaltySpeed);
     s.slideX = h.vel.x / speed;
     s.slideZ = h.vel.z / speed;
     s.dashUntil = NEVER;
@@ -724,7 +746,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     emit(h, 'slide');
   };
 
-  /** Slide speed and steering for one tick; ends the slide at crouch-walk speed. */
+  /** Slide speed and steering for one tick; on flat ground the slide ends below SLIDE.minSpeed. */
   const slideTick = (h: HeroEntity, s: HeroState, crouchSpeed: number): void => {
     // Steer toward the look direction at SLIDE.steerDegPerS.
     const fx = dmath.sin(h.yaw);
@@ -741,12 +763,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       const sin = s.downhill / dmath.hypot(1, s.downhill);
       s.slideSpeed = Math.min(SLIDE.maxSlopeSpeed, s.slideSpeed + AIR.gravity * sin * dt);
     } else {
-      s.slideSpeed -= SLIDE_FRICTION * dt;
+      s.slideSpeed -= SLIDE.friction * s.slideSpeed * dt;
     }
-    if (s.slideSpeed <= crouchSpeed) {
-      s.slideSpeed = crouchSpeed;
-      endSlide(h, s);
-    }
+    const end = s.downhill > SLIDE_MIN_SLOPE_TAN ? crouchSpeed : Math.max(crouchSpeed, SLIDE.minSpeed);
+    if (s.slideSpeed < end) endSlide(h, s);
     h.vel.x = s.slideX * s.slideSpeed;
     h.vel.z = s.slideZ * s.slideSpeed;
   };
@@ -771,6 +791,15 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   };
 
   /** Air control: steer toward the input; never adds horizontal speed above max(current, run). */
+  /** Scale horizontal velocity down to at most `max`. */
+  const capFlat = (v: Vec3, max: number): void => {
+    const sp = dmath.hypot(v.x, v.z);
+    if (sp > max) {
+      v.x *= max / sp;
+      v.z *= max / sp;
+    }
+  };
+
   const airControl = (v: Vec3, input: number, run: number, factor: number): void => {
     if (input === 0 || factor === 0) return;
     const before = dmath.hypot(v.x, v.z);
@@ -1026,6 +1055,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
         v.y = JUMP_SPEED;
         // The same jump, named for the technique (D-PHYS-003): out of a slide, or a hop on landing that keeps speed.
         jump = m.sliding ? 'slideHop' : tick - s.landedAt <= T.hop && dmath.hypot(v.x, v.z) > run ? 'bunnyHop' : 'jump';
+        // A jump out of the penalised slide keeps only run speed (the reference: "I have no speed").
+        if (jump === 'slideHop' && s.slidePenalised) capFlat(v, run);
+        s.hopDrag = jump !== 'jump';
       } else if (tick <= s.wallAt + T.wallGrace && (s.wallJumps === 0 || m.stamina >= AIR.wall.repeatCost)) {
         const together = v.x * s.wallX + v.z * s.wallZ;
         v.x += (AIR.wall.push - together) * s.wallX;
@@ -1079,6 +1111,11 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     } else if (jump === null && !downDash) {
       const spring = s.spring ? (tick < s.spring.apexAt ? 0 : SPRING.airControl) : 1;
       airControl(v, input, run, m.knockedUp ? 0 : s.displaced ? DISPLACE.airControl : spring);
+      // Holding within 45° of the motion after a hop bleeds the speed above run (D-PHYS-007); strafing or no keys keep it.
+      const sp = dmath.hypot(v.x, v.z);
+      if (s.hopDrag && input > 0 && sp > run && W.x * v.x + W.z * v.z > Math.SQRT1_2 * sp) {
+        capFlat(v, Math.max(run, sp - AIR.hopDrag * dt));
+      }
     }
     if (!canMove && m.grounded) v.x = v.z = 0;
 
