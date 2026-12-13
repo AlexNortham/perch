@@ -214,20 +214,23 @@ describe('axes, buttons and mouse', () => {
       expect(input.look.yaw).toBeCloseTo(before, 9);
     });
 
-    it('drops a lone huge event in mid-play, but not a sustained fast flick of 600 to 900 counts a frame', () => {
+    it('never drops or caps mid-play input: a 5000-count event and a run of 600 to 900 count flicks turn the view in full', () => {
       const { input, move } = rig();
       for (let i = 0; i < LOCK_EVENTS; i++) move(0, 0);
       for (let i = 0; i < 10; i++) move(3, 0);
       const before = input.look.yaw;
-      move(-5000, 0);
-      expect(input.look.yaw).toBe(before);
-      const flick = [600, 900, 800]; // 126 degrees, short of the yaw wrap
+      move(-1000, 0);
+      move(-4000, 0);
+      const want = before + 5000 * 0.06 * DEG;
+      expect(input.look.yaw).toBeCloseTo(Math.atan2(Math.sin(want), Math.cos(want)), 6);
+      const mid = input.look.yaw;
       let sum = 0;
-      for (const c of flick) {
+      for (const c of [600, 900, 800]) {
         move(c, 0);
         sum += c;
       }
-      expect(input.look.yaw).toBeCloseTo(before - sum * 0.06 * DEG, 6);
+      const want2 = mid - sum * 0.06 * DEG;
+      expect(input.look.yaw).toBeCloseTo(Math.atan2(Math.sin(want2), Math.cos(want2)), 6);
     });
 
     it('a normal hand movement is untouched at any time', () => {

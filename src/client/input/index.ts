@@ -4,7 +4,7 @@ import { clampPitch } from '../../sim/core/aim';
 import { DEFAULT_AIM_ZOOM } from '../../sim/data/core';
 import { DEFAULT_BINDINGS } from '../app/bindings';
 import type { BindAction, Bindings, InputController, Look, Settings, UiAction } from '../app/contracts';
-import { DEGREES_PER_COUNT, ESC_DEDUPE_MS, LOCKED_CROUCH, LOCK_SETTLE_EVENTS, LOCK_SETTLE_MAX_COUNTS, OUTLIER_FACTOR, OUTLIER_MIN_COUNTS, OUTLIER_WINDOW, PING_TAP_MS, RADIANS_PER_DEGREE, SAFE_CROUCH } from './constants';
+import { DEGREES_PER_COUNT, ESC_DEDUPE_MS, LOCKED_CROUCH, LOCK_SETTLE_EVENTS, LOCK_SETTLE_MAX_COUNTS, PING_TAP_MS, RADIANS_PER_DEGREE, SAFE_CROUCH } from './constants';
 
 export { DEFAULT_BINDINGS, rebind } from '../app/bindings';
 
@@ -105,7 +105,7 @@ export function createInput(
   let resolvePing: (() => Ping | null) | null = null;
   let lockLostAt = -Infinity;
   let settling = 0;
-  const recent: number[] = [];
+  const drops = { settle: 0 };
   const keyboard = keyboardOf(doc.defaultView?.navigator);
   let keysLocked = false;
 
@@ -245,12 +245,11 @@ export function createInput(
     const raw = Math.max(Math.abs(e.movementX), Math.abs(e.movementY));
     if (settling > 0) {
       settling--;
-      if (raw > LOCK_SETTLE_MAX_COUNTS) return; // the browser's re-centre jump, not the player's hand
+      if (raw > LOCK_SETTLE_MAX_COUNTS) {
+        drops.settle++;
+        return;
+      } // the browser's re-centre jump, not the player's hand
     }
-    const median = [...recent].sort((a, b) => a - b)[recent.length >> 1] ?? 0;
-    if (raw > OUTLIER_MIN_COUNTS && raw > OUTLIER_FACTOR * median) return; // a lone spike, not a flick: a flick builds up
-    recent.push(raw);
-    if (recent.length > OUTLIER_WINDOW) recent.shift();
     const dx = e.movementX;
     const dy = e.movementY;
     const k = DEGREES_PER_COUNT * RADIANS_PER_DEGREE * cfg.sensitivity * (down.has('aim') ? cfg.aimSensitivity * aimZoom : 1);
@@ -348,6 +347,7 @@ export function createInput(
 
   return {
     look,
+    drops,
     setLook(l) {
       look.yaw = l.yaw;
       look.pitch = l.pitch;

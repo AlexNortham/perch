@@ -12,7 +12,7 @@ import { createInput } from '../input';
 import { createRendererAsync } from '../render';
 import { createUi } from '../ui';
 import { createVfx } from '../vfx';
-import type { AppActions, CameraPose, CameraPreset, Frame, HudIntent, Renderer, Screen, Settings, UiAction, Vfx } from './contracts';
+import type { AppActions, CameraPose, CameraPreset, Frame, HudIntent, Look, Renderer, Screen, Settings, UiAction, Vfx } from './contracts';
 import { createFixedStep, entityById } from './loop';
 import { matchConfig, onFoot, practiceConfig, sceneConfig } from './router';
 import type { SceneName, SceneRequest } from './router';
@@ -30,7 +30,7 @@ declare global {
      * hero's position and how many shots it has fired (null with no hero). `state` is the read-only match state
      * (D-ARCH-020): the screen, the clock, the result and every structure's health.
      */
-    __perch?: { ready: boolean; stage: LoadStage; scene: SceneName; hero: { pos: Vec3; tick: number; flags: number; shotsFired: number; meleePose: NonNullable<WeaponState['meleePose']> | null; lastMelee: EventOf<'melee'> | null; lastParry: EventOf<'parry'> | null } | null; state: PerchState };
+    __perch?: { ready: boolean; stage: LoadStage; scene: SceneName; hero: { pos: Vec3; tick: number; flags: number; shotsFired: number; meleePose: NonNullable<WeaponState['meleePose']> | null; lastMelee: EventOf<'melee'> | null; lastParry: EventOf<'parry'> | null } | null; camera: { frame: number; screen: Screen; look: Look; pose: CameraPose | null; reseats: readonly { frame: number; why: string; yaw: number; pitch: number }[]; drops: { settle: number } | null }; state: PerchState };
   }
 }
 
@@ -245,6 +245,14 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     show(next);
   }
 
+  /** Every deliberate change of the look (not mouse input), named, for the camera replay in e2e/camera-replay.spec.ts. */
+  const MAX_RESEATS_LOGGED = 500;
+  const reseats: { frame: number; why: string; yaw: number; pitch: number }[] = [];
+  function reseat(why: string, look: Look): void {
+    input.setLook(look);
+    if (reseats.length < MAX_RESEATS_LOGGED) reseats.push({ frame: frames, why, yaw: look.yaw, pitch: look.pitch });
+  }
+
   /** D-EP-040: a fresh practice session for the new bird (32 AP, dummies reset), put where the player stood. */
   async function swapHero(hero: HeroId): Promise<void> {
     const old = session.hero === null ? undefined : entityById(session.curr, session.hero);
@@ -255,7 +263,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     if (id !== sessionRequest) return;
     session = fresh;
     activateSession();
-    input.setLook(look);
+    reseat('swap-bird', look);
     show('match');
   }
 
@@ -271,7 +279,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     vfx?.reset?.();
     audio.reset?.();
     const me = session.hero === null ? undefined : entityById(session.curr, session.hero);
-    if (me) input.setLook({ yaw: me.yaw, pitch: me.pitch });
+    if (me) reseat('session-start', { yaw: me.yaw, pitch: me.pitch });
     const zoom = session.curr.heroes.find((h) => h.id === session.hero)?.aimZoom;
     if (zoom !== undefined) input.setAimZoom?.(zoom);
   }
@@ -342,6 +350,9 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       const local = session.hero === null ? undefined : entityById(session.curr, session.hero);
       return local ? { pos: local.pos, tick: session.curr.tick, flags: local.flags, shotsFired, meleePose: local.meleePose ?? null, lastMelee, lastParry } : null;
     },
+    get camera() {
+      return { frame: frames, screen, look: { ...input.look }, pose, reseats, drops: input.drops ?? null };
+    },
     get state(): PerchState {
       const { sim, curr: v } = session;
       return {
@@ -379,11 +390,11 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       const events = s.sim.drainEvents();
       for (const e of events) {
         // A teleport that turned the local hero: adopt the yaw, or the next command would turn it back.
-        if (e.type === 'movement' && e.hero === s.hero && e.yaw !== undefined) input.setLook({ ...input.look, yaw: e.yaw });
+        if (e.type === 'movement' && e.hero === s.hero && e.yaw !== undefined) reseat('teleport-face', { ...input.look, yaw: e.yaw });
         // A respawn puts the hero back at its spawn facing the way it spawned: the look follows.
         if (e.type === 'hero.respawned' && e.hero === s.hero) {
           const me = entityById(s.curr, e.hero);
-          if (me) input.setLook({ yaw: me.yaw, pitch: me.pitch });
+          if (me) reseat('respawn', { yaw: me.yaw, pitch: me.pitch });
         }
         if (e.type === 'melee' && e.attacker === s.hero) lastMelee = e;
         if (e.type === 'parry' && e.hero === s.hero) lastParry = e;
