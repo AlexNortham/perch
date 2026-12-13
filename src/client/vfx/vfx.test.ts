@@ -161,7 +161,7 @@ describe('event to effect mapping', () => {
   });
 
   it('gives every movement technique (W11, D-PHYS-003) its own effect', () => {
-    const actions = ['dash', 'airDash', 'dashEnd', 'dashJump', 'downDash', 'jump', 'airJump', 'bunnyHop', 'slideHop', 'wallJump', 'land', 'hardLand', 'slide', 'slideEnd', 'mantle', 'mantleGlide', 'updraftOn', 'updraftBoost', 'climbOn', 'teleport', 'wallSlam'] as const;
+    const actions = ['dash', 'airDash', 'dashEnd', 'dashJump', 'downDash', 'jump', 'airJump', 'bunnyHop', 'slideHop', 'wallJump', 'land', 'hardLand', 'slide', 'slideEnd', 'mantle', 'mantleGlide', 'updraftOn', 'updraftBoost', 'climbOn', 'teleport', 'wallSlam', 'instantAirDash', 'dashCancel', 'shortHop', 'edgeBoost', 'cornerBoost', 'mantleBoost'] as const;
     for (const action of actions) {
       const h = harness(world);
       expect(h.run([{ type: 'movement', hero: 1, action, dir: v(0, 0, 1), speed: 12, vy: 0 }]), action).not.toEqual([]);

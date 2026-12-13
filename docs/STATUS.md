@@ -4217,6 +4217,57 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 ### W6 · Audio Engineer (WP-J) · 12/12/2026
 **Done:** voice, announcer and weight (D-AUDIO-005), in `src/client/audio/**`, with unit data tests (every bird three barks, every objective announced or deliberately silent) and e2e renders (each announcer line non-silent and distinct, result line on match end, a bark per bird).
 **Listening note:** not heard by a human; levels set by measurement only. Expect to tune announcer pace and bark pitch by ear (`ANNOUNCER_TIMBRE`, `BARKS[...].timbre`).
+
+### W11 · Systems engineer · zipline ownership and claiming (SYS) · 13/12/2026
+**Done (branch `worktree-agent-a0342759b4129fd5c` from `integrate/w5` 193e9eb):** D-SYS-018, mechanics summary in
+`docs/reference/zipline-reference.md`.
+- **Sim:** each lane's Updraft owned in 4 m stretches (`ObjectiveState.updrafts`, an additive contract change;
+  `UnitInfo.updraft`; `core/updrafts.ts`). Fledglings on foot claim the stretch over them; each flock's 12 m base hold
+  can't be claimed; the match starts with each flock owning up to its Hawk's station. New fledglings ride their flock's
+  stretches out from the gate at the reference's speeds (18 m/s Riverbank, 21 m/s outer) to 6 m short of the front,
+  then drop and march; damage, stun or root drops them early. Heroes latch and ride only on their own stretches and are
+  set down where they end (`controller.ts`, two small edits; the hold-Jump latch and ride pose are unchanged).
+- **Bots (small, for Bot AI):** `bot.ts` rides only with `RIDE.minM` of own cable ahead, and the lane stand ignores
+  fledglings still riding. The siege agent (`siege-proof.testkit.ts`) now steps onto the bank above the Riverbank
+  cutting for its Shrine stand: the stand was unreachable from the lane floor since D-LEVEL-010 and the proof had
+  passed on timing alone.
+- **Client:** `render/updraft-owners.ts`: an instanced sleeve per stretch, a lamp per pulley and a strap per riding
+  fledgling, three draw calls in all; riding fledglings swing under the cable (`fledgling-rig.ts`, three lines). Both
+  maps draw each flock's stretches bold over a dark edge with a white bar at each front (`minimap.ts`).
+- **Tests:** `world/updrafts.test.ts` (helpers, start split, claims, contest and base hold, rider boundary and latch,
+  fledgling rides and drops), `render/updraft-owners.test.ts`, `ui/minimap.test.ts` (colours and fronts follow
+  ownership). Checked on screen: cable colours, hanging riders, minimap and big map.
+- **Release matches** (`PERCH_MATCH_WORKERS=5 npm run release-matches`, 7422229): 20 completed, 0 crashed, all decided;
+  Dawn 11, Dusk 9; 25.6–41.9 min.
+- **Tempo** (`tools/pacing.ts`, 20 normal-bot matches, ownership on against the same build with it switched off):
+
+| Measure (medians) | Off | On | Target |
+|---|---|---|---|
+| Net worth 10:00 / 16:00 | 6,427 / 12,309 | 6,034 / 11,475 | 8,000 / 15,000 (both miss either way) |
+| Net worth 24:00 / 30:00 | 24,113 / 33,135 | 23,894 / 32,769 | 25,000 / 33,000 ok |
+| Level 10:00 / 16:00 | 10 / 16 | 9 / 15 | 13 / 19 |
+| First Hawk / Heron / Warden / Shrine, min | 8.3 / 21.0 / 23.0 / 23.9 | 9.6 / 19.3 / 23.5 / 25.3 | Hawk 8–14, Heron 15–25 |
+| Length | 34.2 (25.3–55.0) | 31.2 (25.1–41.4) | 33–40, none over 50 |
+
+  Waves that ride to the front turn a lead into pressure, as the user wanted: matches end about 3 minutes sooner and
+  the long tail is gone (no match over 42 min), but the median is now under the 33-minute floor and mid-game earnings
+  are 6–7 % lower. **For the EP / Balance:** the levers are `UPDRAFT_CLAIM` (`dropShortM`, `baseHoldM`, ride speeds)
+  or the tower and wave numbers; I left them at the reference's values.
+- **Cost:** the claim pass is about 13 µs a tick with 150 lane units (loaded machine); rendering adds three draw calls.
+- **`npm run check -- --release`** (c2bb836, about 40 other agents' node processes on the machine): typecheck, lint
+  and unit tests pass; perf failed on two budgets I don't touch alone (AI 0.277 ms against 0.25, nav build 252 ms
+  against 250; world and objectives within budget), and an in-process A/B of the AI with ownership on and off gave
+  0.332 against 0.348 ms, so it's load. I ran the remaining steps by hand: sim pass, skins 30/30, e2e 114/115 with the
+  serial suites (`--no-deps`) all passing; the one failure, the walk-and-dash ratio at the spawn (13.8 against 15.6
+  m/s), passed three of three on rerun.
+- **Merged `integrate/w5` (0f6fcc0, 298223b):** ownership runs and front bars kept with the UI agent's glyphs, stations
+  and key and Rendering's health bars; the station chevron now has the other glyphs' dark edge so it reads on a cable.
+  Typecheck, lint, ui, render and sim tests pass; release matches 20 completed, all decided, Dawn 10, Dusk 10, 25.2–38.3
+  min. The 31.2-minute median is accepted for this release (EP); Balance tunes `UPDRAFT_CLAIM` after it.
+**Interface change (additive, D-SYS-018):** `ObjectiveState.updrafts`, `UnitInfo.updraft`, `ViewFlag.OnUpdraft` on
+riding units; `core/updrafts.ts` is a pure helper the client may import (ARCHITECTURE §5).
+**Queued for me after this merge (EP, user):** fledgling types with a healer, and the range gate on lane structures.
+Not started.
 ### W11 · Technical Artist · WP-L Animation and the Patron (gap-audit-3 gaps 10, 15) · 12/12/2026
 **Done (branch `worktree-agent-ae2834bbf29365e8d` from `integrate/w5` 83474bf):** a1350eb, f2b823e, 8a7156c.
 - **Gap 10, poses:** run lean 0.10 → 0.22 rad (sprint 0.22 → 0.36), shot kick 4 → 6.5 cm with a 0.2 rad climb and
@@ -4297,3 +4348,72 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
 - **On screen:** at 5:00 in the Hedgerow lane, two allied heroes (Owl 5, Hornbill 4) and the fledglings show their
   bars. At the Thicket camp at (−65, −22), the beetles carry neutral bars (`?renderReveal`).
 - **Tests:** `render/bars.test.ts` (6) covers the kinds, colours, names, fog of war, culling, fade and the shield share.
+### W11 · Rendering & VFX · WP-I gun, ability and movement feel · 13/12/2026
+**Branch:** `worktree-agent-a32ff0e6baae3a597` from `integrate/w5` 83474bf, with the movement events 41f5dbe
+cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-021, -022, -023. API: `docs/vfx-abilities.md`.
+**Done:**
+- **Gap 3, gun feel (D-DIR-018).** Tracers are a 3–6 px core at 10 m, a 3–6 m streak with a round head and a faint
+  trail, on screen 0.12–0.15 s at any range. Gun classes come from `WeaponDef` (rifle, auto, shotgun, marksman), and
+  each class sets its muzzle flash (core, glow, flare ring, star streaks; smoke on shotguns and marksman rifles), its
+  tracer size and its camera recoil. The local bird's flash is drawn at 0.6 scale. Projectile guns' bullets draw like
+  tracers, and no trail reaches back past its first position. Impacts add a pinpoint flash, falling spark streaks
+  and a puff. Beak shots (the crit read) get a double ring and eight gold streaks. Hit flashes are smaller and shorter.
+- **Recoil (camera).** An ammo drop kicks the camera in along its own ray, up and sideways, and narrows the FOV. It
+  never turns the view, so the sight the app sends stays on the aim ray. It is back at rest within `RECOIL.recoverS`
+  (0.25 s, which WP-L's recoil pose reads), and shotgun and marksman kicks are about twice a rifle's. The dt clamp
+  (D-RENDER-018) and the WP-G framing are unchanged.
+- **Gap 4, ability feel.** Every one of the 96 abilities has its own recipe:
+  - A **derived signature** for each (kit element and motif per bird, form from its own effects, scale by slot, a
+    shockwave on the ultimate) replaces the shared `castFlash`. No two birds share a kit.
+  - On top of it, a **per-ability spec framework** (D-RENDER-022): cast, release, end and impact emits from 17 shared
+    emitters, beams, projectile and summon models built from the effect layers' unit shapes (no new draw calls,
+    nothing to load), and emitters inside areas.
+  - **Batch 1 is written:** Shrike, Albatross, Kingfisher, Lyrebird, Owl, Pelican, Secretarybird and Starling, 32
+    specs. They include thorn-bolt, silencing-bolt, moon-lance and swarm models, a thorn-trap and a wind-wall
+    construct, and live briar, thorn-ring, mob, chorus and black-sun areas.
+  - Batches 2 and 3 are stubbed for the other artists.
+  - Barriers show two pale bands while they hold, and summoned walls are rimmed panes, not slabs.
+- **Movement techniques (D-RENDER-023).** Every `MovementAction` has an effect:
+  - dashes: streaks with kicked dust and a soft dust streak; air dashes: streaks and a ring; a trail while dashing;
+  - jumps: air-jump rings, bunny, slide and short hops;
+  - walls and ledges: wall-jump puffs and chips; edge, corner and mantle boosts (thin speed streaks and grey dust);
+  - landings scale with fall speed, and a hard landing adds a shockwave;
+  - slides: slide dust and sparks; climbs: climb puffs;
+  - carried momentum: speed lines in the world round other birds, and in screen space for the local bird
+    (`render/ride.ts`, 0.6 of a ride's strength, the sim's 1.25/1.1 hysteresis).
+  - The local bird never gets world-space dash streaks (G16); it keeps the FOV kick.
+- Dev builds only: `?vfxslow=0.15` ages effects at that fraction of real time, for captures.
+**Captures** (this worktree's `out/feel/`, git-ignored; practice range, 1920 × 1080):
+- **before:** `before-hornbill.jpg` (no tracer or flash; Heavy Rounds and Mud Seal show nothing) and
+  `before-hornbill-fire2-crop.jpg` (a pale disc for a flash).
+- **after:** `before-after-hornbill.jpg` (the same shot and cast, then and now), `after-hornbill.jpg`,
+  `after-hornbill-fire-crops.jpg` (a streak with a head and a flash at full speed), `after-alb-fire-crops.jpg`
+  (shotgun impacts, a gold beak-shot burst) and `after-hum-alb.jpg`.
+- **batch 1 and movement, slowed:** `batch1-a.jpg` and `batch1-b.jpg` (32 casts at `vfxslow=0.2`), and
+  `move-slow.jpg`.
+- Capture scripts: `out/feel-capture.ts`, `out/sheet.ts`, `out/crop.ts`.
+**Acceptance (gap audit 3 §3):**
+- **#3:** `vfx.test.ts` covers every gun class at 3–6 px, 3–6 m with a round head; 0.1–0.15 s on screen at 6–60 m;
+  and a tracer in at least 6 frames of a 10-fps capture of a 10-shot burst. `camera.test.ts` checks recoil back at
+  rest within 0.25 s, a kick that never turns the aim ray, and no kick on a reload.
+- **#4:** `signatures.test.ts` checks that all 96 ids map to distinct recipes, that no two birds share a kit, that
+  forms are read from data, and that something at least 1 m (4 m for ultimates) shows within 0.3 s of every cast.
+  `abilities.test.ts` checks the spec API, batch 1's completeness and models, and area emits.
+**Verified:** `npm run check -- --release` on c567cf8, with the machine at 85–94 % CPU from other agents:
+- typecheck, lint and test (unit) PASS.
+- perf FAIL: bot AI 0.29–0.34 ms against 0.25, physics and objectives over by a little on other runs. The sim is
+  untouched here, and the `integrate/w5` sim fails the same way under this load (bot AI 0.41 ms).
+- Run by hand after perf: sim PASS (seed 1, 3 min, hash ff93f74a488e2228) and skins PASS (30/30).
+- e2e app project: 82 of 83 pass each run, with a different load flake each time (all-heroes `goto` abort, play dash
+  ratio 15.17 against 15.50), and each passes on a rerun. Draw budget, tracers and smoke pass.
+- e2e serial project: result and preview regressions pass; one audio offline render times out (30 s) per run, a
+  different test each time, and the rest of that serial spec then skips. This branch does not touch `e2e/` or
+  `src/client/audio/`.
+**Open:**
+- **For the movement package:** with all of 008e3e1, `src/sim/ai/ai.test.ts` "bots reach all three lanes and trade
+  shots … by 1:05" fails (no bot reaches Pinewood). It passes without it, so this branch carries only its contract.
+- Batch 2 and 3 specs (the other artists).
+- The HUD's crosshair hit marker and bloom are UI's (`ui/hud.ts`); this package drew the in-world hit and crit reads.
+- The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
+**Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
+`tests/preview-aim.test.ts` still fits.

@@ -172,7 +172,8 @@ export class FledglingProxy extends InstanceProxy {
     const s = e.radius > 0 ? Math.min(FLEDGLING.maxScale, Math.max(FLEDGLING.minScale, e.radius / k.nominal)) : 1;
     const phase = t * FLEDGLING.bobRate + e.id * FLEDGLING.phasePerId;
     const dead = (e.flags & ViewFlag.Dead) !== 0;
-    const moving = Math.hypot(e.vel.x, e.vel.z) > FLEDGLING.moveSpeed;
+    const riding = (e.flags & ViewFlag.OnUpdraft) !== 0;
+    const moving = !riding && Math.hypot(e.vel.x, e.vel.z) > FLEDGLING.moveSpeed;
     const attacking = (e.flags & ViewFlag.Attacking) !== 0;
     let bob = 0;
     let roll = 0;
@@ -183,6 +184,10 @@ export class FledglingProxy extends InstanceProxy {
       roll = Math.sin(phase) * FLEDGLING.waddle;
     }
     if (attacking) lean = Math.max(0, Math.sin(t * FLEDGLING.lungeRate + e.id)) * FLEDGLING.lungePitch;
+    if (riding) {
+      roll = Math.sin(t * FLEDGLING.rideSwingRate + e.id) * FLEDGLING.rideSwing;
+      lean = FLEDGLING.rideTilt;
+    }
     if (dead) {
       roll = FLEDGLING.deadRoll;
       squash = FLEDGLING.deathScale;

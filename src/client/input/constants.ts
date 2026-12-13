@@ -16,6 +16,6 @@ export const SAFE_CROUCH = 'KeyC';
 export const OUTLIER_MIN_COUNTS = 1000;
 export const OUTLIER_FACTOR = 8;
 export const OUTLIER_WINDOW = 10;
-/** Right after a lock or a refocus, Chromium can report the cursor's jump to the centre as movement: the first events past this size are dropped. */
-export const LOCK_SETTLE_EVENTS = 3;
+/** Right after a lock or a refocus, Chromium can report the cursor's jump to the centre as movement in the first event: past this size it is dropped. Only one event, so a real flick straight after relocking still turns the view. */
+export const LOCK_SETTLE_EVENTS = 1;
 export const LOCK_SETTLE_MAX_COUNTS = 150;

@@ -101,8 +101,26 @@ function movement(e: MovementEvent, h: EntityView, local: boolean, sink: FxSink)
       if (!local) sink.burst('airDash', chest, normalised(dir.x * s, e.vy ?? 0, dir.z * s), WHITE);
       break;
     }
+    case 'instantAirDash':
+      if (!local) sink.burst('airDash', chest, dir, WHITE);
+      sink.burst('dashKick', feet, back, WHITE);
+      break;
     case 'dashEnd':
       sink.burst('dashEnd', chest, dir, WHITE);
+      break;
+    case 'dashCancel':
+      sink.burst('dashKick', feet, back, WHITE, LAND_FX.min);
+      break;
+    case 'shortHop':
+      sink.burst('bunnyHop', feet, dir, WHITE);
+      break;
+    case 'edgeBoost':
+    case 'mantleBoost':
+      sink.burst('boost', feet, normalised(dir.x * (e.speed ?? 1), e.vy ?? 1, dir.z * (e.speed ?? 1)), WHITE);
+      break;
+    case 'cornerBoost':
+      sink.burst('boost', feet, UP, WHITE);
+      sink.burst('wallJump', { x: chest.x - dir.x * h.radius, y: chest.y, z: chest.z - dir.z * h.radius }, dir, WHITE, LAND_FX.min);
       break;
     case 'downDash':
       if (!local) sink.burst('downDash', chest, DOWN, WHITE);

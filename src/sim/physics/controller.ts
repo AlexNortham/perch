@@ -7,7 +7,8 @@
  *
  * Updrafts (GDD §3.7, D-EP-039): no key. Jump held for UPDRAFT.latchHoldS within reach (updrafts.ts) latches: an
  * airborne hero within airReach attaches in attachS, anyone else is pulled up at pullSpeed. A fresh Jump press
- * (released since latching) jumps off; Crouch drops off.
+ * (released since latching) jumps off; Crouch drops off. With Updraft ownership (D-SYS-018) a hero latches and rides
+ * only on its own flock's stretches of cable, and is set down where they end.
  */
 import { Button } from '../core/contracts';
 import type {
@@ -33,6 +34,7 @@ import { TICK_SECONDS } from '../data/core';
 import { AIR, BOOST, CHIMNEY, CONTROLLER, DASH, DISPLACE, GROUND, MANTLE, MOVE_FX, SLIDE, SPRING, TUNNEL, UPDRAFT, VINE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
 import type { MoveResult, Space } from './rapier';
+import { mayRide, ownedTo } from '../core/updrafts';
 import { arcLengthAt, pointOnLine } from './updrafts';
 import type { Reach, Updrafts } from './updrafts';
 import * as dmath from '../core/dmath';
@@ -1336,8 +1338,11 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       emit(h, 'updraftBoost');
     }
     const speed = tick < ride.boostUntil ? UPDRAFT.boostSpeed : UPDRAFT.rideSpeed;
+    // Only as far as its flock owns the cable (D-SYS-018): set down where its stretches end.
+    const owners = ctx.objectives.updrafts?.[ride.line];
+    const owned = owners ? ownedTo(owners, ride.s, ride.dir, h.team) : undefined;
+    const stop = owned === undefined || (ride.stopAt !== undefined && ride.dir * (ride.stopAt - owned) < 0) ? ride.stopAt : owned;
     ride.s += ride.dir * speed * dt;
-    const stop = ride.stopAt;
     if (stop !== undefined && ride.dir * (ride.s - stop) >= 0) ride.s = stop;
     const end = ride.s <= 0 || ride.s >= line.length || ride.s === stop;
     pointOnLine(line, ride.s, P, TAN);
@@ -1526,7 +1531,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     m.dashJumpReady = false;
     s.jumpHeld = (h.command.held & Button.Jump) !== 0 ? s.jumpHeld + 1 : 0;
     // The HUD prompt and bots read the cable in reach; physics latches from it (D-EP-039). No Updrafts, nothing to say.
-    const inReach = hasUpdrafts && s.ride === null && s.attach === null && updrafts.reach(h.pos, REACH);
+    const inReach = hasUpdrafts && s.ride === null && s.attach === null && updrafts.reach(h.pos, REACH) &&
+      mayRide(ctx.objectives.updrafts?.[REACH.updraft], REACH.t, h.team);
     if (hasUpdrafts) m.updraftInReach = inReach ? REACH.updraft : null;
     s.tunnel = tunnels.some((v) => within(v, h.pos));
     if (s.attach) return;
