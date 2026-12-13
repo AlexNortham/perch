@@ -4,6 +4,7 @@
  * anchors come from the Level Designer; QA's tests/rules suites cover them there.
  */
 import { describe, expect, it } from 'vitest';
+import { SeenBy } from '../core/contracts';
 import type { EntityId, EventOf, MapData, StructureEntity, UnitEntity, Vec3 } from '../core/contracts';
 import { canSee } from '../core/vision';
 import { TICK_RATE } from '../data/core';
@@ -205,7 +206,7 @@ describe('Hides, Lookouts and ivy (GDD §§6.8, 7.15)', () => {
     expect(sb.hero(hero).stats.conditions.has('hidden')).toBe(false);
   }, T);
 
-  it('a Lookout raises sight to 60 m; an ivy curtain blocks sight both ways unless the viewer is within 3 m', async () => {
+  it('a Lookout puts what it sees on the minimap to 100 m; an ivy curtain blocks sight both ways unless within 3 m', async () => {
     const ivy = { shape: 'box' as const, ...box({ x: 0, y: 1.5, z: 0 }, { x: 6, y: 3, z: 0.4 }), material: 'foliage' as const, solid: true,
       blocks: 'sight' as const };
     const { sb, step } = await fixture({ interactables: [{ kind: 'lookout', pos: { x: 0, y: 0, z: -30 }, yaw: 0 }],
@@ -215,14 +216,18 @@ describe('Hides, Lookouts and ivy (GDD §§6.8, 7.15)', () => {
     sb.place(hero, { x: 3, y: 0, z: -30 });
     step(2);
     expect(canSee('dawn', sb.hero(foe)), '55 m from the Lookout, ivy between').toBe(false);
-    sb.place(foe, { x: 20, y: 0, z: 25 });
-    sb.place(hero, { x: 20, y: 0, z: -24 });
+    // 71 m, clear of the ivy: seen in the world either way (D-ARCH-040); on the minimap only from the Lookout.
+    const onMap = (): boolean => ((sb.hero(foe).worldOnlySeenBy ?? 0) & SeenBy.dawn) === 0;
+    sb.place(hero, { x: 6, y: 0, z: -29 });
+    sb.place(foe, { x: 36, y: 0, z: 35 });
     step(2);
-    expect(canSee('dawn', sb.hero(foe)), '49 m without a Lookout').toBe(false);
+    expect(canSee('dawn', sb.hero(foe)), '71 m without a Lookout').toBe(true);
+    expect(onMap(), '71 m without a Lookout: world only').toBe(false);
     sb.place(hero, { x: 0, y: 0, z: -29 });
-    sb.place(foe, { x: 20, y: 0, z: 15 });
+    sb.place(foe, { x: 30, y: 0, z: 35 });
     step(2);
-    expect(canSee('dawn', sb.hero(foe)), '48 m from the Lookout').toBe(true);
+    expect(canSee('dawn', sb.hero(foe)), '71 m from the Lookout').toBe(true);
+    expect(onMap(), '71 m from the Lookout: on the map').toBe(true);
 
     sb.place(hero, { x: 0, y: 0, z: -6 });
     sb.place(foe, { x: 0, y: 0, z: 6 });

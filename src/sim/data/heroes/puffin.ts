@@ -191,7 +191,7 @@ export const puffinDef: HeroDef = {
     height: 1.45,
     radius: 0.36,
     head: { centre: { right: 0, up: 1.27, forward: 0 }, radius: 0.19 },
-    muzzle: { right: 0.25, up: 1.0, forward: 0.35 },
+    muzzle: { right: 0.51, up: 1.0, forward: 0.5 },
   },
   stats: {
     maxHealth: 580,

@@ -120,9 +120,15 @@ export const STRUCTURE_RADIUS: Readonly<Record<Exclude<StructureType, 'nest'>, n
   patron: 8,
 };
 
-/** GDD §11.1 vision rule and the §5.9 visibility statuses. */
+/**
+ * GDD §11.1 vision rule and the §5.9 visibility statuses (D-ARCH-040, matched to the reference): a hero sees enemies
+ * in its line of sight out to `hero` metres, which is what the world draws and bots perceive; the minimap shows only
+ * those within `heroMap` (the reference reveals on the minimap within 65 m of a hero's line of sight). Fledglings and
+ * structures keep short proximity sight, which their own targeting needs.
+ */
 export const VISION = {
-  hero: 40,
+  hero: 150,
+  heroMap: 65,
   fledgling: 20,
   structure: 30,
   /** Invisible enemies are seen within this of an eye. */
@@ -444,7 +450,8 @@ export const INTERACTABLES = {
   berry: { firstS: 150, respawnS: 3 * MINUTE, healFraction: 0.15, healS: 4 },
   /** Hides: regen per second (flat + fraction of max HP), staminaRecharge × 0.5 (100% faster), shown 2 s after hostility. */
   hide: { regen: 3, regenMaxHp: 0.0025, staminaRecharge: 0.5, showS: 2, tickS: 0.5, insetM: 0.3 },
-  lookout: { radiusM: 3, sight: 60 },
+  // sight: a hero at a Lookout sees enemies on the minimap to this (the usual VISION.heroMap is 65 m; D-ARCH-040).
+  lookout: { radiusM: 3, sight: 100 },
   ivy: { ignoreWithinM: 3 },
 } as const;
 

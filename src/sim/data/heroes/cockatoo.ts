@@ -183,7 +183,7 @@ export const cockatooDef: HeroDef = {
     height: 1.75,
     radius: 0.34,
     head: { centre: { right: 0, up: 1.52, forward: 0 }, radius: 0.18 },
-    muzzle: { right: 0.25, up: 1.2, forward: 0.35 },
+    muzzle: { right: 0.49, up: 1.2, forward: 0.5 },
   },
   stats: {
     maxHealth: 560,

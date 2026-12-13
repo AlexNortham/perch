@@ -30,9 +30,12 @@ export const GROUND = {
   snapDown: 0.3,
 } as const;
 
-/** GDD §3.3. */
+/**
+ * GDD §3.3. Measured against the reference (docs/reference/movement-reference.md): hero gravity about 800 hu/s², 20 m/s²
+ * (D-PHYS-001). Displacements keep DISPLACE.gravity, so knock-up times and knockback distances are unchanged.
+ */
 export const AIR = {
-  gravity: 25,
+  gravity: 20,
   maxFallSpeed: 30,
   jumpApex: 1.6,
   coyoteS: 0.1,
@@ -47,31 +50,46 @@ export const AIR = {
   hardLandSpeed: 12,
   /** A ground jump this soon after landing, faster than run speed, is a 'bunnyHop' (the jump buffer makes it easy). */
   hopWindowS: 0.1,
+  /**
+   * Air drag (m/s²) on horizontal speed above run speed, airborne after an air dash that started in the air: the
+   * reference's air dash bleeds about 110 hu/s². An instant air dash (from the ground) and every other flight have none.
+   */
+  dashDrag: 2.8,
   /** GDD §9 Toboggan: Jump ends the toboggan mode with a hop this high, keeping its horizontal speed. */
   tobogganHopApex: 1.2,
 } as const;
 
-/** GDD §3.4. */
+/**
+ * GDD §3.4, measured (D-PHYS-001): a ground dash holds 578.97 hu/s (14.7 m/s) for about 0.68 s, whatever the speed
+ * before it; an air dash adds the same speed to the current velocity and holds the height for 0.47 s.
+ */
 export const DASH = {
-  groundDistance: 5.5,
-  airDistance: 4.5,
+  groundDistance: 10,
+  /** The air dash's push from rest: airDistance / airDurationS is added to the velocity (D-PHYS-004). */
+  airDistance: 6.9,
   /** Ground dash duration; the air dash has its own. */
-  durationS: 0.2,
-  airDurationS: 0.2,
+  durationS: 0.68,
+  airDurationS: 0.47,
+  /** An air dash never takes horizontal speed above this (the fastest the reference shows, about 1,125 hu/s). */
+  airMaxSpeed: 28,
   /** A dash leaves at least at run speed + this (ability dashes: exactly this, D-SYS-003). */
   exitBonus: 1,
   /** Fraction of the ground dash's speed carried out of it (the excess then bleeds at GROUND.overspeedDecel). */
   exitKeep: 1,
-  /** Fraction of the air dash's speed carried out of it (no drag in the air). */
-  airExitKeep: 0.75,
-  lockoutS: 0.4,
+  lockoutS: 0.5,
   cost: 1,
   jumpWindowOpenS: 0.1,
-  jumpWindowCloseS: 0.3,
+  jumpWindowCloseS: 0.6,
   jumpCost: 1,
   down: { tapWindowS: 0.25, speed: 18, cost: 0.5 },
-  jumpHorizontal: 13,
-  jumpVertical: 7,
+  /** Measured: 471–504 hu/s forward and about 290 hu/s up out of the dash (apex 1.35 m). */
+  jumpHorizontal: 12.5,
+  jumpVertical: 7.4,
+  /**
+   * A fresh Crouch press cancels a dash, keeping its velocity; a ground jump within this long after is a short hop: a
+   * smaller dash-jump for the dash's one pip (D-PHYS-004).
+   */
+  shortHopWindowS: 0.1,
   /**
    * Ability dashes along the aim (DashEffect dir 'aim' without arcHeight) follow the aim pitch up to this far upward,
    * any angle down, unless the effect specifies its own cap.
@@ -88,12 +106,28 @@ export const SLIDE = {
    * A slide started at maxStartSpeed slows to crouch-walk speed in this long on flat ground. The friction is constant
    * (D-PHYS-001), so a faster entry (a dash-jump landing, a mantle-glide) carries further.
    */
-  decayS: 1,
+  decayS: 2.4,
   /** Downhill slopes steeper than this add gravity along the slope. */
   minSlope: 8 * DEG,
   maxSlopeSpeed: 16,
   steerPerS: 45 * DEG,
   boostCooldownS: 1,
+} as const;
+
+/**
+ * Ledge and corner boosts (D-PHYS-005), the reference's edge boost, corner boost and mantle wall glide. A boost is a
+ * wall jump (the first in an airtime free, later ones AIR.wall.repeatCost, with fatigue) that launches at fixed speeds.
+ */
+export const BOOST = {
+  /** A wall jump off a wall whose top is at most this far above the feet (a fence, a ledge lip) is a boost … */
+  edgeTopAbove: 2.4,
+  /** … a corner boost while the top is at most this far above the feet (the capsule's rounded bottom on the lip). */
+  cornerTopAbove: 0.9,
+  /** Edge and mantle boost launch: at least this fast forward (input, else along the wall) and this fast up. */
+  forward: 16,
+  up: 12.5,
+  /** Corner boost: a wall jump's push with this much up (measured about 500 hu/s, 12.7 m/s). */
+  cornerUp: 12.7,
 } as const;
 
 /**
@@ -205,6 +239,8 @@ export const VINE = {
 
 /** GDD §3.9, §5.9. */
 export const DISPLACE = {
+  /** Gravity while displaced or knocked up, and for units: knock-up times and knockback arcs are designed on it. */
+  gravity: 25,
   /** Push, pull and along launch at this angle (radians) so the arc lands `distance` away on flat ground. */
   launch: 20 * DEG,
   /** Air control while displaced, as a fraction of AIR.accel. */

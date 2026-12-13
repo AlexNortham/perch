@@ -208,7 +208,7 @@ export const owlDef: HeroDef = {
     height: 1.7,
     radius: 0.36,
     head: { centre: { right: 0, up: 1.45, forward: 0 }, radius: 0.24 },
-    muzzle: { right: 0.25, up: 1.1, forward: 0.4 },
+    muzzle: { right: 0.51, up: 1.1, forward: 0.55 },
   },
   stats: {
     maxHealth: 520,

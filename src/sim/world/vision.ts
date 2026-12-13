@@ -2,18 +2,20 @@
  * The shared visibility service (GDD §11.1, §5.9; D-ARCH-009): writes every entity's `seenBy` in the world phase.
  *
  * A flock always sees its own entities. It sees an enemy or neutral one within 20 m of one of its fledglings, 30 m of
- * one of its structures or 40 m of one of its living heroes with line of sight, or while it is revealed. An invisible
- * one is seen only within 8 m of an eye or inside a true-sight holder's radius. Revealing it adds a map icon.
+ * one of its structures, or in the line of sight of one of its living heroes out to VISION.hero (150 m), or while it is
+ * revealed; a hero's sight puts it on the minimap only within VISION.heroMap (65 m), as in the reference (D-ARCH-040).
+ * An invisible one is seen only within 8 m of an eye or inside a true-sight holder's radius. Revealing it adds a map icon.
  *
  * Heroes are evaluated every tick; other entities every VISION.staggerTicks ticks (by id), so their bits lag by at
  * most 0.1 s, and neutral creatures every VISION.neutralStaggerTicks (0.25 s, the ARCHITECTURE §11 limit). Line-of-sight
  * raycasts run only when no cheaper eye sees the entity.
  *
- * Stage 4 (GDD §§6.8, 7.15): a hero within 3 m of a Lookout sees 60 m; ivy curtains (`blocks: 'sight'` prims) block
- * a hero's line of sight both ways unless the viewer is within 3 m of the curtain; a hero hidden in a Hide is seen by
- * enemies only while exposed (2 s after hostility), revealed, under true sight, or with an enemy hero in the same Hide.
- * Neutral world objects (Nests, Feeders, pickups) and sleeping creatures are always visible, like the map itself; awake
- * creatures and the Roc follow the ordinary rule.
+ * Stage 4 (GDD §§6.8, 7.15): a hero within 3 m of a Lookout puts what it sees on the minimap to 100 m; ivy curtains
+ * (`blocks: 'sight'` prims) block a hero's line of sight both ways unless the viewer is within 3 m of the curtain; a hero
+ * hidden in a Hide is seen by enemies only while exposed (2 s after hostility), revealed, under true sight, or with an
+ * enemy hero in the same Hide.
+ * Structures, neutral world objects (Nests, Feeders, pickups) and sleeping creatures are always visible, like the map
+ * itself; awake creatures and the Roc follow the ordinary rule.
  */
 import { LAYERS_SOLID, SeenBy } from '../core/contracts';
 import type { Entity, EntityId, AreaEntity, HeroEntity, PlayerTeam, SimContext } from '../core/contracts';
@@ -25,6 +27,12 @@ import * as dmath from '../core/dmath';
 
 const TEAMS = ['dawn', 'dusk'] as const;
 const HERO2 = VISION.hero * VISION.hero;
+const HERO_MAP2 = VISION.heroMap * VISION.heroMap;
+/** What a flock's eyes make of an entity: unseen, seen in the world only (a hero beyond heroMap), or on the map too. */
+const UNSEEN = 0;
+const WORLD_ONLY = 1;
+const ON_MAP = 2;
+type Sight = typeof UNSEEN | typeof WORLD_ONLY | typeof ON_MAP;
 const LOOKOUT2 = INTERACTABLES.lookout.sight ** 2;
 const NEAR_LOOKOUT2 = INTERACTABLES.lookout.radiusM ** 2;
 const IVY_NEAR2 = INTERACTABLES.ivy.ignoreWithinM ** 2;
@@ -110,8 +118,9 @@ interface Eyes {
   readonly hy: number[];
   readonly hz: number[];
   readonly feetY: number[];
-  /** Squared sight radius: 40 m, or 60 m at a Lookout. */
+  /** Squared sight radius (VISION.hero), and the squared radius within which what it sees goes on the minimap. */
   readonly hr2: number[];
+  readonly mr2: number[];
   /** True-sight holders. */
   tn: number;
   readonly tx: number[];
@@ -120,7 +129,7 @@ interface Eyes {
   readonly tr2: number[];
 }
 
-const eyes = (): Eyes => ({ n: 0, x: [], y: [], z: [], r2: [], cells: new Map(), used: [], hn: 0, hx: [], hy: [], hz: [],
+const eyes = (): Eyes => ({ n: 0, x: [], y: [], z: [], r2: [], cells: new Map(), used: [], hn: 0, hx: [], hy: [], hz: [], mr2: [],
   feetY: [], hr2: [], tn: 0, tx: [], ty: [], tz: [], tr2: [] });
 
 /**
@@ -189,7 +198,9 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
       E.hz[i] = h.pos.z;
       E.feetY[i] = h.pos.y;
       E.hr2[i] = HERO2;
-      for (const l of lookouts) if (dist2(l.x, l.y, l.z, h.pos.x, h.pos.y, h.pos.z) <= NEAR_LOOKOUT2) E.hr2[i] = LOOKOUT2;
+      E.mr2[i] = HERO_MAP2;
+      // At a Lookout what the hero sees goes on the minimap out to the Lookout's sight.
+      for (const l of lookouts) if (dist2(l.x, l.y, l.z, h.pos.x, h.pos.y, h.pos.z) <= NEAR_LOOKOUT2) E.mr2[i] = Math.max(HERO_MAP2, LOOKOUT2);
       if (h.stats.conditions.has('trueSight')) {
         const k = E.tn++;
         E.tx[k] = h.pos.x;
@@ -236,27 +247,37 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
   const outsideFog = (x: number, y: number, z: number): boolean =>
     aroundTarget.some((fog) => !inFog(fog, x, y, z));
 
-  const sees = (E: Eyes, e: Entity, invisible: boolean, revealed: boolean): boolean => {
+  const sees = (E: Eyes, e: Entity, invisible: boolean, revealed: boolean, far: boolean): Sight => {
+    if (invisible || aroundTarget.length > 0) return seesConcealed(E, e, invisible, revealed) ? ON_MAP : UNSEEN;
+    if (revealed) return ON_MAP;
     const { x, y, z } = e.pos;
-    if (!invisible && aroundTarget.length === 0) {
-      if (revealed) return true;
-      // Only the 3 × 3 eye cells around the entity can hold an eye within reach (EYE_CELL ≥ every eye's radius).
-      const cx = eyeCell(x);
-      const cz = eyeCell(z);
-      for (let gx = cx - 1; gx <= cx + 1; gx++) {
-        for (let gz = cz - 1; gz <= cz + 1; gz++) {
-          const list = E.cells.get(eyeKey(gx, gz));
-          if (!list) continue;
-          for (const i of list) if (dist2(E.x[i], E.y[i], E.z[i], x, y, z) <= E.r2[i]!) return true;
-        }
+    // Only the 3 × 3 eye cells around the entity can hold an eye within reach (EYE_CELL ≥ every eye's radius).
+    const cx = eyeCell(x);
+    const cz = eyeCell(z);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) {
+      for (let gz = cz - 1; gz <= cz + 1; gz++) {
+        const list = E.cells.get(eyeKey(gx, gz));
+        if (!list) continue;
+        for (const i of list) if (dist2(E.x[i], E.y[i], E.z[i], x, y, z) <= E.r2[i]!) return ON_MAP;
       }
-      const py = y + aimHeight(ctx, e);
-      for (let i = 0; i < E.hn; i++) {
-        const hx = E.hx[i]!, hy = E.hy[i]!, hz = E.hz[i]!;
-        if (dist2(hx, hy, hz, x, py, z) <= E.hr2[i]! && clear(hx, hy, hz, x, py, z, e.id)) return true;
-      }
-      return false;
     }
+    // Heroes in minimap range first, so a near eye puts the entity on the map before a far one settles for the world.
+    const py = y + aimHeight(ctx, e);
+    for (let i = 0; i < E.hn; i++) {
+      const hx = E.hx[i]!, hy = E.hy[i]!, hz = E.hz[i]!;
+      if (dist2(hx, hy, hz, x, py, z) <= E.mr2[i]! && clear(hx, hy, hz, x, py, z, e.id)) return ON_MAP;
+    }
+    for (let i = 0; far && i < E.hn; i++) {
+      const hx = E.hx[i]!, hy = E.hy[i]!, hz = E.hz[i]!;
+      const d2 = dist2(hx, hy, hz, x, py, z);
+      if (d2 > E.mr2[i]! && d2 <= E.hr2[i]! && clear(hx, hy, hz, x, py, z, e.id)) return WORLD_ONLY;
+    }
+    return UNSEEN;
+  };
+
+  /** An invisible entity, or one with eyes in a Fog Bank: short sights only, all of them on the map too. */
+  const seesConcealed = (E: Eyes, e: Entity, invisible: boolean, revealed: boolean): boolean => {
+    const { x, y, z } = e.pos;
     for (let i = 0; i < E.tn; i++) {
       if (dist2(E.tx[i], E.ty[i], E.tz[i], x, y, z) <= E.tr2[i]!) return true;
     }
@@ -301,7 +322,9 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
       for (const h of ctx.store.list('hero')) if (!h.health.dead) enemies.push(h);
       for (const e of ctx.store.all()) {
         if (e.kind !== 'hero' && (e.id + tick) % (e.team === 'neutral' ? VISION.neutralStaggerTicks : VISION.staggerTicks) !== 0) continue;
-        if (e.team === 'neutral' && (e.kind !== 'unit' || e.unit.asleep)) {
+        // Neutral world objects, sleeping creatures and every structure are always visible, like the map itself (towers
+        // stand in plain sight in the reference, D-ARCH-040).
+        if (e.kind === 'structure' || (e.team === 'neutral' && (e.kind !== 'unit' || e.unit.asleep))) {
           e.seenBy = SeenBy.all;
           continue;
         }
@@ -316,13 +339,23 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
         const room = e.kind === 'hero' && hides && !revealed && !hides.exposed(e.id) ? hides.hiddenIn(e.id) : -1;
         // A creature attacking a hero sees it from within reach (thickets; the Roc in its open Hollow): that flock sees it.
         const biting = e.kind === 'unit' && e.team === 'neutral' && e.unit.attacking && !invisible ? targetTeam(e.unit.target) : null;
+        // Long-range (world-only) line of sight: units at every check, heroes every VISION.staggerTicks; projectiles and areas
+        // get the minimap-range sight only.
+        const far = e.kind === 'unit' || (e.kind === 'hero' && (e.id + tick) % VISION.staggerTicks === 0);
+        let worldOnly = 0;
         for (const t of TEAMS) {
           if (t === e.team) continue;
-          if (t === biting || (room >= 0 ? seesHidden(byTeam[t], t, e as HeroEntity, room) : sees(byTeam[t], e, invisible, revealed))) {
+          const sight = t === biting ? ON_MAP : room >= 0 ? (seesHidden(byTeam[t], t, e as HeroEntity, room) ? ON_MAP : UNSEEN)
+            : sees(byTeam[t], e, invisible, revealed, far);
+          if (sight !== UNSEEN) bits |= SeenBy[t];
+          // Between a hero's far checks, its last world-only sight holds (at most 0.1 s, ARCHITECTURE §11).
+          if (sight === WORLD_ONLY || (sight === UNSEEN && !far && ((e.worldOnlySeenBy ?? 0) & SeenBy[t]) !== 0)) {
             bits |= SeenBy[t];
+            worldOnly |= SeenBy[t];
           }
         }
         e.seenBy = bits;
+        if (worldOnly || e.worldOnlySeenBy) e.worldOnlySeenBy = worldOnly;
         if (revealed || e.mapOnlySeenBy) e.mapOnlySeenBy = revealed ? SeenBy.all & ~bits : 0;
       }
     },

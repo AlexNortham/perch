@@ -188,7 +188,7 @@ export const swanDef: HeroDef = {
     height: 2,
     radius: 0.42,
     head: { centre: { right: 0, up: 1.88, forward: 0 }, radius: 0.14 },
-    muzzle: { right: 0.28, up: 1.35, forward: 0.4 },
+    muzzle: { right: 0.57, up: 1.35, forward: 0.55 },
   },
   stats: {
     maxHealth: 600,

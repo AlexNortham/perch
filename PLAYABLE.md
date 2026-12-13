@@ -8,6 +8,50 @@ at <http://localhost:4173> and opens your browser on the main menu. Stop it with
 
 ---
 
+## Stage 4 (M3 — Release 3, the zipline update) · reached 13/12/2026
+
+**How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
+the Updraft cables: who owns them now decides how fast each flock can push. The wiki is not regenerated for this
+release; it still describes Release 2.
+
+**Claiming the Updrafts.**
+- Each lane cable is split into short **4 m stretches**. Fledglings walking under a stretch claim it for their flock.
+  The 12 m at each end, by each base, can never be claimed.
+- **New fledgling waves ride their own stretches** (18 m/s on Riverbank, 21 m/s on the outer lanes), drop off 6 m short
+  of the front and walk the rest. Damage, a stun or a root knocks a rider off early. A flock that holds a lane gets its
+  waves to the front sooner, which is how map control turns into pressure.
+- **You can only ride as far as your flock owns.** The bots know this.
+- **Both maps colour every stretch by its owner** (amber Dawn, violet Dusk), with a white bar where ownership changes.
+
+**Reading the game.**
+- **Health bars over units:** flock-coloured bars over fledglings, neutral ones over Thicket creatures and a larger one
+  over the Roc, and bars with a shield segment, level badge and name over other birds. Only what your flock can see,
+  never your own bird, fading with distance.
+- **The map shows camps by tier** (green circle, one pip; amber diamond, two; red square, three; hollow with a timer
+  ring while waiting), and pickups have their own icons: Berry bush, Feather rune, keepsake, Egg and Ember. The Home
+  Roost, Magpie stalls, the Magpie Den and Updraft stations are on the map, and the full map (**M**) has a key.
+- **Thicket camp yards are clear,** so Weasels and Badgers are no longer hidden under brambles and logs.
+- **Scoreboard, wallet and shop:** a fuller scoreboard, a Seeds wallet, a grey screen while dead, a stat sheet, queue
+  and build browser in the shop, and a short hold on the victory moment before the end screen.
+
+**Feel.**
+- **Guns:** tracers, muzzle flashes and recoil per gun class, with clearer hit and beak-shot effects, and weightier gun
+  and hit sounds.
+- **Abilities:** every ability has its own cast and impact effect; eight birds (Shrike, Albatross, Kingfisher,
+  Lyrebird, Owl, Pelican, Secretarybird and Starling) have fully bespoke effects so far.
+- **Movement** has effects and sounds for dashes, slides, jumps, landings and mantles.
+- **Voice:** an announcer and short barks for every bird.
+- **Animation:** birds lean into runs, kick on each shot and snap on hits; the Patron has a second phase.
+- **The Roc** has ember wings, a glowing breast and a flame crown; Pinewood is fully dressed.
+
+**Pacing.** In 20 seeded bot matches all 20 were decided by the Patron, 10 each way, in **25 to 38 minutes, median
+about 31** (Release 2: about 35). Faster pushes along owned cables shorten matches; this will be tuned next.
+
+**Stability.** Two full release checks passed on a quiet machine, and memory use levels off instead of climbing all
+match.
+
+---
+
 ## Stage 4 (M3 — Release 2, closer to the reference) · reached 13/12/2026
 
 **Hotfix 2.1:** Play now has its jungle camps, the Roc and its Embers, Feather runes, the Golden Egg, Nests and the

@@ -24,8 +24,9 @@ import type {
 import { createSim } from '../index';
 import { ARENA } from '../world/map';
 import { STUN } from '../data/combat';
-import { AIR, DASH, GROUND, PHYSICS_LAYERS, SLIDE } from '../data/movement';
+import { AIR, BOOST, DASH, GROUND, PHYSICS_LAYERS, SLIDE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
+import { ticks } from '../core/math';
 
 const fixture = vi.hoisted(() => ({ map: null as MapData | null }));
 vi.mock('../world/map', async (importOriginal) => {
@@ -135,8 +136,11 @@ describe('ground movement (GDD §3.2)', () => {
     // The sprint bonus bleeds off at GROUND.overspeedDecel (2 m/s at 25 m/s²: 5 ticks).
     b.step(FWD, 5);
     expect(b.h.vel.z).toBeCloseTo(7, 6);
+    // Crouching at run speed slides first (D-PHYS-001); once the slide has run out, it is a crouch walk.
     b.step({ ...FWD, held: Button.Crouch }, 1);
-    b.step({ ...FWD, held: Button.Crouch }, 65);
+    expect(b.h.motor.sliding).toBe(true);
+    while (b.h.motor.sliding) b.step({ ...FWD, held: Button.Crouch });
+    b.step({ ...FWD, held: Button.Crouch }, 10);
     expect(b.h.motor.crouching).toBe(true);
     expect(b.h.vel.z).toBeCloseTo(GROUND.crouchSpeed, 6);
     b.sim.ctx.stats.set(b.h.id, 'test:slow', { stats: [{ stat: 'slow', op: 'max', value: 0.5 }] });
@@ -183,12 +187,12 @@ describe('ground movement (GDD §3.2)', () => {
 });
 
 describe('jump and air (GDD §3.3)', () => {
-  it('jump apex is 1.6 m ± 0.05 at ~0.36 s; lands back on the ground', async () => {
+  it('jump apex is 1.6 m ± 0.05 at 0.4 s under the reference\'s 20 m/s² gravity; lands back on the ground', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -30 });
     let apex = 0;
     let apexTick = 0;
     b.step({ pressed: Button.Jump });
-    for (let t = 2; t < 60; t++) {
+    for (let t = 2; t < 70; t++) {
       b.step();
       if (b.h.pos.y > apex) {
         apex = b.h.pos.y;
@@ -197,8 +201,9 @@ describe('jump and air (GDD §3.3)', () => {
     }
     expect(apex).toBeGreaterThan(1.55);
     expect(apex).toBeLessThan(1.65);
-    expect(apexTick).toBeGreaterThanOrEqual(21);
-    expect(apexTick).toBeLessThanOrEqual(23);
+    const up = (Math.sqrt(2 * AIR.gravity * AIR.jumpApex) / AIR.gravity) * 60;
+    expect(apexTick).toBeGreaterThanOrEqual(up - 1.5);
+    expect(apexTick).toBeLessThanOrEqual(up + 1.5);
     expect(b.h.motor.grounded).toBe(true);
     expect(b.actions).toEqual(['jump', 'land']);
   });
@@ -236,15 +241,15 @@ describe('jump and air (GDD §3.3)', () => {
     b.step({ ...FWD, pressed: Button.Jump });
     expect(b.actions.at(-1)).toBe('wallJump');
     expect(b.h.vel.z).toBeCloseTo(-6);
-    expect(b.h.vel.y).toBeCloseTo(7 - 25 / 60);
+    expect(b.h.vel.y).toBeCloseTo(7 - AIR.gravity / 60);
     expect(b.h.motor.stamina).toBe(3);
 
     b.step({ forward: -1 }, 21);
     b.step({ forward: -1, pressed: Button.Jump });
     expect(b.actions.filter((a) => a === 'wallJump')).toHaveLength(2);
     expect(b.h.vel.z).toBeCloseTo(6);
-    expect(b.h.vel.y).toBeGreaterThan(3.5 - 25 / 60);
-    expect(b.h.vel.y).toBeLessThan(7 - 25 / 60);
+    expect(b.h.vel.y).toBeGreaterThan(3.5 - AIR.gravity / 60);
+    expect(b.h.vel.y).toBeLessThan(7 - AIR.gravity / 60);
     expect(b.h.motor.stamina).toBeCloseTo(2.5);
   });
 
@@ -265,7 +270,8 @@ describe('jump and air (GDD §3.3)', () => {
   it('buffers a jump pressed 0.1 s before landing and keeps run speed with air control', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -30 });
     b.step({ pressed: Button.Jump });
-    b.step({}, 36);
+    // Pressed 5 ticks before touchdown (airtime 2 × 8 / 20 s = 48 ticks).
+    b.step({}, Math.round(((2 * Math.sqrt(2 * AIR.gravity * AIR.jumpApex)) / AIR.gravity) * 60) - 6);
     expect(b.h.motor.grounded).toBe(false);
     b.h.motor.stamina = 0; // With no air jump available, the fresh press buffers until landing.
     b.step({ pressed: Button.Jump });
@@ -279,20 +285,35 @@ describe('jump and air (GDD §3.3)', () => {
 });
 
 describe('stamina, dash and dash-jump (GDD §3.4)', () => {
-  it('ground dash covers 5.5 m in 0.2 s for one pip; 0.4 s lockout', async () => {
+  /** Ground dash speed and length in ticks (D-PHYS-001: 14.7 m/s for 0.68 s). */
+  const DASH_SPEED = DASH.groundDistance / DASH.durationS;
+  const DASH_TICKS = ticks(DASH.durationS);
+
+  it('ground dash holds 14.7 m/s for 0.68 s (10 m) for one pip, whatever the speed before; 0.5 s lockout', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -30 });
     const z0 = b.h.pos.z;
     b.step({ yaw: 0, pressed: Button.Dash });
-    b.step({}, 11);
-    expect(b.h.pos.z - z0).toBeCloseTo(5.5, 2);
+    b.step({}, DASH_TICKS - 1);
+    expect(b.h.pos.z - z0).toBeCloseTo((DASH_TICKS * DASH_SPEED) / 60, 2);
+    expect(DASH_TICKS * DASH_SPEED / 60).toBeCloseTo(10, 0);
     expect(b.h.motor.dashing).toBe(true);
-    b.step({ pressed: Button.Dash });
+    expect(b.h.motor.stamina).toBeCloseTo(2 + (DASH_TICKS - 1) / 300, 6);
+    b.step();
     expect(b.h.motor.dashing).toBe(false);
-    expect(b.h.motor.stamina).toBeCloseTo(2 + 12 / 300, 6);
-    b.step({}, 11);
+    // Pressed inside the lockout: nothing; after it, a new dash.
+    b.place({ x: -20, y: 0, z: -30 });
     b.step({ pressed: Button.Dash });
-    expect(b.h.motor.dashing).toBe(true);
-    expect(b.actions).toEqual(['dash', 'dash']);
+    b.step({}, ticks(DASH.lockoutS) - 2);
+    b.step({ pressed: Button.Dash });
+    expect(b.actions.filter((x) => x === 'dash')).toHaveLength(2);
+    b.step();
+    b.step({ pressed: Button.Dash });
+    expect(b.actions.filter((x) => x === 'dash')).toHaveLength(3);
+    // From 25 m/s the ground dash still sets 14.7 m/s (the reference: "all my speed goes away").
+    b.place({ x: -20, y: 0, z: -30 });
+    b.h.vel = { x: 0, y: 0, z: 25 };
+    b.step({ ...FWD, pressed: Button.Dash });
+    expect(flatSpeed(b.h)).toBeCloseTo(DASH_SPEED, 6);
   });
 
   it('dashes in the WASD direction relative to the camera yaw', async () => {
@@ -300,19 +321,25 @@ describe('stamina, dash and dash-jump (GDD §3.4)', () => {
     b.step({ right: 1, yaw: Math.PI / 2, pressed: Button.Dash });
     b.step({ right: 1, yaw: Math.PI / 2 }, 11);
     // yaw π/2 faces +x; its right is +z.
-    expect(b.h.pos.z).toBeCloseTo(-24.5, 2);
+    expect(b.h.pos.z).toBeCloseTo(-30 + (12 * DASH_SPEED) / 60, 2);
     expect(b.h.pos.x).toBeCloseTo(0, 3);
   });
 
-  it('air dash: 4.5 m horizontal, no vertical speed, once per airtime', async () => {
+  it('air dash: adds 14.7 m/s to the velocity, holds the height for 0.47 s, bleeds at 2.8 m/s², once per airtime', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -30 });
-    b.step({ pressed: Button.Jump });
-    b.step({}, 9);
-    const p = { ...b.h.pos };
-    b.step({ yaw: 0, pressed: Button.Dash });
-    b.step({}, 11);
-    expect(b.h.pos.z - p.z).toBeCloseTo(4.5, 2);
-    expect(b.h.pos.y).toBeCloseTo(p.y, 6);
+    b.step({ ...FWD, pressed: Button.Jump });
+    b.step(FWD, 9);
+    const before = flatSpeed(b.h);
+    const y = b.h.pos.y;
+    b.step({ ...FWD, pressed: Button.Dash });
+    expect(flatSpeed(b.h)).toBeCloseTo(before + DASH.airDistance / DASH.airDurationS - AIR.dashDrag / 60, 6);
+    b.step(FWD, ticks(DASH.airDurationS) - 1);
+    expect(b.h.pos.y).toBeCloseTo(y, 6);
+    expect(b.h.motor.dashing).toBe(true);
+    const v0 = flatSpeed(b.h);
+    b.step(FWD, 6);
+    expect(flatSpeed(b.h)).toBeCloseTo(v0 - (6 * AIR.dashDrag) / 60, 6);
+    expect(b.h.pos.y).toBeLessThan(y);
     b.step({ pressed: Button.Dash });
     expect(b.h.motor.dashing).toBe(false);
     expect(b.actions).toEqual(['jump', 'airDash']);
@@ -320,13 +347,14 @@ describe('stamina, dash and dash-jump (GDD §3.4)', () => {
 
   it('regenerates one pip every 5.0 s, one at a time, also airborne', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -30 });
+    const gap = DASH_TICKS + 2;
     for (let i = 0; i < 3; i++) {
-      b.step({ yaw: Math.PI, pressed: Button.Dash });
-      b.step({}, 23);
+      b.step({ yaw: Math.PI * (i % 2), pressed: Button.Dash });
+      b.step({}, gap - 1);
     }
     const after = b.h.motor.stamina;
-    // 23 idle ticks after each dash, plus one regen tick before the second and third dash.
-    expect(after).toBeCloseTo(71 / 300, 6);
+    // gap − 1 idle ticks after each dash, plus one regen tick before the second and third dash.
+    expect(after).toBeCloseTo((3 * (gap - 1) + 2) / 300, 6);
     b.step({}, 300);
     expect(b.h.motor.stamina).toBeCloseTo(after + 1, 6);
     b.step({ pressed: Button.Jump }, 30);
@@ -347,33 +375,36 @@ describe('stamina, dash and dash-jump (GDD §3.4)', () => {
     expect(b.h.motor.dashing).toBe(true);
   });
 
-  it('dash-jump costs a second pip and launches 7.3 m with a ~1.0 m apex on flat ground', async () => {
+  it('dash-jump costs a second pip and launches 12.5 m/s forward, 7.4 up: about 9.25 m with a 1.37 m apex', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -35 });
     b.step({ yaw: 0, pressed: Button.Dash });
     b.step({}, 6);
     expect(b.h.motor.dashJumpReady).toBe(true);
     b.step({ pressed: Button.Jump });
     expect(b.h.motor.dashJumpReady).toBe(false);
-    expect(b.h.vel.z).toBeCloseTo(13, 6);
-    expect(b.h.vel.y).toBeCloseTo(7 - 25 / 60, 6);
-    const z0 = b.h.pos.z - 13 / 60;
+    expect(b.h.vel.z).toBeCloseTo(DASH.jumpHorizontal, 6);
+    expect(b.h.vel.y).toBeCloseTo(DASH.jumpVertical - AIR.gravity / 60, 6);
+    const z0 = b.h.pos.z - DASH.jumpHorizontal / 60;
     let apex = 0;
     while (!b.h.motor.grounded) {
       b.step();
       apex = Math.max(apex, b.h.pos.y);
     }
-    expect(apex).toBeCloseTo(0.98, 1);
-    expect(b.h.pos.z - z0).toBeGreaterThan(7.28 - 0.15);
-    expect(b.h.pos.z - z0).toBeLessThan(7.28 + 0.15);
+    const flight = (DASH.jumpHorizontal * 2 * DASH.jumpVertical) / AIR.gravity;
+    expect(apex).toBeCloseTo(DASH.jumpVertical ** 2 / (2 * AIR.gravity), 1);
+    expect(b.h.pos.z - z0).toBeGreaterThan(flight - 0.25);
+    expect(b.h.pos.z - z0).toBeLessThan(flight + 0.25);
     expect(b.h.motor.stamina).toBeLessThan(1.2);
     expect(b.actions).toEqual(['dash', 'dashJump', 'land']);
   });
 
-  it('shows an affordable dash-jump only between ticks six and eighteen', async () => {
+  it('shows an affordable dash-jump only between 0.1 and 0.6 s into the dash', async () => {
+    const open = ticks(DASH.jumpWindowOpenS);
+    const close = ticks(DASH.jumpWindowCloseS);
     const b = await bench(null, { x: -20, y: 0, z: -35 });
     b.step({ pressed: Button.Dash });
-    for (let elapsed = 0; elapsed <= 19; elapsed++) {
-      expect(b.h.motor.dashJumpReady, 'elapsed ' + elapsed).toBe(elapsed >= 6 && elapsed <= 18);
+    for (let elapsed = 0; elapsed <= close + 1; elapsed++) {
+      expect(b.h.motor.dashJumpReady, 'elapsed ' + elapsed).toBe(elapsed >= open && elapsed <= close);
       b.step();
     }
     b.place({ x: -20, y: 0, z: -35 });
@@ -1112,7 +1143,7 @@ describe('Hedgerow traversal run (GDD §3.10) on Old Mossmarket', () => {
     sb.hold(me, Button.Crouch); // before landing, to carry the speed into a slide
     sb.stepUntil(() => h().motor.grounded, 120);
     expect(h().motor.sliding).toBe(true);
-    expect(flatSpeed(h()), 'landing keeps the dash-jump speed').toBeCloseTo(13, 0);
+    expect(flatSpeed(h()), 'landing keeps the dash-jump speed').toBeCloseTo(DASH.jumpHorizontal, 0);
 
     sb.hold(me, Button.Jump); // into the hedge's face (x −92…−88, z −49…−47.5)
     expect(sb.stepUntil(() => h().motor.mantling, 60)).not.toBeNull();
@@ -1147,6 +1178,165 @@ describe('Hedgerow traversal run (GDD §3.10) on Old Mossmarket', () => {
   });
 });
 
+describe('the reference\'s movement techniques (docs/reference/movement-reference.md, D-PHYS-004, -005)', () => {
+  const DASH_SPEED = DASH.groundDistance / DASH.durationS;
+  const JUMP_SPEED = Math.sqrt(2 * AIR.gravity * AIR.jumpApex);
+  /** Steps until grounded (at most n ticks); returns the ticks taken. */
+  const toGround = (b: Bench, cmd: Partial<PlayerCommand> = {}, n = 300): number => {
+    let t = 0;
+    do {
+      b.step(cmd);
+      t++;
+    } while (!b.h.motor.grounded && t < n);
+    return t;
+  };
+
+  it('short hop: dash, Crouch cancels it, Jump keeps the dash speed: a small dash-jump for one pip', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    b.step({ ...FWD, pressed: Button.Dash });
+    b.step(FWD, 12);
+    b.step({ ...FWD, pressed: Button.Crouch | Button.Jump });
+    expect(b.actions).toEqual(['dash', 'dashCancel', 'shortHop']);
+    expect(flatSpeed(b.h)).toBeCloseTo(DASH_SPEED, 6);
+    expect(b.h.vel.y).toBeCloseTo(JUMP_SPEED - AIR.gravity / 60, 6);
+    expect(b.h.motor.stamina).toBeCloseTo(2 + 13 / 300, 6);
+    const z0 = b.h.pos.z;
+    toGround(b);
+    // About 14.7 m/s × 0.8 s: further than a dash-jump's 9.25 m, for one pip instead of two.
+    expect(b.h.pos.z - z0).toBeGreaterThan(11);
+  });
+
+  it('instant air dash: Dash and Jump in one tick add the dash to the speed carried, at ground height, with no drag', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    b.step(FWD, 30);
+    b.step({ ...FWD, pressed: Button.Dash | Button.Jump });
+    expect(b.actions).toEqual(['instantAirDash']);
+    const carried = 7 + DASH.airDistance / DASH.airDurationS;
+    expect(flatSpeed(b.h)).toBeCloseTo(carried, 6);
+    b.step(FWD, ticks(DASH.airDurationS) - 2);
+    expect(flatSpeed(b.h), 'no air drag').toBeCloseTo(carried, 6);
+    expect(b.h.pos.y).toBeLessThan(0.05);
+    expect(b.h.motor.stamina).toBeCloseTo(2 + (ticks(DASH.airDurationS) - 2) / 300, 6);
+    // From a bunny-hop speed it builds further; the push never takes it past DASH.airMaxSpeed.
+    b.place({ x: -20, y: 0, z: -35 });
+    b.h.vel = { x: 0, y: 0, z: 20 };
+    b.step({ ...FWD, pressed: Button.Dash | Button.Jump });
+    expect(flatSpeed(b.h)).toBeCloseTo(DASH.airMaxSpeed, 6);
+  });
+
+  it('the gun stops during a ground dash and fires during an air dash', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    b.step({ ...FWD, pressed: Button.Dash });
+    expect(b.h.motor.modeAllowsGun).toBe(false);
+    b.step(FWD, DASH.durationS * 60 + 1);
+    expect(b.h.motor.modeAllowsGun).toBe(true);
+    b.step({ ...FWD, pressed: Button.Jump });
+    b.step(FWD, 30);
+    b.step({ ...FWD, pressed: Button.Dash });
+    expect(b.h.motor.dashing).toBe(true);
+    expect(b.h.motor.modeAllowsGun).toBe(true);
+  });
+
+  it('bunny hop: a jump on landing keeps the speed; a press in the air spends the air jump instead', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    b.step(FWD, 30);
+    b.step({ ...FWD, held: Button.Crouch }, 5);
+    b.step({ ...FWD, held: Button.Crouch, pressed: Button.Jump });
+    expect(b.actions.at(-1)).toBe('slideHop');
+    const speed = flatSpeed(b.h);
+    expect(speed).toBeGreaterThan(8.5);
+    // With stamina, a press before touchdown is the air jump (the reference: bind a second jump key for hops).
+    b.step(FWD, 30);
+    b.step({ ...FWD, pressed: Button.Jump });
+    expect(b.actions.at(-1)).toBe('airJump');
+    toGround(b, FWD);
+    b.h.motor.stamina = 0;
+    b.step({ ...FWD, pressed: Button.Jump });
+    toGround(b, FWD, 60);
+    // Out of stamina, a press just before touchdown is buffered and fires on the landing tick.
+    b.place({ x: -20, y: 0, z: -35 });
+    b.step(FWD, 30);
+    b.step({ ...FWD, held: Button.Crouch }, 5);
+    b.step({ ...FWD, held: Button.Crouch, pressed: Button.Jump });
+    b.h.motor.stamina = 0;
+    while (b.h.pos.y > 0.25 || b.h.vel.y > 0) b.step(FWD);
+    const before = flatSpeed(b.h);
+    b.step({ ...FWD, pressed: Button.Jump });
+    b.step(FWD, 3);
+    expect(b.actions.at(-1)).toBe('bunnyHop');
+    expect(flatSpeed(b.h)).toBeCloseTo(before, 1);
+  });
+
+  it('slide hops chain: a dash-jump landed in a slide, hopped and slid again, carries 1.4× a run', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -38 });
+    const z0 = b.h.pos.z;
+    b.step({ ...FWD, pressed: Button.Dash });
+    b.step(FWD, 8);
+    b.step({ ...FWD, pressed: Button.Jump });
+    b.step({ ...FWD, held: Button.Crouch }, 60);
+    b.step({ ...FWD, held: Button.Crouch, pressed: Button.Jump });
+    b.step({ ...FWD, held: Button.Crouch }, 59);
+    expect(b.actions).toEqual(['dash', 'dashJump', 'land', 'slide', 'slideHop', 'land', 'slide']);
+    // 2 s: a run covers 14 m.
+    expect(b.h.pos.z - z0).toBeGreaterThan(1.4 * 14);
+  });
+
+  describe('ledges and corners', () => {
+    /** A fence along x = −21.5 (x −21.6…−21.4), z −40…−20: on the hero's right when it faces +z (right is −x). */
+    const fence = (height: number): MapData => withArena({ prims: [box({ x: -21.5, y: height / 2, z: -30 }, { x: 0.2, y: height, z: 20 })] });
+
+    it('edge boost: a wall jump off a ledge-high wall launches forward at 16 m/s and up at 12.5 m/s, free once', async () => {
+      const b = await bench(fence(1.8), { x: -20.8, y: 0, z: -38 });
+      // Face +z, drift right into the fence while airborne, then jump off it.
+      const along = { forward: 1, right: 1, yaw: 0 };
+      b.step(along, 20);
+      b.step({ ...along, pressed: Button.Jump });
+      b.step(along, 3);
+      b.step({ forward: 1, yaw: 0, pressed: Button.Jump });
+      expect(b.actions).toEqual(['jump', 'edgeBoost']);
+      expect(flatSpeed(b.h)).toBeCloseTo(BOOST.forward, 1);
+      expect(b.h.vel.y).toBeCloseTo(BOOST.up - AIR.gravity / 60, 6);
+      expect(b.h.vel.x, 'never back into the fence').toBeGreaterThanOrEqual(-1e-9);
+      expect(b.h.motor.stamina).toBe(3);
+      // A tall wall is an ordinary wall jump.
+      const c = await bench(fence(6), { x: -20.8, y: 0, z: -38 });
+      c.step(along, 20);
+      c.step({ ...along, pressed: Button.Jump });
+      c.step(along, 3);
+      c.step({ forward: 1, yaw: 0, pressed: Button.Jump });
+      expect(c.actions).toEqual(['jump', 'wallJump']);
+    });
+
+    it('mantle boost: Jump again with Crouch held during a mantle launches off the ledge at 16 and 12.5 m/s', async () => {
+      const b = await bench(withArena({ prims: [box({ x: -20, y: 0.6, z: -25 }, { x: 6, y: 1.2, z: 4 })] }), { x: -20, y: 0, z: -32 });
+      let n = 0;
+      while (!b.h.motor.mantling && n++ < 120) b.step({ ...FWD, held: Button.Jump });
+      expect(b.h.motor.mantling).toBe(true);
+      b.step({ ...FWD, held: Button.Crouch });
+      b.step({ ...FWD, held: Button.Crouch | Button.Jump, pressed: Button.Jump });
+      while (b.h.motor.mantling) b.step({ ...FWD, held: Button.Crouch });
+      expect(b.actions).toEqual(['mantle', 'mantleBoost']);
+      expect(flatSpeed(b.h)).toBeCloseTo(BOOST.forward, 6);
+      expect(b.h.vel.y).toBeCloseTo(BOOST.up, 6);
+      const z0 = b.h.pos.z;
+      toGround(b, { ...FWD, held: Button.Crouch });
+      expect(b.h.pos.z - z0, 'about 16 m/s for 1.3 s').toBeGreaterThan(18);
+    });
+
+    it('corner boost: a wall jump with a ledge top at the hero\'s lower body launches up at 12.7 m/s', async () => {
+      const b = await bench(fence(1), { x: -20.8, y: 0, z: -38 });
+      const along = { forward: 1, right: 1, yaw: 0 };
+      b.step(along, 20);
+      b.step({ ...along, pressed: Button.Jump });
+      b.step(along, 3);
+      b.step({ forward: 1, yaw: 0, pressed: Button.Jump });
+      expect(b.actions).toEqual(['jump', 'cornerBoost']);
+      expect(b.h.vel.y).toBeCloseTo(BOOST.cornerUp - AIR.gravity / 60, 6);
+      expect(b.h.motor.stamina).toBe(3);
+    });
+  });
+});
+
 describe('technique events for effects and sound (D-PHYS-003)', () => {
   /** Every movement event of the bench hero, notices included. */
   const all = (b: Bench): MovementEvent[] => {
@@ -1164,7 +1354,7 @@ describe('technique events for effects and sound (D-PHYS-003)', () => {
     b.step({ ...FWD, pressed: Button.Dash });
     b.step(FWD, 8);
     b.step({ ...FWD, pressed: Button.Jump });
-    b.step({ ...FWD, held: Button.Crouch }, 240);
+    b.step({ ...FWD, held: Button.Crouch }, 400);
     const dash = ev.find((e) => e.action === 'dash');
     expect(dash?.dir?.z).toBeCloseTo(1, 6);
     expect(dash?.speed).toBeCloseTo(DASH.groundDistance / DASH.durationS, 6);

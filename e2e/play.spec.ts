@@ -7,7 +7,8 @@ import { afterTicks, fire, hero, lockPointer, open, pickHero, READY_TIMEOUT_MS, 
 const SPEED_SAMPLE_TICKS = 9;
 const RUN_WARMUP_TICKS = 16;
 const MIN_WALK_SPEED_M_S = 5;
-const MIN_DASH_TO_WALK_RATIO = 1.75;
+/** D-PHYS-001: the dash holds 14.7 m/s, about 1.6× a sprinting run (9.1–9.3 m/s), as in the reference. */
+const MIN_DASH_TO_WALK_RATIO = 1.4;
 const STATION_APPROACH_M = 0.65;
 
 const horizontalSpeed = (a: HeroHook, b: HeroHook): number =>

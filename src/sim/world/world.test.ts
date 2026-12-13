@@ -4,7 +4,7 @@ import type { EntityId, UnitEntity, Vec3 } from '../core/contracts';
 import { canSee } from '../core/vision';
 import { createSim } from '../index';
 import { TICK_RATE } from '../data/core';
-import { FLEDGLING_AI, STRUCTURE_RADIUS } from '../data/world';
+import { FLEDGLING_AI, STRUCTURE_RADIUS, VISION } from '../data/world';
 import { createSandbox, standInGate } from '../../../tests/helpers/sandbox';
 import type { Sandbox } from '../../../tests/helpers/sandbox';
 import { buildTrack, isFledgling, pointAt, project } from './fledglings';
@@ -163,20 +163,26 @@ describe('vision (GDD §11.1, §5.9)', () => {
   }
   const put = (sb: Sandbox, id: EntityId, z: number): void => sb.place(id, { x: 20, y: 0, z });
 
-  it('allied heroes see 40 m with line of sight; a structure in between blocks it', async () => {
+  it('heroes see along their line of sight, on the minimap within 65 m; a structure in between blocks it', async () => {
     const { sb, a, b } = await arena();
+    const worldOnly = (id: EntityId): boolean => ((sb.entity(id).worldOnlySeenBy ?? 0) & SeenBy.dawn) !== 0;
     put(sb, a, -20);
     put(sb, b, 15);
     sb.step();
     expect(canSee('dawn', sb.entity(b))).toBe(true);
     expect(canSee('dusk', sb.entity(a))).toBe(true);
-    put(sb, b, 25);
-    sb.step();
-    expect(canSee('dawn', sb.entity(b))).toBe(false);
-    expect(canSee('dusk', sb.entity(b))).toBe(true);
+    expect(worldOnly(b), '35 m: on the map').toBe(false);
+    // 99 m corner to corner (D-ARCH-040: the old 40 m sight lost it): seen in the world, not on the minimap.
+    sb.place(a, { x: -35, y: 0, z: -35 });
+    sb.place(b, { x: 35, y: 0, z: 35 });
+    for (let i = 0; i < VISION.staggerTicks; i++) sb.step();
+    expect(canSee('dawn', sb.entity(b))).toBe(true);
+    expect(worldOnly(b), '99 m: world only').toBe(true);
+    put(sb, a, -20);
     put(sb, b, 15);
     sb.dummy({ kind: 'structure', type: 'nest', team: 'neutral', at: { x: 20, y: 0, z: -2 }, hp: 100, radius: 2, height: 6 });
-    sb.step();
+    // The last long sight holds until the hero's next far check, at most VISION.staggerTicks.
+    for (let i = 0; i < VISION.staggerTicks; i++) sb.step();
     expect(canSee('dawn', sb.entity(b))).toBe(false);
   }, T);
 
@@ -186,6 +192,8 @@ describe('vision (GDD §11.1, §5.9)', () => {
     put(sb, b, 30);
     const eye = sb.dummy({ kind: 'unit', type: 'scrapper', team: 'dawn', at: { x: 20, y: 0, z: 12 }, hp: 100 });
     const foe = sb.dummy({ kind: 'unit', type: 'slinger', team: 'dusk', at: { x: 20, y: 0, z: 35 }, hp: 100 });
+    // A wall of a Nest keeps the dawn hero's long sight (D-ARCH-040) off the slinger, so only the fledgling's counts.
+    sb.dummy({ kind: 'structure', type: 'nest', team: 'neutral', at: { x: 20, y: 0, z: -24 }, hp: 100, radius: 3, height: 6 });
     sb.step(7);
     expect(canSee('dawn', sb.entity(b))).toBe(true);
     expect(canSee('dawn', sb.entity(foe))).toBe(false);

@@ -167,7 +167,7 @@ export const cassowaryDef: HeroDef = {
     height: 2.4,
     radius: 0.48,
     head: { centre: { right: 0, up: 2.25, forward: 0 }, radius: 0.17 },
-    muzzle: { right: 0.4, up: 1.75, forward: 0.4 },
+    muzzle: { right: 0.63, up: 1.75, forward: 0.55 },
   },
   stats: {
     maxHealth: 740,

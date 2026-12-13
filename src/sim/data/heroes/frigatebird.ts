@@ -169,7 +169,7 @@ export const frigatebirdDef: HeroDef = {
     height: 1.8,
     radius: 0.3,
     head: { centre: { right: 0, up: 1.62, forward: 0 }, radius: 0.15 },
-    muzzle: { right: 0.25, up: 1.3, forward: 0.35 },
+    muzzle: { right: 0.45, up: 1.3, forward: 0.5 },
   },
   stats: {
     maxHealth: 530,

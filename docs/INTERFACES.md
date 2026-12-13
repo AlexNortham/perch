@@ -68,8 +68,9 @@ Every system factory receives one `SimContext`:
 | `objectives` | `ObjectiveState` timers: next wave, Egg, runes, Roc; `updrafts`, each cable's stretch owners (D-SYS-018) | sim/world |
 
 **Shared visibility service** (GDD §11.1, §5.9): `EntityBase.seenBy`, written by **sim/world** every tick in the world
-phase from the vision rule (allied hero line of sight within 40 m, allied fledgling within 20 m, allied structure
-within 30 m, or revealed) and the reveal, invisibility and true-sight statuses. Everyone reads it through
+phase from the vision rule (allied hero line of sight within 150 m, allied fledgling within 20 m, allied structure
+within 30 m, or revealed; structures always) and the reveal, invisibility and true-sight statuses. A hero's sight
+beyond 65 m is world-only (`worldOnlySeenBy`, D-ARCH-040): not on the minimap. Everyone reads it through
 `canSee(team, entity)`: bots (sim/ai), fledgling and structure targeting (sim/world), the minimap and outlines (ui,
 render). Entities spawn visible to both flocks until world computes them.
 
@@ -402,7 +403,7 @@ The W3 integration log establishes what shipped. Each numbered row records a W3 
 | 20 | Settings/Input → UI | S. d522c02 applied all saved controls and swapped conflicts. New shared binding route and safe default migration below. |
 | 21 | UI → settings | A. UI can expose aim sensitivity, invert Y and crouch toggle through existing Settings. |
 | 22 | Combat/kit → World | A. trueSightRadius stat in metres; set strongest radius with op max alongside the condition. |
-| 23 | World → UI/AI/Render | A. World writes extra mapOnlySeenBy bits. Core projects mapSeenBy as the union. Use canSeeOnMap for map, canSee for world. |
+| 23 | World → UI/AI/Render | A. World writes extra mapOnlySeenBy bits and world-only worldOnlySeenBy bits (D-ARCH-040). Core projects mapSeenBy = (seenBy minus world-only) ∪ map-only. Use canSeeOnMap for map, canSee for world. |
 | 24 | Physics → World | M. Optional caller-owned out argument to existing moveCharacter. Return the same result/position when supplied. |
 | 25 | Rendering/VFX → each other | A. Public app/palette, app/render-host, app/drawn. Both ends migrate together; no render ↔ vfx imports. |
 | 26 | Input/UI → settings | A. Public app/bindings owns default codes and conflict swap; options and input share it. |
@@ -653,8 +654,17 @@ the Architect at the EP's request (D-EP-018); D-PHYS-003. All additive: new `Mov
 | `'slideEnd'` | A slide ended (crouch let go, too slow, a jump, a dash, a mantle); `speed` at the end | physics / vfx, audio |
 | `'slideHop'` | A jump out of a slide, keeping its speed (was `'jump'`) | physics / vfx, audio |
 | `'bunnyHop'` | A ground jump within `AIR.hopWindowS` (0.1 s) of landing, faster than run speed (was `'jump'`) | physics / vfx, audio |
+| `'instantAirDash'` | Dash and Jump in one tick on the ground: an air dash at ground height adding 14.7 m/s, no air drag (D-PHYS-004) | physics / vfx, audio |
+| `'dashCancel'` | A Crouch press cut a dash short, keeping its velocity | physics / vfx, audio |
+| `'shortHop'` | A ground jump within `DASH.shortHopWindowS` (0.1 s) of a `dashCancel`: keeps the dash speed, one pip in all | physics / vfx, audio |
+| `'edgeBoost'` | A wall jump off a wall whose top is 0.9–2.4 m above the feet: 16 m/s forward, 12.5 m/s up (D-PHYS-005) | physics / vfx, audio |
+| `'cornerBoost'` | A wall jump with the wall's top within 0.9 m of the feet: the wall push plus 12.7 m/s up | physics / vfx, audio |
+| `'mantleBoost'` | Jump pressed again with Crouch held during a mantle: launched off the ledge at 16 / 12.5 m/s | physics / vfx, audio |
 | `'carryStart'`, `'carryEnd'` | Speed lines on above `MOVE_FX.carryStartFactor` (1.25) × run speed, off below `carryEndFactor` (1.1) × run speed, or on a ride, climb, mantle, displacement, death or reseat | physics / vfx, audio |
 | Unchanged, now with `dir`/`speed`/`vy` | `jump`, `airJump`, `wallJump`, `downDash`, `dash`, `dashJump`, `land`, `slide`, `mantle`, `mantleGlide`, `updraftOn`, `updraftOff`, `updraftBoost`, `climbOn`, `climbOff`, `wallSlam` | physics / vfx, audio |
+
+The dash-jump window (the reference's cyan stamina arc) needs no new field: `HeroView.dashJumpReady` is true on exactly
+the ticks it is open and payable. `Motor.modeAllowsGun` is now also false during a ground dash (D-PHYS-004).
 
 Order within a tick: `slideEnd` comes before the jump or dash that ended the slide; `dash`/`airDash` before
 `carryStart`. Consumers that mapped `'dash'`, `'jump'` or `'land'` should add `'airDash'`, `'slideHop'`, `'bunnyHop'`

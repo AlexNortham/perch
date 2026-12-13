@@ -1240,7 +1240,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       wx += (-tz / tl) * strafeDir;
       wz += (tx / tl) * strafeDir;
       if (now - dashAt > ticks(FIGHT.dashEveryS) && h.motor.stamina >= FIGHT.dashStamina && h.motor.grounded && rng.chance(FIGHT.dashChance)) {
-        cmd.pressed |= Button.Dash;
+        // An instant air dash (Dash and Jump together): a ground dash stops the gun, an air dash doesn't (D-PHYS-004).
+        cmd.pressed |= Button.Dash | Button.Jump;
         cmd.held |= Button.Dash;
         dashAt = now;
       }

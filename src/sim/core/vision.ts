@@ -10,7 +10,11 @@ export function canSee(team: PlayerTeam, entity: { readonly seenBy: number }): b
   return (entity.seenBy & SeenBy[team]) !== 0;
 }
 
-/** World and map-only reveals both put an icon on the minimap. */
-export function canSeeOnMap(team: PlayerTeam, entity: { readonly seenBy: number; readonly mapSeenBy?: number }): boolean {
-  return ((entity.mapSeenBy ?? entity.seenBy) & SeenBy[team]) !== 0;
+/** World and map-only reveals put an icon on the minimap; a hero's long, world-only sight does not (D-ARCH-040). */
+export function canSeeOnMap(
+  team: PlayerTeam,
+  entity: { readonly seenBy: number; readonly mapSeenBy?: number; readonly worldOnlySeenBy?: number },
+): boolean {
+  return ((entity.mapSeenBy ?? (entity.seenBy & ~(entity.worldOnlySeenBy ?? 0))) & SeenBy[team]) !== 0;
 }
+

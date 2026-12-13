@@ -4096,6 +4096,83 @@ pre-match and the new economy.
 - It carries gap audit 2's wave 1 and wave 2, the loading-freeze fixes and the docs.
 - It passed three green `--release` runs, 20/20 decided release matches with 0 crashes, and a stable 30-minute soak.
 
+### W11 · Physics & Movement · movement feel and the reference's techniques · 13/12/2026
+**Branch:** `worktree-agent-aa305ac1032f53a00` from `integrate/w5` c425c48. D-PHYS-001 to D-PHYS-006.
+`docs/reference/movement-reference.md` has the measured table, the 22-row technique catalogue with video times and
+effects, the before/after table and the chain note.
+**Done:**
+1. **Measured the reference** from the new guide video. It shows a speed meter and a position/velocity overlay in
+   hammer units, and its transcript gave the technique names and inputs. Frames were captured in Edge from
+   timestamped links; nothing was downloaded.
+   - Ground dash: 14.7 m/s for 0.68 s (10 m).
+   - Air dash: adds 14.7 m/s.
+   - Gravity: 20 ± 1.5 m/s².
+   - Dash-jump: 12.5 forward and 7.4 up.
+   - Slide friction: about 2 m/s².
+   - Edge and mantle boosts: 15–18 forward and 12–16 up.
+2. **Tuned (data first):**
+   - Hero gravity 20, ground dash 10 m in 0.68 s, crouch walk 4.8.
+   - Constant slide friction: 9 m/s slides 13.4 m (was 6.2 m).
+   - Dashes and landings keep their speed (25 m/s² overspeed bleed).
+   - Displacements and units keep 25 m/s², so every kit's knock-up time and knockback distance is unchanged.
+3. **Techniques, with the reference's inputs:**
+   - Crouch cancels a dash; a jump after the cancel is a short hop.
+   - Dash and Jump in the same tick is an instant air dash.
+   - An air dash adds to the carried speed, with air drag.
+   - The gun stops during a ground dash.
+   - Edge, corner and mantle boosts.
+   - Bunny hops and slide hops.
+   Each technique has a controller test that performs its input sequence.
+4. **Events for VFX and Audio** (INTERFACES §19, sent to the EP at 41f5dbe and 008e3e1):
+   - every movement event carries `dir`, `speed`, `vy` and `fallSpeed`;
+   - 14 new actions.
+5. **Bots** (acting for Bot AI): fight dashes are instant air dashes, so they keep firing.
+
+The full results, PERCH before → after:
+
+| Measure | Before | After | Reference |
+|---|---|---|---|
+| Gravity | 25 | 20 | 20.1 ± 1.5 |
+| Dash | 5.5 m in 0.2 s | 10 m in 0.68 s | 10 m in 0.68 s |
+| Dash-jump launch, take-off to landing | 13 / 7, 7.15 m | 12.5 / 7.4, 8.96 m | 12–12.8 / 7.4–8, about 9 m |
+| Slide from a run | 6.2 m | 13.4 m | about 2 m/s² friction |
+| Dash → dash-jump → slide, 2 s | 20.9 m | 24.3 m | — |
+| Run-jump + air dash | 9.8 m | 20.1 m | about 18–20 m |
+| Short hop, instant air dash | none | 11.5 m, 21.7 m/s | about 11 m, 7 + 14.7 m/s |
+
+**Verified:**
+- `npm run check -- --release` (machine shared with other agents):
+  - typecheck PASS 100 s, lint PASS 94 s, test PASS 314 s (1,569 tests).
+  - perf FAIL on the world and objectives budgets only: world +0.57/+0.66 ms (bound 0.5), objectives
+    +0.71/+0.38 ms (bound 0.3).
+  - c425c48 fails the same two on the same load (+0.60, +0.67), with identical fledgling hits and deaths
+    (1,449/86), so this is load, not the change. Physics perf passes (0.41–0.56 ms/tick).
+  - The remaining steps were run one by one: skins PASS; sim PASS (hash b9809919c675caa5); e2e 80 passed, 3 failed under load (Riverbank Updraft boost, practice dummy reset, scene replay timeout). All 3 pass when rerun alone (9/9).
+- `npm run release-matches` (2 workers): 20 completed, 0 crashed, 0 without a winner. Wins 10/10, length
+  28.4–52.3 min (median 36.0).
+- G22 lane test: first bot trades at 50.1, 56.1 and 56.2 s. Before D-PHYS-006, Pinewood was at 75 s.
+- `src/sim/physics` 82 tests; `src/sim/ai`, `tests/rules`, map/nav, `tests/determinism` and `src/sim/index.test.ts`
+  all pass.
+- PERCH numbers come from `out/measure-perch.ts` (the sim on the flat arena, the reference's input sequences).
+**Not replicated, and why:**
+- The reference's slide penalty after a dash, which the double crouch works round: PERCH has no penalty, so the same
+  inputs simply slide again.
+- Holding forward in the air costing speed: it would make PERCH heavier.
+- Air-strafe speed gain.
+- Console macros.
+- Hero-specific chains.
+**Interface requests:**
+- Director: update GDD §3.2–3.6 to `data/movement.ts` and movement-reference.md (dash, gravity, slide, the new
+  techniques).
+- Balance: stamina regeneration of 4.5 s a pip for most heroes, as in the reference (5.0 today, per-hero data).
+- Technical Artist: a ground dash now lasts 0.68 s with tucked legs, so it needs a planted skate pose (D-EP-035).
+  The boosts need a launch pose.
+- UI: tint the stamina arc cyan while `HeroView.dashJumpReady` (already exposed, no change needed).
+- VFX and Audio: hook the 14 new actions; the effects seen are in the catalogue.
+- Level Designer: an edge boost, an air jump and a mantle reach ledges 9–10 m above the launch. Check which roofs
+  that opens.
+- Camera & Input: an optional single "dash-jump" bind (Dash and Jump in one tick) for the instant air dash.
+**Blocked:** nothing.
 ### W11 · Game Director · gap audit 3 · 13/12/2026
 **Done:** `docs/reference/gap-audit-3.md` on `worktree-agent-a5d7eaed6ced3d9b7` from `integrate/w5` 28a9f19. The build captured is Release 2
 (21137d1); the later merges are the movement brief and Roc and Pinewood art. D-DIR-018. Every gap-audit-2 item is marked: of the top 20, 15 done and 5 partial,
@@ -4231,6 +4308,21 @@ Not started.
 **Notes:** `?scene=replay` ignores `t` and runs to the result. `npm run shots` times out at 60 s, which is too short
 for `t` ≥ about 1,000 s on a busy machine, so I used a git-ignored copy with a longer timeout. The recoil pose keeps
 its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/constants.ts`.
+
+### W10 · Technical Architect (for hero data, Combat, Ability Systems) · guns beside the bird · 12/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 829673e. D-ARCH-039.
+- **Muzzles:** all 24 are now the capsule radius + 0.15 m right and 0.15 m further forward.
+- **Shots:** they still converge muzzle → crosshair point. A wall-hugging muzzle is pulled back out of the wall.
+- **Caster cones:** they point from the caster at the aimed point. Kiwi's Probe missed without this.
+- **Tests:** the muzzle rule; the wall-hugging shot (fails without the fix); the falloff tolerance. Gun, ability,
+  attachment, model and bot tests pass.
+- **On screen** (`out/shots/muzzle-shrike.png`, `-albatross.png`, player camera): Shrike's gun now reads beside the
+  bird. Albatross's short gun is still mostly behind the wing; that is gun mesh and grip work for the Technical
+  Artist.
+**Verified:**
+- `npm run check -- --release`: typecheck, lint, test (1,608), perf, skins and sim PASS.
+- e2e: 85 passed, 1 failed. The failure was `scoreboard-bar` "dead bird", which timed out at 180 s with about 35
+  node processes on the machine; it passes alone (4.2 min).
 ### W10 · Balance & Data · side balance check · 12/12/2026
 **Question (EP):** is the release matches' Dawn 14, Dusk 6 split real?
 **Answer: no.** On 21137d1, 100 fresh seeds (21–120) with normal bots and `npm run sim`, 3 wide (130 min):
@@ -4402,3 +4494,169 @@ D-DIR-010), the medic's extra damage against troopers, the objective damage ramp
 distinct): e.g. a gold-trimmed crest or sash and a faint glow, readable at 40 m. The view needs `UnitInfo.rallied`
 copied to `EntityView` for it (Systems can add it with the model).
 **Interface requests:** none. Additive: `UnitInfo.rallied`.
+### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
+- **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
+  line of sight. The minimap reveals them within 65 m of an allied hero's line of sight. Shooting and tower range
+  also reveal. No trooper or structure radii are published.
+- **PERCH now (data `VISION`):**
+  - hero line of sight 150 m (was 40 m) in the world and for bots, minimap within 65 m (`worldOnlySeenBy`, additive
+    contract field);
+  - Lookout minimap 100 m;
+  - structures always visible;
+  - fledglings 20 m and structures 30 m unchanged (their targeting);
+  - shot-reveals and the 2 s linger are not modelled.
+- **Bots** read `canSee` (fairness rule). Their fight, score and engage radii (30–35 m) are their own, so longer sight
+  feeds memory (`lastSeen`), the lane front and defend counts. Release matches stay healthy.
+- **Tests:** on the main map, 50 m on the map, 95 and 140 m world only, 158 m unseen. Arena world-only versus map;
+  Lookout 71 m; fledgling sight behind a wall. World 106/106, AI, core, UI and contracts pass.
+- **Release matches:** 20/20 decided, 0 crashed, 29.2–55.5 min, median 35.1 (target 33–40). Dusk 13, Dawn 7; 100 seeds
+  had them level.
+- **Perf:** the machine was never quiet (66 node processes, CPU at 97 %), so these are an alternating A/B on one load:
+
+  | Run | World, new radii | World, old radii | Objectives, new radii | Objectives, old radii |
+  |---|---|---|---|---|
+  | 1 | +0.46 | +0.47 | +0.49 | +0.27 |
+  | 2 | +0.50 | +0.57 | +0.72 | +0.66 |
+
+  The objectives scale with each run's own "without" baseline (1.68× against 1.63× in run 1), so the larger radii
+  cost nothing measurable. Line-of-sight rays in a 12-bot match go from 9.5 to 29.5 per tick. The D-ARCH-037 eye grid
+  is unchanged, because hero sight is a separate loop. A quiet rerun of `npm run perf` should confirm both budgets.
+- **For the Game Designer:** GDD §11.1 (rule at line ~2015), §6.8 glossary (line 82), the Lookout row (line 1191) and
+  line 893 still say 40 m and 60 m.
+**Blocked:** nothing.
+### D-VFX2-001 · 12/12/2026 — Hummingbird's abilities glow emerald and ruby, not its kit's rose
+**Decision:** batch 2 gives Hummingbird glow 0x3ef0a0 and accent 0xff2a6a; the kit's pale rose stays as the core.
+Peacock's violet glow is lifted one step to 0x8a8cff.
+**Why:** with kit colours, Hummingbird and Flamingo cast the same pink, and Peacock's violet sinks into the blue hour sky.
+
+### W11 · VFX Artist (batch 2) · WP-I ability VFX (gap-audit-3 gap 4) · 12/12/2026
+**Done (branch `worktree-agent-acf49f250f8aeb0ae` from `integrate/w5` 8ba95c6):** one commit per bird, 1b0ea5e
+(Hornbill) to b849883 (Hummingbird), all in `src/client/vfx/data/abilities/batch2.ts`. No shared emitter added. Three
+built models: the Burrow Colony puffling turret, the Hundred Eyes eye dart and the Wing Scythe sickle. Original
+designs from the birds and the GDD; the reference frames only set the scale and timing of a read (D-EP-002).
+- **Hornbill:** Heavy Rounds, a barrel ring closes, brass casings kick out, the ground thumps. Mud Seal, mud wells
+  up, a dome slaps shut and clods fly. Bounding Hop, a dust burst, launch streaks and a reload ring; the slick
+  bubbles mud. Marked Prey, a scope glint, a red-orange line to the prey, a reticle closing on it and a 4 m beacon.
+- **Flamingo:** Pink Pool, a splash crown and a ripple to the pool's edge; inside, ripples and bubbles. Poise, a fine
+  line to the ally, a coral shell, rings rising like a pirouette. Flock Dance, a ring gathers, then plumes thrown out
+  and a wave to its edge. Tide Turn, a pink surge round the ally, rings up a column, a wide wave.
+- **Penguin:** Toboggan, a snow puff, ice chips sprayed back, the lane lit ahead. Huddle, a frost ring closes, a
+  dome, a cold wave and gold warmth rising. Ice Floe, ice cracks up where it lands and frost rolls to its edge;
+  glints and low mist on it. Emperor's March, a gold ring closes, then a stamp: a wave, a gold crown, ice thrown up
+  and the charge's line ahead.
+- **Puffin:** Burrow Colony, sand thrown up and a puffling turret (blue body, pale face, orange bill on its aim, a
+  pulsing sight). Sea Spray, a rushing fan, white foam streaks and mist down the cone. Fog Bank, fog billows out, a
+  pale ring to its edge, slow banks inside. Rogue Wave, water swirls at the feet, a wave front stands up and
+  surges; the wave throws spray.
+- **Peacock:** Hundred Eyes, each dart an eye (gold iris, violet rim, white glint) trailing a green quill; it blinks
+  shut on hit. Dazzle, a white burst, a gold eyespot disc, glints and glitter down the cone. Strut, gold eyespot
+  feathers flick off, the green train fans behind, green sparks lift the step. Full Display, through the 1 s root
+  the green fan opens to 3 m and a gold ring closes; then a huge fan, glints and a wide wave.
+- **Vulture:** Carrion Circle, the 1 s delay telegraphed by a ring to its 6 m edge and red feathers raining; inside,
+  feathers and green miasma. Pick the Bones, a red rake down the cone, bone splinters, green life back into the
+  bird. Thermal, rings climb a column, updraft streaks, a ring at its foot. Death Spiral, an 8 m ring sweeps in to
+  the centre, rings spiral up and red feathers whirl out.
+- **Swift:** Slipstream, an air ring snaps and wind streaks lie along the dash. Screaming Party, a ring tightens, a
+  wave to its reach; small cries keep popping inside. Wing Scythe, a blade spinning like a rotor in a flat edge
+  ring with swept-back tips; sparks and a slash where it cuts. Sky Stitch, a ring closes, a gust, rings climbing
+  with the bird, sky streaks up.
+- **Hummingbird:** Dart, ruby needles shoot ahead along the zip and green sparks spit off. Nectar Sip, a ruby line,
+  a ring closing on the prey, droplets drawn off it, green life rising in the bird. Blur, twin ruby rings at the
+  waist, a thin green shell and a shimmer. Thousand Beats, a green wave, a ruby wing disc, blade glints, a spark
+  storm.
+
+**Verified:**
+- VFX unit tests (`src/client/vfx`) 37/37 after every bird.
+- Budgets, all 32: casts 6–42 records (largest Thousand Beats), area emits up to 5, impacts up to 13, models 4–10
+  pieces; the ultimates' biggest parts 4.1–8.4 m.
+- On screen, all 32: practice range, `?vfxslow=0.15`, blue hour, from the player camera and as an enemy at about 20 m
+  (red footprints and shells). Frames in `out/vfxcap/<bird>/` (git-ignored).
+- `npm run check -- --release`: typecheck and lint PASS. Test FAILED on harness timing only: all 1,606 tests
+  passed, but `tests/wiki/coverage.test.ts`'s `afterAll` cleanup ran past its 10 s hook timeout on the loaded
+  machine. Run alone, it passes 12/12. The gate stops there, so I ran the rest by hand: perf 15/15 PASS; sim PASS
+  (seed 1, 3 min, 12 bots, hash ff93f74a488e2228); e2e, the `app` project all green (Swap bird
+  included). The `serial` project (audio, plus one preview test) fails a different test on each of three runs
+  (the live context peak, the landing weight, the stage 4 cues, side-button binding): page timeouts, and once a
+  silent live audio peak. This branch changes no audio or UI code. The skins re-bake was not run: it doesn't read VFX data.
+
+**Notes for WP-I:**
+- Death Spiral's 12 m area gets no area emits (`AREA.fillMaxRadius` is 8 m), so its release carries the read.
+- No bird here channels, so `end` never fires: movement abilities and Emperor's March have no hook for their ending.
+- An emit's `count` sets every part of a multi-part emitter.
+- A model piece can't hold a fixed tilt (`spin` turns about z over time), so a true crescent can't be built.
+- A ring's tube is 18 % of its radius, so wide rings become bands; ink them soft.
+- Self-cast rings at the chest along `aim` fill the player's own screen; this batch keeps them at the feet.
+- Wing Scythe's kit trail is sized from its 0.6 m radius and drew as a slab, so its model sets `trail: false`.
+- The enemy view would be a useful dev `?vfxenemy` param; my harness flips `localTeam` in a Vite transform.
+### W12 · VFX artist, batch 3 · WP-I per-ability VFX (gap-audit-3 gap 4) · 13/12/2026
+**Done (branch `worktree-agent-aaf8ba4dea728cba8` from `integrate/w5` 8ba95c6):** shared emitters 694ee26, 05f6c60,
+d7513ed; one commit per bird: d52c3b2 Cassowary, 4e34f74 Toucan, 340265b Woodpecker, 54aa1bd Nightjar,
+46d23e4 Frigatebird, 0687b28 Cockatoo, ae9536e Swan, 169bd93 Kiwi.
+- **32 specs** in `src/client/vfx/data/abilities/batch3.ts`. Each ability has its own cast, travel, impact and area
+  read, in colours taken from the bird. None uses the friend-or-foe red or teal.
+  - **Cassowary** (wattle blue): Rampage, a casque flash and a blue wake of streaks along the charge, with dust thrown
+    back. Dagger Kick, a blue fan and three white rakes across the 4 m cone, with a hoop for the victim. Bristle, a
+    crown of blue quills and white spikes round a settling shell. Boom Call, a 12 m ring snapping shut on the bird
+    (the pull), then a blue shockwave and bass rings.
+  - **Toucan:** Fruit Lob, an orange target ring shutting on the spot over 1.2 s, then pulp bursting out of the floor;
+    the T3 pulp patch puffs. Seed Spit, a lime seed with a cone tail and a pulsing husk hoop that pops with a reveal
+    spiral. Branch Swing, a short vine line, an anchor ring and leaves shaken loose. Fruit Barrage, flares from the
+    bill, a dim berry ring marking the zone and fruit bursting across it in three waves.
+  - **Woodpecker:** Drumroll, red rings whirling round the bird (one facing each way) and red-cap sparks. Bore Hole, a
+    drill bit (white tip, two crossed spinning flutes, red cap) boring in with chips, a spiral and bark dust. Tree
+    Cling, a grip ring on the surface and bark chips. Hammerhead, a shockwave thump and the red crest flaring up.
+  - **Nightjar:** Gape, a mouth ring round the bird and speed lines along the 6 m lunge. Nightfall, a puff of dusk, a
+    spiral and white wing spots drifting down. Churring Call, violet rings rolling out across the cone. Night
+    Swallow, a ring shutting on the prey, the swoop line, and a dark maw (shell and spiral) gulping it.
+  - **Frigatebird:** Plunder Shot, a gold coin with a tumbling ring; on a hit, gold motes fly back to the shooter.
+    High Pass, a take-off ripple and a gold landing ring. Balloon Boom, the pink throat pouch swelling (bloom) and
+    popping in a shockwave. Harpoon Line, a barbed head trailing a 3 m rope, biting with a reel-in spiral.
+  - **Cockatoo** (sulphur): Screech, two volleys of yellow shrieks. Crest Flare, a crown of sulphur streaks up from
+    the crest. Seed Crack, a glowing nut, a 5 m ring shutting on it and the husk erupting at 0.8 s. Sulphur Shriek,
+    embers rising for the channel while four dim rings roll out at staggered speeds (one reaches 15 m about every
+    half second), then a last burst.
+  - **Swan:** Grace Link, a silver line, a ring round the ally and feathers settling. Hiss, a gust of mist and white
+    feathers along the cone. Lake Glide, ripples from the feet and small ripples in the 6 m areas. Swan Song, a
+    slender column, a gold halo, a 15 m ripple and a spiral of gold feathers.
+  - **Kiwi:** Burrow, a head-first dive in a spray of clods; surfacing bursts the ground open in a ring. Probe, a short
+    green spear of light. Night Sense, a sonar ping, a slower moonlit ring behind it and fireflies. Ambush Pit, a 6 m
+    ring shutting on the spot over 1 s, then clods and a ring bursting out of the floor.
+- **Shared emitters, added at the end of `emitters.ts` (no existing numbers changed):** `converge` (a ring closing on
+  its site with no centre: a pull, or a telegraph that shuts as a delayed blow lands), `erupt` (debris thrown out of
+  the floor about 0.55–1 × size s later) and `upheave` (a ring bursting up out of the ground about 0.6–1 × size s
+  later). A first `wave` emitter was replaced: a flat ring with a negative scale still shows.
+- **Models:** the four projectiles above. Seed Spit, Plunder Shot and Harpoon Line set `trail: false`, because their
+  own tails carry the travel and the kit trail is 0.3–0.5 m wide (a slab near the player camera). Batch 3 has no
+  summons or traps.
+- **Budgets:** worst cast 39 records (Swan Song), impact 19 (Bore Hole), area 4 (Fruit Lob), end 27 (Burrow).
+- **Checked on screen:** practice range, `?vfxslow=0.15`, blue hour, from the player camera and from an enemy camera
+  20 m away (3 frames each; late frames for the delayed bursts; frozen frames at 40 and 110 ms for the projectiles).
+  Fixed from those frames: white slabs near the player camera (shards, feathers, pillars, beams, rings), the Shriek
+  flooding the screen yellow, rings that faced away from the caster, and erupt debris flying too high. Captures are in
+  `out/vfx3/` (git-ignored).
+
+**D-RENDER-026 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
+Ambush Pit land later than any event, and the Shriek's pulses have no event. Their specs time a `converge` ring to shut
+as the blow lands, and `erupt` and `upheave` burst out of the floor at about that moment, all fired at the cast. If a
+delay changes, the spec has to change too, until the interface request below lands. (The number skips 024–025 for the
+batch 1 and 2 artists; renumber at merge if it clashes.)
+
+**Interface requests (WP-I, VFX engineer):**
+- **Events for delayed bursts and channel pulses** (above), so the specs can stop guessing the timing.
+- **A spec hook while a hero is in a mode.** Kiwi's Burrow should leave a dirt trail that enemies within 10 m see
+  (GDD §9). The spec API has no per-frame hook, so only the dive and the surfacing show.
+- **No event for:** a dash arriving (Gape's bite lands 6 m ahead, so it reads only as speed lines and the victim's
+  ring), Hammerhead's detonations, Swan Song's undying and heal, and the Plunder shield.
+- **Cones in `docs/vfx-abilities.md`:** the doc puts the apex at the origin, but the geometry has its base at `at` and
+  its apex at +z (checked numerically). `bound.ts` draws area-cone fills wide at the caster, so that fill is reversed.
+- **One-sided rings:** an `aim` ring is invisible from the caster's own camera. Worth a line in the doc.
+- **Direction casts:** `point` is the crosshair hit up to 300 m away, so Harpoon Line has no beam; its rope is on the
+  model.
+
+**Verified:** VFX tests (`npx vitest run src/client/vfx`, 37) pass after every bird's commit; `tsc -b` and ESLint
+clean. `npm run check -- --release`: typecheck, lint and test PASS; perf FAILED on three sim timing budgets (bot AI
+0.33 against 0.25 ms, world 0.506 against 0.5, objectives 0.325 against 0.3), so the gate stopped there. Batch 3
+changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e2e`: 119 passed, 1 failed (the audio
+spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
+re-bake and the 3-minute sim step.

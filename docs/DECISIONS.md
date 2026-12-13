@@ -3120,6 +3120,65 @@ and `speed`, its vertical `vy` and, on touchdowns, `fallSpeed` on every hero mov
 **Why:** the user wants an effect and a sound for every technique the reference shows. One event per technique lets
 the client switch on the action alone, and the speed and direction size and point the effect. Additive only, at the
 EP's request (acting for the Architect, D-EP-018).
+
+### D-PHYS-001 · 13/12/2026 — Movement numbers come from the reference's own read-outs
+**Decision:** the movement guide video (`FsN1rnj_VQ0`) shows a speed meter and a position/velocity overlay in hammer
+units (1 hu = 0.0254 m), so the numbers in `data/movement.ts` are measured, not estimated from body heights
+(`docs/reference/movement-reference.md`):
+- hero gravity 20 m/s² (measured 20.1 ± 1.5; the engine's 800 hu/s²), with the jump apex kept at 1.6 m;
+- ground dash 14.7 m/s for 0.68 s (10 m);
+- air dash +14.7 m/s for a 0.47 s height hold;
+- dash-jump 12.5 forward and 7.4 up, window 0.1–0.6 s, lockout 0.5 s;
+- crouch walk 4.8 m/s;
+- slide friction constant at 2.2 m/s² (`SLIDE.decayS` 2.4 s from 10 m/s), so a faster entry slides further;
+- a slide never exceeds 16 m/s.
+Displacements, knock-ups and units keep 25 m/s² (`DISPLACE.gravity`), so every kit's designed air time and knockback
+distance is unchanged. Edits in Objectives' `fledglings.ts` and `thickets.ts` were one word each (acting, D-EP-018).
+**Why:** the user said the reference's birds feel lighter and travel further. The read-outs say why: the dash lasts
+3.4× as long, gravity is 20% lower, slides lose a third as much speed, and nothing cuts speed at the end of a move.
+
+### D-PHYS-002 · 13/12/2026 — Momentum carries: no speed cut at a dash's end, an overspeed bleed on the ground
+**Decision:** a ground dash ends at its own speed (`DASH.exitKeep` 1), and an air dash keeps its velocity. On the
+ground, a bird faster than its target speed with the keys held along its motion sheds the excess at
+`GROUND.overspeedDecel` (25 m/s², the reference's post-dash rate) instead of the 50 m/s² acceleration. Ground
+acceleration from rest stays 50 m/s², although the reference measures about 25: the brief asked for snappier
+starts, and halving it would feel heavier.
+**Why:** a jump, slide or hop just after a dash or a landing keeps most of the speed, as in the reference. A
+released key still stops at 40 m/s² (the reference: about 39 at dash speed).
+
+### D-PHYS-004 · 13/12/2026 — The reference's dash techniques: cancel, short hop, instant air dash, gun stop
+**Decision:**
+- A fresh Crouch press during any dash cancels it and keeps its velocity (`dashCancel`).
+- A ground jump within `DASH.shortHopWindowS` (0.1 s) after a cancel is a short hop (`shortHop`). It is a normal
+  jump at the dash's speed, so it costs only the dash's pip.
+- Dash and Jump pressed in the same tick on the ground (or in coyote time) leave the ground and air-dash at once
+  (`instantAirDash`). The air dash adds 14.7 m/s to the carried velocity (capped at `DASH.airMaxSpeed`, 28 m/s) and
+  is exempt from air drag.
+- An air dash begun in the air sets air drag (`AIR.dashDrag`, 2.8 m/s² above run speed) until landing.
+- A ground dash publishes `modeAllowsGun` false, so the gun stops; an air dash doesn't.
+**Why:** these are the techniques the video teaches (chapters 1:17–15:53), with the same inputs. Air drag only after
+an air-started air dash matches all the read-outs: a dash-jump flight at 12.8 m/s shows none, while an air dash
+from rest bleeds 110 hu/s².
+
+### D-PHYS-005 · 13/12/2026 — Ledge boosts: edge boost, corner boost, mantle boost
+**Decision:** a wall jump checks the wall's top under the contact.
+- **Edge boost** (`edgeBoost`): the top is 0.9–2.4 m above the feet. The bird launches at least 16 m/s along its
+  keys (else along its motion, never back into the wall) and 12.5 m/s up.
+- **Corner boost** (`cornerBoost`): the top is within 0.9 m. The bird gets the wall jump's push and 12.7 m/s up.
+- **Mantle boost** (`mantleBoost`): Jump pressed afresh with Crouch held during a mantle launches the edge-boost
+  numbers along the keys as the mantle ends.
+All three count as wall jumps: the first in an airtime is free, later ones cost 0.5 pip, with fatigue. A mantle
+still takes priority when the bird faces the ledge and holds Jump into it. Air control still never adds speed above
+max(current, run), so there is no air-strafe gain.
+**Why:** the reference's measured launches are 15–18 m/s forward and 12–16 up off any low wall, fence or ledge, with
+the keys choosing the direction. The engine's contact normals at box edges proved unreliable, so the wall's height
+decides corner or edge instead.
+
+### D-PHYS-006 · 13/12/2026 — Fighting bots instant-air-dash (acting for Bot AI, D-EP-018)
+**Decision:** a bot's sideways fight dash presses Dash and Jump together, an instant air dash.
+**Why:** with the gun stopped during a ground dash, bots lost 0.68 s of fire per dash, and the first Pinewood trade
+slipped from 56 s to 75 s (the G22 test). The reference's own advice is to instant-air-dash in fights, to keep
+shooting. Measured after the change: first trades at 50, 56 and 56 s in the three lanes.
 ### D-ARCH-038 · 12/12/2026 — Play has the neutral objectives (hotfix)
 **Decision:** `matchConfig` (Play, and through it the zipline-start matches) sets `neutrals: true`, so Thicket camps,
 Nests, Feeders, Berries, runes, the Egg and the Roc spawn in Play. `onFoot` (`?scene=lane`, the replay, `?zipline=0`)
@@ -3286,3 +3345,49 @@ rift troopers, the late 25 s and 20 s wave intervals.
 
 **Not built:** rift troopers (no rift event in PERCH, D-DIR-010), the medic's extra damage against troopers, the
 objective damage ramp (PERCH keeps its 35:00 lever), spirit resist growth.
+### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
+**Decision:**
+- Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
+  more than before. The 24 hero data files keep the numbers explicit, and a unit test holds the rule over all 24.
+- Shots still go from the muzzle to the crosshair's world point, so they converge as before.
+- Because the muzzle is now outside the capsule, combat pulls a muzzle that would sit inside a wall the bird hugs back
+  to 5 cm short of the wall (one ray per shot from the bird's axis).
+- A shape attached to its caster (Kiwi's Probe cone, and the like) now points from the caster at the aimed point,
+  not along the muzzle-to-aim ray. That ray is now 0.3–0.55 m to the side and skewed short cones off target.
+**Why:** from the player camera 36–95 % of each gun was drawn but only 0–19 % cleared the body. The reference
+holds the weapon out to the right. Acting for the hero data owners, Combat and Ability Systems (D-EP-018).
+**Tests:**
+- the rule over all 24 birds;
+- a wall-hugging Albatross's shot starts on its own side of the wall; this fails without the pull-back.
+The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
+
+### D-ARCH-040 · 12/12/2026 — Vision matched to the reference: long line of sight in the world, 65 m on the minimap
+**Research** ([deadlock.wiki/Vision](https://deadlock.wiki/Vision), mechanics reference only, D-EP-002):
+- In the world, enemies are seen wherever a hero has line of sight. There is no fog in the 3D view beyond occlusion
+  by walls.
+- The minimap reveals an enemy within **65 m** of an allied hero's line of sight, centre to centre with no blockers.
+- A reveal lasts about 2 s after the action that caused it. Weapon damage to troopers or heroes reveals the shooter,
+  and so does being damaged by troopers or being inside a guardian's, walker's, shrine's or the patron's targeting
+  radius.
+- Troopers have no proximity sight of their own. Buildings are in plain sight.
+- The wiki gives no trooper or structure sight radii.
+
+**Decision (in data, `VISION`, and world vision):**
+- **Heroes:** line of sight out to `hero` 150 m. That is what the world draws and what bots perceive (`seenBy`). An
+  enemy goes on the minimap only within `heroMap` 65 m; beyond that it is seen in the world only, the new
+  `EntityBase.worldOnlySeenBy`, which the view subtracts from `mapSeenBy`. A Lookout (GDD §6.8, PERCH's own) now raises
+  the minimap sight to 100 m (`INTERACTABLES.lookout.sight`, was 60 m of world sight).
+- **Structures** are always visible, as the map is.
+- **Fledglings and structures** keep their short proximity sight (20 m and 30 m). Fledgling and tower targeting need
+  it, and the fledgling part is a deliberate difference from the reference.
+- **Long-range checks:** units at their stagger. Heroes as targets also every `staggerTicks`, holding the last
+  world-only sight in between; their near and minimap checks still run every tick. Projectiles and areas get the
+  65 m sight only.
+- **Not modelled:** reveals on shooting, on being shot by troopers, and the 2 s reveal linger. Line of sight to
+  150 m covers most of what those make visible.
+
+**Why:** the user saw enemies and minions vanish at 40 m. Rendering proved the renderer draws to 160 m, and the sim's
+40 m hero sight was the limit.
+
+**Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
+staggering the far checks and taking structures out.
