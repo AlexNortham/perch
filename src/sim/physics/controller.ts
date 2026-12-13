@@ -656,7 +656,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const index = map.updrafts.findIndex((u) => u.lane === lane);
     const line = lines[index];
     const stations = map.updrafts[index]?.stations ?? [];
-    // From the station or cable end nearest the spawn: the Roost hub where the cable has one (D-SYS-022).
+    // From the station or cable end nearest the spawn: the Roost hub where the cable has one (D-SYS-023).
     const station = nearestStation(line ? [...stations, line.points[0] as Vec3, line.points[line.points.length - 1] as Vec3] : stations, spawnPoint(h));
     if (!line || !station) return;
     const at = arcLengthAt(line, station);
@@ -1532,7 +1532,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     m.dashJumpReady = false;
     s.jumpHeld = (h.command.held & Button.Jump) !== 0 ? s.jumpHeld + 1 : 0;
     // The HUD prompt and bots read the cable in reach; physics latches from it (D-EP-039). No Updrafts, nothing to say.
-    // In the Roost the hub comes first: the faced lane's cable, from the spawn (D-SYS-022).
+    // In the Roost the hub comes first: the faced lane's cable, from the spawn (D-SYS-023).
     const inReach = hasUpdrafts && s.ride === null && s.attach === null &&
       (updrafts.hub(h.pos, h.yaw, REACH) || updrafts.reach(h.pos, REACH)) &&
       mayRide(ctx.objectives.updrafts?.[REACH.updraft], REACH.t, h.team);

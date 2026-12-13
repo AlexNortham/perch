@@ -271,7 +271,7 @@ describe('the pre-match and the zipline start (GDD §3.7, §6.6, D-ARCH-034 to -
       const u = h.motor.updraft === null ? undefined : map.updrafts[h.motor.updraft];
       expect(u?.lane, `${h.hero.heroId} rides`).toBe(h.hero.lane);
       expect(sim.view.heroes.find((v) => v.id === h.id)?.lane).toBe(h.hero.lane);
-      // Out from its own end: a tick of riding has moved it toward the enemy base, from the hub in its Roost (D-SYS-022).
+      // Out from its own end: a tick of riding has moved it toward the enemy base, from the hub in its Roost (D-SYS-023).
       const own = map.spawns.find((s) => s.team === h.team)!.pos;
       const ends = [u!.points[0]!, u!.points.at(-1)!].sort((a, b) => Math.abs(a.z - own.z) - Math.abs(b.z - own.z));
       expect(Math.abs(h.pos.z - ends[0]!.z), `${h.hero.heroId} starts by its own end`).toBeLessThan(1);

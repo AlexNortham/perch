@@ -13,7 +13,7 @@ import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
 import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
 import { el } from './dom';
-import { drawGlyph, pickupGlyph, shopGlyph } from './mapglyphs';
+import { drawGlyph, drawRuin, MINION_COLOUR, drawStructure, pickupGlyph, shopGlyph, structureKind } from './mapglyphs';
 import { createGhosts, laneName, mapPoint, mapVisible, mapWorld, startLane } from './model';
 import type { PingMark } from './world';
 
@@ -46,6 +46,19 @@ export const timerFraction = (remainingTicks: number, totalTicks: number): numbe
 
 /** Entities worth a mark on the map: Nests are neutral clutter and stay off it (gap audit 2 #9). */
 export const mapMarks = (entities: SimView['entities']): SimView['entities'] => entities.filter((e) => !(e.kind === 'structure' && e.structure?.type === 'nest'));
+
+/** Tower anchors with no live structure at their spot: destroyed, so the map keeps a broken icon there. */
+export function ruinedAnchors(anchors: MapData['structures'], entities: SimView['entities']): MapData['structures'] {
+  const live = entities.filter((e) => e.kind === 'structure' && e.hp > 0);
+  return anchors.filter((a) => !live.some((e) => e.type === a.type && e.team === a.team && Math.abs(e.pos.x - a.pos.x) < RUIN_MATCH_M && Math.abs(e.pos.z - a.pos.z) < RUIN_MATCH_M));
+}
+const RUIN_MATCH_M = 2;
+
+/** Damage flash for a tower: restarts when health drops, then fades over `ticks`. Returns the flash end tick and its strength. */
+export function towerFlash(prevHp: number | undefined, hp: number, until: number, tick: number, ticks: number): { until: number; alpha: number } {
+  const end = prevHp !== undefined && hp < prevHp ? tick + ticks : until;
+  return { until: end, alpha: Math.max(0, Math.min(1, (end - tick) / ticks)) };
+}
 
 /** Each flock's runs of a cable's stretches (D-SYS-018) as arc ranges, for the map to draw how far each lane is pushed. */
 export function ownedRuns(owners: readonly (PlayerTeam | null)[], length: number): { team: PlayerTeam; from: number; to: number }[] {
@@ -131,9 +144,7 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
   const ctx = canvas.getContext('2d');
   let lastView: SimView | null = null;
   const waits = new Map<string, number>();
-  /** Cables seen locked (D-SYS-022), and when each was first seen open after that (view seconds). */
-  const locked = new Set<number>();
-  const opened = new Map<number, number>();
+  const towers = new Map<number, { hp: number; until: number }>();
 
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0 && e.button !== 1) return;
@@ -149,8 +160,7 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
     reset: () => {
       ghosts.reset();
       waits.clear();
-      locked.clear();
-      opened.clear();
+      towers.clear();
     },
     draw(view, pings) {
       lastView = view;
@@ -223,11 +233,7 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
           ctx.lineWidth = w;
           ctx.stroke();
         }
-        // Each front: a white bar across the lane over a dark edge; grey while the lane phase holds it, a ring as it opens.
-        const held = view.objectives.updraftsOpen?.[i] === false;
-        if (held) locked.add(i);
-        else if (locked.delete(i)) opened.set(i, view.seconds);
-        const age = (view.seconds - (opened.get(i) ?? -Infinity)) / PING_S;
+        // Each front: a white bar across the lane over a dark edge.
         const half = w / 2 + MAP_STYLE.cableEdgeWidth * k * 2;
         for (const q of marks.fronts) {
           ctx.beginPath();
@@ -236,16 +242,9 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
           ctx.strokeStyle = MAP_STYLE.cableEdge;
           ctx.lineWidth = (MAP_STYLE.frontWidth + MAP_STYLE.cableEdgeWidth * 2) * k;
           ctx.stroke();
-          ctx.strokeStyle = held ? MAP_STYLE.frontLocked : MAP_STYLE.front;
+          ctx.strokeStyle = MAP_STYLE.front;
           ctx.lineWidth = MAP_STYLE.frontWidth * k;
           ctx.stroke();
-          if (age >= 0 && age <= 1) {
-            ctx.globalAlpha = 1 - age;
-            ctx.beginPath();
-            ctx.arc(q.x, q.y, (MAP_STYLE.pingBase + ((age * MAP_STYLE.pingWave) % MAP_STYLE.pingWrap) * MAP_STYLE.pingGrow) * k, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-          }
         }
       });
       ctx.lineCap = 'round';
@@ -275,29 +274,51 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
           const q = P(st);
           drawGlyph(ctx, 'station', q.x, q.y, MAP_STYLE.glyph * k);
         }
+      for (const a of ruinedAnchors(map.structures, view.entities)) {
+        const kind = structureKind(a.type);
+        const q = P(a.pos);
+        if (kind) drawRuin(ctx, kind, q.x, q.y, (kind === 'patron' ? MAP_STYLE.patronR : MAP_STYLE.towerR) * k);
+      }
+      // Lane fledglings of both flocks, always shown (D-UI-009): big flock-colour pips with a dark rim, one batched path per flock (cheap with hundreds).
+      for (const side of ['dawn', 'dusk'] as const) {
+        ctx.beginPath();
+        for (const e of view.entities) {
+          if (e.kind !== 'unit' || e.team !== side || e.type === 'roc') continue;
+          const q = P(e.pos);
+          ctx.moveTo(q.x + MAP_STYLE.minion * k, q.y);
+          ctx.arc(q.x, q.y, MAP_STYLE.minion * k, 0, Math.PI * 2);
+        }
+        // Rim first, fill over it: only a wave's outline gets a rim, so an overlapping cluster reads as one bright blob.
+        ctx.lineWidth = MAP_STYLE.minionRim * k * 2;
+        ctx.strokeStyle = '#05070a';
+        ctx.stroke();
+        ctx.fillStyle = MINION_COLOUR[side];
+        ctx.fill();
+      }
       for (const e of mapMarks(view.entities)) {
         if (!mapVisible(e, team) && e.kind !== 'structure') continue;
         const ring = e.team === team ? hex(ALLY_TEAL) : e.team === 'neutral' ? undefined : hex(ENEMY_RED);
         switch (e.kind) {
           case 'structure': {
+            const kind = structureKind(e.type);
+            if (!kind || e.hp <= 0) break;
             const q = P(e.pos);
-            const s = (e.type === 'patron' ? MAP_STYLE.patron : MAP_STYLE.structure) * k;
-            ctx.fillStyle = teamCss(e.team);
-            ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s);
-            if (e.maxHp > 0) {
-              ctx.strokeStyle = ring ?? '#fff';
-              ctx.lineWidth = MAP_STYLE.ring * k;
-              ctx.beginPath();
-              ctx.arc(q.x, q.y, s * MAP_STYLE.structureRing, -Math.PI / 2, -Math.PI / 2 + (e.hp / e.maxHp) * Math.PI * 2);
-              ctx.stroke();
-            }
+            const prev = towers.get(e.id);
+            const f = towerFlash(prev?.hp, e.hp, prev?.until ?? 0, view.tick, MAP_STYLE.towerFlashTicks);
+            towers.set(e.id, { hp: e.hp, until: f.until });
+            drawStructure(ctx, kind, q.x, q.y, (kind === 'patron' ? MAP_STYLE.patronR : MAP_STYLE.towerR) * k, {
+              colour: teamCss(e.team),
+              frac: e.maxHp > 0 ? e.hp / e.maxHp : 1,
+              flash: f.alpha,
+              ward: e.structure?.broodWard === true,
+            });
             break;
           }
           case 'hero':
             if ((e.flags & ViewFlag.Dead) === 0) dot(e.pos, e.id === view.localHero ? MAP_STYLE.me : MAP_STYLE.hero, teamCss(e.team), ring);
             break;
           case 'unit':
-            dot(e.pos, e.type === 'roc' ? MAP_STYLE.roc : MAP_STYLE.unit, teamCss(e.team));
+            if (e.team === 'neutral' || e.type === 'roc') dot(e.pos, e.type === 'roc' ? MAP_STYLE.roc : MAP_STYLE.unit, teamCss(e.team));
             break;
           case 'pickup':
             {

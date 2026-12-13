@@ -36,6 +36,12 @@ export const MAP_STYLE = {
   patron: 7,
   structure: 4.5,
   structureRing: 0.85,
+  /** Tower icon radius (patron larger), flash length in ticks, fledgling pip radius and its rim. */
+  towerR: 6.5,
+  patronR: 10,
+  towerFlashTicks: 12,
+  minion: 3.4,
+  minionRim: 0.6,
   me: 4.5,
   hero: 3.5,
   unit: 1.6,
@@ -57,15 +63,13 @@ export const MAP_STYLE = {
   laneGlowAlpha: 0.85,
   /**
    * Cable ownership (D-SYS-018): each flock's stretches down the lane at this share of its width (at least cableMin),
-   * over a dark edge, and a white bar frontWidth wide across the lane at each front: grey (frontLocked) while the lane
-   * phase holds the split (D-SYS-022), with a white ring at each front for PING_S when it opens.
+   * over a dark edge, and a white bar frontWidth wide across the lane at each front.
    */
   cableShare: 0.7,
   cableMin: 2.5,
   cableEdge: '#0b0e14',
   cableEdgeWidth: 1,
   front: '#ffffff',
-  frontLocked: '#7d8696',
   frontWidth: 2,
   street: '#3a4150',
   block: '#151a22',

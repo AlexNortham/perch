@@ -24,7 +24,7 @@ async function line(extra: 'foe' | null = null) {
   });
   const hero = sb.heroes[0]!;
   const cable = sb.ctx.map.updrafts.find((u) => u.lane === 'riverbank')!;
-  // Its first lane segment, from the gate on (the Roost spur over the Patron comes before it, D-SYS-022).
+  // Its first lane segment, from the gate on (the Roost spur over the Patron comes before it, D-SYS-023).
   const k = cable.points.findIndex((p, i) => p.y === CABLE_ABOVE_M && cable.points[i + 1]?.y === CABLE_ABOVE_M);
   /** A point on the ground under the cable, `f` of the way along its first lane segment, offset sideways by `off` m. */
   const under = (f: number, off = 1.5): Vec3 => {

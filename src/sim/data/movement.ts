@@ -179,7 +179,7 @@ export const UPDRAFT = {
   dismountUp: 4,
   dismountKeep: 0.7,
   /**
-   * The Roost hub (D-SYS-022): feet within this horizontal distance of a cable end over a spawn, below it, hold Jump to
+   * The Roost hub (D-SYS-023): feet within this horizontal distance of a cable end over a spawn, below it, hold Jump to
    * latch the faced lane's cable there (the one whose way out is nearest the facing, within 90°). Covers the spawn row.
    */
   hubReach: 10,

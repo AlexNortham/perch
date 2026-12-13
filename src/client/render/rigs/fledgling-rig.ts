@@ -1,5 +1,5 @@
 /**
- * Instanced units (style guide §11.3, §11.4; D-ART-015): fledglings per (type, team) and Thicket creatures per family.
+ * Instanced units (style guide §11.3, §11.4; D-ART-016): fledglings per (type, team) and Thicket creatures per family.
  * Each kind is one InstancedMesh per level of detail, its instances packed (a despawn moves the last instance into the
  * freed slot), so no hidden instance is ever drawn or counted. An entity's model is a bare proxy Object3D (the entity
  * layer sets its position and yaw); each frame it picks a level from its distance to the camera (with 10 % hysteresis)
@@ -36,7 +36,7 @@ export class InstancedKind {
 
   /**
    * `cull`: beyond this distance an instance is not drawn at all (Nests and small pickups, style guide §11.4).
-   * `source`: where the real levels come from when `levels` are stand-ins (the kit's sliced loader, D-ART-015); asked
+   * `source`: where the real levels come from when `levels` are stand-ins (the kit's sliced loader, D-ART-016); asked
    * each frame an instance is placed until it answers.
    */
   constructor(levels: readonly BufferGeometry[], material: Material, readonly nominal: number, readonly from: readonly number[], readonly capacity: number = FLEDGLING.capacity, readonly cull = Infinity, private source?: () => readonly BufferGeometry[] | null) {

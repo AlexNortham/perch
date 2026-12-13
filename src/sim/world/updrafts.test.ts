@@ -86,7 +86,7 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
     expect(off.ctx.objectives.updrafts, 'no waves: no ownership, every cable open').toBeUndefined();
   });
 
-  it('D-SYS-022: the lane phase holds the start split until a tower in that lane falls, either flock\'s; the view shows it', async () => {
+  it('D-SYS-023: the lane phase holds the start split until a tower in that lane falls, either flock\'s; the view shows it', async () => {
     const sim = await createSim({ seed: 1, roster: humanRoster(1, 'kingfisher', { bots: 0 }), options: QUIET });
     const i = riverbank(sim);
     const own = owners(sim);
@@ -146,7 +146,7 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
     for (let k = 0; k < edge / SEG; k++) lane[k] = 'dawn';
     sim.step();
     expect(me.motor.updraft, 'the start ride').toBe(i);
-    expect(arcLengthAt(line, me.pos), 'from the Roost hub (D-SYS-022)').toBeLessThan(1);
+    expect(arcLengthAt(line, me.pos), 'from the Roost hub (D-SYS-023)').toBeLessThan(1);
     for (let t = 0; t < 10 * TICK_RATE && me.motor.updraft !== null; t++) sim.step();
     expect(me.motor.updraft, 'set down').toBeNull();
     expect(arcAt(sim, i, me.pos.x, me.pos.z), 'set down at the boundary').toBeCloseTo(edge, 0);
@@ -193,7 +193,7 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
   });
 });
 
-describe('the Roost hub: every lane boards from the spawn, no walking (D-SYS-022)', () => {
+describe('the Roost hub: every lane boards from the spawn, no walking (D-SYS-023)', () => {
   /** The yaw out along cable `i` from `team`'s hub, and the hub's arc. */
   const way = (sim: Sim, i: number, team: PlayerTeam): { yaw: number; arc: number } => {
     const pts = sim.ctx.map.updrafts[i]!.points;

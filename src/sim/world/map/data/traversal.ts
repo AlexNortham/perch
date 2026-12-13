@@ -31,7 +31,7 @@ export const UPDRAFT_HEIGHT = 12;
 /** Stations at a Hawk or Heron sit this far from it along the lane, on the owning flock's side. */
 export const STATION_SETBACK = 6;
 /**
- * The Roost hub (D-SYS-022): every lane's cable runs on from its gate to one point over the flock's spawn row, set
+ * The Roost hub (D-SYS-023): every lane's cable runs on from its gate to one point over the flock's spawn row, set
  * ROOST_HUB_BACK behind it against the Roost's back wall (where the cables are anchored) and ROOST_HUB_UP higher than
  * the lane cables so the spurs clear the Patron; each spur keeps that height for ROOST_LIP metres out from the hub
  * (over the Patron), then slopes down to its lane cable at the gate.

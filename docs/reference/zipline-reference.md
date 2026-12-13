@@ -27,8 +27,8 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
   `ObjectiveState.updrafts`. A stretch is Dawn's, Dusk's or no one's.
 - **Start.** Each flock owns its end of the cable up to its Hawk's station, where the start ride already drops it
   (D-ARCH-036); the middle between the Hawks is no one's. The reference's map shows the same split through the lane
-  phase (see the W12 section below), and it holds until a tower in the lane falls (D-SYS-022).
-- **Claiming.** Once the lane phase ends on a cable (D-SYS-022), a fledgling on foot within 6 m of the cable's line on
+  phase (see the W12 section below), and it holds until a tower in the lane falls (D-SYS-023).
+- **Claiming.** Once the lane phase ends on a cable (D-SYS-023), a fledgling on foot within 6 m of the cable's line on
   the ground claims the stretch over it for its flock at once. A stretch with both flocks' fledglings under it stays as
   it is. Each flock's Roost spur and the 12 m past its gate are its base hold: the other flock can't claim them. Heroes
   don't claim.
@@ -47,7 +47,7 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
 - **Not built:** the Express Line and boosted trooper waves after base guardians fall; the "nearby troopers dismount
   too" rule; the reference's knock-off and boost numbers (PERCH keeps its own, D-EP-039).
 
-## Spawn access and the lane-phase lock (W12, D-SYS-022)
+## Spawn access and the lane-phase lock (W12, D-SYS-023)
 
 The user's rules: every zipline is reachable from the spawn point with no walking, and ziplines can't be claimed in the
 lane phase; they stay set until a tower in that lane is destroyed. Researched 13/12/2026.
@@ -69,8 +69,7 @@ What PERCH builds:
 - **Lane-phase lock.** `ObjectiveState.updraftsOpen` holds one flag per cable, all false at 0:00. While a flag is
   false, nothing claims on that cable. When a Hawk or Heron in that lane dies, either flock's, the flag turns true and
   the D-SYS-018 rules apply from then on.
-- **Shows.** While a lane is locked, its front bars on the minimap and big map are grey. They turn white when it opens,
-  with a white ring at each front for 6 s.
+- **Shows.** No lock display (the user): the maps' ownership colours show the fixed split through the lane phase.
 
 ## Sources
 

@@ -2,7 +2,7 @@
  * Updraft ownership (D-SYS-018, docs/reference/zipline-reference.md): each lane's cable is owned in short stretches,
  * held in `ctx.objectives.updrafts`. At 0:00 each flock owns its end of the cable up to its Hawk's station (where the
  * start ride drops it, D-ARCH-036) and the middle is no one's. That split holds through the lane phase: nothing claims on
- * a cable until a tower in its lane falls (D-SYS-022, as the reference's lane lines stay put until a Guardian falls).
+ * a cable until a tower in its lane falls (D-SYS-023, as the reference's lane lines stay put until a Guardian falls).
  * From then, every tick, fledglings on foot under a stretch claim it for their flock, unless the other flock's are under
  * it too, or it lies in the other flock's base hold (its Roost spur and UPDRAFT_CLAIM.baseHoldM past its gate).
  *

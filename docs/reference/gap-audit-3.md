@@ -44,7 +44,7 @@ characters, art, music, sounds, UI art and the exact map layout never do.
 | 7 | Shop and icons | **Partial** | tabs, a Recommended tab, tier rows of icon cards (`prematch-shop`), ability pictograms (`prematch`), a 2 × 6 item grid (`lane-110`). Missing: the bird and its stat sheet in the shop, a buy queue, a build browser, three stat badges and a big wallet in the HUD |
 | 8 | Power curve | **Partial** | max HP ×1.94 / 2.62 / 3.74 / 4.74 at 10 / 16 / 24 / 30 min, a level about every 55 s; gun TTK 9 of 15 cells in window; ability and combo TTK unmeasured |
 | 9 | Minimap content | **Done** | `lane-bigmap`: block footprints, lane colours, icons, no numbers |
-| 10 | Units and creatures | **Done** | sculpted fledglings (`lane-scoreboard`, `view-hedge`), creatures and the Roc (D-ART-015) |
+| 10 | Units and creatures | **Done** | sculpted fledglings (`lane-scoreboard`, `view-hedge`), creatures and the Roc (D-ART-016) |
 | 11 | HUD feedback | **Partial** | buff ledger, off-screen ally markers (left edge of `lane-40`), hit pulse (`hud-model.test.ts`). Damage numbers still stack two "30"s rather than merging into one (`practice-fire-2`) |
 | 12 | Death flow | **Done** | a dead bird trades (`src/sim/index.test.ts`); the death screen shows a recap and "Press B to shop and upgrade while you wait" (`hud.ts`, `hud-model.test.ts` recap). Not captured: the bird in `mid` never died within 45 s |
 | 13 | Ride pose and framing | **Done** | `launch-00`, `ride-03`: the bird hangs from a hook under the cable, left of centre |

@@ -43,7 +43,7 @@ describe('Updraft ownership on the cables (D-SYS-018)', () => {
     expect(hexAt(sleeves!, 0)).toBe(ENV_COLOURS.rope);
     const updrafts = counts.map((n) => Array<PlayerTeam | null>(n).fill(null));
     const lane = updrafts[0]!;
-    // Dusk's from the stretch under its gate station on (its Roost spur beyond, D-SYS-022).
+    // Dusk's from the stretch under its gate station on (its Roost spur beyond, D-SYS-023).
     const gate = Math.floor(arcLengthAt(makeLine(map.updrafts[0]!.points), map.updrafts[0]!.stations.at(-1)!) / UPDRAFT_CLAIM.segmentM);
     lane.fill('dawn', 0, lane.length / 2);
     lane.fill('dusk', gate);

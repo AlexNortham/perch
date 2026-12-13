@@ -315,7 +315,7 @@ describe('traversal', () => {
     };
     for (const u of map.updrafts) {
       const lane = map.lanes.find((l) => l.id === u.lane);
-      // D-SYS-022: [hub, lip, …lane corners…, lip, hub]; the lip holds the hub's height ROOST_LIP out, over the Patron.
+      // D-SYS-023: [hub, lip, …lane corners…, lip, hub]; the lip holds the hub's height ROOST_LIP out, over the Patron.
       expect(u.points.slice(2, -2)).toEqual(corners2d(lane?.path ?? []).map((p) => ({ ...p, y: p.y + UPDRAFT_HEIGHT })));
       expect(u.points[0]).toEqual(hub);
       expect(u.points[1]?.y).toBe(hub.y);

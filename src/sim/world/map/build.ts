@@ -154,7 +154,7 @@ export function corners2d(path: readonly Vec3[]): Vec3[] {
 /**
  * Updraft over a lane: its corners raised (so the cable stays level where the lane only climbs, D-EP-053), stations
  * at both gates, each Heron and Hawk (set back toward their own gate) and the middle. With a Roost `hub` (behind Dawn's
- * spawn row), the cable runs on from each gate into its Roost to end at the hub (D-SYS-022): every lane boards from the
+ * spawn row), the cable runs on from each gate into its Roost to end at the hub (D-SYS-023): every lane boards from the
  * spawn, as the reference's lane ziplines all start at the base. The hub is no station: no mast in the spawn.
  */
 function buildUpdraft(lane: Lane, dawnPath: readonly Vec3[], towers: readonly StructureAnchor[], hub?: Vec3): Updraft {

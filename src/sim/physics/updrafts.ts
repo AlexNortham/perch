@@ -2,7 +2,7 @@
  * Updraft cables as arc-length polylines, and the latch reach (GDD §3.7, D-EP-039): a hero can latch anywhere along a
  * cable when its feet are within UPDRAFT.reach horizontally of the cable's line on the ground with the cable
  * UPDRAFT.reachAboveMin–reachAboveMax above them, or within UPDRAFT.airReach of the cable itself. In a Roost, a cable's
- * end over the spawn is a hub (D-SYS-022): within UPDRAFT.hubReach of it the faced lane's cable is in reach there.
+ * end over the spawn is a hub (D-SYS-023): within UPDRAFT.hubReach of it the faced lane's cable is in reach there.
  */
 import type { MapData, PhysicsService, Vec3 } from '../core/contracts';
 import { clamp } from '../core/math';
