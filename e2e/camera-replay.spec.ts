@@ -3,6 +3,7 @@
 // frame where the view does not reflect the mouse. The log goes to out/camera-replay/. See e2e/camera-replay.analysis.ts.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { ViewFlag } from '../src/sim/core/contracts';
 import { DEFAULT_BINDINGS } from '../src/client/app/bindings';
 import { analyse, summarise, type Reseat, type ReplayFrame } from './camera-replay.analysis';
 import { hero, lockPointer, open, pickHero, READY_TIMEOUT_MS, VIEWPORT } from './game';
@@ -102,9 +103,11 @@ async function finish(page: Page, name: string, p: Profile): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   writeFileSync(`${OUT}/${name}.json`, JSON.stringify({ profile: p, frames: a.frames, medianFrameMs: a.hitchMs, summary, reseats: got.reseats, anomalies: a.anomalies }, null, 1));
   console.log(`${name}: ${a.frames} frames`, JSON.stringify(Object.fromEntries(Object.entries(summary).map(([c, v]) => [c, v.count]))));
-  const bad = a.anomalies.filter((x) => /^(unexplained|camera direction)/.test(x.cause));
+  // The death camera (phases death and dead) orbits and tilts by design; everything else must follow the mouse.
+  const bad = a.anomalies.filter((x) => /^(unexplained|camera direction)/.test(x.cause) && !/^(death|dead)$/.test(x.phase));
   // Deliberate: the first event after a lock is dropped when it is a browser re-centre jump (at most one per lock).
   const settle = a.anomalies.filter((x) => /settle/.test(x.cause)).length;
+  if (name.startsWith('play-lane')) expect(got.reseats.some((r) => r.why === 'respawn'), `${name}: the respawn reseat happened`).toBe(true);
   expect(settle, `${name}: settle drops`).toBeLessThanOrEqual(10);
   expect(bad.slice(0, 5), `${name}: the camera must reflect the mouse`).toEqual([]);
 }
@@ -138,6 +141,17 @@ async function movement(page: Page): Promise<void> {
   await phase(page, 'aim');
   await page.mouse.down({ button: 'right' }); await page.waitForTimeout(PHASE_MS); await page.mouse.up({ button: 'right' });
   await page.keyboard.up('KeyW');
+}
+
+/** Kill the bird, ride the death camera, and wait for the respawn (the look is reseated to the spawn facing). */
+async function death(page: Page): Promise<void> {
+  await phase(page, 'death');
+  await page.evaluate(() => window.__perch!.kill());
+  await page.waitForFunction(`(window.__perch.hero?.flags ?? 0) & ${ViewFlag.Dead}`, null, { timeout: 5000 });
+  await phase(page, 'dead');
+  await page.waitForFunction(`!((window.__perch.hero?.flags ?? 0) & ${ViewFlag.Dead})`, null, { timeout: 90_000 });
+  await phase(page, 'respawned');
+  await page.waitForTimeout(PHASE_MS);
 }
 
 async function menus(page: Page): Promise<void> {
@@ -198,6 +212,7 @@ for (const [i, p] of PROFILES.entries()) {
     await page.waitForTimeout(PHASE_MS * 2);
     await page.mouse.down(); await page.waitForTimeout(PHASE_MS); await page.mouse.up();
     await page.keyboard.up('KeyW');
+    await death(page);
     await finish(page, `play-lane-${p.name}`, p);
     expect((await hero(page)).tick).toBeGreaterThan(0);
   });

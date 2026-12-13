@@ -139,7 +139,10 @@ export function createCamera(settings: Settings, mapOf: (id: MapId) => MapData =
         const aimZoom = heroView.aimZoom ?? DEFAULT_AIM_ZOOM;
         const aiming = (flags & ViewFlag.Aiming) !== 0;
         zoom = approach(zoom, aiming ? aimZoom : 1, (1 - aimZoom) * dt / CROUCH_EASE_S);
-        return finish({ position, target, fovDeg: (fovDeg + kick) * zoom }, cut, dt);
+        // Back from the death camera is a hard cut (the reference does the same): a cross-fade would keep the view off the
+        // mouse for CUT_BLEND_S after every respawn.
+        if (cut) blend = CUT_BLEND_S;
+        return finish({ position, target, fovDeg: (fovDeg + kick) * zoom }, false, dt);
       }
 
       const { min, max } = map.bounds;

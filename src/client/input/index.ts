@@ -297,7 +297,10 @@ export function createInput(
     if (!again && doc.defaultView?.navigator.userActivation?.isActive === false) return;
     try {
       // Newer browsers return a promise that rejects without a user gesture; that just leaves the click to do it.
-      void Promise.resolve(target.requestPointerLock()).catch(() => undefined);
+      // Raw input (no OS pointer acceleration, as the reference); a browser or OS without it rejects with NotSupportedError: plain lock then.
+      void Promise.resolve(target.requestPointerLock({ unadjustedMovement: true })).catch((err: unknown) => {
+        if ((err as { name?: string } | null)?.name === 'NotSupportedError') void Promise.resolve(target.requestPointerLock()).catch(() => undefined);
+      });
     } catch {
       /* no gesture or no pointer lock here (tests): keys still work, mouse look waits for a lock */
     }

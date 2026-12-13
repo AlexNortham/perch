@@ -48,7 +48,11 @@ class FakeTarget extends EventTarget {
   constructor(readonly ownerDocument: FakeDoc) {
     super();
   }
-  requestPointerLock(): void {
+  readonly lockRequests: unknown[] = [];
+  rejectUnadjusted = false;
+  requestPointerLock(options?: { unadjustedMovement?: boolean }): Promise<void> | void {
+    this.lockRequests.push(options);
+    if (options?.unadjustedMovement && this.rejectUnadjusted) return Promise.reject(new DOMException('no raw input', 'NotSupportedError'));
     this.ownerDocument.pointerLockElement = this;
     this.ownerDocument.dispatchEvent(new Event('pointerlockchange'));
   }
@@ -73,6 +77,24 @@ function rig(settings: Settings = DEFAULT_SETTINGS, browser: { keyboard?: Return
   };
   return { doc, target, ui, input, key, mouse, move };
 }
+
+describe('pointer lock requests raw input (unadjustedMovement)', () => {
+  it('asks for unadjusted movement first', () => {
+    const { target } = rig();
+    expect(target.lockRequests).toEqual([{ unadjustedMovement: true }]);
+  });
+
+  it('falls back to a plain lock when raw input is not supported', async () => {
+    const doc = new FakeDoc();
+    const target = new FakeTarget(doc);
+    target.rejectUnadjusted = true;
+    const input = createInput(target as unknown as HTMLElement, DEFAULT_SETTINGS, () => undefined);
+    input.setEnabled(true);
+    await settle();
+    expect(target.lockRequests).toEqual([{ unadjustedMovement: true }, undefined]);
+    expect(doc.pointerLockElement).toBe(target);
+  });
+});
 
 describe('press latch', () => {
   it('a tap between two steps registers pressed once and is not held', () => {

@@ -30,7 +30,7 @@ declare global {
      * hero's position and how many shots it has fired (null with no hero). `state` is the read-only match state
      * (D-ARCH-020): the screen, the clock, the result and every structure's health.
      */
-    __perch?: { ready: boolean; stage: LoadStage; scene: SceneName; hero: { pos: Vec3; tick: number; flags: number; shotsFired: number; meleePose: NonNullable<WeaponState['meleePose']> | null; lastMelee: EventOf<'melee'> | null; lastParry: EventOf<'parry'> | null } | null; camera: { frame: number; screen: Screen; look: Look; pose: CameraPose | null; reseats: readonly { frame: number; why: string; yaw: number; pitch: number }[]; drops: { settle: number } | null }; state: PerchState };
+    __perch?: { ready: boolean; stage: LoadStage; scene: SceneName; hero: { pos: Vec3; tick: number; flags: number; shotsFired: number; meleePose: NonNullable<WeaponState['meleePose']> | null; lastMelee: EventOf<'melee'> | null; lastParry: EventOf<'parry'> | null } | null; kill(): void; camera: { frame: number; screen: Screen; look: Look; pose: CameraPose | null; reseats: readonly { frame: number; why: string; yaw: number; pitch: number }[]; drops: { settle: number } | null }; state: PerchState };
   }
 }
 
@@ -247,6 +247,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
 
   /** Every deliberate change of the look (not mouse input), named, for the camera replay in e2e/camera-replay.spec.ts. */
   const MAX_RESEATS_LOGGED = 500;
+  const KILL_DAMAGE = 1e6;
   const reseats: { frame: number; why: string; yaw: number; pitch: number }[] = [];
   function reseat(why: string, look: Look): void {
     input.setLook(look);
@@ -349,6 +350,13 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     get hero() {
       const local = session.hero === null ? undefined : entityById(session.curr, session.hero);
       return local ? { pos: local.pos, tick: session.curr.tick, flags: local.flags, shotsFired, meleePose: local.meleePose ?? null, lastMelee, lastParry } : null;
+    },
+    /** E2e only (camera replay): kill the local hero now, so the death camera and the respawn reseat can be checked. */
+    kill(): void {
+      const me = session.hero === null ? undefined : entityById(session.curr, session.hero);
+      if (!me) return;
+      const cause = { source: null, team: 'neutral' as const, via: 'objective' as const, ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...me.pos } };
+      session.sim.ctx.effects.apply({ kind: 'damage', amount: KILL_DAMAGE, type: 'talon' }, { entity: session.hero, point: { ...me.pos }, dir: { x: 0, y: 0, z: 1 } }, cause);
     },
     get camera() {
       return { frame: frames, screen, look: { ...input.look }, pose, reseats, drops: input.drops ?? null };
