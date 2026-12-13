@@ -170,4 +170,63 @@ export const BATCH3: SpecTable = {
       { fx: 'erupt', at: 'point', size: 3.6, count: 8, life: 2.7 },
     ],
   },
+
+  // ── Woodpecker (earth, shards): an upright bird with a red cap; drills, chips and bark.
+
+  /** Drumroll: the drill revs at once, rings whirl about the bird and sparks spray forward. */
+  'woodpecker.drumroll': {
+    cast: [{ fx: 'vortex', at: 'caster', axis: 'aim', size: 0.5 }],
+    release: [
+      { fx: 'ring', at: 'caster', axis: 'back', size: 0.9, count: 2, life: 1.6 },
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 0.9, life: 1.6, ink: INK.redCap },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 0.9, count: 10, ink: INK.redCap },
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 0.8, count: 6 },
+      { fx: 'ring', at: 'feet', size: 1 },
+    ],
+  },
+  /** Bore Hole: a fluted drill bit spinning nose first; it bores in with a spray of chips and a spiral. */
+  'woodpecker.boreHole': {
+    palette: { accent: INK.redCap },
+    cast: [{ fx: 'flash', at: 'caster', axis: 'aim', size: 0.5 }],
+    release: [
+      { fx: 'shards', at: 'caster', axis: 'aim', size: 0.6, count: 5 },
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 0.8, life: 0.6, ink: 'accent' },
+    ],
+    projectile: {
+      pieces: [
+        { shape: 'cone', size: [0.09, 0.09, 0.6], at: [0, 0, -0.3], ink: 'core', gain: 1.5 },
+        { shape: 'box', size: [0.26, 0.035, 0.06], at: [0, 0, -0.1], spin: 28, gain: 1.2 },
+        { shape: 'box', size: [0.035, 0.26, 0.06], at: [0, 0, -0.22], spin: 28, gain: 1.2 },
+        { shape: 'sphere', size: [0.07, 0.07, 0.07], at: [0, 0, -0.35], ink: 'accent' },
+      ],
+    },
+    impact: [
+      { fx: 'flash', at: 'point', size: 0.6 },
+      { fx: 'shards', at: 'point', axis: 'aim', count: 12 },
+      { fx: 'vortex', at: 'point', axis: 'aim', size: 0.4, ink: 'accent' },
+      { fx: 'puff', at: 'point', axis: 'aim', size: 0.6, count: 3, ink: INK.bark },
+    ],
+  },
+  /** Tree Cling: the bird strikes the surface: a ring where it grips and bark chips bursting off it. */
+  'woodpecker.treeCling': {
+    palette: { accent: INK.redCap },
+    cast: [{ fx: 'flash', at: 'caster', axis: 'aim', size: 0.5 }],
+    release: [
+      { fx: 'ring', at: 'point', axis: 'back', size: 1.1, life: 1.6 },
+      { fx: 'shards', at: 'point', axis: 'back', size: 1, count: 10, ink: INK.clod },
+      { fx: 'puff', at: 'point', axis: 'back', size: 0.7, count: 4, ink: INK.bark },
+      { fx: 'trail', at: 'caster', axis: 'aim', size: 0.6, count: 3, ink: 'accent' },
+    ],
+  },
+  /** Hammerhead: the red crest flares into a crown of streaks, a shockwave thumps out and the drill throws sparks. */
+  'woodpecker.hammerhead': {
+    palette: { glow: 0xe8a040, accent: INK.redCap },
+    cast: [{ fx: 'implode', at: 'caster', ink: 'accent' }],
+    release: [
+      { fx: 'shockwave', at: 'feet', size: 1.1 },
+      { fx: 'streaks', at: 'caster', size: 1.1, count: 6, life: 3, ink: 'accent' },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 1, count: 12 },
+      { fx: 'flash', at: 'caster', size: 0.8 },
+    ],
+  },
 };
