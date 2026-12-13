@@ -36,7 +36,7 @@ const ITEMS = [
 
 async function market(startSeeds = 0, structures = false) {
   const sb = await createSandbox({
-    map: 'main', options: { unlockAbilities: false, structures, startSeeds },
+    map: 'main', options: { unlockAbilities: false, investment: false, structures, startSeeds },
     heroes: [{ hero: 'shrike', team: 'dawn' }, { hero: 'kingfisher', team: 'dawn' }, { hero: 'lyrebird', team: 'dusk' }],
   });
   const [buyer, ally, enemy] = sb.heroes as [EntityId, EntityId, EntityId];

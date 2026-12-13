@@ -13,6 +13,7 @@ import { portraitFace } from './portraits';
 import { HEROES } from '../../sim/heroes/registry';
 import { HERO_IDS } from '../../sim/core/contracts';
 import { itemIcon } from './icons';
+import { createInvestmentPanel } from './investment';
 import { quoteItem, refundSeconds } from './model';
 
 const CATEGORIES: readonly { id: ItemCategory; label: string }[] = [
@@ -54,6 +55,8 @@ export function createShop(actions: AppActions): Shop {
   const side = el('pu-shop-side', 'div', body);
   const birdBox = el('pu-shop-bird', 'div', side);
   const sheetBox = el('pu-shop-sheet', 'div', side);
+  const investment = createInvestmentPanel();
+  side.append(investment.root);
   const tip = el('pu-shop-tip', 'div', side);
   const queueTitle = el('', 'h3', side, 'Buy queue');
   const queueBox = el('pu-shop-queue', 'div', side);
@@ -249,6 +252,13 @@ export function createShop(actions: AppActions): Shop {
           }
         }
         toast.style.display = view.seconds < toastUntil ? '' : 'none';
+      }
+      // The investment bars run with the shop closed too, so a threshold cue shows in play.
+      const cue = me ? investment.update(me.investment) : null;
+      if (cue && me && ownedBefore) {
+        toast.textContent = cue;
+        toastUntil = view.seconds + TOAST_S;
+        toast.style.display = '';
       }
       if (root.hidden) return;
       if (!me) return;
