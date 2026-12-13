@@ -1,6 +1,7 @@
 import { ITEM_BUTTONS, type EntityId, type HeroEntity, type ItemDef, type ItemId, type OwnedItem, type SystemFactory } from '../core/contracts';
 import { distSq, ticks, vec3 } from '../core/math';
 import { INTANGIBLE } from '../data/combat';
+import { investmentBonus, investmentSpend } from '../data/investment';
 import { CLUTCH, DEW, DEW_BONUS, ITEMS, ITEM_SHIELDS, SHOP } from '../data/items';
 import { createRiders } from './riders';
 import { createTargeting } from './targeting';
@@ -81,6 +82,20 @@ export const createItemSystem: SystemFactory = (ctx) => {
     if (item.aura) endAura(h, item.id);
   }
 
+  /** Category investment bonuses (D-ITEM-INVEST): derived from what is owned, so buy, sell and upgrade all reach it. */
+  function invest(h: HeroEntity): void {
+    if (ctx.config.options.investment === false) return;
+    const spend = investmentSpend(h.inventory.items, ctx.itemCatalogue ?? ITEMS);
+    const talon = investmentBonus('talon', spend.talon);
+    const plumage = investmentBonus('plumage', spend.plumage);
+    const song = investmentBonus('song', spend.song);
+    ctx.stats.set(h.id, 'items:investment', talon || plumage || song ? { stats: [
+      { stat: 'gunDamage', op: 'add', value: talon },
+      { stat: 'maxHealth', op: 'pct', value: plumage },
+      { stat: 'songPower', op: 'add', value: song },
+    ] } : null);
+  }
+
   function bindActives(h: HeroEntity): void {
     const { items, actives } = h.inventory;
     let slot = 0;
@@ -123,6 +138,7 @@ export const createItemSystem: SystemFactory = (ctx) => {
     } else items.push(owned);
     h.progress.seeds -= cost;
     equip(h, def);
+    invest(h);
     bindActives(h);
     ctx.bus.emit({ type: 'item.bought', hero: h.id, item: id, cost });
   }
@@ -137,6 +153,7 @@ export const createItemSystem: SystemFactory = (ctx) => {
     items.splice(index, 1);
     h.progress.seeds += refund;
     unequip(h, def, owned);
+    invest(h);
     bindActives(h);
     ctx.bus.emit({ type: 'item.sold', hero: h.id, item: id, refund });
   }
@@ -203,6 +220,7 @@ export const createItemSystem: SystemFactory = (ctx) => {
       const item = byId.get(owned.item);
       if (item) equip(h, item);
     }
+    invest(h);
     bindActives(h);
   });
   ctx.bus.on('entity.spawned', (e) => { if (e.kind === 'area') spawnedAreas?.push(e.id); });

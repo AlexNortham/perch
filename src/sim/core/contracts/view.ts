@@ -5,6 +5,7 @@
  */
 import type { Controller, EntityId, HeroId, ItemId, LaneId, PlayerTeam, StatusId, Team, Tick, Vec3 } from './base';
 import type { MovementModeKind } from './effects';
+import type { InvestmentSpend } from './items';
 import type { WeaponState, AbilitySlotState, AreaInfo, EntityKind, Keepsakes, ObjectiveState, OwnedItem, ProjectileInfo, StructureInfo } from './entity';
 import type { MapId } from './map';
 
@@ -150,6 +151,8 @@ export interface HeroView {
   readonly shoulder: 1 | -1;
   readonly abilities: readonly (Readonly<AbilitySlotState> & { readonly nextUpgradeCost?: number | null })[];
   readonly items: readonly Readonly<OwnedItem>[];
+  /** Seeds invested per category (D-ITEM-INVEST); the thresholds are `INVESTMENT` in sim/data/investment. */
+  readonly investment: InvestmentSpend;
   readonly actives: readonly (ItemId | null)[];
   readonly statuses: readonly StatusView[];
 }

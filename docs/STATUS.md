@@ -4661,3 +4661,9 @@ clean. `npm run check -- --release`: typecheck, lint and test PASS; perf FAILED 
 changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e2e`: 119 passed, 1 failed (the audio
 spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
 re-bake and the 3-minute sim step.
+
+## Category investment (Items & Economy, branch feature/investment-bonuses)
+
+**Done:** reference note, `sim/data/investment.ts` thresholds, stat modifiers from `sim/items`, `HeroView.investment`,
+shop bars and crossing toast, tests (sim, UI model, e2e). Decision D-ITEM-INVEST. Match-length effect: see the
+release-matches note in the commit message.
