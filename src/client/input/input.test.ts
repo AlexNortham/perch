@@ -42,6 +42,7 @@ function fakeKeyboard() {
     unlock: (): void => void calls.push('unlock'),
   };
 }
+const LOCK_EVENTS = 3;
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 class FakeTarget extends EventTarget {
   constructor(readonly ownerDocument: FakeDoc) {
@@ -183,11 +184,60 @@ describe('axes, buttons and mouse', () => {
     expect(input.look.yaw).toBeCloseTo((-6 * Math.PI) / 180, 9);
     move(0, -100);
     expect(input.look.pitch).toBeCloseTo((6 * Math.PI) / 180, 9);
-    move(0, -1e6);
+    move(0, -900);
+    move(0, -900);
+    move(0, -900); // pitch clamps at 80 degrees
     expect(input.look.pitch).toBeCloseTo((80 * Math.PI) / 180, 9);
     const inv = rig({ ...DEFAULT_SETTINGS, invertY: true, sensitivity: 2 });
     inv.move(0, -100);
     expect(inv.input.look.pitch).toBeCloseTo((-12 * Math.PI) / 180, 9);
+  });
+
+  describe('no single-frame snap (hotfix: spike deltas)', () => {
+    const DEG = Math.PI / 180;
+    it('drops the browser re-centre jump right after a lock, then turns normally', () => {
+      const { input, move } = rig();
+      move(900, -700); // Chromium reporting the cursor's jump on lock
+      expect(input.look).toEqual({ yaw: 0, pitch: 0 });
+      move(10, 0);
+      expect(input.look.yaw).toBeCloseTo(-0.6 * DEG, 9);
+    });
+
+    it('drops the same jump after the upgrade hold releases and relocks', () => {
+      const { input, move, doc } = rig();
+      for (let i = 0; i < LOCK_EVENTS; i++) move(1, 0);
+      const before = input.look.yaw;
+      doc.exitPointerLock();
+      doc.pointerLockElement = {};
+      doc.dispatchEvent(new Event('pointerlockchange'));
+      move(-800, 500);
+      expect(input.look.yaw).toBeCloseTo(before, 9);
+    });
+
+    it('drops a lone huge event in mid-play, but not a sustained fast flick of 600 to 900 counts a frame', () => {
+      const { input, move } = rig();
+      for (let i = 0; i < LOCK_EVENTS; i++) move(0, 0);
+      for (let i = 0; i < 10; i++) move(3, 0);
+      const before = input.look.yaw;
+      move(-5000, 0);
+      expect(input.look.yaw).toBe(before);
+      const flick = [600, 900, 800]; // 126 degrees, short of the yaw wrap
+      let sum = 0;
+      for (const c of flick) {
+        move(c, 0);
+        sum += c;
+      }
+      expect(input.look.yaw).toBeCloseTo(before - sum * 0.06 * DEG, 6);
+    });
+
+    it('a normal hand movement is untouched at any time', () => {
+      const { input, move } = rig();
+      move(100, 0);
+      move(100, 0);
+      move(100, 0);
+      move(120, 0);
+      expect(input.look.yaw).toBeCloseTo(-420 * 0.06 * DEG, 9);
+    });
   });
 
   it('mouse look and buttons need the pointer lock; setLook carries into the next sample', () => {

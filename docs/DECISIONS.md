@@ -3069,3 +3069,266 @@ After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–
   §10.7 projectile line, which made shots too faint to see in Release 2.
 **Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
 play is how often birds fight and kill, and how shooting feels.
+
+### D-SYS-018 · 13/12/2026 — Updraft ownership: 4 m stretches, fledglings claim and ride them, heroes ride only their own
+**Decision:** (user request; mechanics from `docs/reference/zipline-reference.md`.)
+- **State (additive contract change, Architect-style):** `ObjectiveState.updrafts?: (PlayerTeam | null)[][]`, per
+  `MapData.updrafts` index the owner of each `UPDRAFT_CLAIM.segmentM` (4 m) stretch from the cable's first point,
+  written by world, copied into the view, hashed with `ctx.objectives`. `UnitInfo.updraft?: number | null` marks a
+  fledgling riding out; `ViewFlag.OnUpdraft` now also means that for units. Pure helpers (`makeLine`, `pointOnLine`,
+  `arcLengthAt` moved from physics, plus `segmentAt`, `ownedTo`, `mayRide`, `projectFlat`) live in
+  `core/updrafts.ts`, for physics, world, ai and the client (ARCHITECTURE §5). On only with waves and structures; off,
+  the field is absent and every cable is open to everyone, as before.
+- **Start:** each flock owns its end up to its Hawk's station (the start ride's drop, D-ARCH-036); the middle is no
+  one's. The start ride is unchanged.
+- **Claiming:** every tick (world phase, after the fledglings) each fledgling on foot within 6 m of its lane's cable
+  line claims the stretch over it at once; a stretch with both flocks under it stays as it is; the 12 m at each
+  flock's end is its base hold. Heroes don't claim.
+- **Heroes:** latching needs the stretch in reach to be the hero's flock's (the HUD prompt and bots follow, since
+  `Motor.updraftInReach` is null elsewhere); a ride stops where the flock's run of stretches ends and sets the bird
+  down as the line's end does (`controller.ts`, two small edits).
+- **Fledglings ride:** a new fledgling boards at its spawn on the gate end, rides its flock's stretches at the
+  reference's zipline speed (18 m/s Riverbank, 21 m/s outer lanes) to 6 m short of the front, then drops and marches;
+  it walks when the ride would be under 12 m. Damage, a stun or a root drops it early. Riding, it doesn't pick targets
+  and doesn't claim; it can be shot. It hangs 0.6 m over the ride line, a strap's length under the drawn cable.
+- **Bots:** latch only with at least `RIDE.minM` of their own cable ahead toward the goal; the lane stand ignores
+  fledglings still riding.
+- **Show:** an instanced sleeve per stretch and lamp per pulley in the owner's colour (rope where no one's) and an
+  instanced strap per riding fledgling: three draw calls in all. Both maps draw each flock's stretches bold over a dark
+  edge with a white bar at each front.
+
+**Assumed (the reference doesn't say):** a stretch changes hands at once; the start split; a rider is set down at the
+boundary and can't latch on another flock's stretch. **Not built:** the Express Line after base guardians fall,
+boosted trooper waves, nearby riders dismounting together, per-lane hero ride speeds.
+
+**Cost:** the claim pass is about 13 µs a tick with 150 lane units on a loaded machine; a rider's step scans at most a
+cable's 73 stretches.
+
+**Why:** the user: "minions can claim the zipline of the other team by walking under a zipline part claimed by the
+other team, and minions can travel down the zipline up to the point where you dont own it any more", then "the ziplines
+sections should be small and there should be lots", and that minions riding "allows teams who have control of the map
+to apply pressure". The reference splits each lane's line by trooper push, in nodes, and its troopers ride the lines.
+### D-AUDIO-006 · 12/12/2026 — Movement sound set
+**Decision:** `data/movement.ts` gives each technique its own cue (jump, airJump, wallJump, dash, dashJump, airDash, downDash, slide start, slideHop, mantle, mantleGlide, climb grip and release). Landing weight comes from the hero's downward speed on the previous frame (events carry none), 0 to 1 between 4 and 20 m/s. The wind of speed is a band-passed noise bed on the local hero's speed, from 10 to 32 m/s. Unknown actions (airDash, slideHop) are wired already and play when the Movement engineer emits them.
+
+### D-PHYS-003 · 13/12/2026 — One movement event per technique, with direction and speed (W11, for VFX and Audio)
+**Decision:** physics names each movement technique in its own `MovementAction` and puts the hero's horizontal `dir`
+and `speed`, its vertical `vy` and, on touchdowns, `fallSpeed` on every hero movement event (INTERFACES §19). New:
+`airDash` (was `dash`), `slideHop` and `bunnyHop` (were `jump`), `hardLand` (was `land`, from 12 m/s down),
+`dashEnd`, `slideEnd`, and `carryStart`/`carryEnd` for the speed-lines state (on above 1.25 × run speed, off below
+1.1 × run speed). Thresholds are data (`AIR.hardLandSpeed`, `AIR.hopWindowS`, `MOVE_FX`).
+**Why:** the user wants an effect and a sound for every technique the reference shows. One event per technique lets
+the client switch on the action alone, and the speed and direction size and point the effect. Additive only, at the
+EP's request (acting for the Architect, D-EP-018).
+
+### D-PHYS-001 · 13/12/2026 — Movement numbers come from the reference's own read-outs
+**Decision:** the movement guide video (`FsN1rnj_VQ0`) shows a speed meter and a position/velocity overlay in hammer
+units (1 hu = 0.0254 m), so the numbers in `data/movement.ts` are measured, not estimated from body heights
+(`docs/reference/movement-reference.md`):
+- hero gravity 20 m/s² (measured 20.1 ± 1.5; the engine's 800 hu/s²), with the jump apex kept at 1.6 m;
+- ground dash 14.7 m/s for 0.68 s (10 m);
+- air dash +14.7 m/s for a 0.47 s height hold;
+- dash-jump 12.5 forward and 7.4 up, window 0.1–0.6 s, lockout 0.5 s;
+- crouch walk 4.8 m/s;
+- slide friction constant at 2.2 m/s² (`SLIDE.decayS` 2.4 s from 10 m/s), so a faster entry slides further;
+- a slide never exceeds 16 m/s.
+Displacements, knock-ups and units keep 25 m/s² (`DISPLACE.gravity`), so every kit's designed air time and knockback
+distance is unchanged. Edits in Objectives' `fledglings.ts` and `thickets.ts` were one word each (acting, D-EP-018).
+**Why:** the user said the reference's birds feel lighter and travel further. The read-outs say why: the dash lasts
+3.4× as long, gravity is 20% lower, slides lose a third as much speed, and nothing cuts speed at the end of a move.
+
+### D-PHYS-002 · 13/12/2026 — Momentum carries: no speed cut at a dash's end, an overspeed bleed on the ground
+**Decision:** a ground dash ends at its own speed (`DASH.exitKeep` 1), and an air dash keeps its velocity. On the
+ground, a bird faster than its target speed with the keys held along its motion sheds the excess at
+`GROUND.overspeedDecel` (25 m/s², the reference's post-dash rate) instead of the 50 m/s² acceleration. Ground
+acceleration from rest stays 50 m/s², although the reference measures about 25: the brief asked for snappier
+starts, and halving it would feel heavier.
+**Why:** a jump, slide or hop just after a dash or a landing keeps most of the speed, as in the reference. A
+released key still stops at 40 m/s² (the reference: about 39 at dash speed).
+
+### D-PHYS-004 · 13/12/2026 — The reference's dash techniques: cancel, short hop, instant air dash, gun stop
+**Decision:**
+- A fresh Crouch press during any dash cancels it and keeps its velocity (`dashCancel`).
+- A ground jump within `DASH.shortHopWindowS` (0.1 s) after a cancel is a short hop (`shortHop`). It is a normal
+  jump at the dash's speed, so it costs only the dash's pip.
+- Dash and Jump pressed in the same tick on the ground (or in coyote time) leave the ground and air-dash at once
+  (`instantAirDash`). The air dash adds 14.7 m/s to the carried velocity (capped at `DASH.airMaxSpeed`, 28 m/s) and
+  is exempt from air drag.
+- An air dash begun in the air sets air drag (`AIR.dashDrag`, 2.8 m/s² above run speed) until landing.
+- A ground dash publishes `modeAllowsGun` false, so the gun stops; an air dash doesn't.
+**Why:** these are the techniques the video teaches (chapters 1:17–15:53), with the same inputs. Air drag only after
+an air-started air dash matches all the read-outs: a dash-jump flight at 12.8 m/s shows none, while an air dash
+from rest bleeds 110 hu/s².
+
+### D-PHYS-005 · 13/12/2026 — Ledge boosts: edge boost, corner boost, mantle boost
+**Decision:** a wall jump checks the wall's top under the contact.
+- **Edge boost** (`edgeBoost`): the top is 0.9–2.4 m above the feet. The bird launches at least 16 m/s along its
+  keys (else along its motion, never back into the wall) and 12.5 m/s up.
+- **Corner boost** (`cornerBoost`): the top is within 0.9 m. The bird gets the wall jump's push and 12.7 m/s up.
+- **Mantle boost** (`mantleBoost`): Jump pressed afresh with Crouch held during a mantle launches the edge-boost
+  numbers along the keys as the mantle ends.
+All three count as wall jumps: the first in an airtime is free, later ones cost 0.5 pip, with fatigue. A mantle
+still takes priority when the bird faces the ledge and holds Jump into it. Air control still never adds speed above
+max(current, run), so there is no air-strafe gain.
+**Why:** the reference's measured launches are 15–18 m/s forward and 12–16 up off any low wall, fence or ledge, with
+the keys choosing the direction. The engine's contact normals at box edges proved unreliable, so the wall's height
+decides corner or edge instead.
+
+### D-PHYS-006 · 13/12/2026 — Fighting bots instant-air-dash (acting for Bot AI, D-EP-018)
+**Decision:** a bot's sideways fight dash presses Dash and Jump together, an instant air dash.
+**Why:** with the gun stopped during a ground dash, bots lost 0.68 s of fire per dash, and the first Pinewood trade
+slipped from 56 s to 75 s (the G22 test). The reference's own advice is to instant-air-dash in fights, to keep
+shooting. Measured after the change: first trades at 50, 56 and 56 s in the three lanes.
+### D-ARCH-038 · 12/12/2026 — Play has the neutral objectives (hotfix)
+**Decision:** `matchConfig` (Play, and through it the zipline-start matches) sets `neutrals: true`, so Thicket camps,
+Nests, Feeders, Berries, runes, the Egg and the Roc spawn in Play. `onFoot` (`?scene=lane`, the replay, `?zipline=0`)
+sets `neutrals: false`, because those suites measure walks, shops and sieges from the base. `__perch.state.creatures`
+counts the neutral units in the view, by type, for e2e.
+**Why:** the user saw no jungle camps in the release. The cause was not the pre-match clock, the vision eye grid or
+the creature models: with neutrals on, every objective appears at its first time and renders without errors.
+`matchConfig` had carried `neutrals: false` since W3.5, from before the Stage 4 objectives existed. Headless matches
+(the CLI, release matches, the Build Lab) default neutrals to on, so every sim measure had them while Play never did.
+Two tests now cover it: a Play config steps through every objective's first time, pre-match included
+(`app.test.ts`), and `e2e/camps.spec.ts` checks beetles in the view at 2:40 with no page errors.
+
+### D-RENDER-021 · 12/12/2026 — The soak's heap climb was cached structure damage stages (and an unbounded ground cache)
+**Decision:**
+- A structure's damage-stage arch is freed once no rig shows it. `StructureRig` counts the rigs showing each stage per
+  build; at zero, the stage leaves the build's cache and the `ModelLoader`, and its geometry is disposed. A stage
+  needed again is rebuilt in slices while the rig keeps its old one. Statues, rings and ruins stay cached.
+- The sim's unit ground cache is a fixed direct-mapped table (2^15 slots of up to 6 surfaces), not a `Map` of every
+  0.25 m cell any unit crossed. A column is a pure function of the statics, so the sim hash is unchanged.
+- `tools/soak.ts` gates second-half heap growth at 0.2 MB/min (was 2), as a least-squares slope over every
+  second-half sample.
+These are fixes in the Technical Artist's and the Character Controller's code (D-EP-018).
+**Why:**
+- Two heap snapshots 12 minutes apart: +9.7 MB of ArrayBuffer data, all of it `BufferGeometry` under
+  `ModelLoader.done`. The new keys were the Hawks' arch pieces for damage stages 1 and 2 (about 1 MB at LOD0).
+- The sampling heap profiler also found the ground cache: about 1.4 MB of `Float64Array` in 17 minutes.
+- Soak, 30 minutes, least squares: 0.67 MB/min with the ground fix alone, 0.17 MB/min with both. The last 9 minutes
+  sit at 238–239 MB, and the run ends at 241 MB against 249 before.
+
+### D-RENDER-022 · 12/12/2026 — "Render distance too low" is the sim's vision, not the renderer
+**Decision:** no render change.
+- Heroes keep their last level of detail without a far end, and fledglings have no cull distance.
+- The far plane is at least 300 m at player height.
+- At 160 m the 3v3 still draws (red outlines, teal x-ray) at 1.84× its background.
+- `render/distance.test.ts` holds those limits.
+**Why:** in a 12-bot match (seed 1, 3:00–13:00), enemies visible by distance from the nearest allied hero:
+- Enemy heroes: 89 % within 20 m, 71 % at 20–40 m, 28 % at 40–60 m, 15–19 % at 60–100 m, about 0 % beyond 100 m
+  (farthest 108 m).
+- Enemy fledglings: 96 %, 83 %, 38 %, 17–21 %, then 9–19 %.
+
+That is VISION (hero 40 m, fledgling 20 m, structure 30 m, with line of sight). The reference shows enemies and
+troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the EP to route.
+
+### D-RENDER-023 · 12/12/2026 — World health bars: one instanced screen-space layer, fog-of-war filtered
+**Decision:** `render/bars.ts` draws health bars over other entities after the scene, before the ride overlay.
+- **Fledglings, both flocks:** compact (34 × 4 px at 1080 lines) in the flock colour; they fade out at 40–55 m.
+- **Thicket creatures:** 42 × 5 px, neutral colour.
+- **The Roc:** 140 × 9 px, to 120 m. Its HUD boss bar was already there.
+- **Every other hero:** 76 × 7 px in the flock colour, with a pale shield segment after the health, a level badge
+  and the bird's name in the friend-or-foe colour; to 100 m.
+- **When they show:** always, for what the local flock sees (the same fog of war as the models), never the local bird
+  (the HUD has it). Nothing is drawn behind the camera or off screen. Identity rims and outlines are unchanged.
+- **Cost:** every quad samples one canvas atlas (a white cell, digits, the 24 names), so the whole layer is one
+  instanced draw call, and none when no bar shows.
+- **Dev:** `?renderReveal` shows every entity and its bar whatever the fog of war, for captures.
+**Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
+compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
+at any distance; they fade out instead of shrinking.
+### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+**Decision:** for gap audit 3 #3 and D-DIR-018:
+- **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
+  a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
+- **What each class sets.** The class picks the muzzle flash, scales the tracer within D-DIR-018's band (core 3–6 px
+  at 10 m, streak 3–6 m, a round head) and picks the recoil.
+- **Tracer timing.** A tracer's flight is stretched or squeezed so it is on screen 0.12–0.15 s at any range.
+- **Recoil.** The camera sees a shot as a drop in ammo. The kick moves the camera along its own ray, up and sideways,
+  and narrows the FOV. It never rotates the camera, and it is back at rest within `RECOIL.recoverS` (0.25 s, which
+  WP-L's recoil pose reads).
+**Why:**
+- **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
+  the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
+- **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
+### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+**Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
+- **A derived signature for every ability (`signatures.ts`).**
+  - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
+  - The ability's own effects give the form (dash, bolt, cone, shield, heal, link, summon, blast, nova, mode or buff),
+    and its area gives the size.
+  - The slot gives the scale, and the ultimate adds a shockwave.
+- **An artist's `AbilitySpec` overrides it, stage by stage** (`abilities.ts`, `docs/vfx-abilities.md`):
+  - cast, release, end and impact emits from shared emitters;
+  - a beam;
+  - projectile and summon models made of the effect layers' unit shapes;
+  - emitters inside its areas.
+- **Specs live in three batch files, one per artist.**
+- **How the client finds the ability.**
+  - An impact finds its ability from the projectile that was nearest it before the step.
+  - A summon finds it from its kind, while each kind belongs to one bird.
+**Why:**
+- **Every ability reads today.** The defaults cover all 96 from data, so a batch can land in any order and still
+  improve on a working base.
+- **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
+- **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
+### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+**Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
+- air moves draw pale streaks and rings;
+- ground and wall moves draw dust and chips;
+- landings scale with `fallSpeed`, and `hardLand` adds a shockwave;
+- dashes leave a trail while `Dashing`;
+- carried momentum (`carryStart`/`carryEnd`) streams speed lines past other birds.
+For the local bird, `render/ride.ts` draws the same screen-space lines as the Updraft ride at 0.6 of their strength,
+with the sim's 1.25/1.1 × run-speed hysteresis. The local bird gets no world-space dash streaks; it keeps the camera's
+dash kick.
+**Why:**
+- **Every technique needs its effect.** The user wants one for each technique the reference shows.
+- **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
+  (G16), as `move-slow.jpg` showed before the change.
+### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
+**Decision:**
+- Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
+  more than before. The 24 hero data files keep the numbers explicit, and a unit test holds the rule over all 24.
+- Shots still go from the muzzle to the crosshair's world point, so they converge as before.
+- Because the muzzle is now outside the capsule, combat pulls a muzzle that would sit inside a wall the bird hugs back
+  to 5 cm short of the wall (one ray per shot from the bird's axis).
+- A shape attached to its caster (Kiwi's Probe cone, and the like) now points from the caster at the aimed point,
+  not along the muzzle-to-aim ray. That ray is now 0.3–0.55 m to the side and skewed short cones off target.
+**Why:** from the player camera 36–95 % of each gun was drawn but only 0–19 % cleared the body. The reference
+holds the weapon out to the right. Acting for the hero data owners, Combat and Ability Systems (D-EP-018).
+**Tests:**
+- the rule over all 24 birds;
+- a wall-hugging Albatross's shot starts on its own side of the wall; this fails without the pull-back.
+The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
+
+### D-ARCH-040 · 12/12/2026 — Vision matched to the reference: long line of sight in the world, 65 m on the minimap
+**Research** ([deadlock.wiki/Vision](https://deadlock.wiki/Vision), mechanics reference only, D-EP-002):
+- In the world, enemies are seen wherever a hero has line of sight. There is no fog in the 3D view beyond occlusion
+  by walls.
+- The minimap reveals an enemy within **65 m** of an allied hero's line of sight, centre to centre with no blockers.
+- A reveal lasts about 2 s after the action that caused it. Weapon damage to troopers or heroes reveals the shooter,
+  and so does being damaged by troopers or being inside a guardian's, walker's, shrine's or the patron's targeting
+  radius.
+- Troopers have no proximity sight of their own. Buildings are in plain sight.
+- The wiki gives no trooper or structure sight radii.
+
+**Decision (in data, `VISION`, and world vision):**
+- **Heroes:** line of sight out to `hero` 150 m. That is what the world draws and what bots perceive (`seenBy`). An
+  enemy goes on the minimap only within `heroMap` 65 m; beyond that it is seen in the world only, the new
+  `EntityBase.worldOnlySeenBy`, which the view subtracts from `mapSeenBy`. A Lookout (GDD §6.8, PERCH's own) now raises
+  the minimap sight to 100 m (`INTERACTABLES.lookout.sight`, was 60 m of world sight).
+- **Structures** are always visible, as the map is.
+- **Fledglings and structures** keep their short proximity sight (20 m and 30 m). Fledgling and tower targeting need
+  it, and the fledgling part is a deliberate difference from the reference.
+- **Long-range checks:** units at their stagger. Heroes as targets also every `staggerTicks`, holding the last
+  world-only sight in between; their near and minimap checks still run every tick. Projectiles and areas get the
+  65 m sight only.
+- **Not modelled:** reveals on shooting, on being shot by troopers, and the 2 s reveal linger. Line of sight to
+  150 m covers most of what those make visible.
+
+**Why:** the user saw enemies and minions vanish at 40 m. Rendering proved the renderer draws to 160 m, and the sim's
+40 m hero sight was the limit.
+
+**Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
+staggering the far checks and taking structures out.

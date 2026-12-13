@@ -159,7 +159,7 @@ export const nightjarDef: HeroDef = {
     height: 1.55,
     radius: 0.32,
     head: { centre: { right: 0, up: 1.35, forward: 0 }, radius: 0.2 },
-    muzzle: { right: 0.22, up: 1, forward: 0.35 },
+    muzzle: { right: 0.47, up: 1, forward: 0.5 },
   },
   stats: {
     maxHealth: 520,

@@ -19,6 +19,8 @@ const EXIT = [{ x: -12.5, z: -141 }, { x: -12.5, z: -131 }, { x: -3, z: -119 }, 
 const THREAT_M = 20;
 const UNIT_REACH_M = 45;
 const STRUCTURE_REACH_M = 60;
+/** Where the Riverbank bank by the Dusk gate is reached from the lane, before the cutting. */
+const BANK_Z = 84;
 /** Stay this far behind the own wave's front fledgling. */
 const BEHIND_WAVE_M = 4;
 
@@ -79,6 +81,13 @@ export function siegeAgent(sim: Sim, me: EntityId): () => PlayerCommand {
       const z = Math.min(stand.z, front - BEHIND_WAVE_M, Number.isFinite(front) ? Infinity : h.pos.z);
       // Along the lane's open centre line, stepping aside only at the stand point (the river bank has edges).
       to = { x: Math.abs(h.pos.z - z) > 3 ? 0 : stand.x, z };
+      if (goal?.structure.type === 'shrine') {
+        // A Shrine's stand is on the bank above the Riverbank cutting (D-LEVEL-010: the lane floor is 2.5 m down from
+        // z 86 to 107), so step onto the bank before the cutting and walk along it. With the Wardens down the stand is
+        // outside every reach, so it is held however the wave comes and goes: fledglings ride out to the front
+        // (D-SYS-018), and the wave's front jumps about the gate.
+        to = Math.abs(h.pos.x - stand.x) > 1 ? { x: Math.abs(h.pos.z - BANK_Z) > 3 ? 0 : stand.x, z: BANK_Z } : stand;
+      }
     }
 
     const dist = (e: Entity): number => dmath.hypot(e.pos.x - h.pos.x, e.pos.z - h.pos.z);

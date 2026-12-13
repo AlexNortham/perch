@@ -131,6 +131,27 @@ describe('structure models (style guide §9, D-ART-015)', { timeout: BUILD_MS },
     expect(tris(broken)).toBeGreaterThan(tris(whole));
   });
 
+  it('frees a damage stage once no structure shows it, so a long match does not keep every stage (the soak leak)', () => {
+    const k = createModelKit();
+    const arch = (m: StructureRig): BufferGeometry => (lodOf(m).levels[0]?.object.children[0] as Mesh).geometry;
+    const rig = (hp: number, t: number): StructureRig => {
+      const m = k.create(structure('warden', 'dawn')) as StructureRig;
+      k.pose(m, structure('warden', 'dawn', {}, { hp }), frame(t));
+      return m;
+    };
+    const a = rig(1000, 1);
+    const b = rig(1000, 2);
+    const whole = arch(a);
+    expect(arch(b)).toBe(whole);
+    // One Warden cracks; the other still shows the whole stage, so a third gets the same one.
+    k.pose(a, structure('warden', 'dawn', {}, { hp: 600 }), frame(3));
+    const c = rig(1000, 4);
+    expect(arch(c)).toBe(whole);
+    // Every Warden has cracked: nobody shows the whole stage, so it is freed and a new Warden gets it built afresh.
+    for (const m of [b, c]) k.pose(m, structure('warden', 'dawn', {}, { hp: 600 }), frame(5));
+    expect(arch(rig(1000, 6))).not.toBe(whole);
+  });
+
   it('glows at 30 % while idle and eases to full while it has a target', () => {
     const model = kit.create(structure('warden', 'dusk')) as StructureRig;
     const glow = (): number => model.glowLevel;
@@ -153,6 +174,16 @@ describe('structure models (style guide §9, D-ART-015)', { timeout: BUILD_MS },
     expect(feather()?.visible).toBe(true);
     expect(Math.abs((feather()?.position.y ?? 0) - 9 / STRUCTURE.phase2Scale)).toBeLessThan(0.2);
     expect(Math.abs((feather()?.position.x ?? 0) - 3 / STRUCTURE.phase2Scale)).toBeLessThan(0.1);
+  });
+
+  it('lights the arena only in phase two, and only around a Patron (gap-audit-3 gap 15)', () => {
+    const model = kit.create(structure('patron', 'dawn'));
+    const arena = (): Object3D | undefined => model.getObjectByName('patronArena');
+    for (let i = 0; i < 60; i++) kit.pose(model, structure('patron', 'dawn'), frame(i));
+    expect(arena()?.visible, 'phase one: dark').toBe(false);
+    for (let i = 0; i < 240; i++) kit.pose(model, structure('patron', 'dawn', { phase: 2, weakPoint: { centre: { x: 0, y: 9, z: 4 }, radius: 1 } }), frame(100 + i));
+    expect(arena()?.visible, 'phase two: lit').toBe(true);
+    expect(kit.create(structure('hawk', 'dawn')).getObjectByName('patronArena')).toBeUndefined();
   });
 
   it('takes a dome slot on add, shatters it when the ward breaks, and frees it on removal', () => {

@@ -54,6 +54,7 @@ function flagsOf(e: Entity): number {
       if (e.unit.attacking) f |= ViewFlag.Attacking;
       if (e.unit.asleep) f |= ViewFlag.Asleep;
       if (e.unit.enraged) f |= ViewFlag.Enraged;
+      if (e.unit.updraft != null) f |= ViewFlag.OnUpdraft;
       break;
     case 'structure':
       if (e.structure.target !== null) f |= ViewFlag.Attacking;
@@ -94,6 +95,7 @@ function objectivesView(o: ObjectiveState): ObjectiveState {
     ...(o.campAt && { campAt: [...o.campAt] }),
     ...(o.nestAt && { nestAt: [...o.nestAt] }),
     ...(o.egg && { egg: { ...o.egg } }),
+    ...(o.updrafts && { updrafts: o.updrafts.map((u) => [...u]) }),
   };
 }
 
@@ -124,7 +126,7 @@ function entityView(e: Entity): EntityView {
     ...(e.kind === 'unit' && e.unit.camp != null && { camp: e.unit.camp }),
     mode: e.kind === 'hero' ? e.motor.mode : null,
     seenBy: e.seenBy,
-    mapSeenBy: e.seenBy | (e.mapOnlySeenBy ?? 0),
+    mapSeenBy: (e.seenBy & ~(e.worldOnlySeenBy ?? 0)) | (e.mapOnlySeenBy ?? 0),
     ...(e.kind === 'unit' && { statuses: e.statuses.map(statusView) }),
     ...(e.kind === 'pickup' && { expiresAt: e.pickup.expiresAt }),
     ...(e.kind === 'projectile' && { projectile: { ...e.projectile } }),

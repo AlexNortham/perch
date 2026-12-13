@@ -91,6 +91,9 @@ import { getMaterialLibrary } from './materials';
 import { createModelKit } from './models';
 import { gradeOutput } from './grade';
 import { RideOverlay } from './ride';
+import { createUpdraftOwners } from './updraft-owners';
+import type { UpdraftOwners } from './updraft-owners';
+import { HealthBars } from './bars';
 import { identityResolution, rimStrength } from './identity';
 import { portraits, registerPortraitSource, uiPortraits } from './portraits';
 import { placeholderPortraits, setPortraitProvider } from '../ui/portraits';
@@ -355,6 +358,8 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     : null;
 
   const devTeams = dev?.has('renderTeams') ?? false;
+  // Dev captures only (?renderReveal): draw every entity and its bar whatever the fog of war.
+  const devReveal = dev?.has('renderReveal') ?? false;
   const kit: ModelKit = createModelKit({}, { library: () => lib, sliced: true });
   const entities = createEntityLayer(scene, kit);
   registerPortraitSource({ gl: () => gl, kit });
@@ -367,6 +372,8 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
   let anchorModels: { model: Object3D; view: EntityView }[] = [];
 
   let blockout: Blockout | null = null;
+  /** The cables' ownership colours (D-SYS-018), rebuilt with the map. */
+  let owners: UpdraftOwners | null = null;
   // The environment layer (Environment Artist, environment/): the blockout draws the map without what it re-skins.
   let layer: Environment | null = null;
   let layerQuality = quality;
@@ -379,6 +386,10 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     const next = m.id === 'main' && dev?.has('renderFixture') ? FIXTURE_MAP : m;
     if (next === current) return;
     current = next;
+    if (owners) scene.remove(owners.root);
+    owners?.dispose();
+    owners = createUpdraftOwners(next);
+    scene.add(owners.root);
     const mine = ++dressed;
     /** Dresses the map with its environment; sliced, it yields between pieces and gives way to a newer map. */
     function* dress(env: Environment, sliced: boolean, ready?: Blockout): Generator<unknown, void, void> {
@@ -449,6 +460,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
   /** Draw calls and triangles of the last completed frame, all passes (the dev counters read this). */
   const lastFrame = { calls: 0, triangles: 0 };
   const ride = new RideOverlay();
+  const bars = new HealthBars();
 
   let shadowHalf = 0;
   const target = new Vector3();
@@ -549,7 +561,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       const pose = devPose ? { ...cameraPose, ...devPose } : cameraPose;
       gl.info.reset();
       host.beforeRender?.(frame);
-      const structures = entities.sync(devTeams ? withTeams(frame, pose) : frame, pose.position);
+      const structures = entities.sync(devTeams ? withTeams(frame, pose) : frame, pose.position, devReveal);
       poseAnchors(frame, !structures);
       if (off.includes('scenery')) {
         scene.background = null;
@@ -572,6 +584,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       camera.updateMatrixWorld();
       const seconds = frame.prev.seconds + (frame.curr.seconds - frame.prev.seconds) * frame.alpha;
       blockout?.update(camera, seconds);
+      owners?.update(frame);
       lib.tick(seconds);
       fitShadow(pose);
       // The first frame's models exist only now (entities.sync): link their programs before anything is drawn.
@@ -582,6 +595,7 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       if (held) return;
       if (composer) composer.render();
       else gl.render(scene, camera);
+      bars.render(gl, frame, camera, size.width, size.height, devReveal);
       ride.render(gl, frame, size.width, size.height);
       // The frame's own counts: one-off bakes between frames (portraits, the environment map) never count against it.
       lastFrame.calls = gl.info.render.calls;
@@ -622,8 +636,10 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
       registerPortraitSource(null);
       setPortraitProvider(placeholderPortraits);
       blockout?.dispose();
+      owners?.dispose();
       layer?.dispose();
       ride.dispose();
+      bars.dispose();
       composer?.dispose();
       env?.dispose();
       gl.dispose();

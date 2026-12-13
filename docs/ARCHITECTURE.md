@@ -150,7 +150,8 @@ every tick's hash must match (D-ARCH-021). The rules:
 ## 5. The sim/client boundary
 
 - The client imports from `src/sim` only: `createSim` and the roster helpers (src/sim/index.ts), contract types,
-  the pure helpers `core/aim.ts`, `core/math.ts`, `core/vision.ts`, `core/dmath.ts`, the hero registry (for body
+  the pure helpers `core/aim.ts`, `core/math.ts`, `core/vision.ts`, `core/dmath.ts`, `core/updrafts.ts` (cable arcs and
+  stretches, with `UPDRAFT_CLAIM` from `data/world.ts`, D-SYS-018), the hero registry (for body
   plans and names), `world/map` (`loadMap`: collision, anchors and, from Stage 4, `MapData.dressing` for the
   environment art, D-ARCH-028) and, from Stage 4, `data/builds.ts` (recommended builds
   for the shop, INTERFACES §14.1). Never `sim.ctx`, never a system module.
@@ -271,7 +272,7 @@ Per D-EP-006 and D-EP-010:
 - **Effect vocabulary gaps.** If a kit can't be expressed, use a `hook` effect first and file an interface request
   for a new kind; never implement another owner's effect kind locally.
 - **Vision cost.** The §11.1 rule needs line-of-sight raycasts; sim/world should test only hero-to-hero pairs within
-  40 m and stagger checks across ticks if needed (`seenBy` may lag by a few ticks, never more than 0.25 s).
+  150 m (D-ARCH-040) and stagger checks across ticks if needed (`seenBy` may lag by a few ticks, never more than 0.25 s).
 
 ## 12. Stage 3 match and presentation ownership
 

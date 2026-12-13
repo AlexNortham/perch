@@ -74,8 +74,8 @@ export const RIG = {
   sprintSpeed: 8.5,
   idleBob: 0.008,
   idleRate: 2.2,
-  runLean: 0.1,
-  sprintLean: 0.22,
+  runLean: 0.22,
+  sprintLean: 0.36,
   slidePitch: 1.25,
   slideDrop: 0.3,
   dashPitch: 0.95,
@@ -88,8 +88,10 @@ export const RIG = {
   castPulse: 0.05,
   stunRate: 9,
   stunSwing: 0.5,
-  flinchTime: 0.18,
-  flinchPitch: -0.3,
+  flinchTime: 0.26,
+  flinchPitch: -0.42,
+  /** A hit also snaps the head back (rad). */
+  flinchHead: -0.4,
   deathTime: 0.35,
   deathRoll: 1.5,
   headLook: 0.6,
@@ -129,12 +131,12 @@ export const HOLD = {
   poleMain: { x: -0.25, y: -1, z: -0.45 },
   poleSupport: { x: 0.6, y: -1, z: 0.6 },
   /** Shot: the gun kicks back along the barrel (m) and the muzzle climbs; the chest gives a little. */
-  recoilKick: 0.04,
+  recoilKick: 0.065,
   /** The kick peaks this long after each shot (s) and settles over at most `kickSettle` s. */
   kickRise: 0.03,
   kickSettle: 0.18,
-  recoilClimb: 0.12,
-  recoilChest: -0.03,
+  recoilClimb: 0.2,
+  recoilChest: -0.06,
   /**
    * Reload: the gun comes forward off the flank, rolls out, dips and turns in while the fore-end racks (rad/s).
    * Pulls (reload, parry) are shares of the body radius sideways and forward, of the height upward.
@@ -273,6 +275,10 @@ export const FLEDGLING = {
   deadSink: 0.1,
   phasePerId: 1.7,
   moveSpeed: 0.5,
+  /** Riding out on an Updraft (D-SYS-018): no waddle, a slow pendulum swing under the strap and a forward tilt. */
+  rideSwing: 0.12,
+  rideSwingRate: 2.4,
+  rideTilt: 0.15,
   body: 0xf2d98a,
   bill: 0xe8872a,
   foot: 0xd9722a,
@@ -313,7 +319,17 @@ export const STRUCTURE = {
   crackTime: 0.6,
   crackGrow: 0.3,
   domeCapacity: 96,
-  phase2Scale: 1.05,
+  phase2Scale: 1.1,
+  /**
+   * Phase two's arena light (gap-audit-3 gap 15): a pool on the dais top and a column of light around the statue in the
+   * flock's glow colour (unlit, additive: the scene has no point lights), easing in through the transition.
+   */
+  arenaPool: 0.55,
+  arenaColumn: 0.4,
+  arenaColumnRadius: 4.6,
+  arenaColumnHeight: 22,
+  arenaStreaks: 9,
+  arenaEase: 1.5,
   shakeAmp: 0.18,
   shakeRate: 55,
   stompRate: 3.2,

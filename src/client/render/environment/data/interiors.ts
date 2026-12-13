@@ -7,7 +7,7 @@
  */
 import { Vector3 } from 'three';
 import type { BoxVolume, Room, Vec3 } from '../../../../sim/core/contracts';
-import { SHADE } from '../constants';
+import { CAMP_CLEAR, SHADE } from '../constants';
 import type { Band } from '../constants';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
@@ -80,7 +80,9 @@ export function dressInteriors(w: World): void {
       }
     }
   }
-  for (const a of [...map.nests, ...map.thickets, ...(map.interactables ?? [])]) blockers.push({ x: a.pos.x, z: a.pos.z, r: 1.8, y0: a.pos.y - 0.5, y1: a.pos.y + 2.5 });
+  for (const a of [...map.nests, ...(map.interactables ?? [])]) blockers.push({ x: a.pos.x, z: a.pos.z, r: 1.8, y0: a.pos.y - 0.5, y1: a.pos.y + 2.5 });
+  // An indoor camp's yard is clear to the ceiling: no furniture, lantern or slung nest over its creatures.
+  for (const t of map.thickets) blockers.push({ x: t.pos.x, z: t.pos.z, r: CAMP_CLEAR.yard, y0: t.pos.y - 0.5, y1: t.pos.y + CAMP_CLEAR.height });
   for (const p of map.dressing?.props ?? []) blockers.push({ x: p.pos.x, z: p.pos.z, r: Math.hypot(p.size.x, p.size.z) / 2 + 0.4, y0: p.pos.y - 0.2, y1: p.pos.y + p.size.y });
   const solids = map.prims.filter((q) => q.solid);
 

@@ -350,8 +350,8 @@ describe('gun hits: beak shots and falloff (GDD §5.4, §5.5)', () => {
     const { start, end } = gun(probe.sb, probe.shooter);
     const cases = [
       { d: start * 0.5, frac: 1, tol: 1e-6 },
-      // Mid-range the exact hit point moves the distance by up to ~1 m.
-      { d: (start + end) / 2, frac: (1 + FALLOFF_FLOOR) / 2, tol: (1 - FALLOFF_FLOOR) / (end - start) },
+      // Mid-range the exact hit point and the muzzle (0.5 m ahead of the bird, D-ARCH-039) move the distance by up to ~1.5 m.
+      { d: (start + end) / 2, frac: (1 + FALLOFF_FLOOR) / 2, tol: (1.5 * (1 - FALLOFF_FLOOR)) / (end - start) },
       { d: end + 5, frac: FALLOFF_FLOOR, tol: 1e-6 },
     ];
     for (const c of cases) {

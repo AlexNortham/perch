@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createSim } from '../../sim/index';
 import { IDLE_COMMAND, ViewFlag, Button } from '../../sim/core/contracts';
 import { projectPoint } from './targeting';
-import { TICK_SECONDS } from '../../sim/data/core';
+import { TICK_RATE, TICK_SECONDS } from '../../sim/data/core';
+import { EGG, FEEDERS, ROC, RUNES, THICKET_FAMILIES } from '../../sim/data/world';
 import type { SimView } from '../../sim/core/contracts';
 import { createFixedStep, interpolate, MAX_STEPS_PER_FRAME } from './loop';
 import { matchConfig, parseScene, sceneConfig } from './router';
@@ -51,15 +52,39 @@ describe('scene router', () => {
     expect(at('match').roster.length).toBe(12);
     // The replay is the Play match with the siege-proof Owl, whatever `hero` says, on foot (D-ARCH-035).
     const play = matchConfig({ hero: 'owl', team: 'dawn', difficulty: 'normal', seed: 3 });
-    expect(at('replay')).toEqual({ ...play, options: { ...play.options, laneStart: false, prematchS: 0 } });
+    expect(at('replay')).toEqual({ ...play, options: { ...play.options, laneStart: false, prematchS: 0, neutrals: false } });
   });
 
-  it('starts the structure match from Play (on the zipline) and from ?scene=lane (on foot)', () => {
-    const practice = { map: 'main', roster: [{ team: 'dawn', hero: 'kiwi', controller: 'human' }], options: { structures: true, waves: true, neutrals: false } };
-    expect(sceneConfig(parseScene('?scene=lane&hero=kiwi&seed=3'))).toEqual({ seed: 3, ...practice, options: { ...practice.options, laneStart: false, prematchS: 0 } });
+  it('starts the structure match from Play (on the zipline, every objective) and from ?scene=lane (on foot)', () => {
+    const practice = { map: 'main', roster: [{ team: 'dawn', hero: 'kiwi', controller: 'human' }], options: { structures: true, waves: true, neutrals: true } };
+    expect(sceneConfig(parseScene('?scene=lane&hero=kiwi&seed=3'))).toEqual({ seed: 3, ...practice,
+      options: { ...practice.options, laneStart: false, prematchS: 0, neutrals: false } });
     expect(matchConfig({ hero: 'kiwi', team: 'dawn', difficulty: 'normal', seed: 3 })).toEqual({ seed: 3, ...practice });
     expect(matchConfig({ hero: 'kiwi', team: 'dawn', difficulty: 'normal', seed: 3, bots: 11 }).roster.length).toBe(12);
     expect(matchConfig({ hero: 'kiwi', team: 'dawn', difficulty: 'normal', seed: 3, bots: 11 }).options?.structures).toBe(true);
+  });
+});
+
+describe('Play has every neutral objective (hotfix: Play ran with neutrals off)', () => {
+  it('Thicket camps, runes, Feeders, the Egg and the Roc appear at their first times, pre-match included', { timeout: 180_000 }, async () => {
+    const sim = await createSim(matchConfig({ hero: 'kiwi', team: 'dawn', difficulty: 'normal', seed: 3 }));
+    expect(sim.tick, 'Play opens in the pre-match').toBeLessThan(0);
+    const stepTo = (s: number): void => {
+      while (sim.tick < s * TICK_RATE) sim.step();
+    };
+    const creatures = (types: readonly string[]) => sim.ctx.store.list('unit').filter((u) => u.team === 'neutral' && types.includes(u.unit.type));
+    const pickups = (type: string) => sim.ctx.store.list('pickup').filter((p) => p.pickup.type === type);
+    const families = Object.values(THICKET_FAMILIES);
+    for (const at of [...new Set([...families.map((f) => f.firstS), RUNES.firstS, FEEDERS.firstS, EGG.firstS, ROC.wakeS])].sort((a, b) => a - b)) {
+      stepTo(at + 1);
+      for (const f of families.filter((x) => x.firstS <= at)) {
+        expect(creatures(f.units.map((u) => u.type)).length, `${f.units[0]!.type} camps at ${at + 1} s`).toBeGreaterThan(0);
+      }
+      if (at >= RUNES.firstS) expect(pickups('rune').length, `runes at ${at + 1} s`).toBeGreaterThan(0);
+      if (at >= EGG.firstS) expect(pickups('egg').length + (sim.ctx.objectives.egg ? 1 : 0), `the Egg at ${at + 1} s`).toBeGreaterThan(0);
+      if (at >= ROC.wakeS) expect(creatures(['roc']), 'the Roc at 20:01').toHaveLength(1);
+    }
+    expect(sim.ctx.store.list('structure').filter((s) => s.structure.type === 'nest').length, 'Nests and Feeders').toBeGreaterThan(0);
   });
 });
 

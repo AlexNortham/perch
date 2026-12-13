@@ -65,11 +65,12 @@ Every system factory receives one `SimContext`:
 | `effects` | `handle(kind, owner, handler)`, `apply`, `applyAll`, `magnitude` | core (router); owners implement kinds |
 | `physics` | `raycast`, `shapeCast`, `overlap`, `moveCharacter`, `groundHeight` | sim/physics |
 | `teams` | `TeamState` per flock: `flexSlots` (economy), `emberUntil` (world) | fields' writers |
-| `objectives` | `ObjectiveState` timers: next wave, Egg, runes, Roc | sim/world |
+| `objectives` | `ObjectiveState` timers: next wave, Egg, runes, Roc; `updrafts`, each cable's stretch owners (D-SYS-018) | sim/world |
 
 **Shared visibility service** (GDD §11.1, §5.9): `EntityBase.seenBy`, written by **sim/world** every tick in the world
-phase from the vision rule (allied hero line of sight within 40 m, allied fledgling within 20 m, allied structure
-within 30 m, or revealed) and the reveal, invisibility and true-sight statuses. Everyone reads it through
+phase from the vision rule (allied hero line of sight within 150 m, allied fledgling within 20 m, allied structure
+within 30 m, or revealed; structures always) and the reveal, invisibility and true-sight statuses. A hero's sight
+beyond 65 m is world-only (`worldOnlySeenBy`, D-ARCH-040): not on the minimap. Everyone reads it through
 `canSee(team, entity)`: bots (sim/ai), fledgling and structure targeting (sim/world), the minimap and outlines (ui,
 render). Entities spawn visible to both flocks until world computes them.
 
@@ -100,7 +101,7 @@ One writer per component; anyone may read. "core" means createSim or the store.
 | `pickup` | pickups | economy (pods); world (runes, Egg, Ember) | combat (pods are hittable), ai, render |
 | `area` | areas | abilities | render |
 | `TeamState.flexSlots` / `.emberUntil` | ctx.teams | economy / world | items, combat (respawn), ui |
-| `ObjectiveState` | ctx.objectives | world | ui, ai |
+| `ObjectiveState` | ctx.objectives | world | ui, ai; physics reads `updrafts` (who may ride where, D-SYS-018) |
 
 Stat source keys in use: `'economy:molts'` (economy), `'items:<item>'` (items), `'status:<n>'` (combat),
 `'world:<rule>'` such as Brood Ward and gates (world), `'physics:displaced'` (physics: `rooted` on a unit while it
@@ -402,7 +403,7 @@ The W3 integration log establishes what shipped. Each numbered row records a W3 
 | 20 | Settings/Input → UI | S. d522c02 applied all saved controls and swapped conflicts. New shared binding route and safe default migration below. |
 | 21 | UI → settings | A. UI can expose aim sensitivity, invert Y and crouch toggle through existing Settings. |
 | 22 | Combat/kit → World | A. trueSightRadius stat in metres; set strongest radius with op max alongside the condition. |
-| 23 | World → UI/AI/Render | A. World writes extra mapOnlySeenBy bits. Core projects mapSeenBy as the union. Use canSeeOnMap for map, canSee for world. |
+| 23 | World → UI/AI/Render | A. World writes extra mapOnlySeenBy bits and world-only worldOnlySeenBy bits (D-ARCH-040). Core projects mapSeenBy = (seenBy minus world-only) ∪ map-only. Use canSeeOnMap for map, canSee for world. |
 | 24 | Physics → World | M. Optional caller-owned out argument to existing moveCharacter. Return the same result/position when supplied. |
 | 25 | Rendering/VFX → each other | A. Public app/palette, app/render-host, app/drawn. Both ends migrate together; no render ↔ vfx imports. |
 | 26 | Input/UI → settings | A. Public app/bindings owns default codes and conflict swap; options and input share it. |
@@ -496,6 +497,7 @@ truth; this section says who does what. Reconciled with the Director's W4.5 GDD 
 
 | Piece | Components | Events | View |
 |---|---|---|---|
+| Updraft ownership (D-SYS-018) | `ObjectiveState.updrafts`: per cable, the owner of each `UPDRAFT_CLAIM.segmentM` stretch; `UnitInfo.updraft` on a fledgling riding out; pure helpers in `core/updrafts.ts` | none | `SimView.objectives.updrafts` (a copy), `ViewFlag.OnUpdraft` on riding units |
 | Thickets | Units of type beetle, weasel, rat, toad, badger, cub; `UnitInfo.camp`, `asleep` (dormant); `ObjectiveState.campAt` | `objective` campSpawned / campCleared (`camp`); `unit.attack` telegraphs; `unit.state` awake / asleep | `EntityView.camp`, `ViewFlag.Asleep` |
 | Nests | Structure `'nest'`, `variant` twig / woven / keepsake, `anchor`, `breakable.by` (woven: heavyMelee), `solid: false` for twig and keepsake; `ObjectiveState.nestAt` | `entity.died` (victimType 'nest'); drops are pickups | `EntityView.variant` |
 | Drops | Pickups `sprig` (value), `crumb` (variant), `keepsake`; collected by walking within 1.5 m | crumbs are statuses | type, variant |
@@ -633,3 +635,37 @@ For WP-D (the countdown) and Bot AI. D-ARCH-036. All additive.
 | `Clock.tick`, `Clock.seconds`, `SimView.tick`, `SimView.seconds` | Negative during the pre-match; 0:00 is tick 0; the countdown is −seconds | core / everyone |
 | `SimView.phase: MatchPhase` | `'prematch'` below 0:00, then `'match'` | core / ui |
 | Behaviour | Before 0:00 only ai, the latch and the items shop run; heroes stand at their Roost spawn; at 0:00 lane riders launch and the start ride stops by their own Hawk; a dead hero trades as at its Roost | core, physics, items |
+
+## 19. Movement technique events (W11, 13/12/2026)
+
+For the VFX and Audio engineers (the user: every movement technique gets its own effect and sound). Physics acted for
+the Architect at the EP's request (D-EP-018); D-PHYS-003. All additive: new `MovementAction` members and optional
+`MovementEvent` fields. Emitter: sim/physics (`controller.ts`); every hero action below carries `dir`, `speed` and `vy`.
+
+| Contract | What | Writer / reader |
+|---|---|---|
+| `MovementEvent.dir?: Vec3` | Horizontal unit direction of the move (velocity after it; the facing when standing still). Absent on `displaced` and `teleport` | physics / vfx, audio |
+| `MovementEvent.speed?: number` | Horizontal speed (m/s) just after the action | physics / vfx, audio |
+| `MovementEvent.vy?: number` | Vertical speed (m/s, up positive) just after the action: the launch speed for jumps | physics / vfx, audio |
+| `MovementEvent.fallSpeed?: number` | `land` and `hardLand`: downward speed (m/s) at touchdown | physics / vfx, audio |
+| `'airDash'` | An airborne dash started (was `'dash'`) | physics / vfx, audio |
+| `'dashEnd'` | A dash ran its full length; `speed` is what it carries out (D-PHYS-002) | physics / vfx, audio |
+| `'hardLand'` | Touchdown at `AIR.hardLandSpeed` (12 m/s) or more, instead of `'land'` | physics / vfx, audio |
+| `'slideEnd'` | A slide ended (crouch let go, too slow, a jump, a dash, a mantle); `speed` at the end | physics / vfx, audio |
+| `'slideHop'` | A jump out of a slide, keeping its speed (was `'jump'`) | physics / vfx, audio |
+| `'bunnyHop'` | A ground jump within `AIR.hopWindowS` (0.1 s) of landing, faster than run speed (was `'jump'`) | physics / vfx, audio |
+| `'instantAirDash'` | Dash and Jump in one tick on the ground: an air dash at ground height adding 14.7 m/s, no air drag (D-PHYS-004) | physics / vfx, audio |
+| `'dashCancel'` | A Crouch press cut a dash short, keeping its velocity | physics / vfx, audio |
+| `'shortHop'` | A ground jump within `DASH.shortHopWindowS` (0.1 s) of a `dashCancel`: keeps the dash speed, one pip in all | physics / vfx, audio |
+| `'edgeBoost'` | A wall jump off a wall whose top is 0.9–2.4 m above the feet: 16 m/s forward, 12.5 m/s up (D-PHYS-005) | physics / vfx, audio |
+| `'cornerBoost'` | A wall jump with the wall's top within 0.9 m of the feet: the wall push plus 12.7 m/s up | physics / vfx, audio |
+| `'mantleBoost'` | Jump pressed again with Crouch held during a mantle: launched off the ledge at 16 / 12.5 m/s | physics / vfx, audio |
+| `'carryStart'`, `'carryEnd'` | Speed lines on above `MOVE_FX.carryStartFactor` (1.25) × run speed, off below `carryEndFactor` (1.1) × run speed, or on a ride, climb, mantle, displacement, death or reseat | physics / vfx, audio |
+| Unchanged, now with `dir`/`speed`/`vy` | `jump`, `airJump`, `wallJump`, `downDash`, `dash`, `dashJump`, `land`, `slide`, `mantle`, `mantleGlide`, `updraftOn`, `updraftOff`, `updraftBoost`, `climbOn`, `climbOff`, `wallSlam` | physics / vfx, audio |
+
+The dash-jump window (the reference's cyan stamina arc) needs no new field: `HeroView.dashJumpReady` is true on exactly
+the ticks it is open and payable. `Motor.modeAllowsGun` is now also false during a ground dash (D-PHYS-004).
+
+Order within a tick: `slideEnd` comes before the jump or dash that ended the slide; `dash`/`airDash` before
+`carryStart`. Consumers that mapped `'dash'`, `'jump'` or `'land'` should add `'airDash'`, `'slideHop'`, `'bunnyHop'`
+and `'hardLand'` (the client's audio and VFX tables do not yet).

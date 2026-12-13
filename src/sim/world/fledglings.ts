@@ -6,7 +6,8 @@
  * on the way, so a wave advances at exactly the march speed along the lane however it sidesteps. Off the lane (after
  * a chase) it heads back for a point a little ahead on the path. Units ignore walls (D-CTRL-002); moves go through
  * `ctx.physics.moveCharacter` for ground height. At enemy gates a siege wave pursues vulnerable base objectives.
- * Waves-only fixtures hold there, queued behind earlier arrivals in the same file.
+ * Waves-only fixtures hold there, queued behind earlier arrivals in the same file. With Updraft ownership a new
+ * fledgling first rides its lane's cable out to just short of its flock's front (updrafts.ts, D-SYS-018).
  *
  * Fighting: every 0.5 s (staggered by id) a fledgling picks a target by the §7.1 rules, keeping its current one unless
  * a higher-priority one appears; a target that dies, goes out of sight or leaves 18 m is dropped at once. In reach it
@@ -32,11 +33,12 @@ import type {
 import { distSq, ticks } from '../core/math';
 import { canSee } from '../core/vision';
 import { TICK_RATE, TICK_SECONDS } from '../data/core';
-import { AIR, GROUND } from '../data/movement';
+import { DISPLACE, GROUND } from '../data/movement';
 import type { HeroThreat } from './structures';
 import { DEFENCE, EMBERS, FLEDGLING_AI as AI, FLEDGLINGS, STRUCTURE_RADIUS, WAVES } from '../data/world';
 import type { FledglingDef, FledglingType } from '../data/world';
 import { aimHeight } from './vision';
+import type { UnitRide, UpdraftClaims } from './updrafts';
 import * as dmath from '../core/dmath';
 
 const SECONDS_PER_MINUTE = 60;
@@ -199,6 +201,8 @@ interface Fledgling {
   readonly at: Projection;
   projectedX: number;
   projectedZ: number;
+  /** Riding out on the lane's Updraft (D-SYS-018), or null on foot. */
+  ride: UnitRide | null;
 }
 
 export interface Fledglings {
@@ -210,7 +214,7 @@ export interface Fledglings {
   hash(h: Hasher): void;
 }
 
-export function createFledglings(ctx: SimContext): Fledglings {
+export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledglings {
   const tracks = ctx.map.lanes.flatMap((l) => [buildTrack(ctx, l, 'dawn'), buildTrack(ctx, l, 'dusk')]);
   const live: Fledgling[] = [];
   /** Hero aggression for fledgling rule 2 and the tower interrupt. */
@@ -330,6 +334,7 @@ export function createFledglings(ctx: SimContext): Fledglings {
       at: { s, lat: file, off: Math.abs(file) },
       projectedX: pos.x,
       projectedZ: pos.z,
+      ride: claims.board(e, file),
     });
   };
 
@@ -435,7 +440,7 @@ export function createFledglings(ctx: SimContext): Fledglings {
       mx *= max / l;
       mz *= max / l;
     }
-    e.vel.y = e.vel.y - AIR.gravity * TICK_SECONDS;
+    e.vel.y = e.vel.y - DISPLACE.gravity * TICK_SECONDS;
     delta.x = mx;
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;
@@ -516,6 +521,8 @@ export function createFledglings(ctx: SimContext): Fledglings {
           f.projectedX = e.pos.x;
           f.projectedZ = e.pos.z;
         }
+        if (f.ride && claims.ride(e, f.ride)) continue;
+        f.ride = null;
         const cond = e.stats.conditions;
         if (cond.has('stunned') || cond.has('rooted')) continue;
         const st = e.stats.final;
@@ -553,6 +560,10 @@ export function createFledglings(ctx: SimContext): Fledglings {
       for (const f of live) {
         const e = f.e;
         if (e.removed) continue;
+        if (f.ride) {
+          e.unit.attacking = false;
+          continue;
+        }
         // At the hold line or queued at a hold slot behind it: the siege wave pursues open base objectives (§7.1, §7.6).
         if (ctx.config.options.structures && (f.hold >= 0 || f.at.s >= f.track.holdS - AI.avoidLead)) f.assault = true;
         if (!f.assault && f.at.off > AI.pathLeash) {
@@ -594,6 +605,7 @@ export function createFledglings(ctx: SimContext): Fledglings {
         h.num(f.returning ? 1 : 0);
         h.num(f.hold);
         h.num(f.assault ? 1 : 0);
+        h.num(f.ride ? f.ride.s : -1);
       }
       for (const t of tracks) h.value(t.holding);
       h.value(hurtAt);

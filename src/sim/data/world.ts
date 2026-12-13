@@ -3,7 +3,7 @@
  * neutral objectives (GDD §§7.8–7.15). Owner: Objectives (Balance & Data from W7). Units: metres, seconds; fractions
  * where 0.015 means 1.5%.
  */
-import type { StatId, StatOp, StatusDef, StructureType, ThicketFamily } from '../core/contracts';
+import type { LaneId, StatId, StatOp, StatusDef, StructureType, ThicketFamily } from '../core/contracts';
 import { HEAL_REDUCTION } from './combat';
 
 const DEG = Math.PI / 180;
@@ -104,9 +104,15 @@ export const STRUCTURE_RADIUS: Readonly<Record<Exclude<StructureType, 'nest'>, n
   patron: 8,
 };
 
-/** GDD §11.1 vision rule and the §5.9 visibility statuses. */
+/**
+ * GDD §11.1 vision rule and the §5.9 visibility statuses (D-ARCH-040, matched to the reference): a hero sees enemies
+ * in its line of sight out to `hero` metres, which is what the world draws and bots perceive; the minimap shows only
+ * those within `heroMap` (the reference reveals on the minimap within 65 m of a hero's line of sight). Fledglings and
+ * structures keep short proximity sight, which their own targeting needs.
+ */
 export const VISION = {
-  hero: 40,
+  hero: 150,
+  heroMap: 65,
   fledgling: 20,
   structure: 30,
   /** Invisible enemies are seen within this of an eye. */
@@ -428,6 +434,32 @@ export const INTERACTABLES = {
   berry: { firstS: 150, respawnS: 3 * MINUTE, healFraction: 0.15, healS: 4 },
   /** Hides: regen per second (flat + fraction of max HP), staminaRecharge × 0.5 (100% faster), shown 2 s after hostility. */
   hide: { regen: 3, regenMaxHp: 0.0025, staminaRecharge: 0.5, showS: 2, tickS: 0.5, insetM: 0.3 },
-  lookout: { radiusM: 3, sight: 60 },
+  // sight: a hero at a Lookout sees enemies on the minimap to this (the usual VISION.heroMap is 65 m; D-ARCH-040).
+  lookout: { radiusM: 3, sight: 100 },
   ivy: { ignoreWithinM: 3 },
+} as const;
+
+/**
+ * Updraft ownership (D-SYS-018, docs/reference/zipline-reference.md): each lane's cable is owned in short stretches.
+ * Fledglings on foot under a stretch claim it for their flock; heroes ride, and fledglings ride out from the gate, only
+ * over their own flock's stretches. On with waves and structures.
+ */
+export const UPDRAFT_CLAIM = {
+  /** Stretch length: the user asked for small stretches and lots of them, so the front moves in fine steps. */
+  segmentM: 4,
+  /** A fledgling on foot within this horizontal distance of the cable's line on the ground is under it. */
+  underM: 6,
+  /** Each flock always owns this much of the cable from its own end; the other flock can't claim it (the reference's uncapturable nodes by each base). */
+  baseHoldM: 12,
+  /**
+   * Fledglings ride their lane's cable this fast (m/s): the reference's lane zipline speeds, 18 on the middle lane and 21
+   * on the outer ones, the same for troopers as for heroes (docs/reference/zipline-reference.md).
+   */
+  rideSpeed: { riverbank: 18, hedgerow: 21, pinewood: 21 } as Readonly<Record<LaneId, number>>,
+  /** Fledglings ride from the gate to this far short of their flock's front, landing behind the fledglings holding it … */
+  dropShortM: 6,
+  /** … and walk instead when that leaves a ride shorter than this. */
+  minRideM: 12,
+  /** A riding fledgling's feet hang this far over the ride line, a strap's length under the drawn cable (D-ART-015 draws it 2.3 m up). */
+  hangAboveM: 0.6,
 } as const;
