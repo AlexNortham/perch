@@ -36,6 +36,12 @@ export const MAP_STYLE = {
   patron: 7,
   structure: 4.5,
   structureRing: 0.85,
+  /** Tower icon radius (patron larger), flash length in ticks, fledgling pip radius and its rim. */
+  towerR: 6.5,
+  patronR: 10,
+  towerFlashTicks: 12,
+  minion: 3,
+  minionRim: 1.2,
   me: 4.5,
   hero: 3.5,
   unit: 1.6,

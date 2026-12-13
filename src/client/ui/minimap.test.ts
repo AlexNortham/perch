@@ -6,8 +6,8 @@ import { UPDRAFT_CLAIM } from '../../sim/data/world';
 import { makeLine } from '../../sim/core/updrafts';
 import type { PlayerTeam } from '../../sim/core/contracts';
 import { CAMP_TIER_STYLE, TEAM_CSS } from './constants';
-import { LEGEND, pickupGlyph, shopGlyph } from './mapglyphs';
-import { cableMarks, campUp, mapMarks, ownedFronts, ownedRuns, timerFraction } from './minimap';
+import { LEGEND, pickupGlyph, shopGlyph, structureKind } from './mapglyphs';
+import { cableMarks, campUp, mapMarks, ownedFronts, ownedRuns, ruinedAnchors, timerFraction, towerFlash } from './minimap';
 
 const structure = (id: number, type: string): EntityView => ({ id, kind: 'structure', type, structure: { type } }) as unknown as EntityView;
 
@@ -94,5 +94,34 @@ describe('map glyphs and legend', () => {
     const ids = LEGEND.map((l) => l.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const g of ['berry', 'rune', 'keepsake', 'roost', 'stall', 'den', 'station', 'camp1', 'camp2', 'camp3'] as const) expect(ids).toContain(g);
+  });
+});
+
+describe('tower and fledgling map marks', () => {
+  const anchors = [
+    { type: 'hawk', team: 'dawn', pos: { x: 10, y: 0, z: 20 }, lane: 'left' },
+    { type: 'heron', team: 'dusk', pos: { x: -5, y: 0, z: 40 }, lane: 'left' },
+  ] as unknown as Parameters<typeof ruinedAnchors>[0];
+  const live = (type: string, team: string, x: number, z: number, hp: number): EntityView =>
+    ({ id: 1, kind: 'structure', type, team, pos: { x, y: 0, z }, hp, maxHp: 100 }) as unknown as EntityView;
+
+  it('keeps a broken icon where a tower stood: no live structure at its anchor, or one at 0 hp', () => {
+    expect(ruinedAnchors(anchors, [live('hawk', 'dawn', 10, 20, 50), live('heron', 'dusk', -5, 40, 80)])).toEqual([]);
+    expect(ruinedAnchors(anchors, [live('heron', 'dusk', -5, 40, 80)]).map((a) => a.type)).toEqual(['hawk']);
+    expect(ruinedAnchors(anchors, [live('hawk', 'dawn', 10, 20, 0), live('heron', 'dusk', -5, 40, 80)]).map((a) => a.type)).toEqual(['hawk']);
+  });
+
+  it('flashes when health drops, then fades out', () => {
+    expect(towerFlash(100, 90, 0, 50, 12)).toEqual({ until: 62, alpha: 1 });
+    expect(towerFlash(90, 90, 62, 56, 12).alpha).toBeCloseTo(0.5);
+    expect(towerFlash(90, 90, 62, 70, 12).alpha).toBe(0);
+    expect(towerFlash(undefined, 90, 0, 50, 12).alpha).toBe(0);
+  });
+
+  it('names every tower tier, the ruin, the Ward and the fledgling in the key', () => {
+    const ids = LEGEND.map((l) => l.id);
+    for (const id of ['hawk', 'heron', 'warden', 'shrine', 'patron', 'ruin', 'ward', 'minion']) expect(ids).toContain(id);
+    expect(structureKind('hawk')).toBe('hawk');
+    expect(structureKind('nest')).toBeNull();
   });
 });
