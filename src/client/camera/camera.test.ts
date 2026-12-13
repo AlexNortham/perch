@@ -174,7 +174,7 @@ describe('dash kick, death camera, presets', () => {
     }
   });
 
-  it('orbits and rises over the body when dead, then blends back to the player camera', async () => {
+  it('orbits and rises over the body when dead, then cuts straight back to the player camera', async () => {
     const { sb, frame } = await setup();
     const cam = createCamera(settings, () => fixture([]));
     const look = { yaw: 0, pitch: 0 };
@@ -186,8 +186,10 @@ describe('dash kick, death camera, presets', () => {
     const body = sb.view.entities[0]?.pos ?? { x: 0, y: 0, z: 0 };
     expect(pose.position.y).toBeGreaterThan(alive.position.y + 2);
     expect(Math.hypot(pose.target.x - body.x, pose.target.z - body.z)).toBeLessThan(0.01);
-    for (let i = 0; i < 6; i++) pose = cam.update({ ...frame(), dt: 0.1 }, 'shrike', look, 'player');
+    // Respawn is a hard cut: the very first living frame already follows the look, no cross-fade.
+    pose = cam.update({ ...frame(), dt: 1 / 60 }, 'shrike', look, 'player');
     expect(pose.position.y).toBeCloseTo(alive.position.y, 6);
+    expect(pose.target.x - pose.position.x).toBeCloseTo(0, 9);
   });
 
   it('keeps overview and top working', async () => {

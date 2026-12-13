@@ -5,7 +5,7 @@
 //   npm run sim -- --seed 1 --matches 100 [--parallel 15] [--minutes 35] [--bots 12] [--out <summary.json>]
 //     Seeds seed … seed+matches−1, one child process per match, --parallel at a time (default: cores − 1).
 //     Per-match telemetry goes next to the summary (default out/telemetry/summary-<first>-<last>.json).
-//     Exits 1 if any match crashed.
+//     Exits 1 if any match crashed. Every match runs the stuck-unit watch (tools/stuck.ts); counts go in the results.
 // Wall-clock numbers are printed and kept in the summary, never in telemetry, so reruns diff clean.
 import { fork } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { allBotRoster, createSim } from '../src/sim';
 import { TICK_RATE } from '../src/sim/data/core';
+import { createStuckWatch, describe } from './stuck';
 
 interface MatchResult {
   seed: number;
@@ -24,6 +25,9 @@ interface MatchResult {
   wallSeconds: number;
   ticksPerSecond: number;
   telemetry: string;
+  /** Stuck fledglings and creatures (tools/stuck.ts): how many, and the first few, one line each. */
+  stuck: number;
+  stuckSample: string[];
 }
 interface Crash {
   seed: number;
@@ -54,14 +58,17 @@ const minutes = num('minutes');
 const bots = num('bots');
 const matches = num('matches');
 const parallel = num('parallel');
+const STUCK_SAMPLE = 5;
 
 async function runMatch(matchSeed: number, file: string): Promise<MatchResult> {
   const sim = await createSim({ seed: matchSeed, roster: allBotRoster(matchSeed, bots) });
+  const watch = createStuckWatch(sim);
   const limit = Math.round(minutes * 60 * TICK_RATE);
   const started = performance.now();
   let ticks = 0;
   while (!sim.isOver && ticks < limit) {
     sim.step();
+    watch.sample();
     ticks++;
   }
   const wallSeconds = (performance.now() - started) / 1000;
@@ -76,12 +83,14 @@ async function runMatch(matchSeed: number, file: string): Promise<MatchResult> {
     wallSeconds,
     ticksPerSecond: Math.round(ticks / wallSeconds),
     telemetry: file,
+    stuck: watch.reports.length,
+    stuckSample: watch.reports.slice(0, STUCK_SAMPLE).map(describe),
   };
 }
 
 const line = (r: MatchResult): string =>
   `seed ${r.seed}: ${r.minutes.toFixed(2)} min (${r.ticks} ticks) in ${r.wallSeconds.toFixed(1)}s, ` +
-  `${r.ticksPerSecond} ticks/s, winner ${r.winner ?? 'none'}, hash ${r.hash} → ${r.telemetry}`;
+  `${r.ticksPerSecond} ticks/s, winner ${r.winner ?? 'none'}, ${r.stuck} stuck, hash ${r.hash} → ${r.telemetry}`;
 
 // One child process per match: a crash or a leak stays in its own process.
 function runChild(s: number, file: string): Promise<MatchResult | Crash> {
@@ -133,6 +142,7 @@ if (matches === 1) {
     bots,
     completed: results.length,
     crashed: crashes.length,
+    stuck: results.reduce((n, r) => n + r.stuck, 0),
     wins,
     matchMinutes: {
       mean: lengths.reduce((a, b) => a + b, 0) / (lengths.length || 1),

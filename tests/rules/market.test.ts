@@ -25,7 +25,7 @@ function splitBounty(killerWorth: number, victimWorth: number): number {
   return Math.floor(((B.base + B.worthFraction * victimWorth) * (1 + Math.min(B.comebackCap, B.comebackRate * deficit))) / 2);
 }
 
-const LETHAL = 100_000;
+const LETHAL = 1_000_000;
 const NOW = 20 * TICK_RATE;
 const ITEM_COST = 800;
 const ITEMS = [

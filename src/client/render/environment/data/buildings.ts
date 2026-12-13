@@ -907,22 +907,24 @@ function mixTint(a: number, b: number): number {
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
 }
 
-/** A stack 0.8–1.2 m square with a cap stone, pots, soot on the top 0.5 m, a nest on 1 in 4 (§5.4). */
+/** A stack 0.8–1.2 m square with a cap stone, a sloped mortar crown, pots, soot on the top 0.5 m, a nest on 1 in 4 (§5.4). */
 function chimney(c: Ctx, frame: Matrix4, x: number, z: number, y0: number, y1: number, seed: number): void {
   const g = c.M(2, frame, 'cast');
   const brick = c.kit.wall.mat === 'brick' || c.kit.wall.mat === 'brickBurnt' ? c.kit.wall : { mat: 'brick' as const };
   g.paint(brick, seed).span(x - 0.48, x + 0.48, y0, y1 - 0.5, z - 0.48, z + 0.48, 0.03);
   g.paint(SOOT, seed).span(x - 0.48, x + 0.48, y1 - 0.5, y1, z - 0.48, z + 0.48, 0.03);
   g.paint(c.kit.trim, seed).span(x - 0.6, x + 0.6, y1, y1 + 0.14, z - 0.6, z + 0.6, 0.03);
+  // Flaunching: a mortar crown sloping up from the cap's edge to the pots, so the top never reads as a ledge to land on.
+  g.within(placed(x, y1 + 0.14, z, Math.PI / 4), () => g.lathe([[0.84, 0], [0.42, 0.15], [0.001, 0.15]], 4));
   const pots = 1 + Math.floor(hash2(seed, 1) * 3);
   g.paint(POT, seed);
   for (let k = 0; k < pots; k++) {
     const px = x + (k - (pots - 1) / 2) * 0.32;
-    g.within(placed(px, y1 + 0.14, z, 0), () => {
+    g.within(placed(px, y1 + 0.29, z, 0), () => {
       g.lathe([[0.13, 0], [0.11, 0.28], [0.14, 0.38], [0.1, 0.4]], 8);
     });
   }
-  if (hash2(seed, 2) < 0.25) nest(c.M(1, frame), x, y1 + 0.14, z, 0.55, 0.4, seed + 3, 1, 10);
+  if (hash2(seed, 2) < 0.25) nest(c.M(1, frame), x, y1 + 0.29, z, 0.55, 0.4, seed + 3, 1, 10);
 }
 
 /** Flat roofs: dressing kept to the parapet edge (§5.7), a chimney stack, a nest crown in a corner. */

@@ -34,7 +34,16 @@ const ALL_LAYERS = 0xffff;
 /** Rapier interaction groups: memberships in the high 16 bits, filter in the low 16. */
 const groups = (memberships: number, filter: number): number => ((memberships << BITS) | filter) >>> 0;
 /** A query hits colliders whose layer is in `mask`. */
-const queryGroups = (mask: number): number => groups(ALL_LAYERS, mask);
+/**
+ * Ray queries carry only this membership bit; other queries carry every bit but it (D-PHYS-008). Rapier 0.21's ray
+ * cast against a convex hull can panic ("unreachable") on a grazing ray: seed 11's vision ray over a ramp in the Roc
+ * hollow did, at 18.5 min. So a ramp answers rays through a triangle-mesh twin: the hull's filter leaves this bit out,
+ * and the twin's filter is only this bit, so moves and shape casts still meet the hull and rays meet only the twin.
+ */
+const RAY_QUERY = 0x8000;
+const NON_RAY = ALL_LAYERS & ~RAY_QUERY;
+const queryGroups = (mask: number): number => groups(NON_RAY, mask);
+const rayGroups = (mask: number): number => groups(RAY_QUERY, mask);
 /** Layers held by the statics world: the contract's World and Structure, and physics' own (D-SYS-010). */
 const STATIC_LAYERS = LAYERS_SOLID | PHYSICS_LAYERS.sight | PHYSICS_LAYERS.movement | PHYSICS_LAYERS.eggCarrier;
 /** What heroes and units collide with: everything solid but sight-only prims and the Egg-carrier blockers. */
@@ -42,6 +51,10 @@ export const MOVE_MASK = LAYERS_SOLID | PHYSICS_LAYERS.movement;
 const MOVE_GROUPS = queryGroups(MOVE_MASK);
 /** An Egg carrier also collides with Opening.blocksEggCarrier gaps. */
 const EGG_GROUPS = queryGroups(MOVE_MASK | PHYSICS_LAYERS.eggCarrier);
+const MOVE_RAY_GROUPS = rayGroups(MOVE_MASK);
+/** The wedge's faces over rampVertices, wound outward: bottom, slope, back, the −x and +x ends. */
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- vertex indices of the wedge's faces
+const RAMP_FACES = new Uint32Array([0, 1, 3, 0, 3, 2, 0, 4, 5, 0, 5, 1, 2, 3, 5, 2, 5, 4, 0, 2, 4, 1, 5, 3]);
 const IDENTITY = { x: 0, y: 0, z: 0, w: 1 };
 const HALF = 0.5;
 /** Tolerance on the walkable-normal test. */
@@ -104,20 +117,28 @@ function primDesc(p: BlockoutPrim): RAPIER.ColliderDesc | null {
     case 'box':
       desc = RAPIER.ColliderDesc.cuboid(p.size.x * HALF, p.size.y * HALF, p.size.z * HALF);
       break;
-    case 'ramp': {
-      // Wedge: floor = box bottom, slope from the bottom edge at local −z to the top edge at local +z.
-      const x = p.size.x * HALF;
-      const y = p.size.y * HALF;
-      const z = p.size.z * HALF;
-      desc = RAPIER.ColliderDesc.convexHull(
-        new Float32Array([-x, -y, -z, x, -y, -z, -x, -y, z, x, -y, z, -x, y, z, x, y, z]),
-      );
+    case 'ramp':
+      desc = RAPIER.ColliderDesc.convexHull(rampVertices(p));
       break;
-    }
     case 'cylinder':
       return RAPIER.ColliderDesc.cylinder(p.height * HALF, p.radius).setTranslation(p.centre.x, p.centre.y, p.centre.z);
   }
   return desc?.setTranslation(p.centre.x, p.centre.y, p.centre.z).setRotation(yawRot(p.yaw)) ?? null;
+}
+
+/** Wedge: floor = box bottom, slope from the bottom edge at local −z to the top edge at local +z. */
+function rampVertices(p: BlockoutPrim & { shape: 'ramp' }): Float32Array {
+  const x = p.size.x * HALF;
+  const y = p.size.y * HALF;
+  const z = p.size.z * HALF;
+  return new Float32Array([-x, -y, -z, x, -y, -z, -x, -y, z, x, -y, z, -x, y, z, x, y, z]);
+}
+
+/** A ramp's twin for ray queries (D-PHYS-008): the same wedge as a triangle mesh, whose ray cast is exact and safe. */
+function rampRayTwin(p: BlockoutPrim & { shape: 'ramp' }): RAPIER.ColliderDesc {
+  return RAPIER.ColliderDesc.trimesh(rampVertices(p), RAMP_FACES)
+    .setTranslation(p.centre.x, p.centre.y, p.centre.z)
+    .setRotation(yawRot(p.yaw));
 }
 
 function toRapierShape(s: Shape): RShape {
@@ -150,7 +171,8 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
     const desc = primDesc(p);
     if (!desc) throw new Error(`physics: prim ${JSON.stringify(p)} has no collider shape`);
     const layer = p.blocks === 'movement' ? PHYSICS_LAYERS.movement : p.blocks === 'sight' ? PHYSICS_LAYERS.sight : Layer.World;
-    statics.createCollider(desc.setCollisionGroups(groups(layer, ALL_LAYERS)));
+    statics.createCollider(desc.setCollisionGroups(groups(layer, p.shape === 'ramp' ? NON_RAY : ALL_LAYERS)));
+    if (p.shape === 'ramp') statics.createCollider(rampRayTwin(p).setCollisionGroups(groups(layer, RAY_QUERY)));
   }
   // The Cellar Run's stair heads (GDD §7.15): a slab across the gap that only an Egg carrier's moves collide with.
   for (const o of map.openings ?? []) {
@@ -225,7 +247,7 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
         return true;
       },
       undefined,
-      MOVE_GROUPS,
+      MOVE_RAY_GROUPS,
     );
     tops.sort((a, b) => b - a);
   };
@@ -270,7 +292,7 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
     if ((mask & STATIC_LAYERS) !== 0) {
       syncStatic();
       const hit = statics.castRayAndGetNormal(
-        ray, maxDistance, true, undefined, queryGroups(mask & STATIC_LAYERS), structureCollider(ignore),
+        ray, maxDistance, true, undefined, rayGroups(mask & STATIC_LAYERS), structureCollider(ignore),
       );
       if (hit) best = rayHit(origin, dir, hit.timeOfImpact, hit.normal, staticOwner.get(hit.collider.handle) ?? null);
     }
@@ -337,6 +359,21 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
     // Walkable surfaces are what heroes and units stand on: movement-only prims count, sight-only ones don't.
     const hit = raycast({ x, y: fromY, z }, { x: 0, y: -1, z: 0 }, Math.max(0, fromY - map.killY), MOVE_MASK);
     return hit ? fromY - hit.distance : null;
+  };
+
+  // ---- A Rapier panic fails loudly, once, with context (D-PHYS-008). ----
+  // A panic in Rapier's WebAssembly ("unreachable") leaves its memory unusable: every later call threw "memory access out
+  // of bounds", hiding the first. The first panic names the call, its arguments and the tick; later calls repeat it.
+  let panicked: string | null = null;
+  const guard = <A extends unknown[], R>(name: string, fn: (...args: A) => R) => (...args: A): R => {
+    if (panicked !== null) throw new Error(`physics: Rapier is unusable after its panic in ${panicked}`);
+    try {
+      return fn(...args);
+    } catch (e) {
+      if (!(e instanceof Error) || e.name !== 'RuntimeError' || panicked !== null) throw e;
+      panicked = `${name} at tick ${ctx.clock.tick} with ${JSON.stringify(args)}: ${e.message}`;
+      throw new Error(`physics: Rapier panicked in ${panicked}`, { cause: e });
+    }
   };
 
   // ---- Hero character move. ----
@@ -420,8 +457,14 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
   };
 
   return {
-    service: { raycast, shapeCast, overlap, moveCharacter, groundHeight },
-    addHero(id, radius, height) {
+    service: {
+      raycast: guard('raycast', raycast),
+      shapeCast: guard('shapeCast', shapeCast),
+      overlap: guard('overlap', overlap),
+      moveCharacter: guard('moveCharacter', moveCharacter),
+      groundHeight: guard('groundHeight', groundHeight),
+    },
+    addHero: guard('addHero', (id: EntityId, radius: number, height: number): void => {
       const stand = height;
       const crouch = height * CROUCH_SCALE;
       const proxy = statics.createCollider(
@@ -443,8 +486,8 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
         bodyHeight: stand,
       });
       heroesDirty = true;
-    },
-    addStructure(id, pos, radius, height) {
+    }),
+    addStructure: guard('addStructure', (id: EntityId, pos: Vec3, radius: number, height: number): void => {
       const c = statics.createCollider(
         RAPIER.ColliderDesc.cylinder(height * HALF, radius)
           .setTranslation(pos.x, pos.y + height * HALF, pos.z)
@@ -453,8 +496,8 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
       staticOwner.set(c.handle, id);
       structures.set(id, c);
       staticDirty = true;
-    },
-    remove(id) {
+    }),
+    remove: guard('remove', (id: EntityId): void => {
       const s = structures.get(id);
       if (s) {
         staticOwner.delete(s.handle);
@@ -469,17 +512,19 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
         bodies.removeCollider(h.body, false);
         heroes.delete(id);
         heroesDirty = true;
+        // The proxy left the statics world: step it before the next query, or a query can meet the freed collider.
+        staticDirty = true;
       }
-    },
-    moveHero,
-    fits(id, feet, crouching, egg = false) {
+    }),
+    moveHero: guard('moveHero', moveHero),
+    fits: guard('fits', (id: EntityId, feet: Vec3, crouching: boolean, egg = false): boolean => {
       syncStatic();
       const c = heroColliders(id);
       const height = crouching ? c.crouch : c.stand;
       const centre = { x: feet.x, y: feet.y + height * HALF + FIT_LIFT, z: feet.z };
       const shape = crouching ? c.crouchShape : c.standShape;
       return statics.intersectionWithShape(centre, IDENTITY, shape, undefined, egg ? EGG_GROUPS : MOVE_GROUPS, c.proxy) === null;
-    },
+    }),
     heroesMoved() {
       heroesDirty = true;
     },

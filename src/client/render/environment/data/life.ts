@@ -12,7 +12,12 @@ import { hash2 } from '../world';
 import type { World } from '../world';
 import { hangingFeeder, inPrim, inVolume } from './buildings';
 import { clump, distToPath } from './nature';
+import { awningBack } from './props';
 import { MOSS, ROPE, TWIG } from './styles';
+import { indexPrims, surfacesAt } from '../../../../sim/world/map/geometry';
+
+/** A lane-edge piece needs ground within this of y = 0 under it (m). */
+const GROUND_TOLERANCE = 0.1;
 
 const BIRD_TINTS = [[0x8a7560, 0xc8b8a0], [0x6f6a64, 0xb8b4ac], [0x9a8a70, 0xd8ccb4], [0x5a5048, 0xa89a88], [0x7a6a58, 0xe0d0b8]] as const;
 const MIN_SPACING = 3.5;
@@ -53,7 +58,7 @@ function addPropPerches(w: World): void {
         break;
       case 'seed-stall':
       case 'stall':
-        w.perch(f, 0, sy + 0.02, -Math.min(sx, sz) / 2, 0);
+        w.perch(f, 0, awningBack(sy, Math.min(sx, sz)) + 0.02, -Math.min(sx, sz) / 2, 0);
         break;
       default:
         break;
@@ -107,6 +112,9 @@ function freeSpot(w: World, x: number, z: number, r: number): boolean {
 
 /** Street life along both edges of every lane, every ~14 m, low and soft so it never reads as cover (§2.5). */
 function laneEdges(w: World): void {
+  // Each piece stands at y = 0: only where the ground there is at 0 (not over the Hollow, a cutting or a raised leg).
+  const index = indexPrims(w.map.prims);
+  const onGround = (x: number, z: number): boolean => surfacesAt(index, x, z).some((top) => Math.abs(top) <= GROUND_TOLERANCE);
   for (const lane of w.map.lanes) {
     let along = 0;
     for (let k = 0; k + 1 < lane.path.length; k++) {
@@ -120,7 +128,7 @@ function laneEdges(w: World): void {
         const off = lane.halfWidth * 0.92 + 0.6 + hash2(along + t, 1) * 1.2;
         const x = a.x + dir.x * t + side.x * s * off;
         const z = a.z + dir.z * t + side.z * s * off;
-        if (Math.abs(x) > 128 || Math.abs(z) > 140 || !freeSpot(w, x, z, 0.7)) continue;
+        if (Math.abs(x) > 128 || Math.abs(z) > 140 || !freeSpot(w, x, z, 0.7) || !onGround(x, z)) continue;
         const seed = Math.round(x * 17 + z * 29);
         const kind = hash2(seed, 2);
         const g = w.m('opaque', 1, x, z, 0);

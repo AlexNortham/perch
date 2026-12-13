@@ -20,17 +20,19 @@ import { LAYERS_SOLID } from '../core/contracts';
 import { ticks } from '../core/math';
 import { SLOW } from '../data/combat';
 import { TICK_SECONDS } from '../data/core';
-import { DISPLACE } from '../data/movement';
+import { DISPLACE, GROUND } from '../data/movement';
 import { CREATURE_SPECIALS as SPECIAL, CREATURES, RAT_BITE, THICKET_FAMILIES, THICKETS as T } from '../data/world';
 import type { CreatureDef, CreatureType } from '../data/world';
 import type { Granary } from './nests';
-import { clampToBox, flatDistSq, frameOf, minutes, targetOf, worldCause } from './neutral';
+import { clampToBox, flatDistSq, frameOf, holdAtLedge, minutes, targetOf, worldCause } from './neutral';
 import type { BoxFrame } from './neutral';
 import { aimHeight } from './vision';
 import * as dmath from '../core/dmath';
 
 /** Below this length a vector has no direction. */
 const EPS = 1e-6;
+/** The stat source physics roots a unit under while it moves it (physics/units.ts, D-ARCH-014). */
+const DISPLACED = 'physics:displaced';
 /** A chasing creature stops this fraction of its reach from its target. */
 const CLOSE_IN = 0.9;
 
@@ -302,10 +304,16 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     puddles.length = n;
   };
 
+  const goal = { x: 0, y: 0, z: 0 };
   const step = (k: Creature, c: Camp, tx: number, tz: number, speed: number): void => {
     const e = k.e;
-    let mx = tx - e.pos.x;
-    let mz = tz - e.pos.z;
+    // Indoors it heads for the nearest point of its room, so it stops at the wall instead of running on the spot
+    // against it (Hotfix 3.5).
+    goal.x = tx;
+    goal.z = tz;
+    if (c.room) clampToBox(c.room, goal, T.wallMarginM + k.def.radius);
+    let mx = goal.x - e.pos.x;
+    let mz = goal.z - e.pos.z;
     const l = dmath.hypot(mx, mz);
     const max = speed * TICK_SECONDS;
     if (l > max) {
@@ -317,6 +325,18 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;
     const r = ctx.physics.moveCharacter(e.id, delta, moved);
+    // Never off an edge into a drop below its camp's ground (the river gorge, Hotfix 3.5).
+    if (holdAtLedge(ctx, e, r, k.home.y - GROUND.stepUp)) {
+      mx = r.pos.x - e.pos.x;
+      mz = r.pos.z - e.pos.z;
+    }
+    // Knocked somewhere it can't walk out of, it would fall through the floor forever: below killY it goes home.
+    if (r.pos.y < ctx.map.killY) {
+      r.pos.x = k.home.x;
+      r.pos.y = k.home.y;
+      r.pos.z = k.home.z;
+      r.grounded = true;
+    }
     if (r.grounded) e.vel.y = 0;
     e.pos.x = r.pos.x;
     e.pos.y = r.pos.y;
@@ -324,13 +344,11 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     if (c.room) clampToBox(c.room, e.pos, T.wallMarginM + k.def.radius);
     e.vel.x = mx / TICK_SECONDS;
     e.vel.z = mz / TICK_SECONDS;
-    if (l > EPS) e.yaw = dmath.atan2(mx, mz);
+    if (Math.abs(mx) + Math.abs(mz) > EPS) e.yaw = dmath.atan2(mx, mz);
   };
 
-  const stand = (k: Creature): void => {
-    k.e.vel.x = 0;
-    k.e.vel.z = 0;
-  };
+  /** Stands where it is, but still falls (Hotfix 3.5). */
+  const stand = (k: Creature, c: Camp): void => step(k, c, k.e.pos.x, k.e.pos.z, 0);
 
   ctx.bus.on('damage.applied', (ev) => {
     if (ev.targetKind !== 'unit') return;
@@ -373,11 +391,16 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
         if (c.state !== 'fight' && c.state !== 'home') continue;
         for (const k of c.creatures) {
           const e = k.e;
-          if (e.removed || e.stats.conditions.has('stunned') || e.stats.conditions.has('rooted')) continue;
+          if (e.removed) continue;
+          // Stunned or rooted it still falls; a displaced one (physics roots it) is physics's to move (D-ARCH-014).
+          if (e.stats.conditions.has('stunned') || e.stats.conditions.has('rooted')) {
+            if (!e.stats.sources.has(DISPLACED)) stand(k, c);
+            continue;
+          }
           const speed = e.stats.final.moveSpeed * (1 - Math.min(1, e.stats.final.slow));
           if (c.state === 'home') {
             if (flatDistSq(e.pos, k.home) > T.homeM ** 2) step(k, c, k.home.x, k.home.z, speed);
-            else stand(k);
+            else stand(k, c);
             continue;
           }
           const w = k.windup;
@@ -385,10 +408,10 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
           if (w?.kind === 'dashBite') {
             const t = ctx.store.getKind(w.target, 'hero');
             if (t && !inReach(k, t, k.def.reach)) step(k, c, t.pos.x, t.pos.z, SPECIAL.dashBite.speed);
-            else stand(k);
+            else stand(k, c);
           } else if (!w && h && !h.health.dead && !(k.sees && inReach(k, h, k.def.reach * CLOSE_IN))) {
             step(k, c, h.pos.x, h.pos.z, speed);
-          } else stand(k);
+          } else stand(k, c);
         }
       }
     },
@@ -419,8 +442,15 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
           continue;
         }
         if (c.state === 'home') {
-          if (c.creatures.every((x) => flatDistSq(x.e.pos, x.home) <= T.homeM ** 2)) {
-            for (const x of c.creatures) ctx.effects.apply({ kind: 'heal', amount: x.e.stats.final.maxHealth }, targetOf(x.e), x.cause);
+          // Every creature home and on the ground: idle camps aren't stepped, so one still falling would hang in the air
+          // (D-ARCH-041, w5).
+          if (c.creatures.every((x) => flatDistSq(x.e.pos, x.home) <= T.homeM ** 2 && x.e.vel.y === 0)) {
+            for (const x of c.creatures) {
+              ctx.effects.apply({ kind: 'heal', amount: x.e.stats.final.maxHealth }, targetOf(x.e), x.cause);
+              // Idle camps aren't steered: a creature left with its last step's velocity ran on the spot (Hotfix 3.5).
+              x.e.vel.x = 0;
+              x.e.vel.z = 0;
+            }
             c.state = 'idle';
             c.idleSince = now;
           }

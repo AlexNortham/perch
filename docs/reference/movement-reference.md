@@ -50,7 +50,7 @@ Decisions: D-PHYS-001 to D-PHYS-006.
 | Dash-jump | jumped 0.4 s into the dash, at the wiki's "about two thirds"; **12.0–12.8 m/s forward, 7.4–8.0 m/s up**, apex 53 hu = **1.35 m**, about 0.7 s airborne, about 9 m from take-off; no air drag at this speed | `oA` 739.35–740.47; `vB` 705.55–706.75 | ±0.4 m/s |
 | Air dash | **adds about 580–596 hu/s (14.7–15.1 m/s)** to the current velocity (529 → 1,125 hu/s); from rest it starts at 580 and **bleeds about 110 hu/s² (2.8 m/s²)**. The wiki's older 17 m/s for 0.47 s is consistent in duration. | `vID2` 637.6–638.0; `vID1` 603.0–603.8, 604.4–605.2 | ±15% |
 | Instant air dash | Jump and Dash in the same tick: the air dash happens at ground height and gets no air drag (narration 8:30–8:54, 11:31–11:37, 12:11) | `vID1` and the 8:00–11:18 demo | qualitative |
-| Slide | entry needs **8.9 m/s** (wiki). Friction is **75–90 hu/s² (1.9–2.3 m/s²)** at 9.6–12 m/s, and 110–120 hu/s² (2.8–3.0) at 14–16 m/s. | `vB` 696.3–696.9, 701.0–701.4, 703.8–704.4 | ±15% |
+| Slide | entry needs **8.9 m/s** (wiki). Friction is **75–90 hu/s² (1.9–2.3 m/s²)** at 9.6–12 m/s, and 110–120 hu/s² (2.8–3.0) at 14–16 m/s: about **19% of the speed a second**. Out of a dash the slide runs at **11.6–12.8 m/s** and ends at **8.5–8.6 m/s** about 2 s later. A slide-hop chain after a dash goes 11.6 → 11.4 → 10.6 → 10.2 → 8.6 m/s, about three slides. | `vB` 696.3–696.9, 701.0–701.4, 703.8–704.4; speed meter 4:00–4:02.5, 4:07–4:09.5, 4:17.5–4:20.5 | ±15%; end speed ±0.3 m/s |
 | Edge and mantle boost launch | 794–941 hu/s in all (**20–24 m/s**): **14.6–17.6 m/s forward and 12–16 m/s up**, from a 4 m/s mantle | `vD` 1181.0, 1183.0, 1192.6, 1197.2 | ±1 m/s |
 | Corner boost launch | about **12.8 m/s forward and 12.7–13.4 m/s up**, 1.25 s airborne | `vB` 688.6–689.85 | ±0.5 |
 | Stamina | 3 pips (HUD 3.0); the wiki gives 4.5 s per pip for most heroes. The air jump costs 1, the first wall jump is free, and the short hop costs only its dash. | HUD; narration 1:33, 1:49 | — |
@@ -72,15 +72,15 @@ audio was captured, so every sound column is the cue PERCH should play, not a me
 | 5 | Instant air dash (8:00–11:18, 14:54–15:53) | Dash and Jump in the same tick on the ground | Adds the dash to the speed carried, at ground height, with no air drag; best one-pip travel and keeps the gun | **In**: `instantAirDash`, +14.7 m/s (cap 28 m/s), height held 0.47 s, no drag | "instant air dash" | Dash streak low to the ground / whoosh (`instantAirDash`) |
 | 6 | Air dash, and air drag (10:06–10:36) | Dash in the air | Adds to current momentum; bleeds by air drag; dashing into a slope loses the speed | **In**: +14.7 m/s, 0.47 s height hold, 2.8 m/s² drag above run speed until landing; slopes stop it through collision | "air dash: adds 14.7 m/s" | Thin streaks behind the body (`fx-hero` 603.0–603.1) / whoosh (`airDash`) |
 | 7 | Bunny hop (1:33, description) | Jump on the landing tick (a second jump key, used when out of stamina) | Speed kept from hop to hop; with stamina the press becomes the air jump | **In**: the jump buffer fires on the landing tick and keeps the speed (`bunnyHop`); with stamina a press in the air is the air jump, as in the reference | "bunny hop" | Small dust on each landing / soft hop (`bunnyHop`) |
-| 8 | Slide hopping (4:08–4:19) | Slide, Jump, land holding Crouch, repeat | Slides chain for much more distance | **In**: a jump keeps slide speed, a landing with Crouch slides again (boost every 1 s); dash-jump → slide → hop → slide covers 1.4× a run | "slide hops chain" | Dust or sparks under the slide (`slide`), a puff on each hop / scrape loop, hop cue (`slideHop`) |
-| 9 | Double crouch (1:57, 3:25–4:50) | Crouch twice after a dash-slide | Overrides the reference's penalty on a slide straight out of a dash, so more slides follow | **Not as a penalty**: PERCH has no dash-slide penalty, so the same inputs (release, crouch again) simply restart the slide | covered by "slide hops chain" | — |
+| 8 | Slide hopping (4:08–4:19) | Slide, Jump, land holding Crouch, repeat | Slides chain for much more distance | **In** (D-PHYS-007): a jump keeps the slide speed, and landing in Crouch at 8.5 m/s or more slides again. Holding forward in the air bleeds 2.8 m/s² (row 16), so a chain runs about three slides, as in the reference; after a dash it needs a double crouch (row 9) | "slide hops chain", "10 chained slide hops on flat never pass the reference peak" | Dust or sparks under the slide (`slide`), a puff on each hop / scrape loop, hop cue (`slideHop`) |
+| 9 | Double crouch (1:57, 3:25–4:50) | Crouch twice after a dash-slide | Overrides the reference's penalty on a slide straight out of a dash, so more slides follow | **In** (D-PHYS-007): the first slide within 1.5 s of a ground dash is held to 12 m/s, and a jump out of it keeps only run speed ("I have no speed"). Releasing and pressing Crouch starts a fresh slide without the penalty | "the first slide out of a ground dash is held to 12 m/s", "a double crouch … starts a fresh slide" | — |
 | 10 | Edge boost (0:00–1:07, 5:45–6:03, 21:43–21:51) | Wall jump at the very edge of a low wall, strafing away from it | Big forward speed, free | **In**: a wall jump off a wall whose top is 0.9–2.4 m above the feet launches 16 m/s forward (never back into the wall) and 12.5 m/s up, free once per airtime | "edge boost" | White speed streaks and a grey puff at launch (`fx-hero` 1181.0–1181.05) / heavy whoosh (`edgeBoost`) |
 | 11 | Corner boost (0:00–0:15) | Wall jump into a corner / lip | Mostly up | **In**: with the wall's top within 0.9 m of the feet, the wall jump's push plus 12.7 m/s up | "corner boost" | As the edge boost / (`cornerBoost`) |
 | 12 | Wall bounce (2:44, 5:36–5:45) | Short hop into a wall, wall jump off it | Keeps the speed | **In**: the wall jump keeps the along-wall speed and adds the push (6 m/s), first one free | "pushes off either wall", "short hop" | Push-off puff / (`wallJump`) |
 | 13 | Mantle wall glide (16:14–20:39, 22:33–26:13) | Hold Jump into a low ledge, mantle, release and re-press Jump with Crouch held | Slide plus wall jump in one tick off the ledge: 15–18 m/s forward, 12–16 up; the direction follows the movement keys | **In**: `mantleBoost`: a fresh Jump with Crouch held during a mantle launches 16 m/s along the keys (12.5 up) as the mantle ends | "mantle boost" | White streaks and dust at the lip (`fx-hero` 1180.9–1181.05) / heavy whoosh (`mantleBoost`) |
 | 14 | Mantle glide (16:14, the wiki) | Crouch held through a mantle | Slide on the top | **In** (since Stage 3): `mantleGlide` | "carries a sliding approach onto the top" | Slide dust / (`mantleGlide`) |
 | 15 | Hold the jump key to latch a rope (7:06–7:43) | Jump held | A latch delay; the video advises binding it elsewhere | **In as designed**: PERCH has no Interact key (D-EP-039), so the 0.2 s hold stays | existing Updraft tests | — |
-| 16 | Holding forward in the air (11:02) | Forward held mid-air at high speed | The video says it costs speed | **Not replicated**: PERCH's air control never slows a hero holding forward, because penalising the natural key felt heavier, against the user's note | — | — |
+| 16 | Holding forward in the air (11:02) | Forward held mid-air at high speed | The video says it costs speed | **In, for hops** (D-PHYS-007): after a slide hop or bunny hop, holding a key within 45° of the motion bleeds 2.8 m/s² above run speed until landing (the measured air drag). No keys or a strafe keep the speed. Other airtime is unchanged, so a dash-jump or a boost keeps its arc | "after a hop, holding forward bleeds 2.8 m/s² above run speed" | — |
 | 17 | Strafing away to gain speed after a boost (0:50–1:07) | Strafe and turn in the air | Classic air-strafe gain | **Partly**: boosts launch along the keys, but air control can't add speed above max(current, run) (no air-strafe gain, D-PHYS-005) | — | — |
 | 18 | Console macros and auto-exec binds (7:50, 13:19–14:08, 27:00) | — | Input macros | **Not a mechanic**: Input could add a "Dash+Jump" bind later (request to Camera & Input) | — | — |
 | 19 | Hero-specific chains (27:40–28:14) | Charged ability and instant air dash | A hero kit trick | **Out of scope**: kit-specific | — | — |
@@ -106,11 +106,12 @@ All values are on flat ground, holding forward. "Ref" is section 1, or the same 
 | Dash-jump take-off to landing / apex | about 9 m / 1.35 m | 7.15 m / 0.98 m | **8.96 m / 1.37 m** |
 | Short hop (1 pip), take-off to landing | about 11 m | none | **11.5 m** |
 | Instant air dash from a run | 7 + 14.7 m/s, no drag | none | **21.7 m/s, 18.0 m in 1 s** |
-| Slide from a run | about 2 m/s² friction | 9 → 3.5 m/s in 1.0 s, 6.2 m | **9 → 4.8 m/s in 1.95 s, 13.4 m** |
+| Slide from a sprint (a run, 7 m/s, no longer slides) | needs 8.9; about +0.7 to 9.6 m/s for about 1 s | 9 → 4.8 m/s in 1.95 s, 13.4 m (from a run) | **10 → 8.5 m/s in 0.86 s, 7.9 m** |
+| Slide out of a dash (D-PHYS-007) | 11.6–12.8 → 8.5 m/s in about 2 s | 14.7 → 4.8 m/s in 4.6 s, about 45 m | **12 → 8.5 m/s in 1.8 s, 18 m** |
 | Crouch walk | 4.8–5.0 m/s | 3.5 | **4.8** |
 | Speed after a ground dash ends | carries, bleeding at ground friction | cut to run + 1 | **carried, bleeding at 25 m/s² while moving** |
-| Chain: dash → dash-jump → slide, 2 s from the dash | about 24 m | 20.9 m | **24.3 m** (a run: 14 m) |
-| Slide-hop chain, 3 s | — | 20.6 m | **23.1 m** |
+| Chain: dash → dash-jump → slide, 2 s from the dash | about 24 m | 20.9 m | **23.4 m** (a run: 14 m) |
+| Slide-hop chain | about three slides, never above 12.8 m/s | grew by 0.4 m/s a landing, up to 16 m/s | **about three slides holding forward; never above 12.8 m/s** |
 | Edge / mantle boost launch | 15–18 forward, 12–16 up | none | **16 / 12.5** |
 | Corner boost launch | about 12.8 forward, 12.7 up | none | **6 out + along-wall speed, 12.7 up** |
 | Stamina regeneration | 4.5 s a pip (wiki) | 5.0 s | 5.0 s (per-hero data: request to Balance) |
@@ -118,9 +119,10 @@ All values are on flat ground, holding forward. "Ref" is section 1, or the same 
 ## 4. How a chain carries now
 
 Run 0.5 s, then dash. The bird holds 14.7 m/s. Press Jump 0.15 s in and it leaves at 12.5 m/s forward and 7.4 up,
-spending its second pip. With Crouch held, it lands about 9 m on and slides at 12.5 m/s, losing only 2.2 m/s a second.
-A hop out of the slide keeps that speed, and landing in Crouch slides again. In all, 24 m in the 2 s after the dash,
-against 14 m for running.
+spending its second pip. With Crouch held, it lands about 9 m on and slides at 12 m/s, the slide penalty's cap. A hop
+straight out of that slide keeps only run speed. A double crouch (release and press Crouch) first gives a hop that keeps
+the slide's speed, and landing in Crouch slides again. Holding forward in the air costs 2.8 m/s², so the chain runs
+out after about three slides, as in the reference. In all, 23 m in the 2 s after the dash, against 14 m for running.
 
 The cheaper line is the reference's favourite. Dash, then Crouch and Jump together: a short hop at 14.7 m/s for one
 pip. Or press Dash and Jump in the same tick: an instant air dash that adds 14.7 m/s to whatever the bird carries, at

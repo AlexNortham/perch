@@ -14,7 +14,7 @@ describe('rallied fledglings after a Shrine falls (D-SYS-021)', () => {
     const [dawn, dusk] = sb.heroes as [EntityId, EntityId];
     const kill = (id: EntityId) => {
       standInGate(sb, dawn, id);
-      sb.apply({ kind: 'damage', amount: 100_000, type: 'talon' }, id, sb.cause(dawn, { via: 'weapon' }));
+      sb.apply({ kind: 'damage', amount: 1_000_000, type: 'talon' }, id, sb.cause(dawn, { via: 'weapon' }));
       sb.step();
     };
     const towers = sb.ctx.store.list('structure').filter((s) => s.team === 'dusk');

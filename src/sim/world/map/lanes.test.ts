@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Lane, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath, projectOnPath } from './build';
-import { columnClear, footprintBounds, indexPrims, inFootprint, primBottom, primTop, standAt, surfacesAt } from './geometry';
+import { columnClear, footprintBounds, indexPrims, inFootprint, insideSolid, primBottom, primTop, standAt, surfacesAt } from './geometry';
 import { loadMap } from './index';
 
 const map = loadMap('main');
@@ -248,5 +248,35 @@ describe('lane frontage (gap-audit-2 gap 4, D-EP-054)', () => {
       }
     }
     expect(grass / open).toBeLessThanOrEqual(0.25);
+  });
+});
+
+describe('floors you can land on have collision (the collision audit, D-LEVEL-014)', () => {
+  it("Pinewood's nest platforms are solid decks round their trunks, mirrored for Dusk", () => {
+    const trunks = map.prims.filter((p) => p.shape === 'cylinder' && p.material === 'trunk');
+    const decks = map.prims.filter((p) => p.shape === 'cylinder' && p.material === 'wood' && p.solid && trunks.some((t) => t.centre.x === p.centre.x && t.centre.z === p.centre.z));
+    expect(decks.length).toBe(10);
+    for (const d of decks) {
+      expect(primTop(d)).toBeCloseTo(4.2);
+      expect(decks.some((e) => e.centre.x === d.centre.x && e.centre.z === -d.centre.z)).toBe(true);
+    }
+  });
+
+  it('every balcony deck and landing board in the dressing descriptor stands on collision', () => {
+    // A deck's top is 0.4 m over its volume's bottom; a landing board's is the volume's top. Sampled 0.3 m in from the edges.
+    const bad: string[] = [];
+    for (const d of map.dressing?.buildings ?? []) {
+      for (const [v, y] of [...d.balconies.map((b) => [b, b.centre.y - b.size.y / 2 + 0.4] as const), ...d.landings.map((b) => [b, b.centre.y + b.size.y / 2] as const)]) {
+        const [c, s] = [Math.cos(v.yaw), Math.sin(v.yaw)];
+        for (let a = -v.size.x / 2 + 0.3; a <= v.size.x / 2 - 0.3; a += 0.5) {
+          for (let b = -v.size.z / 2 + 0.3; b <= v.size.z / 2 - 0.3; b += 0.5) {
+            const [x, z] = [v.centre.x + a * c + b * s, v.centre.z - a * s + b * c];
+            // Standable there, or a slab just under the top (under a rail prim).
+            if (!surfacesAt(index, x, z).some((t) => Math.abs(t - y) <= 0.2) && !insideSolid(index, { x, y: y - 0.05, z })) bad.push(`(${x.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)})`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
   });
 });

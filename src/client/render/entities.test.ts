@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { EntityView, SimView } from '../../sim/core/contracts';
 import type { Frame, ModelKit } from '../app/contracts';
 import { GHOST_OPACITY } from './constants';
-import { createEntityLayer } from './entities';
+import { createEntityLayer, setOpacity } from './entities';
 
 const entity = (id: number, x: number, kind: EntityView['kind'] = 'unit'): EntityView => ({
   id, kind, team: 'dawn', type: 'scrapper', pos: { x, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0,
@@ -98,5 +98,21 @@ describe('entity layer', () => {
   it('reports structures so the anchor placeholders can hide', () => {
     const layer = createEntityLayer(new Group(), fakeKit());
     expect(layer.sync(frame([], [entity(1, 0, 'structure')]))).toBe(true);
+  });
+});
+
+describe('fading a model', () => {
+  it('keeps the original material\'s program key, so the faded copy links no new program', () => {
+    const m = new MeshBasicMaterial();
+    m.customProgramCacheKey = () => 'perch-test-key';
+    m.onBeforeCompile = () => undefined;
+    const mesh = new Mesh(new BoxGeometry(), m);
+    const model = new Group().add(mesh);
+    setOpacity(model, 0.5);
+    expect(mesh.material).not.toBe(m);
+    expect((mesh.material as MeshBasicMaterial).customProgramCacheKey()).toBe('perch-test-key');
+    expect((mesh.material as MeshBasicMaterial).onBeforeCompile).toBe(m.onBeforeCompile);
+    setOpacity(model, 1);
+    expect(mesh.material).toBe(m);
   });
 });
