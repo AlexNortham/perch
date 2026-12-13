@@ -18,6 +18,7 @@ import { nest, perchRail } from './nest';
 import { bowl, bunting, crateAt, openSack, sack } from './props';
 import { POT, ROPE, TWIG } from './styles';
 import { carve, rect } from '../../../../sim/world/map/data/interiors';
+import { inFootprint, topAt } from '../../../../sim/world/map/geometry';
 
 interface Blocker {
   readonly x: number;
@@ -127,6 +128,12 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
     const p = world(x, z);
     return clear(blockers, p.x, y, p.z, r) && !solids.some((q) => inPrim(q, { x: p.x, y, z: p.z }, r * 0.6));
   };
+  // Floor to stand on at (x, z) and r × 0.6 round it: an upper storey's slab stops short of a stairwell or a
+  // double-height hall, and nothing is drawn standing on air.
+  const floored = (x: number, z: number, r: number): boolean => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx = 0, dz = 0]) => {
+    const p = world(x + dx * r * 0.6, z + dz * r * 0.6);
+    return solids.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
+  });
   const height = ceil - floor;
 
   // Ceiling joists every 1.2 m across the shorter span, clear of holes above.
@@ -182,7 +189,7 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
     }
   }
   // A rug or woven mat in the middle (flat; skipped over holes and stairs).
-  if (free(0, 0, Math.min(hx, hz) * 0.4, floor + 0.3)) {
+  if (free(0, 0, Math.min(hx, hz) * 0.4, floor + 0.3) && floored(0, 0, Math.min(hx, hz) * 0.4)) {
     const g = M(0);
     const rx = Math.min(hx * 0.55, 2.4);
     const rz = Math.min(hz * 0.55, 1.7);
@@ -249,7 +256,7 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
       slot++;
       const s = seed + slot * 7;
       const [x, z] = wall.at(u, 0.45);
-      if (!free(x, z, 0.7)) continue;
+      if (!free(x, z, 0.7) || !floored(x, z, 0.7)) continue;
       const pick = hash2(s, 1);
       // A tall piece also needs its top clear (window sills sit at 1.2 m); otherwise a low one stands there instead.
       let kind = choose(archetype, pick);
@@ -261,6 +268,9 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
     }
   }
 }
+
+/** A solid's top this near a room's floor (m) is that floor. */
+const FLOOR_TOLERANCE = 0.1;
 
 const pos3 = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
 

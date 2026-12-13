@@ -20,12 +20,12 @@ import { MATERIAL_IDS, getMaterialLibrary } from './materials';
 /** A collider surface this close under a visual one (m) holds a hero standing on it. */
 export const SUPPORT = 0.2;
 /**
- * A surface reads as somewhere to stand when it holds a `side` × `side` square (m) somewhere, the unsupported part
- * covers `area` (m²) and the fall from it is at least `drop` (m), a standing hero's height. Eaves, copings, sills
- * and kerb lips are narrower; anything lower than a hero (rugs, stalls, fountains, den mounds: the visual-only props)
- * is met side-on and walked through, not landed on.
+ * A surface reads as somewhere to stand when it holds a `side` × `side` square (m) somewhere (a little under a hero's
+ * 0.9 m footprint), the unsupported part covers `area` (m²) and the fall from it is at least `drop` (m), a standing
+ * hero's height. Eaves, copings, sills and kerb lips are narrower; anything lower is met side-on and stepped or
+ * mantled onto, so a missing collider there shows as walking through it, not falling.
  */
-export const WALKABLE = { area: 1, side: 1, drop: REACH.heroHeight } as const;
+export const WALKABLE = { area: 1, side: 0.75, drop: REACH.heroHeight } as const;
 /** Level enough to stand on: the surface normal's y component. */
 const LEVEL = 0.94;
 /** Raster cell (m): each level triangle is sampled at the cell centres it covers. */
@@ -34,6 +34,10 @@ const CELL = 0.25;
 const Y_CELL = 0.3;
 const GRID = 4;
 const DECK = 0.4;
+/** Drawn matter more than this over a surface (m) and under a crouching hero's head caps it; nearer is detail on it. */
+const DETAIL = 0.1;
+/** Columns per side of a patch in the capping pass. */
+const PATCH = 16;
 /** The standing square in cells (a block of BLOCK × BLOCK covered cells). */
 const BLOCK = Math.round(WALKABLE.side / CELL);
 
@@ -186,6 +190,52 @@ function* triangles(g: BufferGeometry, world?: Object3D): Generator<[Vector3, Ve
   }
 }
 
+type Tri = readonly [Vector3, Vector3, Vector3, number, string, string];
+
+/**
+ * The samples with no drawn matter between DETAIL and ROOM over them. Nobody stands under a stack's cap or a lintel,
+ * whatever holds it up: this drops the inner faces of stacked boxes (a chimney's brick under its soot under its cap).
+ */
+function uncapped(samples: readonly Sample[], drawn: Iterable<Tri>): Sample[] {
+  const columns = new Map<number, Sample[]>();
+  const column = (i: number, k: number) => i * KEY + k;
+  // Blocks of PATCH × PATCH columns holding a sample: a big triangle (a field, a roof) skips the empty ones.
+  const patches = new Set<number>();
+  for (const s of samples) {
+    const [i, k] = [Math.floor(s.x / CELL), Math.floor(s.z / CELL)];
+    const list = columns.get(column(i, k)) ?? [];
+    list.push(s);
+    columns.set(column(i, k), list);
+    patches.add(column(Math.floor(i / PATCH), Math.floor(k / PATCH)));
+  }
+  const capped = new Set<Sample>();
+  const eps = 1e-6;
+  for (const [a, b, c] of drawn) {
+    const det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+    if (Math.abs(det) < eps) continue;
+    const [i0, i1] = [Math.floor(Math.min(a.x, b.x, c.x) / CELL), Math.floor(Math.max(a.x, b.x, c.x) / CELL)];
+    const [k0, k1] = [Math.floor(Math.min(a.z, b.z, c.z) / CELL), Math.floor(Math.max(a.z, b.z, c.z) / CELL)];
+    for (let i = i0; i <= i1; i++) {
+      for (let k = k0; k <= k1; k++) {
+        if (!patches.has(column(Math.floor(i / PATCH), Math.floor(k / PATCH)))) {
+          k = Math.max(k, (Math.floor(k / PATCH) + 1) * PATCH - 1);
+          continue;
+        }
+        const list = columns.get(column(i, k));
+        if (!list) continue;
+        const x = (i + HALF) * CELL;
+        const z = (k + HALF) * CELL;
+        const u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / det;
+        const w = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / det;
+        if (u < -eps || w < -eps || u + w > 1 + eps) continue;
+        const y = a.y + (b.y - a.y) * u + (c.y - a.y) * w;
+        for (const s of list) if (y > s.y + DETAIL && y < s.y + ROOM) capped.add(s);
+      }
+    }
+  }
+  return samples.filter((s) => !capped.has(s));
+}
+
 /** The top face of a dressing volume as two triangles at `y`. */
 function topOf(v: BoxVolume, y: number): [Vector3, Vector3, Vector3][] {
   const c = Math.cos(v.yaw);
@@ -286,34 +336,39 @@ export function auditCollisions(map: MapData): Unsupported[] {
       marks.set(k, list);
     }
   });
-  for (const [k, b] of world.buckets) {
-    if (b.pass === 'cutout') continue;
-    const g = b.mesher.build();
-    if (!g) continue;
-    const stages = marks.get(k) ?? [];
-    let t = 0;
-    for (const [a, bb, c, facing, layer] of triangles(g)) {
-      const stage = stages.find((s) => t < s.until)?.name ?? 'environment';
-      add(a, bb, c, facing, `environment/${stage}`, MATERIAL_IDS[layer] ?? 'unknown');
-      t++;
-    }
-  }
-
+  const built = [...world.buckets].flatMap(([k, b]) => {
+    const g = b.pass === 'cutout' ? null : b.mesher.build();
+    return g ? [{ g, stages: marks.get(k) ?? [] }] : [];
+  });
   // The blockout: the prims, climbs and stations the environment leaves to it (environment/index.ts blockoutOf).
   const blockout = buildBlockout(blockoutOf(map, [...world.covered]), getMaterialLibrary('low'));
   blockout.root.updateMatrixWorld(true);
+  const meshes: Mesh[] = [];
   blockout.root.traverse((o) => {
     if (!(o instanceof Mesh) || o instanceof InstancedMesh) return;
     const materials: Material[] = Array.isArray(o.material) ? o.material : [o.material];
-    if (materials.every((m) => m.alphaTest > 0 || m.transparent)) return;
-    for (const [a, b, c, facing, layer] of triangles(o.geometry as BufferGeometry, o)) add(a, b, c, facing, 'blockout', MATERIAL_IDS[layer] ?? o.name);
+    if (!materials.every((m) => m.alphaTest > 0 || m.transparent)) meshes.push(o);
   });
+  function* drawn(): Generator<Tri> {
+    for (const { g, stages } of built) {
+      let t = 0;
+      for (const [a, b, c, facing, layer] of triangles(g)) {
+        const stage = stages.find((s) => t < s.until)?.name ?? 'environment';
+        yield [a, b, c, facing, `environment/${stage}`, MATERIAL_IDS[layer] ?? 'unknown'];
+        t++;
+      }
+    }
+    for (const o of meshes) for (const [a, b, c, facing, layer] of triangles(o.geometry as BufferGeometry, o)) yield [a, b, c, facing, 'blockout', MATERIAL_IDS[layer] ?? o.name];
+  }
+  for (const [a, b, c, facing, source, material] of drawn()) add(a, b, c, facing, source, material);
 
   // The dressing descriptor: balcony decks (their top is DECK over the volume's bottom) and landing boards.
   for (const d of map.dressing?.buildings ?? []) {
     for (const v of d.balconies) for (const [a, b, c] of topOf(v, v.centre.y - v.size.y / 2 + DECK)) add(a, b, c, 1, 'dressing/balcony', 'deck');
     for (const v of d.landings) for (const [a, b, c] of topOf(v, v.centre.y + v.size.y / 2)) add(a, b, c, 1, 'dressing/landing', 'board');
   }
+
+  const hits = surfaces(uncapped(samples, drawn()));
   blockout.dispose();
-  return surfaces(samples);
+  return hits;
 }

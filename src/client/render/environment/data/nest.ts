@@ -18,7 +18,7 @@ const TWIG_SIDES = 3;
 
 /**
  * A woven nest bowl centred at (x, y, z) local (y = bottom), outer radius r, depth h: a lathed bowl with a thick
- * rolled rim, straggling twigs past the rim, and `eggs` eggs (0–3) with a few down feathers inside. The twigs, eggs
+ * rolled rim and a dished hollow (no flat floor to land on: a nest is never a deck), straggling twigs past the rim, and `eggs` eggs (0–3) with a few down feathers inside. The twigs, eggs
  * and down go to `fine` (same frame as `g`): a nearer band than the bowl when the bowl is seen from far (§11.4).
  */
 export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: number, seed: number, eggs = 0, twigs = 14, fine: Mesher = g): void {
@@ -26,7 +26,7 @@ export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: n
   g.at(x, y, z, yaw, () => {
     g.paint(TWIG, seed).lathe([
       [r * 0.35, 0], [r * 0.75, h * 0.18], [r * 0.95, h * 0.5], [r * 1.02, h * 0.82], [r * 0.95, h], [r * 0.82, h * 1.02],
-      [r * 0.66, h * 0.75], [r * 0.4, h * 0.42], [0.001, h * 0.38],
+      [r * 0.66, h * 0.75], [r * 0.4, h * 0.42], [r * 0.2, h * 0.28], [0.001, h * 0.24],
     ], r < SMALL_NEST ? SMALL_NEST_SIDES : NEST_SIDES);
   });
   fine.at(x, y, z, yaw, () => {
