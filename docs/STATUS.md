@@ -4495,6 +4495,30 @@ D-DIR-010), the medic's extra damage against troopers, the objective damage ramp
 distinct): e.g. a gold-trimmed crest or sash and a faint glow, readable at 40 m. The view needs `UnitInfo.rallied`
 copied to `EntityView` for it (Systems can add it with the model).
 **Interface requests:** none. Additive: `UnitInfo.rallied`.
+### W12 · Systems engineer · every lane from the Roost, and the lane-phase lock (SYS) · 13/12/2026
+**Done:** D-SYS-022, from the user's corrections (da29d90).
+- Every lane's cable runs on into the Roost to a hub 16 m up behind the spawn row, clear over the Patron.
+- On the spawn platform, holding Jump latches the faced lane's cable. This covers 0:00, respawns and bots.
+- Ownership stays at the start split (each flock up to its Hawk) until a Hawk or Heron in that lane falls, either
+  flock's (`ObjectiveState.updraftsOpen`, additive).
+- The maps show locked fronts grey, then white with a ring as the lane opens.
+- Reference: the frames' minimap keeps each team's line at its own first Guardian at 1:40 and 6:28, and moves it only
+  after a Guardian falls (10:00). The unlock rule and respawn boarding are **assumed** from the user's words.
+- GDD §3.7, the zipline reference, the wiki pages.
+
+**Verified:**
+- `npm run typecheck` and `npm run lint` pass.
+- vitest on `src/sim`, `tests`, `src/client/{ui,render,app}` and `tools`: 122 files, 1563 tests. Two failures
+  came from the new geometry (the start-ride end and a sleeve colour test); both tests are fixed and pass.
+- New tests: the lock per lane; boarding at the hub from all 12 spawn points into each lane; a respawned bot boards at
+  the hub without walking off; spur geometry and Patron clearance.
+- Release matches (`PERCH_MATCH_WORKERS=5`): 20 completed, 0 crashed, all decided, 25.3–38.5 min. Telemetry medians:
+  27.9 min, first Hawk 17.2 min, first Heron 23.2 min. Dusk won 13, Dawn 7. Bot AI's 7332fd5 baseline is a 30.4 min
+  median.
+- No on-screen check: the machine was running matches.
+
+**Owed:** a look at the hub cables in the Roost on screen, and `tools/pacing.ts`.
+**Interface requests:** none. Additive: `ObjectiveState.updraftsOpen`, `UPDRAFT.hubReach`.
 ### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
 - **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
