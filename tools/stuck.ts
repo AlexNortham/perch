@@ -1,5 +1,5 @@
 /**
- * Stuck-unit watch (Hotfix 3.2): flags fledglings and creatures that are stuck. Read-only over a Sim, so it never
+ * Stuck-unit watch (Hotfix 3.5): flags fledglings and creatures that are stuck. Read-only over a Sim, so it never
  * changes a match or its hash.
  * - **stalled:** for STALL_S it had a goal and moved under STALL_M. A goal is steering somewhere (horizontal vel), or,
  *   for a fledgling, chasing a target it isn't attacking. Stunned, rooted, riding, asleep and summoned units are exempt.
@@ -10,6 +10,7 @@
  */
 import type { Entity, Sim, UnitEntity, Vec3 } from '../src/sim/core/contracts';
 import { TICK_RATE } from '../src/sim/data/core';
+import { CONTROLLER } from '../src/sim/data/movement';
 
 const STALL_S = 3;
 const STALL_M = 0.5;
@@ -20,6 +21,7 @@ const STEER_MPS = 0.1;
 /** Prims whose bounds come within this of the unit go in the report. */
 const NEAR_M = 3;
 const DISPLACED = 'physics:displaced';
+const CELL = CONTROLLER.unitGroundCell;
 const SAMPLE_TICKS = 6;
 /** Dropping more than this between looks counts as falling. */
 const FALL_M = 0.05;
@@ -69,8 +71,15 @@ export function createStuckWatch(sim: Sim): StuckWatch {
   const tracks = new Map<number, Track>();
   const reports: StuckReport[] = [];
 
+  // A unit stands on the ground under the centre of its 0.25 m cell (the physics cache, rapier.ts), so it can stand a
+  // few centimetres past a ledge's edge with its body still over the ledge: the ground under either point counts.
   const aboveGround = (u: UnitEntity): number | null => {
-    const g = ctx.physics.groundHeight(u.pos.x, u.pos.z, u.pos.y + 0.05);
+    const min = ctx.map.bounds.min;
+    const cx = min.x + (Math.floor((u.pos.x - min.x) / CELL) + 0.5) * CELL;
+    const cz = min.z + (Math.floor((u.pos.z - min.z) / CELL) + 0.5) * CELL;
+    const a = ctx.physics.groundHeight(u.pos.x, u.pos.z, u.pos.y + 0.05);
+    const b = ctx.physics.groundHeight(cx, cz, u.pos.y + 0.05);
+    const g = a === null ? b : b === null ? a : Math.max(a, b);
     return g === null ? null : u.pos.y - g;
   };
 

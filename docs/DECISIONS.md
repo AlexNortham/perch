@@ -3295,3 +3295,18 @@ minutes each, the watch found 2,450 reports:
 - 53 creatures "running on the spot": steering only runs while a camp fights or goes home.
 No case came from dressing, props, steps or crowding: units ignore walls and step 0.45 m. After the fix: 0 stuck units in
 the 20 release matches (seeds 1–20, each to the end).
+**Amended (Hotfix 3.6, 13/12/2026):**
+- **A slide follows the edge.** A unit already sliding along one axis keeps sliding that way until a full step is safe,
+  or until both axes are blocked and it stops dead. It no longer re-aims at the target every tick.
+- **The watch reads the unit's ground cell.** Units stand on the ground under their 0.25 m cell's centre (the physics
+  cache), so "floating" counts the higher of the ground under the unit and under its cell's centre.
+**Why:** main with Hotfix 3.5 (cf64711) still had stuck units in `npm run sim -- --matches 10`:
+- **Seed 10, 12 Scrappers.** They stood on the Riverbank bridge's east edge, 5 m from a dawn fledgling on the
+  diagonal east bank. Each re-aimed slide along the edge passed the target's line and turned back, so they jittered
+  in place at 5 m/s for good, a fresh wave each time from 6:00 to 19:30. Now they follow the edge off the bridge end
+  and along the bank to it. The match ends at 32.4 min instead of 42.5.
+- **Seeds 6 and 8, one Slinger each.** It was shooting from an 8.5 m ledge by a base and stepped 7 cm past the edge,
+  still in the same ground cell. It stood there with its body over the ledge and fell as soon as it moved on. This
+  was the watch's false positive, not a stuck unit.
+Neither case came from the knockback immunity (D-SYS-024) or the hero slide changes (D-PHYS-007). Those only changed
+where the matches went. Release matches after the fix: 20 completed, all decided, 0 stuck.

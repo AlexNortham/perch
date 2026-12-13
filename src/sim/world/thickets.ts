@@ -308,7 +308,7 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
   const step = (k: Creature, c: Camp, tx: number, tz: number, speed: number): void => {
     const e = k.e;
     // Indoors it heads for the nearest point of its room, so it stops at the wall instead of running on the spot
-    // against it (Hotfix 3.2).
+    // against it (Hotfix 3.5).
     goal.x = tx;
     goal.z = tz;
     if (c.room) clampToBox(c.room, goal, T.wallMarginM + k.def.radius);
@@ -325,7 +325,7 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;
     const r = ctx.physics.moveCharacter(e.id, delta, moved);
-    // Never off an edge into a drop below its camp's ground (the river gorge, Hotfix 3.2).
+    // Never off an edge into a drop below its camp's ground (the river gorge, Hotfix 3.5).
     if (holdAtLedge(ctx, e, r, k.home.y - GROUND.stepUp)) {
       mx = r.pos.x - e.pos.x;
       mz = r.pos.z - e.pos.z;
@@ -347,7 +347,7 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     if (Math.abs(mx) + Math.abs(mz) > EPS) e.yaw = dmath.atan2(mx, mz);
   };
 
-  /** Stands where it is, but still falls (Hotfix 3.2). */
+  /** Stands where it is, but still falls (Hotfix 3.5). */
   const stand = (k: Creature, c: Camp): void => step(k, c, k.e.pos.x, k.e.pos.z, 0);
 
   ctx.bus.on('damage.applied', (ev) => {
@@ -445,7 +445,7 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
           if (c.creatures.every((x) => flatDistSq(x.e.pos, x.home) <= T.homeM ** 2)) {
             for (const x of c.creatures) {
               ctx.effects.apply({ kind: 'heal', amount: x.e.stats.final.maxHealth }, targetOf(x.e), x.cause);
-              // Idle camps aren't steered: a creature left with its last step's velocity ran on the spot (Hotfix 3.2).
+              // Idle camps aren't steered: a creature left with its last step's velocity ran on the spot (Hotfix 3.5).
               x.e.vel.x = 0;
               x.e.vel.z = 0;
             }
