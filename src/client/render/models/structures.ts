@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored proportions: the numbers are the sculpture */
 /**
- * Structure models (GDD §7.2–§7.7, style guide §9; D-ART-015): monuments the town built for its flock.
+ * Structure models (GDD §7.2–§7.7, style guide §9; D-ART-016): monuments the town built for its flock.
  * - Sentinel Hawk: a bronze hawk, wings half open, on a feather-fluted column with a capital of wing plates, a
  *   stepped base with offerings, lanterns and banners.
  * - Stilt Heron: a pale stone heron with jointed timber legs in a braced timber frame with rope lashings and metal caps,
@@ -64,7 +64,7 @@ export interface StructureBuild {
   arch(lod: Lod, damage: Damage): BufferGeometry;
   /** The statue at a level of detail: a Heron pose (0–2), or a Patron phase (0, 1). */
   statue(lod: Lod, variant: number): BufferGeometry;
-  /** The same two builds as steps for `runSliced` (D-ART-015): each yields between its parts and caches its result. */
+  /** The same two builds as steps for `runSliced` (D-ART-016): each yields between its parts and caches its result. */
   archSteps(lod: Lod, damage: Damage): Steps<BufferGeometry>;
   statueSteps(lod: Lod, variant: number): Steps<BufferGeometry>;
   /** Drop and dispose a cached arch (no rig shows that damage stage any more); asking again rebuilds it. */
@@ -87,7 +87,7 @@ export interface StructureBody {
   readonly height: number;
 }
 
-/** A build that yields between its parts (runSliced, D-ART-015). */
+/** A build that yields between its parts (runSliced, D-ART-016). */
 export type Steps<T> = Generator<unknown, T, void>;
 
 const dome = (b: StructureBody, height: number): StructureBuild['dome'] => ({ radius: Math.hypot(b.radius, height / 2) * 1.05, y: height / 2 });

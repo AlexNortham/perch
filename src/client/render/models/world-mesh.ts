@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- shader text and authored profiles: the numbers are the data */
 /**
- * Shared pieces for the world's models (style guide §8.8, §9; D-ART-015): structures, Patrons, fledglings, Thicket
+ * Shared pieces for the world's models (style guide §8.8, §9; D-ART-016): structures, Patrons, fledglings, Thicket
  * creatures and the Roc. Owner: Technical Artist (ART-W).
  * - `StaticMesh` merges Sculpt layers and baked implicit skins (the bird pipeline's forms, eyes, bills and feathers)
  *   into ONE static geometry for the bird solid material. Feather blades are doubled back to back, so the one
@@ -309,7 +309,7 @@ export function glowMaterial(per: 'material' | 'instance'): GlowMaterial {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Building model pieces without blocking the page (D-ART-015, D-ARCH-031, D-RENDER-019).
+// Building model pieces without blocking the page (D-ART-016, D-ARCH-031, D-RENDER-019).
 
 /** A piece's build: its result, or steps that yield between its parts and return it. */
 export type PieceMake<T> = () => T | Generator<unknown, T, void>;

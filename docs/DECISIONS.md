@@ -1879,7 +1879,7 @@ from there (`rigs/ride.ts`, one mesh and one draw call per rider, shown only whi
 **Why:** lowering the model under the line would split it from its hitboxes, muzzle point and camera, which all come
 from the sim position. Moving the rider down would change the sim, and hitboxes are frozen. Drawing the cable higher
 changes nothing the sim sees: the latch reach (cable 0.5–14 m over the feet) is measured to the line.
-### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+### D-ART-016 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
 **Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
 bird pipeline without touching its shared files.
 - **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
@@ -3237,7 +3237,7 @@ troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the
 **Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
 compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
 at any distance; they fade out instead of shrinking.
-### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+### D-RENDER-025 · 13/12/2026 — Guns read by class; recoil never turns the aim
 **Decision:** for gap audit 3 #3 and D-DIR-018:
 - **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
   a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
@@ -3251,7 +3251,7 @@ at any distance; they fade out instead of shrinking.
 - **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
   the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
 - **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
-### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+### D-RENDER-026 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
 **Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
 - **A derived signature for every ability (`signatures.ts`).**
   - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
@@ -3272,7 +3272,7 @@ at any distance; they fade out instead of shrinking.
   improve on a working base.
 - **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
 - **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
-### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+### D-RENDER-027 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
 **Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
 - air moves draw pale streaks and rings;
 - ground and wall moves draw dust and chips;
@@ -3406,3 +3406,23 @@ and a toast when a threshold is crossed (also in play, shop closed). Owned by th
 `investment.ts`, agreed with the UI agent.
 **Rejected:** a separate event for crossing (the UI diffs the view); counting Seeds ever spent (the reference loses it
 on sale).
+### D-RENDER-024 · 13/12/2026 — The soak plays two matches and gates the heap carried between end screens
+**Decision:** `npm run soak` plays a full Play match to its end screen, then "Play again" for the same match in the
+same page (`--matches`, at least 2). The gate is the end-screen heap of the last match against the first, per minute of
+play between them: at most 0.2 MB/min. Frame p95 of the last match against the first is also gated.
+**Why:** with zipline claiming, matches end before 30 minutes, and the old 30-minute soak's second half measured the
+late game's first-time growth (damage stages, ruins, effect pools filling up to their caps), not a leak: replaying the
+last minutes twice in one page added 17 MB, then 0.8 MB. A leak is growth that survives a match.
+**Measured (Release 3):** end-screen heap 257.4 → 262.0 MB, 0.16 MB/min, frame p95 ×1.03, 0 page errors.
+
+### D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast
+**Decision:** abilities whose blow lands later than any sim event (Fruit Lob, Seed Crack, Fruit Barrage, Ambush Pit)
+and the Shriek's pulses (no event) time their effects from the cast: a `converge` ring shuts as the blow lands, and
+`erupt` and `upheave` burst from the floor at about that moment. If a delay changes, the spec must change with it until
+the sim emits events for delayed bursts and channel pulses (interface request in STATUS). Full note in STATUS.
+### D-UI-009 · 13/12/2026 — Both flocks' lane fledglings always show on the maps
+**Decision:** the minimap and full map draw every lane fledgling of both flocks as a large flock-colour pip with a dark rim, whether or not the local flock can see it. Enemy heroes stay fog-limited (map-visibility bits, then ghosts); neutral creatures keep their small grey dot. Towers show their health, a damage flash, a Ward ring and, once destroyed, a grey broken icon that stays on the map.
+
+**Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
+
+**Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.

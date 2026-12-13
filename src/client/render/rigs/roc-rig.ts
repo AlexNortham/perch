@@ -1,5 +1,5 @@
 /**
- * The Roc and the Phoenix Embers (GDD §7.12; D-ART-015). Owner: Technical Artist (ART-W).
+ * The Roc and the Phoenix Embers (GDD §7.12; D-ART-016). Owner: Technical Artist (ART-W).
  * - The Roc: three levels of detail (0, 50 and 110 m), each a body, a head on a neck pivot and two wings on shoulder
  *   pivots (four draw calls; there is one Roc). Asleep it crouches with its head tucked back onto its shoulder and its
  *   embers smoulder; awake it stands and looks round; attacking it lunges and beats its wings (spread); enraged its
@@ -31,7 +31,7 @@ export interface RocLevel {
   /** [side 0 left, 1 right][folded 0, mantled 1, spread 2]. */
   readonly wings: readonly (readonly [BufferGeometry, BufferGeometry, BufferGeometry])[];
 }
-/** A level of the Roc, or null while it is still being built (the kit's sliced loader, D-ART-015). */
+/** A level of the Roc, or null while it is still being built (the kit's sliced loader, D-ART-016). */
 export type RocSource = (level: number) => RocLevel | null;
 
 export class RocRig extends Group {

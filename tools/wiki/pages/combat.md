@@ -14,6 +14,14 @@ Every gun is fully automatic: hold fire. Each shot has a base damage per pellet,
 
 {{guns-table}}
 
+## Feedback: tracers, health bars and effects
+
+Each gun class has its own tracer, muzzle flash and recoil kick, and hits and beak shots have clearer effects and heavier sounds. Recoil never turns your aim. Every ability has its own cast and impact effect, and dashes, slides, jumps, landings and mantles each have an effect and a sound.
+
+**Health bars** float over units you can see: flock-coloured over fledglings, neutral over Thicket creatures, a larger one over the Roc, and a bar with a shield segment, a level badge and a name over other birds (teal for allies, red for enemies). Your own bird gets none. Bars fade with distance, and a unit hidden by fog of war has no bar. See [[mechanics/vision|Vision]].
+
+{{bars-shot}}
+
 ## Beak shots
 
 A gun hit on a hero's **head** is a beak shot and deals extra damage, shown by a gold hit marker. Birds with small heads give you a smaller target. Some items add flat damage to beak shots, and some abilities can beak-shot too. Structures and fledglings cannot be beak-shot.

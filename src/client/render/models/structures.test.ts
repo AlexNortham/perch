@@ -52,7 +52,7 @@ const lodOf = (model: Object3D): LOD => {
   return lod;
 };
 
-describe('structure models (style guide §9, D-ART-015)', { timeout: BUILD_MS }, () => {
+describe('structure models (style guide §9, D-ART-016)', { timeout: BUILD_MS }, () => {
   const kit = createModelKit();
 
   it('gives every structure type a rig for both flocks: three levels of detail of two draw calls (three with the Shrine rings)', () => {

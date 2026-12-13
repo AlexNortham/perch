@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored proportions: the numbers are the sculpture */
 /**
- * Fledglings (GDD §7.1, style guide §8.8; D-ART-015): round chicks on the implicit-body pipeline, instanced per type
+ * Fledglings (GDD §7.1, style guide §8.8; D-ART-016): round chicks on the implicit-body pipeline, instanced per type
  * and team at two levels of detail (≤ 700 triangles to 30 m, ≤ 250 beyond).
  * - A down shell with a scalloped rim and head fluff (the chick body), down tufts, big glossy eyes with catchlights,
  *   a two-part bill, and little feet planted on the ground.
