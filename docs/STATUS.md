@@ -4354,46 +4354,6 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
   - Measured: enemy heroes seen 71 % at 20–40 m, 28 % at 40–60 m, about 0 % beyond 100 m.
   - The reference shows them down the whole lane. Routed to the EP.
 **Interface requests:** a sight-range decision (gameplay). **Blocked:** nothing.
-### W11 · Bot AI · WP-H bots and fights (gap-audit-3 gaps 2 and 6, every match ends) · 13/12/2026
-**Branch:** `worktree-agent-ab0a222c15d139b2e`, reset to `integrate/w5` 83474bf; `integrate/w5` merged in at 25f78dc
-and 35eaec6 (0fe0d47). Edits only `src/sim/ai/**` and `src/sim/data/ai.ts`. D-AI-015, D-AI-016.
-**Done:**
-1. **Gap 2, fights** (44db841, aa48fb7, 7c9678f): smooth-pursuit aim (0.6), sticky targets (the switch bonus never
-   applied before), peek or switch target when the line is blocked, finish a kill under half our HP fraction before
-   going home, shoot back and dash away from a chaser in a retreat, ride home, join an ally's fight within 60 m with
-   70% HP, trade in lane.
-2. **Every match ends** (82c47a4): a flock pushing a Warded base structure holds its siege stand and fights the
-   defenders, instead of walking back down the lane to its wave (which handed the base its respawns).
-3. **Gap 6, mirror** (9c3989a): the lane side offset is the same for both flocks; the siege fan, strafes, peeks and tower
-   slides turn by the flock's hand. `src/sim/ai/symmetry.test.ts` mirrors a world state and checks the lane and Shrine
-   siege stands mirror; both checks fail on the old code.
-4. **Movement (93c7cb6, instant air dash in fights):** not yet in `integrate/w5`; nothing in WP-H conflicts with it.
-**Acceptance** (`PERCH_MATCH_WORKERS=8 npm run release-matches` on 7c9678f; same hashes as the tuning run):
-
-| Measure | Target | Before (83474bf) | 20 release seeds | 100 seeds (1–100) |
-|---|---|---|---|---|
-| Hero kills a minute, median | 1.2–1.6 | 0.83 | 1.50 ok | 1.54 ok |
-| Hero damage a hero a minute, median | ≥ 600 | 331 | 699 ok | 694 ok |
-| Decided by the Patron | all | 20 of 20 | 20 of 20 ok | 100 of 100 ok |
-| Length, median | 33–40 min | 34.2 | 37.0 ok | 36.6 ok |
-| Over 50 min | – | 1 (55.0) | 0 | 2 (52.8, 58.7) |
-| Wins Dawn–Dusk | – | – | 12–8 | 53–47 |
-
-- Damage per death 4.4k (was 3.8k before the escape dash; the reference's about 6.5k). The rest is sustain, Balance's.
-- Tried and dropped (20 seeds each, inside the noise): retreat HP 0.45, a distance-weighted target choice, pursuit 0.5.
-- **D-DIR-017** (`tools/pacing.ts`, 20 seeds), WP-H against its start 83474bf:
-
-| Mark | Net worth (target) | Level (target) | Max HP × (target) |
-|---|---|---|---|
-| 3:00 | 1,749 / 1,760 (1,700) ok | 2 / 3 (3) ok | 1.14 / 1.14 (1.12) ok |
-| 10:00 | 6,249 / 6,427 (8,000) **miss, both** | 10 / 10 (13) **miss, both** | 1.85 / 1.85 (2.0) ok |
-| 16:00 | 11,803 / 12,309 (15,000) **miss, both** | 16 / 16 (19) **miss, both** | 2.48 / 2.56 (3.05) **miss, both** |
-| 24:00 | 24,278 / 24,113 (25,000) ok | 26 / 26 (27) ok | 3.67 / 3.67 (3.8) ok |
-| 30:00 | 33,893 / 33,135 (33,000) ok | 33 / 32 (32) ok | 4.75 / 4.47 (4.8) ok |
-
-  - The 10:00 and 16:00 misses were already on 83474bf (WP-A1's pass 5 met them; something between moved the early
-    economy). WP-H moves them by 3–4%. Economy is Balance's lever; routed to the EP.
-
 ### W11 · Rendering & VFX · world health bars · 12/12/2026
 **Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 8a9aff2. D-RENDER-023.
 - **Bars:** fledglings in the flock colour, Thicket creatures neutral, the Roc larger, and other heroes with a
@@ -4700,3 +4660,56 @@ clean. `npm run check -- --release`: typecheck, lint and test PASS; perf FAILED 
 changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e2e`: 119 passed, 1 failed (the audio
 spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
 re-bake and the 3-minute sim step.
+
+### W11 · Bot AI · WP-H bots and fights (gap-audit-3 gaps 2 and 6, every match ends) · 13/12/2026
+**Branch:** `worktree-agent-ab0a222c15d139b2e`, reset to `integrate/w5` 83474bf. `integrate/w5` merged in at 35eaec6
+(0fe0d47), 165ab8a (131c96b, zipline ownership) and 7332fd5 (b2ecc58, the combined build). Edits only `src/sim/ai/**` and
+`src/sim/data/ai.ts`. D-AI-015, D-AI-016. Head afc5a53. 60ec382 is a WIP repro point for Physics, not for merging.
+**Done:**
+1. **Gap 2, fights** (44db841, aa48fb7, 7c9678f):
+   - smooth-pursuit aim (0.6) and sticky targets (the switch bonus never applied before);
+   - peek, or switch target, when the line is blocked;
+   - finish a kill under half our HP fraction before going home;
+   - shoot back and dash away from a chaser in a retreat, and ride home;
+   - join an ally's fight within 60 m with 70% HP, and trade in lane.
+2. **Every match ends** (82c47a4): a flock pushing a Warded base structure holds its siege stand and fights the
+   defenders.
+3. **Gap 6, mirror** (9c3989a): `src/sim/ai/symmetry.test.ts` checks that the lane stand and the Shrine siege stand
+   mirror. Both checks fail on the old code.
+4. **Combined build** (cae5b2c), for 150 m sight, Menders and Salves, the range gate and W11 movement:
+   - a Warded structure stops a siege only for an enemy hero within 40 m;
+   - a retreating bot takes a Salve within 20 m before going home;
+   - Menders are shot first in the wave;
+   - the escape dash has its own interval;
+   - the fight dash is the instant air dash (93c7cb6).
+**Acceptance on 7c9678f (before the combined build), 20 release seeds and 100 seeds:**
+- Kills a minute 1.50 and 1.54.
+- Damage a hero a minute 699 and 694.
+- All decided.
+- Median length 37.0 and 36.6 min.
+**Combined build** (b2ecc58 + cae5b2c, seeds 1–20, `tools/pacing.ts` and `npm run sim`):
+
+| Measure | Target | Result |
+|---|---|---|
+| Hero kills a minute (median / pooled) | 1.2–1.6, reference 1.4 | 1.28 / 1.29 ok |
+| Hero damage a hero a minute (median / pooled) | ≥ 600, reference 760 | 478 / 516 **miss** |
+| Decided by the Patron | all | 20 of 20 ok |
+| Length, median | 33–40 min | 30.4 **miss** |
+| Net worth 10:00 / 16:00 / 24:00 / 30:00 | 8k / 15k / 25k / 33k | 6,030 / 10,390 / 19,628 / 30,135 (**miss** to 24:00) |
+| Level at the same marks | 13 / 19 / 27 / 32 | 9 / 14 / 23 / 30 (**miss** to 24:00) |
+
+- Pooled damage over the same 20 seeds fell from 723 (7c9678f) to 626 (zipline ownership) to 516. Healing fell with it:
+  225, 192, then 156 a hero a minute.
+- Eight variants moved nothing outside the 20-seed noise (about ±10%): pursuit 0.8, escape every 2 s, retreat HP 0.25,
+  healed HP 0.75, engage and retreat scores 0.7 and 0.45, and projectile aim through the muzzle line. They gave kills
+  1.16–1.45, damage 436–522 and medians of 27.5–30.4 min.
+- What sets the length now is pacing:
+  - The first Hawk falls at 18.8 min (median), and no objective Seeds are earned by 10:00.
+  - After the Roc (about 22 min), the winners take the Heron, a Shrine and the Patron within 3–8 min.
+  - Routed to the EP.
+- **Crash:** the seed 11 Rapier panic ("unreachable" in `castRayAndGetNormal`, from `vision.ts` `clear()`) reproduces from
+  60ec382. Sent to Physics.
+- AI perf: 0.41 ms a tick against 0.25, but under load (51 node processes, whole step 1.93 ms). That is 21% of the step
+  against the AI's 25% share. It needs an idle machine. Release matches, the 100-seed run and `check --release` on the
+  combined build were not run: the pacing above already misses.
+- Systems' da29d90 (Roost hub, lane-phase cable lock) conflicts in `ride()`. I sent Systems the resolution.
