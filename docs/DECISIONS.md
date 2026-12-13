@@ -3623,7 +3623,7 @@ fledgling surge, a Patron fight that decides the match). The fledgling bounty ca
 a minute)) so net worth at 16:00 stays inside ±15%.
 **Source:** D-DIR-017's reference marks; the wiki gives no first-tower times, so the targets are the first Guardian at
 about 8–10 min and the first Walker at 20–25 min from the reference footage notes (gap-audit-3) and a 33–40 min match.
-**Measured** (`tools/pacing.ts`, 20 seeds, medians): net worth 1.93k, 7.5k, 12.9k, 23.2k, 33.7k at 3, 10, 16, 24, 30 min (all inside ±15%); match 37.7 min (27.8-45.0), 20/20 decided; first Hawk 9.9, Heron 22.4, Warden 24.9, Shrine 28.5 min.
+**Measured** (`tools/pacing.ts`, 20 seeds, medians, on integrate/w5 b8ecab0): net worth 2.07k, 8.4k, 14.3k, 26.3k, 35.8k at 3, 10, 16, 24, 30 min (3:00 is +22%, the rest inside 15%); match 37.3 min (29.2-45.8), 20/20 decided; first Hawk 10.5, Heron 21.0, Warden 24.3, Shrine 29.4 min.
 **Open:** max HP multiple at 24:00 and 30:00 is 5.1 and 6.8 against 3.8 and 4.8, from the investment bonuses, not this change.
 ### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.6)
 **Decision:**
