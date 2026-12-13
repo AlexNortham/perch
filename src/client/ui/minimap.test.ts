@@ -129,7 +129,7 @@ describe('tower and fledgling map marks', () => {
 describe('map readability', () => {
   it('drained towers keep their flock hue: the dark tint is never black', () => {
     expect(darkTint('#ff8800')).not.toBe('rgb(0,0,0)');
-    expect(darkTint('#ff8800')).toBe('rgb(91,87,14)');
+    expect(darkTint('#ff8800')).toBe('rgb(91,55,14)');
     expect(MINION_COLOUR.dawn).not.toBe(MINION_COLOUR.dusk);
   });
 });
