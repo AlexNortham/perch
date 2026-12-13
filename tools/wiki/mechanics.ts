@@ -84,8 +84,8 @@ export function registerMechanics(ctx: Ctx): void {
       ['Dash-jump speed', `${num(DASH.jumpHorizontal)} m/s forward, ${num(DASH.jumpVertical)} m/s up`], ['Down-dash (tap crouch in air)', `${num(DASH.down.speed)} m/s, ${num(DASH.down.cost)} pip`],
     ]),
     'move-slide': () => move('Slide', [
-      ['Minimum speed to start', `${num(SLIDE.minSpeed)} m/s`], ['Start boost', `+${num(SLIDE.boost)} m/s (cap ${num(SLIDE.maxStartSpeed)} m/s)`], ['Boost cooldown', `${num(SLIDE.boostCooldownS)} s`],
-      ['Flat-ground decay to crouch speed', `${num(SLIDE.decayS)} s`], ['Downhill gain from slopes over', `${num(SLIDE.minSlope * DEG, 0)}°, up to ${num(SLIDE.maxSlopeSpeed)} m/s`], ['Steering', `${num(SLIDE.steerPerS * DEG, 0)}°/s`],
+      ['Minimum speed (flat ground: the slide also ends below it)', `${num(SLIDE.minSpeed)} m/s`], ['Start boost', `+${num(SLIDE.boost)} m/s (cap ${num(SLIDE.maxStartSpeed)} m/s)`], ['Boost cooldown', `${num(SLIDE.boostCooldownS)} s`],
+      ['Flat-ground friction', `${pct(SLIDE.friction, 0)} of the slide speed a second`], ['Slide penalty', `the first slide within ${num(SLIDE.penaltyS)} s of a ground dash: at most ${num(SLIDE.penaltySpeed)} m/s, and a jump out of it keeps only run speed`], ['Downhill gain from slopes over', `${num(SLIDE.minSlope * DEG, 0)}°, up to ${num(SLIDE.maxSlopeSpeed)} m/s`], ['Steering', `${num(SLIDE.steerPerS * DEG, 0)}°/s`],
     ]),
     'move-mantle': () => move('Mantle', [
       ['Ledge heights', `${num(MANTLE.minHeight)} to ${num(MANTLE.maxHeight)} m`], ['Duration', `${num(MANTLE.durationS)} s`], ['Reach', `${num(MANTLE.reach)} m`], ['Exit speed', `${pct(MANTLE.exitSpeedFraction, 0)} of entry speed`],

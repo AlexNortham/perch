@@ -223,7 +223,7 @@ describe('jump and air (GDD §3.3)', () => {
     expect(b.h.motor.stamina).toBeCloseTo(1.5 + 5 / 300);
     b.step({ ...FWD, held: Button.Crouch }, 18);
     expect(b.actions, 'a down-dash lands hard').toContain('hardLand');
-    expect(b.h.motor.sliding).toBe(true);
+    expect(b.h.motor.sliding, 'landing at 7 m/s is too slow to slide (8.5 m/s, D-PHYS-007)').toBe(false);
     b.step({ ...FWD, pressed: Button.Jump });
     b.step({ ...FWD, pressed: Button.Jump });
     expect(b.actions.filter((a) => a === 'airJump')).toHaveLength(2);
@@ -419,38 +419,40 @@ describe('stamina, dash and dash-jump (GDD §3.4)', () => {
 });
 
 describe('slide (GDD §3.5)', () => {
-  it('starts at run + 2 (9 m/s) from ≥ 5 m/s and slows at a constant friction to crouch walk; boost back 1 s after', async () => {
-    const friction = (SLIDE.maxStartSpeed - GROUND.crouchSpeed) / SLIDE.decayS;
+  /** Ticks for a flat slide to fall from `from` below SLIDE.minSpeed at the proportional friction. */
+  const slideTicks = (from: number): number => Math.ceil(Math.log(SLIDE.minSpeed / from) / Math.log(1 - SLIDE.friction / 60));
+
+  it('from a sprint: +1 to the 10 m/s cap, loses 19% a second, ends below 8.5 m/s (0.86 s); no boost for 1 s after', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -35 });
-    b.step(FWD, 20);
+    b.h.health.inCombatUntil = 0;
+    b.step(FWD, 40);
+    expect(b.h.vel.z).toBeCloseTo(9, 6);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Crouch });
     expect(b.h.motor.sliding).toBe(true);
-    expect(b.h.vel.z).toBeCloseTo(9 - friction / 60, 6);
-    let ticks = 1;
+    expect(b.h.vel.z).toBeCloseTo(SLIDE.maxStartSpeed * (1 - SLIDE.friction / 60), 6);
+    let n = 1;
     while (b.h.motor.sliding) {
       b.step({ ...FWD, held: Button.Crouch });
-      ticks++;
+      n++;
     }
-    const expected = ((9 - GROUND.crouchSpeed) / friction) * 60;
-    expect(ticks).toBeGreaterThanOrEqual(expected - 1);
-    expect(ticks).toBeLessThanOrEqual(expected + 1);
-    expect(b.h.vel.z).toBeCloseTo(GROUND.crouchSpeed, 6);
+    expect(Math.abs(n - slideTicks(SLIDE.maxStartSpeed))).toBeLessThanOrEqual(1);
+    expect(n / 60).toBeCloseTo(0.86, 1);
     // Released and re-run at once: no boost yet.
     b.step(FWD, 15);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Crouch });
-    expect(b.h.vel.z).toBeCloseTo(7 - friction / 60, 6);
+    expect(b.h.vel.z).toBeCloseTo(9 * (1 - SLIDE.friction / 60), 6);
     expect(b.actions).toEqual(['slide', 'slide']);
   });
 
-  it('needs 5 m/s: no slide from a crouch walk; slide-jump keeps the slide speed', async () => {
+  it('needs 8.5 m/s: no slide from a run (7 m/s); slide-jump keeps the slide speed', async () => {
     const b = await bench(null, { x: -20, y: 0, z: -35 });
-    b.sim.ctx.stats.set(b.h.id, 'test:slow', { stats: [{ stat: 'slow', op: 'max', value: 0.4 }] });
     b.step(FWD, 30);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Crouch });
     expect(b.h.motor.sliding).toBe(false);
-    b.sim.ctx.stats.set(b.h.id, 'test:slow', null);
-    b.step(FWD, 30);
+    b.h.health.inCombatUntil = 0;
+    b.step(FWD, 40);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Crouch }, 5);
+    expect(b.h.motor.sliding).toBe(true);
     const speed = b.h.vel.z;
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Jump });
     expect(b.h.motor.sliding).toBe(false);
@@ -462,6 +464,7 @@ describe('slide (GDD §3.5)', () => {
     const ramp: BlockoutPrim = { shape: 'ramp', centre: { x: 20, y: 3, z: 0 }, size: { x: 6, y: 6, z: 30 }, yaw: Math.PI, material: 'stone', solid: true };
     const map = withArena({ prims: [ramp, box({ x: 20, y: 3, z: -20 }, { x: 6, y: 6, z: 10 })] });
     const b = await bench(map, { x: 20, y: 6, z: -22 });
+    b.h.health.inCombatUntil = 0;
     b.step(FWD, 60);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Crouch });
     b.step({ ...FWD, held: Button.Crouch }, 60);
@@ -469,6 +472,113 @@ describe('slide (GDD §3.5)', () => {
     expect(b.h.pos.y).toBeLessThan(5);
     expect(flatSpeed(b.h)).toBeGreaterThan(9);
     expect(flatSpeed(b.h)).toBeLessThanOrEqual(16);
+  });
+});
+
+describe('the slide penalty and hop drag (D-PHYS-007)', () => {
+  /** A 20 m wide, 400 m long flat strip from the arena, for long chains. */
+  const strip: MapData = {
+    ...ARENA,
+    bounds: { min: { x: -40, y: -10, z: -40 }, max: { x: 40, y: 40, z: 420 } },
+    prims: [...ARENA.prims, box({ x: 0, y: -0.5, z: 200 }, { x: 20, y: 1, z: 400 })],
+  };
+  const CROUCH = { ...FWD, held: Button.Crouch };
+  /** The reference's fastest slide on flat (11.6–12.8 m/s out of a dash). */
+  const REF_PEAK = 12.8;
+
+  it('the first slide out of a ground dash is held to 12 m/s and its jump keeps only run speed: no slide on landing', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    b.step(FWD, 30);
+    b.step({ ...CROUCH, pressed: Button.Dash });
+    while (!b.h.motor.sliding) b.step(CROUCH);
+    expect(flatSpeed(b.h)).toBeCloseTo(SLIDE.penaltySpeed * (1 - SLIDE.friction / 60), 6);
+    b.step(CROUCH, 5);
+    b.step({ ...CROUCH, pressed: Button.Jump });
+    expect(b.actions.at(-1)).toBe('slideHop');
+    expect(flatSpeed(b.h), 'no speed out of the penalised slide').toBeCloseTo(7, 6);
+    b.step(CROUCH);
+    while (!b.h.motor.grounded) b.step(CROUCH);
+    b.step(CROUCH);
+    expect(b.h.motor.sliding, "can't slide again").toBe(false);
+  });
+
+  it('a double crouch (release, press) starts a fresh slide without the penalty, and its jump keeps the speed', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -35 });
+    b.step(FWD, 30);
+    b.step({ ...CROUCH, pressed: Button.Dash });
+    while (!b.h.motor.sliding) b.step(CROUCH);
+    b.step(FWD);
+    b.step({ ...CROUCH, pressed: Button.Crouch });
+    expect(b.h.motor.sliding).toBe(true);
+    b.step(CROUCH, 5);
+    const speed = flatSpeed(b.h);
+    expect(speed).toBeGreaterThan(11);
+    b.step({ ...CROUCH, pressed: Button.Jump });
+    expect(flatSpeed(b.h)).toBeCloseTo(speed, 1);
+  });
+
+  it('10 chained slide hops on flat never pass the reference peak (12.8 m/s); holding forward in the air ends the chain', async () => {
+    for (const air of [FWD, { yaw: 0 }]) {
+      const b = await bench(strip, { x: 0, y: 0, z: -35 });
+      b.step(FWD, 30);
+      b.step({ ...CROUCH, pressed: Button.Dash });
+      while (!b.h.motor.sliding) b.step(CROUCH);
+      b.step(FWD);
+      b.step({ ...CROUCH, pressed: Button.Crouch }); // double crouch: no penalty on the hops
+      b.step(CROUCH, 10); // past the dash-jump window
+      let peak = 0;
+      const hopSpeeds: number[] = [];
+      for (let t = 0; t < 1200 && hopSpeeds.length < 10; t++) {
+        const m = b.h.motor;
+        if (m.grounded && m.sliding) {
+          hopSpeeds.push(flatSpeed(b.h));
+          b.step({ ...CROUCH, pressed: Button.Jump });
+        } else {
+          b.step(m.grounded ? CROUCH : { ...air, held: Button.Crouch });
+        }
+        peak = Math.max(peak, flatSpeed(b.h));
+      }
+      expect(peak).toBeLessThanOrEqual(REF_PEAK);
+      for (let i = 1; i < hopSpeeds.length; i++) expect(hopSpeeds[i]!).toBeLessThanOrEqual(hopSpeeds[i - 1]! + 1e-9);
+      if (air === FWD) {
+        // The reference slides "like three times": at 2.8 m/s² a 0.7 s hop costs 2 m/s, so the slides run out.
+        expect(hopSpeeds.length).toBeLessThanOrEqual(3);
+      } else {
+        expect(hopSpeeds.length, 'no keys in the air: the chain keeps its speed').toBe(10);
+      }
+    }
+  });
+
+  it('10 chained slides by release and press on flat never pass the 10 m/s start cap (boost once a second, at most to the cap)', async () => {
+    const b = await bench(strip, { x: 0, y: 0, z: -35 });
+    b.h.health.inCombatUntil = 0;
+    b.step(FWD, 40);
+    let peak = 0;
+    let slides = 0;
+    for (let t = 0; t < 1200 && slides < 10; t++) {
+      const sliding = b.h.motor.sliding;
+      b.step(sliding ? CROUCH : { ...CROUCH, pressed: Button.Crouch });
+      if (!sliding && b.h.motor.sliding) slides++;
+      if (!sliding) b.step(FWD, 30);
+      peak = Math.max(peak, flatSpeed(b.h));
+    }
+    expect(slides).toBe(10);
+    expect(peak).toBeLessThanOrEqual(SLIDE.maxStartSpeed);
+  });
+
+  it('after a hop, holding forward bleeds 2.8 m/s² above run speed; strafing keeps the speed', async () => {
+    const speedAfter = async (air: { forward?: number; right?: number; yaw: number }): Promise<number> => {
+      const b = await bench(null, { x: -20, y: 0, z: -35 });
+      b.h.health.inCombatUntil = 0;
+      b.step(FWD, 40);
+      b.step(CROUCH, 3);
+      b.step({ ...CROUCH, pressed: Button.Jump });
+      const before = flatSpeed(b.h);
+      b.step(air, 15);
+      return before - flatSpeed(b.h);
+    };
+    expect(await speedAfter(FWD)).toBeCloseTo(AIR.hopDrag * 0.25, 2);
+    expect(await speedAfter({ right: 1, yaw: 0 })).toBeCloseTo(0, 6);
   });
 });
 
@@ -502,6 +612,7 @@ describe('mantle (GDD §3.6)', () => {
     b.step(FWD, 60);
     expect(b.actions).not.toContain('mantle');
     b.place({ x: -20, y: 0, z: -32 });
+    b.h.health.inCombatUntil = 0;
     b.step(FWD, 23);
     const glide = { ...FWD, held: Button.Crouch | Button.Jump };
     for (let i = 0; i < 75 && !b.actions.includes('mantleGlide'); i++) b.step(glide);
@@ -1112,7 +1223,7 @@ describe('Hedgerow traversal run (GDD §3.10) on Old Mossmarket', () => {
     sb.hold(me, Button.Crouch); // before landing, to carry the speed into a slide
     sb.stepUntil(() => h().motor.grounded, 120);
     expect(h().motor.sliding).toBe(true);
-    expect(flatSpeed(h()), 'landing keeps the dash-jump speed').toBeCloseTo(13, 0);
+    expect(flatSpeed(h()), 'the slide penalty holds the dash-jump landing to 12 m/s').toBeCloseTo(SLIDE.penaltySpeed, 6);
 
     sb.hold(me, Button.Jump); // into the hedge's face (x −92…−88, z −49…−47.5)
     expect(sb.stepUntil(() => h().motor.mantling, 60)).not.toBeNull();
@@ -1188,13 +1299,14 @@ describe('technique events for effects and sound (D-PHYS-003)', () => {
     expect(names()).toContain('airDash');
     expect(names()).toContain('dashEnd');
     b.place({ x: -20, y: 0, z: -35 });
-    b.step(FWD, 30);
+    b.h.health.inCombatUntil = 0;
+    b.step(FWD, 40);
     b.step({ ...FWD, held: Button.Crouch }, 10);
     b.step({ ...FWD, held: Button.Crouch, pressed: Button.Jump });
     expect(names().at(-1)).toBe('slideHop');
-    // Jumping again on the tick after touchdown keeps the slide's speed: a bunny hop.
-    b.step(FWD);
-    while (!b.h.motor.grounded) b.step(FWD);
+    // Jumping again on the tick after touchdown keeps the slide's speed (no keys in the air: no hop drag): a bunny hop.
+    b.step({});
+    while (!b.h.motor.grounded) b.step({});
     b.step({ ...FWD, pressed: Button.Jump });
     b.step(FWD, 6);
     expect(names()).toContain('bunnyHop');
