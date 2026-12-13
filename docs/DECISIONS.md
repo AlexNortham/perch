@@ -3227,3 +3227,30 @@ dash kick.
 - **Every technique needs its effect.** The user wants one for each technique the reference shows.
 - **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
   (G16), as `move-slow.jpg` showed before the change.
+
+### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.2)
+**Decision:**
+- **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
+  still applies gravity unless physics is moving it (`physics:displaced`). A creature knocked below killY goes home.
+- **They stop at ledges.** `holdAtLedge` (`world/neutral.ts`) cancels an on-foot step into a drop below the unit's floor:
+  for a fledgling, its lane track's height at its place, less a step (0.45 m); for a creature, its camp's ground, less a
+  step. Dropping from a deck above that floor to the floor, and falling, are unaffected. Units still ignore walls
+  (D-CTRL-002).
+- **Scrappers don't hold targets on another level.** A melee fledgling rejects a unit or hero more than its reach above
+  or below it. Inside its slot ring but out of reach, it closes in on the target itself. A target it is held back from
+  at a ledge is ignored for 3 s (`shun`, hashed).
+- **Idle camps stand still.** A camp going home → idle zeroes its creatures' horizontal velocity.
+- **The check stays.** `tools/stuck.ts` flags a fledgling or creature that has a goal but moves under 0.5 m in 3 s, or
+  that stays over 0.5 m above the ground for over 1 s without falling, riding, being displaced, or being knocked up.
+  Every `npm run sim` match runs it and reports `stuck` per match and in total. `release-matches` fails on any.
+  `tools/stuck.test.ts` runs 3 minutes of seed 1 (129 reports before the fix, 0 after).
+**Why:** the user saw minions "stuck on objects or in the air" on main (Release 3 + Hotfix 3.1). Over seeds 1–3, 15
+minutes each, the watch found 2,450 reports:
+- 1,300 in the air. A ride ends on HP loss, a stun or a root with the rider at cable height (~12.6 m) and vel zeroed,
+  which is correct. But a dropped rider with a target in reach called `stand`, which skipped gravity, so it hung there.
+  The Scrappers under it then stood at their slots forever, out of reach.
+- 143 Scrappers in the Riverbank bed (y −10). They had chased a hero off the bridge edge and could never step back up.
+- Scrappers deadlocked with targets 2.6–6 m up on balconies and bridges.
+- 53 creatures "running on the spot": steering only runs while a camp fights or goes home.
+No case came from dressing, props, steps or crowding: units ignore walls and step 0.45 m. After the fix: 0 reports over
+seeds 1–8, 25 minutes each.

@@ -3,10 +3,11 @@
  * credited to, match minutes, and box volumes (rooms, footprints, sight prims) in the map's yaw convention.
  */
 import type {
-  BoxVolume, EffectCause, EffectTarget, EffectVia, Entity, EntityId, HeroEntity, PickupEntity, PickupInfo, PickupType,
-  SimContext, StatusDef, Team, Vec3,
+  BoxVolume, CharacterMove, EffectCause, EffectTarget, EffectVia, Entity, EntityId, HeroEntity, PickupEntity, PickupInfo,
+  PickupType, SimContext, StatusDef, Team, Vec3,
 } from '../core/contracts';
 import { TICK_RATE } from '../data/core';
+import { GROUND } from '../data/movement';
 import * as dmath from '../core/dmath';
 
 const SECONDS_PER_MINUTE = 60;
@@ -97,3 +98,23 @@ export function clampToBox(f: BoxFrame, p: Vec3, inset: number): void {
 }
 
 export const flatDistSq = (a: Vec3, b: Vec3): number => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+
+/**
+ * Units ignore walls (D-CTRL-002), so nothing else stops one walking off a bridge, a bank or a yard's edge into a drop
+ * below `floor` (its lane's or camp's ground, less a step), where it can never step back up: a fledgling in the
+ * Riverbank bed under the bridge, a creature in the river gorge. A unit standing on ground at or above `floor` stays at
+ * the edge instead: its move `r` this tick is cancelled. Falling, or dropping toward `floor` from a deck above it, is
+ * unaffected. True when it held the unit back (Hotfix 3.2). Shared by fledglings and Thicket creatures.
+ */
+export function holdAtLedge(ctx: SimContext, e: Entity, r: CharacterMove, floor: number): boolean {
+  if (r.grounded || (r.pos.x === e.pos.x && r.pos.z === e.pos.z)) return false;
+  const here = ctx.physics.groundHeight(e.pos.x, e.pos.z, e.pos.y + GROUND.stepUp);
+  if (here === null || e.pos.y - here > GROUND.snapDown || here < floor) return false;
+  const there = ctx.physics.groundHeight(r.pos.x, r.pos.z, e.pos.y + GROUND.stepUp);
+  if (there !== null && there >= floor) return false;
+  r.pos.x = e.pos.x;
+  r.pos.y = here;
+  r.pos.z = e.pos.z;
+  r.grounded = true;
+  return true;
+}
