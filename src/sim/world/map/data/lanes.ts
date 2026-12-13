@@ -651,14 +651,7 @@ const riverbankPrims: BlockoutPrim[] = [
   block(12, 13.5, -62, -58, 0, 1.2, 'wood'),
   // Waterwheel of the Water Mill (decoration).
   block(14, 14.6, -42, -35, 0, 6, 'wood', false),
-  // Old Mill Bridge rails (the 4 m gaps let you drop into the Hollow; the 0.5 m ones split the rails into cover every
-  // few metres) and piers.
-  block(-5, -4.4, -20, -16.25, 0, 1.4, 'wood'),
-  block(-5, -4.4, -15.75, -12, 0, 1.4, 'wood'),
-  block(-5, -4.4, -8, -2, 0, 1.4, 'wood'),
-  block(4.4, 5, -20, -16.25, 0, 1.4, 'wood'),
-  block(4.4, 5, -15.75, -12, 0, 1.4, 'wood'),
-  block(4.4, 5, -8, -2, 0, 1.4, 'wood'),
+  // Old Mill Bridge piers (its rails are whole, so they are centre prims: main.ts HOLLOW_RAMP).
   column(-3, -11, 1.2, -10, -1, 'stone'),
   column(3, -11, 1.2, -10, -1, 'stone'),
 ];
@@ -678,7 +671,8 @@ const riverbank = joinParts(
   props('riverbank', [
     // 1.5 m tall, so the ones on the cutting's ramps stand a metre clear of the slope.
     ...[-104, -88, -64, -58, -38, -30, -20].map((z, i) => onRiver(cover(i % 2 ? 'crate' : 'barrel', -7, z, 1.5, 1.5, 1.5))),
-    ...[-108, -100, -88, -72, -52, -44, -24].map((z, i) => onRiver(cover(i % 2 ? 'barrel' : 'crate', 7, z, 1.5, 1.5, 1.5))),
+    // The last one stands on the Old Mill Bridge, cover on its 44 m span now that its rails are whole (D-LEVEL-015).
+    ...[-108, -100, -88, -72, -52, -44, -24, -10].map((z, i) => onRiver(cover(i % 2 ? 'barrel' : 'crate', 7, z, 1.5, 1.5, 1.5))),
     deco('stall', 12.75, -60, 3, 5, 3), deco('reeds', 11.5, -100, 4, 10, 1.6), deco('reeds', 11.5, -48, 4, 6, 1.6),
     deco('reeds', 11.5, -28, 4, 6, 1.6), deco('bird-bath', -5.5, -36, 1.4, 1.4, 0.9), deco('fountain', -5, -30, 3, 3, 1.4),
     deco('seed-stall', -12, -40, 2.5, 1.5, 2.2), deco('feather-banner', 0, -112.5, 1.4, 0.1, 4, 6),

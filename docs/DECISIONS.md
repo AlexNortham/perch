@@ -3320,3 +3320,23 @@ stepped). Main's `rapier.ts` is the same file, so main has the same crash.
   for everything but rays.
 - The test replays the crash's exact ray against the exact ramp. It fails with "unreachable" before the fix. The seed
   can't be replayed: any change to ray answers alters the match before tick 66,531.
+
+### D-LEVEL-015 · 13/12/2026 — The Old Mill Bridge is the lane's full 18 m; the Hollow is entered by two 3 m ramps (hotfix)
+**Context:** the user, on main c7d4fcf: "the floor above midboss has no collisions". Riverbank is 18 m wide, but the
+bridge was 10 m, so 4 m of paving on each side hung over the pit. Offered a paving trim (768ca54), the user chose:
+"wider bridge pls id rather have smaller entrances to midboss".
+**Decision:**
+- **Bridge:** the deck spans x −9..9 (`RIVERBANK_HALF`), z −22..22, at y 0, so all the paving over the Hollow is
+  walkable. Whole rails 1.4 m tall (`HOLLOW_RAIL`) run just outside it, rim to rim. The old rails had 4 m drop gaps.
+- **Entrances:** the east and west ramps, on z = 0, so the same distance from both flocks, are the only ways down on
+  foot. They narrow from 4 m to 3 m (`HOLLOW_RAMP`). Parapets 1.4 m tall wall the rest of the rim (the four diagonal
+  edges and the east and west edges beside each ramp head). Before, the whole rim was open.
+- **Vaults stay:** a rail or parapet is a mantle, not a wall. Mobile birds can still vault and drop in; the ramps are
+  the chokepoints for everyone else. Bots that may mantle use those links (nav ranks them after walking).
+- **Unchanged:** the Roc's home (0, −10, 0), its leash (radius + `ROC.hollowPadM`), `ROC.hollowMaxY`, the Hollow's
+  footprint, the camps, nests and pickups around it. Nav is built from the prims, so it follows. A cover barrel stands
+  on the bridge in place of the old rail stubs (the lane needs cover every 10 m).
+**Why:** the user's call. Two narrow ramps make the Roc fight a hold-the-door fight, closer to the reference's pit.
+**Tests:** `main.test.ts` checks every point of the deck holds a hero, and that walking the pit's boundary finds
+exactly two openings, 3 m wide, at the ramp heads. `ai.test.ts` checks that walk-and-drop routes from both Home Roosts
+reach the floor in both wells by a ramp, and that five bots called to the awake Roc reach the floor and hit it.
