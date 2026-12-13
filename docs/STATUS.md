@@ -4180,3 +4180,67 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Notes:** `?scene=replay` ignores `t` and runs to the result. `npm run shots` times out at 60 s, which is too short
 for `t` ≥ about 1,000 s on a busy machine, so I used a git-ignored copy with a longer timeout. The recoil pose keeps
 its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/constants.ts`.
+### D-VFX2-001 · 12/12/2026 — Hummingbird's abilities glow emerald and ruby, not its kit's rose
+**Decision:** batch 2 gives Hummingbird glow 0x3ef0a0 and accent 0xff2a6a; the kit's pale rose stays as the core.
+Peacock's violet glow is lifted one step to 0x8a8cff.
+**Why:** with kit colours, Hummingbird and Flamingo cast the same pink, and Peacock's violet sinks into the blue hour sky.
+
+### W11 · VFX Artist (batch 2) · WP-I ability VFX (gap-audit-3 gap 4) · 12/12/2026
+**Done (branch `worktree-agent-acf49f250f8aeb0ae` from `integrate/w5` 8ba95c6):** one commit per bird, 1b0ea5e
+(Hornbill) to b849883 (Hummingbird), all in `src/client/vfx/data/abilities/batch2.ts`. No shared emitter added. Three
+built models: the Burrow Colony puffling turret, the Hundred Eyes eye dart and the Wing Scythe sickle. Original
+designs from the birds and the GDD; the reference frames only set the scale and timing of a read (D-EP-002).
+- **Hornbill:** Heavy Rounds, a barrel ring closes, brass casings kick out, the ground thumps. Mud Seal, mud wells
+  up, a dome slaps shut and clods fly. Bounding Hop, a dust burst, launch streaks and a reload ring; the slick
+  bubbles mud. Marked Prey, a scope glint, a red-orange line to the prey, a reticle closing on it and a 4 m beacon.
+- **Flamingo:** Pink Pool, a splash crown and a ripple to the pool's edge; inside, ripples and bubbles. Poise, a fine
+  line to the ally, a coral shell, rings rising like a pirouette. Flock Dance, a ring gathers, then plumes thrown out
+  and a wave to its edge. Tide Turn, a pink surge round the ally, rings up a column, a wide wave.
+- **Penguin:** Toboggan, a snow puff, ice chips sprayed back, the lane lit ahead. Huddle, a frost ring closes, a
+  dome, a cold wave and gold warmth rising. Ice Floe, ice cracks up where it lands and frost rolls to its edge;
+  glints and low mist on it. Emperor's March, a gold ring closes, then a stamp: a wave, a gold crown, ice thrown up
+  and the charge's line ahead.
+- **Puffin:** Burrow Colony, sand thrown up and a puffling turret (blue body, pale face, orange bill on its aim, a
+  pulsing sight). Sea Spray, a rushing fan, white foam streaks and mist down the cone. Fog Bank, fog billows out, a
+  pale ring to its edge, slow banks inside. Rogue Wave, water swirls at the feet, a wave front stands up and
+  surges; the wave throws spray.
+- **Peacock:** Hundred Eyes, each dart an eye (gold iris, violet rim, white glint) trailing a green quill; it blinks
+  shut on hit. Dazzle, a white burst, a gold eyespot disc, glints and glitter down the cone. Strut, gold eyespot
+  feathers flick off, the green train fans behind, green sparks lift the step. Full Display, through the 1 s root
+  the green fan opens to 3 m and a gold ring closes; then a huge fan, glints and a wide wave.
+- **Vulture:** Carrion Circle, the 1 s delay telegraphed by a ring to its 6 m edge and red feathers raining; inside,
+  feathers and green miasma. Pick the Bones, a red rake down the cone, bone splinters, green life back into the
+  bird. Thermal, rings climb a column, updraft streaks, a ring at its foot. Death Spiral, an 8 m ring sweeps in to
+  the centre, rings spiral up and red feathers whirl out.
+- **Swift:** Slipstream, an air ring snaps and wind streaks lie along the dash. Screaming Party, a ring tightens, a
+  wave to its reach; small cries keep popping inside. Wing Scythe, a blade spinning like a rotor in a flat edge
+  ring with swept-back tips; sparks and a slash where it cuts. Sky Stitch, a ring closes, a gust, rings climbing
+  with the bird, sky streaks up.
+- **Hummingbird:** Dart, ruby needles shoot ahead along the zip and green sparks spit off. Nectar Sip, a ruby line,
+  a ring closing on the prey, droplets drawn off it, green life rising in the bird. Blur, twin ruby rings at the
+  waist, a thin green shell and a shimmer. Thousand Beats, a green wave, a ruby wing disc, blade glints, a spark
+  storm.
+
+**Verified:**
+- VFX unit tests (`src/client/vfx`) 37/37 after every bird.
+- Budgets, all 32: casts 6–42 records (largest Thousand Beats), area emits up to 5, impacts up to 13, models 4–10
+  pieces; the ultimates' biggest parts 4.1–8.4 m.
+- On screen, all 32: practice range, `?vfxslow=0.15`, blue hour, from the player camera and as an enemy at about 20 m
+  (red footprints and shells). Frames in `out/vfxcap/<bird>/` (git-ignored).
+- `npm run check -- --release`: typecheck and lint PASS. Test FAILED on harness timing only: all 1,606 tests
+  passed, but `tests/wiki/coverage.test.ts`'s `afterAll` cleanup ran past its 10 s hook timeout on the loaded
+  machine. Run alone, it passes 12/12. The gate stops there, so I ran the rest by hand: perf 15/15 PASS; sim PASS
+  (seed 1, 3 min, 12 bots, hash ff93f74a488e2228); e2e, the `app` project all green (Swap bird
+  included). The `serial` project (audio, plus one preview test) fails a different test on each of three runs
+  (the live context peak, the landing weight, the stage 4 cues, side-button binding): page timeouts, and once a
+  silent live audio peak. This branch changes no audio or UI code. The skins re-bake was not run: it doesn't read VFX data.
+
+**Notes for WP-I:**
+- Death Spiral's 12 m area gets no area emits (`AREA.fillMaxRadius` is 8 m), so its release carries the read.
+- No bird here channels, so `end` never fires: movement abilities and Emperor's March have no hook for their ending.
+- An emit's `count` sets every part of a multi-part emitter.
+- A model piece can't hold a fixed tilt (`spin` turns about z over time), so a true crescent can't be built.
+- A ring's tube is 18 % of its radius, so wide rings become bands; ink them soft.
+- Self-cast rings at the chest along `aim` fill the player's own screen; this batch keeps them at the feet.
+- Wing Scythe's kit trail is sized from its 0.6 m radius and drew as a slab, so its model sets `trail: false`.
+- The enemy view would be a useful dev `?vfxenemy` param; my harness flips `localTeam` in a Vite transform.
