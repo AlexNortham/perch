@@ -4634,7 +4634,7 @@ the same file, so main can crash the same way.
 answers, a hero on the ramp, and the guard's messages.
 **Blocked:** nothing.
 ### Hotfix 3.6 · Technical Architect · stuck minions, second pass · 13/12/2026
-**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` cf64711 (Hotfix 3.5 merged). D-ARCH-041 amended.
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` cf64711 (first pass merged). D-ARCH-041 amended.
 - **Seed 10 (12 stuck):** Scrappers jittered at the Riverbank bridge's east edge toward a fledgling on the diagonal
   bank. A slide now follows the edge (`holdAtLedge`, `world/neutral.ts`).
 - **Seeds 6 and 8 (1 each):** a Slinger standing 7 cm past an 8.5 m ledge's edge, inside the same 0.25 m ground cell.

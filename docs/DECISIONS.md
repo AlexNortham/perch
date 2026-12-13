@@ -3345,7 +3345,7 @@ reach the floor in both wells by a ramp, and that five bots called to the awake 
   or until both axes are blocked and it stops dead. It no longer re-aims at the target every tick.
 - **The watch reads the unit's ground cell.** Units stand on the ground under their 0.25 m cell's centre (the physics
   cache), so "floating" counts the higher of the ground under the unit and under its cell's centre.
-**Why:** main with Hotfix 3.5 (cf64711) still had stuck units in `npm run sim -- --matches 10`:
+**Why:** main with the first pass (cf64711) still had stuck units in `npm run sim -- --matches 10`:
 - **Seed 10, 12 Scrappers.** They stood on the Riverbank bridge's east edge, 5 m from a dawn fledgling on the
   diagonal east bank. Each re-aimed slide along the edge passed the target's line and turned back, so they jittered
   in place at 5 m/s for good, a fresh wave each time from 6:00 to 19:30. Now they follow the edge off the bridge end
