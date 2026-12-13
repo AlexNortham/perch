@@ -279,4 +279,85 @@ export const BATCH3: SpecTable = {
     ],
     beam: { width: 0.05, life: 0.2 },
   },
+
+  // ── Frigatebird (ember, rings): a black W with a red balloon; a sea raider's plunder, harpoon and pouch.
+
+  /** Plunder Shot: a gold coin tumbling in flight; on a hit, loot flies back toward the shooter. */
+  'frigatebird.plunderShot': {
+    palette: { glow: INK.gold, core: 0xfff0c0, accent: 0xff6a1a },
+    cast: [{ fx: 'flash', at: 'caster', axis: 'aim', size: 0.5 }],
+    release: [
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 0.85 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 1.2, count: 4, ink: 'accent' },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 0.8, count: 6 },
+    ],
+    projectile: {
+      trail: false, // its own tail carries the travel; the kit trail is a slab this wide near the camera
+      pieces: [
+        { shape: 'sphere', size: [0.12, 0.12, 0.12], ink: 'core', gain: 1.8 },
+        { shape: 'ring', size: [0.24, 0.24, 0.24], spin: 16, gain: 1.4 },
+        { shape: 'cone', size: [0.08, 0.08, 0.45], at: [0, 0, -0.06], flip: true, ink: 'accent', gain: 0.9 },
+      ],
+    },
+    impact: [
+      { fx: 'flash', at: 'point', size: 0.7 },
+      { fx: 'ring', at: 'point', axis: 'aim' },
+      { fx: 'motes', at: 'point', axis: 'aim', size: 2.5, count: 8, life: 0.8 },
+      { fx: 'sparks', at: 'point', axis: 'aim', count: 6, ink: 'accent' },
+    ],
+  },
+  /** High Pass: wing streaks shoot up from a take-off ring while a ring marks and shuts on the landing spot. */
+  'frigatebird.highPass': {
+    palette: { glow: 0xff8a2a, accent: 0xffd27a },
+    cast: [
+      { fx: 'shockwave', at: 'feet', size: 0.5 },
+      { fx: 'puff', at: 'feet', size: 1.2, count: 5, ink: INK.dust },
+    ],
+    release: [
+      { fx: 'streaks', at: 'caster', size: 2.4, count: 6, life: 3, ink: 'core' },
+      { fx: 'feathers', at: 'caster', size: 1, count: 8 },
+      { fx: 'ring', at: 'point', size: 1.3, life: 4, ink: 'accent' },
+      { fx: 'converge', at: 'point', size: 2, life: 0.8 },
+    ],
+  },
+  /** Balloon Boom: the red throat balloon swells and pops: a burst ring, a hot flash and shreds flung out. */
+  'frigatebird.balloonBoom': {
+    palette: { glow: INK.balloon, core: 0xffd6e6, accent: 0xff6a1a },
+    cast: [{ fx: 'bloom', at: 'caster', size: 1.6 }],
+    release: [
+      { fx: 'shockwave', at: 'caster', size: 1.25, reach: true },
+      { fx: 'flash', at: 'caster', size: 1.5 },
+      { fx: 'shards', at: 'caster', size: 0.8, count: 10, ink: 'accent' },
+      { fx: 'ring', at: 'caster', size: 2, ink: 'accent' },
+    ],
+  },
+  /** Harpoon Line: a barbed head trailing its line; it bites with a reel-in spiral back along the line. */
+  'frigatebird.harpoonLine': {
+    palette: { glow: 0xff7a1a, core: 0xffe8c8, accent: INK.rope },
+    cast: [
+      { fx: 'implode', at: 'caster', axis: 'aim', size: 0.8, ink: 'accent' },
+      { fx: 'flash', at: 'caster', axis: 'aim', size: 0.7 },
+    ],
+    release: [
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 2, life: 1.2 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 1.6, count: 6, life: 2, ink: 'accent' },
+      { fx: 'shockwave', at: 'feet', size: 1.05 },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 1.4, count: 10, ink: 'core' },
+    ],
+    projectile: {
+      trail: false, // its own tail carries the travel; the kit trail is a slab this wide near the camera
+      pieces: [
+        { shape: 'cone', size: [0.14, 0.14, 0.55], at: [0, 0, -0.15], ink: 'core', gain: 1.7 },
+        { shape: 'cone', size: [0.05, 0.05, 0.25], at: [0.12, 0, -0.1], flip: true, gain: 1.3 },
+        { shape: 'cone', size: [0.05, 0.05, 0.25], at: [-0.12, 0, -0.1], flip: true, gain: 1.3 },
+        { shape: 'box', size: [0.03, 0.03, 3], at: [0, 0, -1.8], ink: 'accent', gain: 0.9 },
+      ],
+    },
+    impact: [
+      { fx: 'flash', at: 'point', size: 1 },
+      { fx: 'ring', at: 'point', axis: 'aim', size: 1.6 },
+      { fx: 'shards', at: 'point', axis: 'aim', size: 1.3, count: 10, ink: 'accent' },
+      { fx: 'vortex', at: 'point', axis: 'aim', size: 0.8 },
+    ],
+  },
 };
