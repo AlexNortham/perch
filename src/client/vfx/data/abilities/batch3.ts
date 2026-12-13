@@ -98,4 +98,76 @@ export const BATCH3: SpecTable = {
       { fx: 'sparks', at: 'caster', size: 1.6, count: 12 },
     ],
   },
+
+  // ── Toucan (ember, orbs): a small bird behind an enormous rainbow bill; fruit, seeds and vines.
+
+  /** Fruit Lob: the bill flicks, a target ring shuts on the spot as the fruit falls (1.2 s), and it bursts in pulp. */
+  'toucan.fruitLob': {
+    palette: { glow: INK.mango, accent: INK.billGreen },
+    cast: [
+      { fx: 'bloom', at: 'caster', size: 0.6, ink: 'accent' },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 0.8, count: 4, ink: 'accent' },
+    ],
+    release: [
+      { fx: 'converge', at: 'point', size: 4, life: 1.2 },
+      { fx: 'flash', at: 'point', size: 0.5, ink: 'accent' },
+      { fx: 'erupt', at: 'point', size: 1.2, count: 10 },
+      { fx: 'erupt', at: 'point', size: 1.15, count: 5, ink: 'accent' },
+      { fx: 'upheave', at: 'point', size: 1.2, reach: true, ink: 'glow' },
+    ],
+    area: [
+      { fx: 'puff', at: 'point', size: 0.5, count: 2, life: 1.6 },
+      { fx: 'motes', at: 'point', size: 0.6, count: 2, ink: 'accent' },
+    ],
+  },
+  /** Seed Spit: a lime seed with a husk hoop; it pops on the target with a rising reveal ping. */
+  'toucan.seedSpit': {
+    palette: { glow: INK.seedLime, core: 0xf4ffd8, accent: INK.mango },
+    cast: [{ fx: 'flash', at: 'caster', axis: 'aim', size: 0.5 }],
+    release: [
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 1.4, count: 5, life: 1.6 },
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 0.8, life: 0.8, ink: 'accent' },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 0.8, count: 5, ink: 'accent' },
+    ],
+    projectile: {
+      trail: false, // its own tail carries the travel; the kit trail is a slab this wide near the camera
+      pieces: [
+        { shape: 'sphere', size: [0.1, 0.1, 0.16], ink: 'core', gain: 1.8 },
+        { shape: 'cone', size: [0.1, 0.1, 0.4], at: [0, 0, -0.04], flip: true, gain: 1.2 },
+        { shape: 'band', size: [0.18, 0.04, 0.18], face: 'forward', pulse: 0.25, ink: 'accent' },
+      ],
+    },
+    impact: [
+      { fx: 'flash', at: 'point', size: 0.6 },
+      { fx: 'ring', at: 'point', axis: 'aim', size: 0.9 },
+      { fx: 'sparks', at: 'point', axis: 'aim', count: 8 },
+      { fx: 'vortex', at: 'target', size: 0.5, ink: 'accent' },
+    ],
+  },
+  /** Branch Swing: a vine line to the anchor, a ring where it bites, and leaves shaken loose. */
+  'toucan.branchSwing': {
+    palette: { glow: INK.vine, core: 0xeaffc8, accent: INK.billOrange },
+    cast: [{ fx: 'flash', at: 'caster', axis: 'aim', size: 0.6 }],
+    release: [
+      { fx: 'ring', at: 'point', axis: 'back', size: 0.9, life: 2, ink: 'accent' },
+      { fx: 'feathers', at: 'caster', size: 0.8, count: 6 },
+      { fx: 'ring', at: 'feet', size: 1 },
+    ],
+    beam: { width: 0.05, life: 0.3, ink: 'glow' },
+  },
+  /** Fruit Barrage: flares go up from the bill, a 9 m ring shuts on the zone, and fruit bursts across it for 3 s. */
+  'toucan.fruitBarrage': {
+    palette: { glow: 0xff7a1a, core: 0xffe2b0, accent: INK.berry },
+    cast: [
+      { fx: 'streaks', at: 'caster', size: 1, count: 3, life: 4 },
+      { fx: 'sparks', at: 'caster', size: 1.6, count: 10, ink: 'accent' },
+    ],
+    release: [
+      { fx: 'converge', at: 'point', size: 9, life: 1, ink: INK.dimMango },
+      { fx: 'ring', at: 'point', size: 6.4, life: 16, ink: INK.dimBerry },
+      { fx: 'erupt', at: 'point', size: 1.6, count: 8, life: 1.3 },
+      { fx: 'erupt', at: 'point', size: 2.6, count: 8, life: 2, ink: 'accent' },
+      { fx: 'erupt', at: 'point', size: 3.6, count: 8, life: 2.7 },
+    ],
+  },
 };
