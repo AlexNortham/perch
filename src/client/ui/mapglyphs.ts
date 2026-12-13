@@ -139,15 +139,18 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, id: GlyphId, x: number,
       break;
     }
     case 'station': {
-      // An upward double chevron in cyan.
-      ctx.strokeStyle = '#4fd8ff';
-      ctx.lineWidth = Math.max(1.5, r * 0.4);
+      // An upward double chevron in cyan over the dark edge, so it reads on a flock-coloured cable (D-SYS-018).
+      const w = Math.max(1.5, r * 0.4);
       ctx.moveTo(x - r * 0.8, y + r * 0.2);
       ctx.lineTo(x, y - r * 0.6);
       ctx.lineTo(x + r * 0.8, y + r * 0.2);
       ctx.moveTo(x - r * 0.8, y + r);
       ctx.lineTo(x, y + r * 0.2);
       ctx.lineTo(x + r * 0.8, y + r);
+      ctx.lineWidth = w + Math.max(1, r * 0.22) * 2;
+      ctx.stroke();
+      ctx.strokeStyle = '#4fd8ff';
+      ctx.lineWidth = w;
       ctx.stroke();
       break;
     }
