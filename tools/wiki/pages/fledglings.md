@@ -1,6 +1,8 @@
 # Fledglings
 
-Fledglings are the lane units. Waves leave both bases on a timer and march down all three lanes. **Scrappers** are small melee chicks with stubby wings; **Slingers** carry slings and attack from range. Both wear their flock's colour.
+Fledglings are the lane units. Waves leave both bases on a timer and march down all three lanes. **Slingers** carry slings and attack from range; **Scrappers** are small melee chicks with stubby wings, in every wave from 5:00; **Menders** wear a leaf crest and a satchel and fight like Slingers. All wear their flock's colour.
+
+When a Mender dies it drops a **Salve** that only the other flock can take: the bird who takes it heals every ally nearby over 4 seconds, fledglings included. After your flock fells an enemy Shrine, the fledglings you spawn in that Shrine's lanes are **rallied**: more damage and health, but worth a little less to the enemy (a western Shrine rallies Hedgerow and Riverbank, an eastern one Pinewood and Riverbank).
 
 {{fledgling-shot}}
 

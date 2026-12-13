@@ -77,7 +77,7 @@ export const RECOIL = {
 } as const;
 /** A unit or structure shot from further than this is drawn as a tracer, nearer as a melee swipe. */
 export const RANGED_DISTANCE = 5;
-export const RANGED_TYPES: readonly string[] = ['slinger', 'turret'];
+export const RANGED_TYPES: readonly string[] = ['slinger', 'mender', 'turret'];
 /** Where on a unit a shot or swipe starts, above its feet. */
 export const CHEST = { hero: 1.2, unit: 0.8, structure: 3 } as const;
 export const HEAD = { hero: 2.2, unit: 1.4 } as const;

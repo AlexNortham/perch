@@ -8,7 +8,10 @@ import { HEAL_REDUCTION } from './combat';
 
 const DEG = Math.PI / 180;
 
-export type FledglingType = 'scrapper' | 'slinger';
+export type FledglingType = 'scrapper' | 'slinger' | 'mender';
+
+/** Every fledgling type, in a wave's front-to-back order (D-SYS-019). */
+export const FLEDGLING_TYPES: readonly FledglingType[] = ['scrapper', 'slinger', 'mender'];
 
 export interface FledglingDef {
   readonly hp: number;
@@ -24,22 +27,33 @@ export interface FledglingDef {
   readonly radius: number;
 }
 
-/** GDD §7.1 table. */
+/** GDD §7.1 table; the Mender is D-SYS-019. */
 export const FLEDGLINGS: Readonly<Record<FledglingType, FledglingDef>> = {
   scrapper: { hp: 260, damage: 20, intervalS: 1.0, range: 2.5, projectileSpeed: 0, height: 0.9, radius: 0.45 },
   slinger: { hp: 200, damage: 14, intervalS: 1.2, range: 18, projectileSpeed: 30, height: 0.8, radius: 0.4 },
+  /** D-SYS-019: fights as a Slinger with more health (the reference medic has 350 to the ranged 300); drops a Salve. */
+  mender: { hp: 230, damage: 14, intervalS: 1.2, range: 18, projectileSpeed: 30, height: 0.85, radius: 0.4 },
 };
 
 /** GDD §7.1 waves. */
 export const WAVES = {
   firstS: 30,
-  everyS: 30,
-  /** Composition per lane per flock from these match times. */
-  bands: [
-    { fromS: 0, scrapper: 3, slinger: 1 },
-    { fromS: 10 * 60, scrapper: 3, slinger: 2 },
-    { fromS: 20 * 60, scrapper: 4, slinger: 2 },
+  /** Seconds between waves from these match times: the reference's 30 s, 25 s from 20:00 and 20 s from 35:00 (D-SYS-021). */
+  every: [
+    { fromS: 0, s: 30 },
+    { fromS: 20 * 60, s: 25 },
+    { fromS: 35 * 60, s: 20 },
   ],
+  /**
+   * Composition per lane per flock from these match times, the reference's (D-SYS-021): 3 Slingers and a Mender, then
+   * from 5:00 2 Slingers, a Scrapper and a Mender.
+   */
+  bands: [
+    { fromS: 0, scrapper: 0, slinger: 3, mender: 1 },
+    { fromS: 5 * 60, scrapper: 1, slinger: 2, mender: 1 },
+  ],
+  /** Fledglings spawned from this match time have this much more health (the reference's +50% at 35:00, D-SYS-021). */
+  surge: { fromS: 35 * 60, hp: 0.5 },
   /** A column two wide; files and rows this far apart. */
   files: 2,
   gap: 1.5,
@@ -64,6 +78,8 @@ export const FLEDGLING_AI = {
   avoidMargin: 0.3,
   /** Returning to the path, a fledgling heads for the point this far ahead on it. */
   returnLookahead: 3,
+  /** D-SYS-021: within this arc of its lane's end a fledgling counts as through the base gate (Shrines, the Patron). */
+  gateEndM: 1,
   /** Holding at the enemy base: this far short of the last structure's footprint (assumed). */
   holdStandoff: 1,
   /**
@@ -463,3 +479,41 @@ export const UPDRAFT_CLAIM = {
   /** A riding fledgling's feet hang this far over the ride line, a strap's length under the drawn cable (D-ART-015 draws it 2.3 m up). */
   hangAboveM: 0.6,
 } as const;
+
+/**
+ * The Mender's Salve (D-SYS-019, docs/reference/trooper-reference.md): a dying Mender drops it; a hero of the other
+ * flock takes it within `reachM`. The taker's flock within `radiusM` heals over `overS`: each hero
+ * (missing × `missing` + `base` + `perMinute` × minutes) ÷ the heroes there, each fledgling that × `unitMult`.
+ */
+export const SALVE = {
+  reachM: 12,
+  /** Assumed: the reference gives its soul orb's duration, not a number. */
+  lifeS: 10,
+  radiusM: 25,
+  missing: 0.14,
+  base: 150,
+  perMinute: 2,
+  overS: 4,
+  unitMult: 1.3,
+  radius: 0.35,
+} as const;
+
+/**
+ * The range gate (D-SYS-020): damage credited to a hero counts on these structures only while that hero stands within
+ * this distance of the structure's base, its own attack range, measured as its targeting is (3D, to `pos`).
+ */
+export const STRUCTURE_GATE: Readonly<Partial<Record<StructureType, number>>> = {
+  hawk: DEFENCE.hawk.range,
+  heron: DEFENCE.heron.range,
+};
+
+/**
+ * D-SYS-021: a flock that fells an enemy Shrine rallies the fledglings it spawns from then on in that Shrine's lane, the
+ * reference's super troopers: more damage and health, a smaller bounty (ECONOMY.fledgling.rallied). A Shrine west of
+ * the centre line (x < 0) is Hedgerow's, east Pinewood's; Riverbank rallies when either falls.
+ */
+export const RALLY: { readonly damage: number; readonly hp: number; readonly lanes: Readonly<Record<'west' | 'east', readonly LaneId[]>> } = {
+  damage: 0.6,
+  hp: 0.4,
+  lanes: { west: ['hedgerow', 'riverbank'], east: ['riverbank', 'pinewood'] },
+};

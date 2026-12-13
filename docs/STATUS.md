@@ -4433,6 +4433,68 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 **Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
 `tests/preview-aim.test.ts` still fits.
 
+### W12 · Systems engineer · Menders, the Salve and the range gate (SYS) · 13/12/2026
+**Done (branch `worktree-agent-a0342759b4129fd5c`, after merging `integrate/w5` 165ab8a):** D-SYS-019, D-SYS-020,
+GDD §7.1–§7.3 rows, reference summary `docs/reference/trooper-reference.md` (troopers, waves, medic pack, objective
+damage range).
+- **Menders (user request: healer minions):** a third fledgling type (`UnitType`/`FledglingType` 'mender', 230 HP,
+  fights as a Slinger) in every wave in place of a Scrapper, so wave sizes are unchanged (2+1+1, 2+2+1, 3+2+1). A dying
+  Mender drops a **Salve** (`PickupType` 'salve', `world/salves.ts`) that only the other flock can take (12 m, 10 s);
+  it heals the taker's flock within 25 m over 4 s by the reference's formula (each hero (14% missing + 150 + 2/min) ÷
+  heroes there, fledglings × 1.3).
+- **Range gate (user request: be close to guardians and walkers):** a hero's damage (shots, abilities, summons) counts
+  on a Hawk only within 22 m of it and on a Heron only within 30 m (their own ranges, 3D), one check in
+  `combat/damage.ts`. Fledglings, Wardens, Shrines and the Patron are ungated, as in the reference.
+- **HUD:** the crosshair turns red with OUT OF RANGE above it while it is on an enemy Hawk or Heron the bird is too far
+  from (`outOfGate` in `ui/hud-model.ts`; `hud.ts`, `styles.ts`). The per-frame check reads entities only
+  (`AppActions.crosshairPing(entitiesOnly?)`, an additive optional parameter): the level march costs about 2.5 ms a
+  ray, so the cue also shows through a wall.
+- **Bots:** shoot a Hawk or Heron only from inside its range, a committed siege stands 4 m inside it, and a bot under
+  90% health walks to a Salve within 20 m (`bot.ts`, `LANE` in `data/ai.ts`). The siege-proof agent stands inside the
+  gate (Hawk stand z 22, Heron z 54).
+- **Client placeholders:** Mender chick (three-leaf crest, flock sash, pale satchel) and Salve pouch with two leaves,
+  instanced with the others; health bars and shot VFX include Menders.
+- **Tests:** `world/salve.test.ts` (drop, other-flock take, shared heal, expiry), `combat/gate.test.ts` (Hawk and Heron
+  outside and inside, summons, fledglings, ungated structures), `ai/gate-salve.test.ts` (holds fire walking in,
+  hurts the Hawk from inside with its wave tanking, takes a Salve; fails with 6 shots if the bot's gate check is
+  removed), `ui/hud-model.test.ts` (the cue). Existing tests that killed far towers stand the hero in the gate
+  (`standInGate` in `tests/helpers/sandbox.ts`); composition tests count Menders.
+**Verified:** `npx tsc -b` pass; eslint on every changed file pass; vitest on `src/sim/world`, `src/sim/combat`,
+`src/sim/ai/gate-salve`, `src/client/render/models`, `src/client/ui`, `tests/rules` (fledglings, market, siege, pods)
+and `tests/siege-proof.test.ts` pass.
+**Not run (EP: the machine is busy with the release perf step):** release matches, `tools/pacing.ts`,
+`npm run check -- --release`. **Checked on screen** later (bot-free `?scene=lane`, 3120e44): the crosshair turns red with
+OUT OF RANGE on the Dusk Riverbank Hawk from 34 m and is plain from 16 m; a Mender (leaf crest) walks in the Dusk wave
+(this worktree's `out/shots/gate-far.png`, `gate-near.png`, `wave-10.png`). Gating hero tower damage will slow sieges; the pacing numbers are owed when the EP frees
+the machine.
+**Requests for the creature artist (models to replace the placeholders):**
+- **Mender chick**, 0.85 m, the third fledgling beside the Scrapper and Slinger: must read as the healer at 40 m.
+  Brief: tall three-leaf crest, flock-coloured sash, a pale satchel of salve on the hip, a gentler stance. Same rig
+  and animation set as the Slinger (it throws as one).
+- **Salve pickup**, about 0.7 m across: a bound cloth pouch with a leaf sprig, soft green glow, bobbing and slowly
+  turning like the other pickups. Neutral colour: it belongs to whoever can take it.
+**Interface requests:** none open. Additive contract changes: `UnitType` 'mender', `PickupType` 'salve' (its
+`variant` is the Mender's flock), `AppActions.crosshairPing(entitiesOnly?)`.
+
+### W12 · Systems engineer · the reference's waves and rallied fledglings (SYS) · 13/12/2026
+**Done:** D-SYS-021 (EP: match the reference, D-EP-054). Waves are 3 Slingers + a Mender, from 5:00 2 Slingers + a
+Scrapper + a Mender, every 30 s, 25 s from 20:00, 20 s from 35:00, +50% health from 35:00. A flock that fells an enemy
+Shrine spawns rallied fledglings in that Shrine's lanes (+60% damage, +40% health, 15% less bounty). Fledglings
+going for a Shrine or the Patron now pass the base gate first (Slingers in range at the gate were shooting the wall).
+Bounties are one value for all types, growing faster (110 × min(4.75, 1 + 0.16/min)), fitted to the old waves' value
+at the D-DIR-017 marks (95–105%). GDD §7.1, §7.5, §8.2; reference summary; wiki page and tables.
+**Verified:** `npx tsc -b`, eslint on the changed files; vitest (two workers) on `tests/rules`, `src/sim/world`,
+`src/sim/economy`, `src/sim/ai`, `src/sim/combat/gate`, `tests/siege-proof`, `src/client/app`, `src/client/render`,
+`src/client/ui`, `src/sim/index`, `tests/determinism`, `tools/buildlab`, telemetry and Hero B bots: all pass. New
+`world/rally.test.ts`; the §7.1 slow test now runs to 35:20 and checks make-up, both interval changes and the surge.
+**Owed when the EP frees the machine:** release matches and `tools/pacing.ts` (net worth at 3, 10, 16, 24, 30 min
+against 1.7k, 8k, 15k, 25k, 33k; tower timings and length), then a bounty retune if they miss.
+**Logged, not built:** rift troopers (the reference spawns them from captured Unstable Rifts; PERCH has no rift event,
+D-DIR-010), the medic's extra damage against troopers, the objective damage ramp, spirit resist growth.
+**Request for the creature artist:** a rallied read for all three fledglings (the reference's super troopers look
+distinct): e.g. a gold-trimmed crest or sash and a faint glow, readable at 40 m. The view needs `UnitInfo.rallied`
+copied to `EntityView` for it (Systems can add it with the model).
+**Interface requests:** none. Additive: `UnitInfo.rallied`.
 ### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
 - **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
