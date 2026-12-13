@@ -74,7 +74,7 @@ const isPickup = (id: string): id is PickupKind => (PICKUP_KINDS as readonly str
 /** What the kit borrows from the renderer: the material library of the current quality (architecture on structures). */
 export interface KitOptions {
   readonly library?: () => MaterialLibrary | null;
-  /** Build model pieces in slices in the deferred queue (the game), not at once (tests, tools): D-ART-015. */
+  /** Build model pieces in slices in the deferred queue (the game), not at once (tests, tools): D-ART-016. */
   readonly sliced?: boolean;
 }
 
@@ -86,7 +86,7 @@ export function createModelKit(overrides: Partial<DebugOptions> = {}, kitOptions
   let sculptedMats: BirdMaterials | null = null;
   const builds = new Map<string, BirdBuild>();
   const groups = new Map<string, InstancedKind>();
-  // Fledglings and creatures share one material: the bird solid surface with a per-instance glow (D-ART-015).
+  // Fledglings and creatures share one material: the bird solid surface with a per-instance glow (D-ART-016).
   const loader = new ModelLoader(kitOptions.sliced ?? false);
   let instancedMat: ReturnType<typeof glowMaterial> | null = null;
   const unitMaterial = (): Material => (instancedMat ??= glowMaterial('instance')).material;

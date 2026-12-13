@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored anatomy: the numbers are the sculpture */
 /**
- * Thicket creatures (GDD §7.8, style guide §8.8; D-ART-015): beetles, weasels, rats, toads, badgers and their cubs, on
+ * Thicket creatures (GDD §7.8, style guide §8.8; D-ART-016): beetles, weasels, rats, toads, badgers and their cubs, on
  * the implicit-body pipeline with the birds' finish (smooth forms, eyes with catchlights, painted gradients, fur and
  * scale surfaces), in neutral earthy palettes with no flock colour. Each family has one tell that glows while it
  * fights (a per-instance state glow): the beetle's wing-case seam, the weasel's and rat's eyes, the toad's throat,

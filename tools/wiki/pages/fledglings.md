@@ -12,6 +12,10 @@ Fledglings are the lane units. Waves leave both bases on a timer and march down 
 
 {{fledgling-rules}}
 
+## Claiming and riding the Updraft {#updrafts}
+
+Fledglings fight for the lane's cable as well as the lane. A fledgling walking under a stretch of the cable claims it for its flock. A new wave then **rides its own flock's stretches** towards the front (faster than walking: 18 m/s on Riverbank and 21 m/s on Hedgerow and Pinewood), drops off a few metres short of the fledglings holding the front and walks the rest. Damage, a stun or a root knocks a rider off early, and a riding fledgling does not pick targets, though it can be shot. A flock that holds more of a lane therefore gets its waves to the front sooner. The map draws who owns what: see [[map/index#updraft-ownership|Who owns the Updraft]].
+
 ## What they do
 
 Each fledgling picks a target every half second: the nearest enemy fledgling first, then an enemy hero who hurt an ally, then a structure, then a nearby hero. Otherwise it keeps marching. A fledgling that is pulled far from its lane returns to it.

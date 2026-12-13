@@ -118,6 +118,8 @@ stage4('map:cellar', 'cellar', 'The Cellar Run: a long tunnel under the Riverban
 stage4('map:den', 'den', 'The Magpie Den, the shop halfway along the Cellar Run', [6, -2.2, -60, -4, -3.8, -67]);
 stage4('map:hollow', 'hollow', 'The Hollow under the Old Mill Bridge, where the Roc lives once it wakes at 20:00', [-15, -5.5, 5, 0, -7.5, 0], 1230);
 stage4('map:thicket', 'thicket', 'A Beetle Thicket camp in the jungle between the lanes', [-30, 12, -62, -30, 0.5, -52], 150);
+stage4('map:cables', 'cables', 'The Riverbank Updraft cable at 7:00, drawn in each flock\'s colour over the stretches it owns', [-7, 14.5, -60, 0, 12, 10], 420);
+stage4('map:bars', 'bars', 'Overhead health bars at 3:20 on the Riverbank lane: an ally with its name in teal and an enemy bird with its name in red, each with a level badge', [-5, 4.5, -70, 0, 1.5, -40], 200);
 stage4('map:rune', 'rune', 'A Feather rune on the rune bridge at 5:00', [-95, 8.5, -9, -95, 6.8, 0], 310);
 
 const ui = (name: string, alt: string, w = 1280, h = 720): void => add(`ui:${name}`, 'ui', name, alt, w, h, { t: 'ui', name }, [HASH.ui, HASH.render]);
@@ -125,8 +127,9 @@ ui('hud', 'The in-match HUD: health, stamina, abilities, items, Seeds, minimap a
 ui('shop', "The Magpie's Hoard shop open at a Magpie stall");
 ui('upgrades', 'Holding the upgrade key frees the cursor so you can click an ability icon or press 1 to 4 to upgrade it');
 ui('scoreboard', 'The always-on scoreboard at the top: the timer and flock Seeds in the middle, six birds a side with health, Seeds and respawn timers');
-ui('bigmap', 'The big map opened with M');
-ui('minimap', 'The minimap in the corner of the HUD', 320, 320);
+ui('bigmap', 'The big map opened with M, at 8:30 in a match: camps, pickups, shops and the owned cables');
+ui('minimap', 'The minimap in the corner of the HUD at 8:30: camps, pickups and the owned cables', 1280, 720);
+ui('mapkey', "The big map's key: every camp tier and pickup glyph, the shops and the Updraft stations", 1280, 720);
 ui('options', 'The Options screen with key bindings and sliders');
 ui('practice', 'The Practice Hub with its damaging and healing dummies');
 ui('menu', 'The main menu floating over the lit map');
