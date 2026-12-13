@@ -18,6 +18,7 @@ import { AIM, AP_PRIORITY, CAST, DIFFICULTIES, FIGHT, LANE, NAV, OBJECTIVE, RETR
 import { BUILDS } from '../data/builds';
 import { ECONOMY } from '../data/economy';
 import { SHOP as STORE } from '../data/items';
+import { UPDRAFT } from '../data/movement';
 import { DEFENCE, ROC, STRUCTURE_GATE, STRUCTURE_RADIUS } from '../data/world';
 import { acquire, createAim, kick, lookAlong, track } from './aim';
 import type { LaneGeom } from './lanes';
@@ -980,12 +981,16 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     return dir ? { x: dir.x, z: dir.z, kind: route?.kinds[step] ?? 'walk' } : null;
   }
 
-  /** GDD §3.7: latch the lane's Updraft by holding Jump, ride, and jump off near the goal. True while handling it. */
+  /**
+   * GDD §3.7: latch the lane's Updraft by holding Jump, ride, and jump off near the goal. True while handling it. In the
+   * Roost it boards from the hub over the spawn, facing the lane's way out (D-SYS-023).
+   */
   function ride(now: Tick, danger: boolean): boolean {
     const updraft = w.updraftOf.get(lane);
     if (!geom || updraft === undefined || !goal) return false;
-    // Nothing to do unless riding, latching, or under this lane's cable (the common case, so check it first).
-    if (h.motor.updraft === null && latchFrom === null && h.motor.updraftInReach !== updraft) return false;
+    const hub = h.motor.updraft === null ? hubYaw(updraft) : null;
+    // Nothing to do unless riding, latching, at the hub or under this lane's cable (the common case, so check it first).
+    if (h.motor.updraft === null && latchFrom === null && h.motor.updraftInReach !== updraft && hub === null) return false;
     const me = geom.project(h.pos);
     const left = geom.project(goal).s - me.s;
     const sign = Math.sign(left) || 1;
@@ -1010,13 +1015,13 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       }
       return true;
     }
-    if (!wanted || threat || now < rideCooldown || Math.abs(left) < RIDE.minM || me.off > LANE.corridorM ||
-      h.stats.conditions.has('eggCarrier') || ownRun(updraft, sign) < RIDE.minM) {
+    if (!wanted || threat || now < rideCooldown || Math.abs(left) < RIDE.minM || h.stats.conditions.has('eggCarrier') ||
+      (hub === null && (me.off > LANE.corridorM || ownRun(updraft, sign) < RIDE.minM))) {
       latchFrom = null;
       return false;
     }
     const inReach = h.motor.updraftInReach === updraft;
-    if (!inReach && latchFrom === null) return false;
+    if (!inReach && latchFrom === null && hub === null) return false;
     latchFrom ??= now;
     if (now - latchFrom > ticks(RIDE.giveUpS)) {
       latchFrom = null;
@@ -1024,12 +1029,24 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       return false;
     }
     // Face the end to ride toward (the ride goes the way the camera faces at the latch), hold Jump, stand still.
-    aim.yaw = along;
+    aim.yaw = hub ?? along;
     aim.pitch = 0;
     cmd.held |= Button.Jump;
     if ((h.command.held & Button.Jump) === 0) cmd.pressed |= Button.Jump;
     jumpReleased = false;
     return true;
+  }
+
+  /** The yaw out along `updraft` from its Roost hub (its end over a spawn) while within UPDRAFT.hubReach under it. */
+  function hubYaw(updraft: number): number | null {
+    const pts = ctx.map.updrafts[updraft]?.points ?? [];
+    const n = pts.length;
+    if (n < 2) return null;
+    const near = flat(pts[0]!, h.pos) <= flat(pts[n - 1]!, h.pos);
+    const a = pts[near ? 0 : n - 1]!;
+    const b = pts[near ? 1 : n - 2]!;
+    if (a.y <= h.pos.y || flat(a, h.pos) > UPDRAFT.hubReach || !ctx.map.spawns.some((s) => flat(s.pos, a) <= UPDRAFT.hubReach)) return null;
+    return dmath.atan2(b.x - a.x, b.z - a.z);
   }
 
   /**

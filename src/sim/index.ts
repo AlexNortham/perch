@@ -139,6 +139,7 @@ function resolveConfig(c: SimConfig): ResolvedSimConfig {
       prematchS,
       neutrals: c.options?.neutrals ?? waves,
       unlockAbilities: c.options?.unlockAbilities ?? false,
+      investment: c.options?.investment ?? true,
       startSeeds: c.options?.startSeeds ?? null,
       ...(c.options?.botShopping && { botShopping: c.options.botShopping }),
     },

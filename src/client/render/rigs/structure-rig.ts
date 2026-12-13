@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- shader text and animation curves: the numbers are the look */
 /**
- * A structure's model (style guide §9.2; D-ART-015). Owner: Technical Artist (ART-W).
+ * A structure's model (style guide §9.2; D-ART-016). Owner: Technical Artist (ART-W).
  * - A three.js LOD of three levels (0, 40 and 90 m, 10 % hysteresis); each level is the architecture (the material
  *   library's opaque material) and the statue (its own glow material: one program shared by every structure), plus a
  *   Shrine's turning rings. Two draw calls per structure.
@@ -239,7 +239,7 @@ export class DomeGroup {
 
 /**
  * Where a rig gets its geometry pieces: built at once (tests, tools), or from the kit's sliced loader, which returns null
- * until a piece is ready (D-ART-015); the rig shows each piece as it arrives and keeps the old one meanwhile.
+ * until a piece is ready (D-ART-016); the rig shows each piece as it arrives and keeps the old one meanwhile.
  */
 export type PieceSource = <T>(key: string, make: PieceMake<T>) => T | null;
 export const buildNow: PieceSource = (_key, make) => makeNow(make);

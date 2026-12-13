@@ -1,7 +1,8 @@
 // The map page (generated from the Level Designer's map data and mapSvg) and the units and objectives pages.
 import { loadMap, mapSvg } from '../../src/sim/world/map';
-import { DEFENCE, FLEDGLING_AI, FLEDGLINGS, STRUCTURE_BODY, STRUCTURE_RADIUS, WAVES } from '../../src/sim/data/world';
+import { DEFENCE, FLEDGLING_AI, FLEDGLINGS, STRUCTURE_BODY, STRUCTURE_RADIUS, THICKET_FAMILIES, UPDRAFT_CLAIM, WAVES } from '../../src/sim/data/world';
 import type { FledglingType } from '../../src/sim/data/world';
+import { CAMP_TIER_STYLE } from '../../src/client/ui/constants';
 import { ECONOMY } from '../../src/sim/data/economy';
 import { TRAINING_TARGET } from '../../src/sim/data/core';
 import { ITEMS } from '../../src/sim/data/items';
@@ -25,7 +26,30 @@ export function registerWorld(ctx: Ctx, extra: Map<string, string>): void {
   extra.set('img/old-mossmarket-map.svg', svg);
 
   const count = (pred: (s: (typeof map.structures)[number]) => boolean): number => map.structures.filter(pred).length;
+  const FAMILY_NAME = { beetles: 'Beetles', weasels: 'Weasels', rats: 'Rats', toads: 'Toads', badgers: 'Badger and cubs' } as const;
+  const tierOf = (family: string): number => map.thickets.find((t) => t.family === family)?.tier ?? 0;
   const mapBlocks: Record<string, () => string> = {
+    'cables-shot': () => ctx.figure('map:cables', "The Riverbank Updraft at 7:00. The cable is amber over the stretches the Dawn Flock owns, and two birds show their health bars below."),
+    'bigmap-shot': () => ctx.figure('ui:bigmap', 'The big map (M) at 8:30: each lane cable is amber where Dawn owns it and violet where Dusk does, with a white bar at each front.'),
+    'mapkey-shot': () => ctx.figure('ui:mapkey', "The map key on the big map: every camp tier and pickup glyph, the shops and the Updraft stations."),
+    'minimap-shot': () => ctx.figure('ui:minimap', 'The minimap at 8:30.'),
+    'updraft-claim-table': () => table(['Rule', 'Value'], [
+      ['Length of one stretch', `${num(UPDRAFT_CLAIM.segmentM)} m`], ['A fledgling claims a stretch when it walks within', `${num(UPDRAFT_CLAIM.underM)} m of the cable`],
+      ['Each flock always owns its end of the cable', `its Roost spur and the first ${num(UPDRAFT_CLAIM.baseHoldM)} m past its gate`],
+      ['Claiming starts on a lane when', 'a Hawk or Heron in that lane falls (either flock\'s)'],
+      ['Fledglings ride at', `${num(UPDRAFT_CLAIM.rideSpeed.riverbank)} m/s on Riverbank, ${num(UPDRAFT_CLAIM.rideSpeed.hedgerow)} m/s on Hedgerow and Pinewood`],
+      ['Riders drop off short of the front by', `${num(UPDRAFT_CLAIM.dropShortM)} m`], ['A ride shorter than this is walked', `${num(UPDRAFT_CLAIM.minRideM)} m`],
+    ], [1]),
+    'map-key-table': () => table(['Glyph', 'Marks', 'Shape and colour'], [
+      ...([1, 2, 3] as const).map((t) => {
+        const st = CAMP_TIER_STYLE[t];
+        const fams = (Object.keys(THICKET_FAMILIES) as (keyof typeof THICKET_FAMILIES)[]).filter((f) => tierOf(f) === t).map((f) => FAMILY_NAME[f]).join(', ');
+        return [`Camp, tier ${t}`, `${fams}. A faint copy with a white timer ring means the camp is waiting to appear or return.`, `${st.shape[0]?.toUpperCase()}${st.shape.slice(1)}, ${st.pips} pip${st.pips > 1 ? 's' : ''}, ${{ 1: 'green', 2: 'amber', 3: 'red' }[t]}`];
+      }),
+      ['Berry bush', 'A bush you can eat from to heal', 'Red berry with a green leaf'], ['Feather rune', 'A rune on a rune bridge', 'Violet feather'], ['Keepsake', 'A keepsake on the ground', 'Gold four-point star'],
+      ['Egg', 'The Golden Egg on the ground or carried', 'Pale oval'], ['Ember', 'A Phoenix Ember', 'Orange flame'], ['Home Roost', 'Your base shop', 'White house'],
+      ['Magpie stall', 'A lane shop', 'Gold disc'], ['Magpie Den', 'The neutral shop in each Cellar Run', 'Magenta hexagon'], ['Updraft station', 'Where a cable can be boarded', 'Blue double chevron'],
+    ], []),
     'map-svg': () => `<figure class="shot"><img src="${rel(ctx.here, 'img/old-mossmarket-map.svg')}" alt="Top-down map of Old Mossmarket drawn from the game's map data: three lanes between the Dawn base at the bottom and the Dusk base at the top, with Updrafts, Chimneys, Vines and tower positions" width="${Math.round((map.bounds.max.x - map.bounds.min.x) * 3)}" height="${Math.round((map.bounds.max.z - map.bounds.min.z) * 3)}"><figcaption>Generated from the map data by the game's own map renderer. North (the Dusk base) is up and east is on the left.</figcaption></figure>`,
     'lane-table': () => table(['Lane', 'Width', 'Length', 'Updraft stations'], map.lanes.map((l) => [esc(LANE_TITLE[l.id] ?? l.id), `${num(l.halfWidth * 2)} m`, `${num(laneLength(l.path), 0)} m`, num(map.updrafts.find((u) => u.lane === l.id)?.stations.length ?? 0)]), [1, 2, 3]),
     'map-counts': () => table(['Feature', 'Count'], [

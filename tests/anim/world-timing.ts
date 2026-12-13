@@ -1,4 +1,4 @@
-// Main-thread cost of the world's model pieces (D-ART-015): `npx tsx tests/anim/world-timing.ts`. For step-wise builds
+// Main-thread cost of the world's model pieces (D-ART-016): `npx tsx tests/anim/world-timing.ts`. For step-wise builds
 // (structures) it prints the longest single step, which is what runSliced cannot split: it must stay under 100 ms in the
 // browser (about 1.7× these Node numbers on this machine).
 import { buildStructure } from '../../src/client/render/models/structures';

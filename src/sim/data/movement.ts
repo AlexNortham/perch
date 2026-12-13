@@ -178,6 +178,11 @@ export const UPDRAFT = {
   /** A fresh Jump press jumps off with +dismountUp m/s and dismountKeep of the ride velocity; Crouch drops off. */
   dismountUp: 4,
   dismountKeep: 0.7,
+  /**
+   * The Roost hub (D-SYS-023): feet within this horizontal distance of a cable end over a spawn, below it, hold Jump to
+   * latch the faced lane's cable there (the one whose way out is nearest the facing, within 90°). Covers the spawn row.
+   */
+  hubReach: 10,
   /** @deprecated Stage 3 station mount; tools/wiki still prints it. Stations are only signposts now (§3.7). */
   stationRadius: 2,
   /** @deprecated Stage 3 air mount; tools/wiki still prints it. Use airReach. */

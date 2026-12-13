@@ -1879,7 +1879,7 @@ from there (`rigs/ride.ts`, one mesh and one draw call per rider, shown only whi
 **Why:** lowering the model under the line would split it from its hitboxes, muzzle point and camera, which all come
 from the sim position. Moving the rider down would change the sim, and hitboxes are frozen. Drawing the cable higher
 changes nothing the sim sees: the latch reach (cable 0.5–14 m over the feet) is measured to the line.
-### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+### D-ART-016 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
 **Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
 bird pipeline without touching its shared files.
 - **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
@@ -3285,7 +3285,7 @@ on the old code.
 **Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
 compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
 at any distance; they fade out instead of shrinking.
-### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+### D-RENDER-025 · 13/12/2026 — Guns read by class; recoil never turns the aim
 **Decision:** for gap audit 3 #3 and D-DIR-018:
 - **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
   a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
@@ -3299,7 +3299,7 @@ at any distance; they fade out instead of shrinking.
 - **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
   the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
 - **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
-### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+### D-RENDER-026 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
 **Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
 - **A derived signature for every ability (`signatures.ts`).**
   - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
@@ -3320,7 +3320,7 @@ at any distance; they fade out instead of shrinking.
   improve on a working base.
 - **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
 - **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
-### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+### D-RENDER-027 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
 **Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
 - air moves draw pale streaks and rings;
 - ground and wall moves draw dust and chips;
@@ -3393,6 +3393,37 @@ rift troopers, the late 25 s and 20 s wave intervals.
 
 **Not built:** rift troopers (no rift event in PERCH, D-DIR-010), the medic's extra damage against troopers, the
 objective damage ramp (PERCH keeps its 35:00 lever), spirit resist growth.
+### D-SYS-023 · 13/12/2026 — Every lane boards from the Roost, and the lane phase holds the cable split until a tower falls
+**Decision:** (the user's corrections: "ziplines should all be reachable from spawn point no walking", and "ziplines
+cant be claimed in lane phase they are set until a tower in that lane is destroyed". Research is in
+`docs/reference/zipline-reference.md`.)
+- **Roost hub:** every lane's cable runs on from its gate into the Roost and ends at a hub 16 m up, 2 m behind the
+  spawn row, clear over the Patron (`ROOST_HUB_BACK`, `ROOST_HUB_UP`, `ROOST_LIP` in map traversal data).
+  - Within `UPDRAFT.hubReach` (10 m) of the hub and below it, holding Jump latches the faced lane's cable there: the
+    one whose way out is nearest the facing, within 90° (`physics/updrafts.ts` `hub`, checked before the normal reach).
+  - The 0:00 start ride starts from the hub.
+  - Bots in the Roost face their lane's way out and hold Jump (`bot.ts` `hubYaw`).
+  - The hub is no station: no mast in the spawn, and the start split and nav are unchanged.
+  - The reference's lane lines all start together at the base, and heroes start on them. **Assumed**: one hub,
+    boarded by facing, is how PERCH gives respawns the same reach without walking.
+- **Lane-phase lock:** `ObjectiveState.updraftsOpen` holds one flag per cable, false at 0:00 (an additive contract
+  field, copied into the view and hashed with the objectives).
+  - While a cable's flag is false, nothing claims on it, so the D-SYS-018 start split holds.
+  - When a Hawk or Heron in that lane dies, either flock's, the flag turns true. No stretch changes at that moment;
+    the claiming rules apply from then on.
+  - The base hold now covers each flock's Roost spur plus 12 m past its gate.
+  - The reference's map keeps each team's line at its own first Guardian through the lane phase (1:40 and 6:28) and
+    moves it only after a Guardian falls (10:00). **Assumed** from the user's words, since no source states it: the
+    first tower down in a lane, either team's, opens that lane.
+- **Shows:** no lock display. On the user's word ("you dont need to show when a lane is locked on the minimap"),
+  the maps show only the ownership colours, which hold the fixed split through the lane phase. The reference has no
+  announcer line for the unlock; the tower's fall is already announced.
+
+**Why:** the user's rules, matched to the reference where the frames show it.
+**Tests:**
+- `world/updrafts.test.ts`: the lock holds and opens per lane; boarding at the hub from every spawn point of both
+  flocks into each lane; a respawned bot boards its lane at the hub without walking off.
+- `map/main.test.ts`: the spur geometry, including clearance over the Patron.
 ### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
 **Decision:**
 - Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
@@ -3439,3 +3470,47 @@ The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
 
 **Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
 staggering the far checks and taking structures out.
+
+### D-SYS-022 · 13/12/2026 — Category investment bonuses (the reference's spend spikes)
+
+**Decision:** Seeds invested per category (Talon, Plumage, Song) earn cumulative bonuses at 11 thresholds
+(800 to 28,800), copied from the reference (`docs/reference/investment-reference.md`, D-EP-054). Investment is derived,
+not stored: the sum of the list cost of the items a hero owns in the category. Buying adds it, selling removes it, an
+upgrade counts its full list cost once (the component is consumed). Bonuses go through the stat system under the key
+`items:investment`: Talon is `gunDamage` add, Plumage `maxHealth` pct, Song `songPower` add (flat, as the reference's
+Spirit power). Because it is a pure function of the inventory there is no new state, nothing to hash and bots get it for
+free. `HeroView.investment` carries the spend; the table is `INVESTMENT` in `sim/data/investment.ts`.
+**UI:** a bar per category with a tick per threshold in the shop side column, the bonus and the next threshold as text,
+and a toast when a threshold is crossed (also in play, shop closed). Owned by the Items engineer in `shop.ts` and
+`investment.ts`, agreed with the UI agent.
+**Rejected:** a separate event for crossing (the UI diffs the view); counting Seeds ever spent (the reference loses it
+on sale).
+### D-RENDER-024 · 13/12/2026 — The soak plays two matches and gates the heap carried between end screens
+**Decision:** `npm run soak` plays a full Play match to its end screen, then "Play again" for the same match in the
+same page (`--matches`, at least 2). The gate is the end-screen heap of the last match against the first, per minute of
+play between them: at most 0.2 MB/min. Frame p95 of the last match against the first is also gated.
+**Why:** with zipline claiming, matches end before 30 minutes, and the old 30-minute soak's second half measured the
+late game's first-time growth (damage stages, ruins, effect pools filling up to their caps), not a leak: replaying the
+last minutes twice in one page added 17 MB, then 0.8 MB. A leak is growth that survives a match.
+**Measured (Release 3):** end-screen heap 257.4 → 262.0 MB, 0.16 MB/min, frame p95 ×1.03, 0 page errors.
+
+### D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast
+**Decision:** abilities whose blow lands later than any sim event (Fruit Lob, Seed Crack, Fruit Barrage, Ambush Pit)
+and the Shriek's pulses (no event) time their effects from the cast: a `converge` ring shuts as the blow lands, and
+`erupt` and `upheave` burst from the floor at about that moment. If a delay changes, the spec must change with it until
+the sim emits events for delayed bursts and channel pulses (interface request in STATUS). Full note in STATUS.
+### D-UI-009 · 13/12/2026 — Both flocks' lane fledglings always show on the maps
+**Decision:** the minimap and full map draw every lane fledgling of both flocks as a large flock-colour pip with a dark rim, whether or not the local flock can see it. Enemy heroes stay fog-limited (map-visibility bits, then ghosts); neutral creatures keep their small grey dot. Towers show their health, a damage flash, a Ward ring and, once destroyed, a grey broken icon that stays on the map.
+
+**Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
+
+**Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.
+
+### D-SYS-025 · 13/12/2026 — Fledglings grow over the match: spirit resist, Mender damage, siege damage; bounty retuned
+**Decision:** on top of the 1.5% a minute and the +50% at 35:00, fledglings spawned later get the reference's growth
+(`WAVES.growth`): Song resist 0 at the start, 20% at 25:00, 70% at 50:00 (linear between); the Mender's damage +3% a
+minute; damage to structures 0% at 10:00 rising to +25% at 30:00. All fixed at spawn. To keep the D-DIR-017 marks
+against sturdier fledglings the bounty is 100 × min(6.5, 1 + 0.4 a minute) (was 110 × min(4.75, 1 + 0.16 a minute)).
+**Source:** deadlock.wiki Troopers page (resist, medic ramp, objective ramp, +50% at 35:00, bounty 100 + 2 a minute).
+**Measured** (`tools/pacing.ts`, 8 matches, medians): net worth 1.88k / 7.37k / 13.9k / 26.3k at 3 / 10 / 16 / 24 min,
+all inside ±15% of target. 30:00 had no sample: matches end at 24–29 min (a gap unchanged by this).

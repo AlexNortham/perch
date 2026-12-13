@@ -12,7 +12,7 @@ import type { ClimbSpec, LinkSpec, MapSpec, SpecPart } from './data/kit';
 import { joinParts, mirrorPart } from './data/kit';
 import {
   CHIMNEY_GAP, CHIMNEY_OVERSHOOT, CHIMNEY_RADIUS, CLIMB_LANDING, MAX_SLOPE_RISE, NAV, REACH, ROOM_FLOOR_EPS,
-  STATION_SETBACK, UPDRAFT_HEIGHT, VINE_OFFSET,
+  ROOST_HUB_BACK, ROOST_HUB_UP, ROOST_LIP, STATION_SETBACK, UPDRAFT_HEIGHT, VINE_OFFSET,
 } from './data/traversal';
 import { blocksMovement, corners, indexPrims, primBottom, primTop, standAt, surfacesAt, type PrimIndex } from './geometry';
 import * as dmath from '../../core/dmath';
@@ -153,9 +153,11 @@ export function corners2d(path: readonly Vec3[]): Vec3[] {
 
 /**
  * Updraft over a lane: its corners raised (so the cable stays level where the lane only climbs, D-EP-053), stations
- * at both gates, each Heron and Hawk (set back toward their own gate) and the middle.
+ * at both gates, each Heron and Hawk (set back toward their own gate) and the middle. With a Roost `hub` (behind Dawn's
+ * spawn row), the cable runs on from each gate into its Roost to end at the hub (D-SYS-023): every lane boards from the
+ * spawn, as the reference's lane ziplines all start at the base. The hub is no station: no mast in the spawn.
  */
-function buildUpdraft(lane: Lane, dawnPath: readonly Vec3[], towers: readonly StructureAnchor[]): Updraft {
+function buildUpdraft(lane: Lane, dawnPath: readonly Vec3[], towers: readonly StructureAnchor[], hub?: Vec3): Updraft {
   const dawnHalf = corners2d(dawnPath);
   const half = towers
     .filter((s) => s.lane === lane.id && (s.type === 'heron' || s.type === 'hawk'))
@@ -164,13 +166,17 @@ function buildUpdraft(lane: Lane, dawnPath: readonly Vec3[], towers: readonly St
     .map((s) => pointOnPath(dawnHalf, s));
   const first = dawnHalf[0];
   const last = dawnHalf[dawnHalf.length - 1];
-  const dawnStations = [...(first ? [first] : []), ...half];
-  const stations = [...dawnStations, ...(last ? [last] : []), ...dawnStations.map(mirrorV).reverse()];
-  return {
-    lane: lane.id,
-    points: corners2d(lane.path).map((p) => raise(p, UPDRAFT_HEIGHT)),
-    stations: stations.map((p) => raise(p, UPDRAFT_HEIGHT)),
-  };
+  const dawnStations = [...(first ? [first] : []), ...half].map((p) => raise(p, UPDRAFT_HEIGHT));
+  let points = corners2d(lane.path).map((p) => raise(p, UPDRAFT_HEIGHT));
+  const gate = points[0];
+  if (hub && gate) {
+    const top = v(hub.x, gate.y + ROOST_HUB_UP, hub.z);
+    const f = ROOST_LIP / flat(top, gate);
+    const lip = v(top.x + (gate.x - top.x) * f, top.y, top.z + (gate.z - top.z) * f);
+    points = [top, lip, ...points, mirrorV(lip), mirrorV(top)];
+  }
+  const mid = last ? [raise(last, UPDRAFT_HEIGHT)] : [];
+  return { lane: lane.id, points, stations: [...dawnStations, ...mid, ...dawnStations.map(mirrorV).reverse()] };
 }
 
 // --- Ledges ----------------------------------------------------------------------------------------------------
@@ -543,8 +549,12 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
   const spawns: TeamAnchor[] = team(half.spawns);
   const shops: ShopAnchor[] = team(half.shops);
   const structures: StructureAnchor[] = team(half.structures);
+  const dawnSpawns = half.spawns.map((s) => s.pos);
+  const hub = dawnSpawns.length > 0
+    ? v(dawnSpawns.reduce((a, p) => a + p.x, 0) / dawnSpawns.length, 0, dawnSpawns.reduce((a, p) => a + p.z, 0) / dawnSpawns.length - ROOST_HUB_BACK)
+    : undefined;
   const updrafts = lanes.map((l) =>
-    buildUpdraft(l, half.lanes.find((h) => h.id === l.id)?.path ?? [], structures.filter((s) => s.team === 'dawn')));
+    buildUpdraft(l, half.lanes.find((h) => h.id === l.id)?.path ?? [], structures.filter((s) => s.team === 'dawn'), hub));
   const { climbs: climbSpecs, thickets, nests } = all;
   const botSpots: BotSpot[] = [...centre.botSpots, ...half.botSpots].flatMap((b) => {
     const dawn: BotSpot = { ...b, team: b.kind === 'safe' ? 'dawn' : 'neutral' };

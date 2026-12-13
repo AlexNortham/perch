@@ -34,9 +34,9 @@ export const ECONOMY = {
      * three, as the reference pays every trooper alike, growing faster and further so the reference's smaller waves earn
      * what the old ones did at the D-DIR-017 marks (was Scrapper 120, Slinger 150, +10% a minute to ×3).
      */
-    base: { scrapper: 110, slinger: 110, mender: 110 },
-    growthPerMin: 0.16,
-    growthCap: 4.75,
+    base: { scrapper: 100, slinger: 100, mender: 100 },
+    growthPerMin: 0.4,
+    growthCap: 6.5,
     /** A rallied fledgling (RALLY, D-SYS-021) is worth this fraction of V: the reference's 15% less. */
     rallied: 0.85,
     /** Fraction of V paid at once to the last hitter (or split among enemy heroes in range). */

@@ -14,6 +14,7 @@ import type {
   StatusView,
 } from './contracts';
 import { AP_COSTS } from '../data/abilities';
+import { investmentSpend } from '../data/investment';
 import { DEFAULT_AIM_ZOOM, OWL_AIM_ZOOM } from '../data/core';
 import { copy } from './math';
 import type { TelemetryCollector } from './telemetry';
@@ -96,6 +97,7 @@ function objectivesView(o: ObjectiveState): ObjectiveState {
     ...(o.nestAt && { nestAt: [...o.nestAt] }),
     ...(o.egg && { egg: { ...o.egg } }),
     ...(o.updrafts && { updrafts: o.updrafts.map((u) => [...u]) }),
+    ...(o.updraftsOpen && { updraftsOpen: [...o.updraftsOpen] }),
   };
 }
 
@@ -170,6 +172,7 @@ function heroView(ctx: SimContext, h: HeroEntity, scores: TelemetryCollector): H
     aimZoom: ctx.heroes[h.hero.heroId].def.weapon.aimZoom ?? (h.hero.heroId === 'owl' ? OWL_AIM_ZOOM : DEFAULT_AIM_ZOOM),
     abilities: h.abilities.slots.map((slot) => ({ ...slot, nextUpgradeCost: AP_COSTS[slot.tier] ?? null })),
     items: h.inventory.items.map((item) => ({ ...item })),
+    investment: investmentSpend(h.inventory.items, ctx.itemCatalogue ?? []),
     actives: [...h.inventory.actives],
     statuses: h.statuses.map(statusView),
   };

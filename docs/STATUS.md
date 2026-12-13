@@ -3818,7 +3818,7 @@ The siege Roost-heal case now sums the Roost's heals, because passive income can
 ### W10 · Technical Artist (ART-W) · WP-F part 1: units and creatures (gap-audit-2 gap 10) · 12/12/2026
 Branch `worktree-agent-a65b479d5b1ddffce`, from `integrate/w5` 5ee09f7. I took the fledglings and creatures from
 `wip/structures` (ee314cb) and finished them, then added the Roc, the Embers, Nests, Bell Feeders, the small pickups
-and decoys, so nothing in a match falls through to the kit's placeholder box any more. Decision: D-ART-015 (it was
+and decoys, so nothing in a match falls through to the kit's placeholder box any more. Decision: D-ART-016 (it was
 cited as D-ART-014 in code, which clashed with the Lyrebird's lyre; renumbered).
 
 **Commits:** fledglings c503c14 · creatures, the Roc and Embers 5f4b674 · Nests, Feeders and pickups dab70ab · decoys
@@ -4364,7 +4364,7 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
 - **Tests:** `render/bars.test.ts` (6) covers the kinds, colours, names, fog of war, culling, fade and the shield share.
 ### W11 · Rendering & VFX · WP-I gun, ability and movement feel · 13/12/2026
 **Branch:** `worktree-agent-a32ff0e6baae3a597` from `integrate/w5` 83474bf, with the movement events 41f5dbe
-cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-021, -022, -023. API: `docs/vfx-abilities.md`.
+cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-025, -026, -027. API: `docs/vfx-abilities.md`.
 **Done:**
 - **Gap 3, gun feel (D-DIR-018).** Tracers are a 3–6 px core at 10 m, a 3–6 m streak with a round head and a faint
   trail, on screen 0.12–0.15 s at any range. Gun classes come from `WeaponDef` (rifle, auto, shotgun, marksman), and
@@ -4379,7 +4379,7 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - **Gap 4, ability feel.** Every one of the 96 abilities has its own recipe:
   - A **derived signature** for each (kit element and motif per bird, form from its own effects, scale by slot, a
     shockwave on the ultimate) replaces the shared `castFlash`. No two birds share a kit.
-  - On top of it, a **per-ability spec framework** (D-RENDER-022): cast, release, end and impact emits from 17 shared
+  - On top of it, a **per-ability spec framework** (D-RENDER-026): cast, release, end and impact emits from 17 shared
     emitters, beams, projectile and summon models built from the effect layers' unit shapes (no new draw calls,
     nothing to load), and emitters inside areas.
   - **Batch 1 is written:** Shrike, Albatross, Kingfisher, Lyrebird, Owl, Pelican, Secretarybird and Starling, 32
@@ -4387,7 +4387,7 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
     construct, and live briar, thorn-ring, mob, chorus and black-sun areas.
   - Batches 2 and 3 are stubbed for the other artists.
   - Barriers show two pale bands while they hold, and summoned walls are rimmed panes, not slabs.
-- **Movement techniques (D-RENDER-023).** Every `MovementAction` has an effect:
+- **Movement techniques (D-RENDER-027).** Every `MovementAction` has an effect:
   - dashes: streaks with kicked dust and a soft dust streak; air dashes: streaks and a ring; a trail while dashing;
   - jumps: air-jump rings, bunny, slide and short hops;
   - walls and ledges: wall-jump puffs and chips; edge, corner and mantle boosts (thin speed streaks and grey dust);
@@ -4494,6 +4494,30 @@ D-DIR-010), the medic's extra damage against troopers, the objective damage ramp
 distinct): e.g. a gold-trimmed crest or sash and a faint glow, readable at 40 m. The view needs `UnitInfo.rallied`
 copied to `EntityView` for it (Systems can add it with the model).
 **Interface requests:** none. Additive: `UnitInfo.rallied`.
+### W12 · Systems engineer · every lane from the Roost, and the lane-phase lock (SYS) · 13/12/2026
+**Done:** D-SYS-023, from the user's corrections (da29d90).
+- Every lane's cable runs on into the Roost to a hub 16 m up behind the spawn row, clear over the Patron.
+- On the spawn platform, holding Jump latches the faced lane's cable. This covers 0:00, respawns and bots.
+- Ownership stays at the start split (each flock up to its Hawk) until a Hawk or Heron in that lane falls, either
+  flock's (`ObjectiveState.updraftsOpen`, additive).
+- The maps draw no lock (the user); their ownership colours show the fixed split through the lane phase.
+- Reference: the frames' minimap keeps each team's line at its own first Guardian at 1:40 and 6:28, and moves it only
+  after a Guardian falls (10:00). The unlock rule and respawn boarding are **assumed** from the user's words.
+- GDD §3.7, the zipline reference, the wiki pages.
+
+**Verified:**
+- `npm run typecheck` and `npm run lint` pass.
+- vitest on `src/sim`, `tests`, `src/client/{ui,render,app}` and `tools`: 122 files, 1563 tests. Two failures
+  came from the new geometry (the start-ride end and a sleeve colour test); both tests are fixed and pass.
+- New tests: the lock per lane; boarding at the hub from all 12 spawn points into each lane; a respawned bot boards at
+  the hub without walking off; spur geometry and Patron clearance.
+- Release matches (`PERCH_MATCH_WORKERS=5`): 20 completed, 0 crashed, all decided, 25.3–38.5 min. Telemetry medians:
+  27.9 min, first Hawk 17.2 min, first Heron 23.2 min. Dusk won 13, Dawn 7. Bot AI's 7332fd5 baseline is a 30.4 min
+  median.
+- No on-screen check: the machine was running matches.
+
+**Owed:** a look at the hub cables in the Roost on screen, and `tools/pacing.ts`.
+**Interface requests:** none. Additive: `ObjectiveState.updraftsOpen`, `UPDRAFT.hubReach`.
 ### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
 - **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
@@ -4636,11 +4660,11 @@ d7513ed; one commit per bird: d52c3b2 Cassowary, 4e34f74 Toucan, 340265b Woodpec
   flooding the screen yellow, rings that faced away from the caster, and erupt debris flying too high. Captures are in
   `out/vfx3/` (git-ignored).
 
-**D-RENDER-026 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
+**D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
 Ambush Pit land later than any event, and the Shriek's pulses have no event. Their specs time a `converge` ring to shut
 as the blow lands, and `erupt` and `upheave` burst out of the floor at about that moment, all fired at the cast. If a
-delay changes, the spec has to change too, until the interface request below lands. (The number skips 024–025 for the
-batch 1 and 2 artists; renumber at merge if it clashes.)
+delay changes, the spec has to change too, until the interface request below lands. (Renumbered from 026 at merge, which
+the docs pass had taken.)
 
 **Interface requests (WP-I, VFX engineer):**
 - **Events for delayed bursts and channel pulses** (above), so the specs can stop guessing the timing.
@@ -4661,6 +4685,16 @@ changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e
 spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
 re-bake and the 3-minute sim step.
 
+## Category investment (Items & Economy, branch feature/investment-bonuses)
+
+**Done:** reference note, `sim/data/investment.ts` thresholds, stat modifiers from `sim/items`, `HeroView.investment`,
+shop bars and crossing toast, tests (sim, UI model, e2e). Decision D-SYS-022. Match-length effect: see the
+release-matches note in the commit message.
+
+**Investment verification:** typecheck, lint and `npx vitest run` (130 files, 1664 tests) pass. Release matches 20/20
+decided, 0 crashed, Dawn 8 / Dusk 12, 24.7 to 32.2 min, mean 28.0 (the previous release's median was 31.2): the bonuses
+shorten matches by about 10%. Balance may want to retune. Item tests that assert exact passives run with
+`options.investment: false`. e2e `investment.spec.ts` passes.
 ### W11 · Bot AI · WP-H bots and fights (gap-audit-3 gaps 2 and 6, every match ends) · 13/12/2026
 **Branch:** `worktree-agent-ab0a222c15d139b2e`, reset to `integrate/w5` 83474bf. `integrate/w5` merged in at 35eaec6
 (0fe0d47), 165ab8a (131c96b, zipline ownership) and 7332fd5 (b2ecc58, the combined build). Edits only `src/sim/ai/**` and
