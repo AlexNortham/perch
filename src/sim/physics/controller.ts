@@ -243,6 +243,8 @@ export interface HeroState {
   /** That displacement's wall slam, until it fires or the hero lands. */
   slam: Slam | null;
   knockUpUntil: number;
+  /** D-SYS-024: displacements are ignored until this tick (and while one is already under way). */
+  displaceImmuneUntil: number;
   dash: ScriptedDash | null;
   mode: Mode | null;
   attach: Attach | null;
@@ -298,6 +300,7 @@ function freshState(groundY: number): HeroState {
     displaced: false,
     slam: null,
     knockUpUntil: NEVER,
+    displaceImmuneUntil: NEVER,
     dash: null,
     mode: null,
     attach: null,
@@ -501,6 +504,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       h.vel.x = 0;
       h.vel.z = 0;
     }
+    if (s.displaced || h.motor.knockedUp) s.displaceImmuneUntil = clock.tick + ticks(DISPLACE.immuneS);
     s.displaced = false;
     s.slam = null;
     h.motor.knockedUp = false;
@@ -1047,7 +1051,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const v = h.vel;
     const cond = h.stats.conditions;
     const tick = clock.tick;
-    if (m.knockedUp && tick >= s.knockUpUntil) m.knockedUp = false;
+    if (m.knockedUp && tick >= s.knockUpUntil) {
+      m.knockedUp = false;
+      s.displaceImmuneUntil = tick + ticks(DISPLACE.immuneS);
+    }
     const canAct = !cond.has('stunned') && !m.knockedUp;
     const canMove = canAct && !cond.has('rooted');
     const canLeave = canMove && !cond.has('grounded');

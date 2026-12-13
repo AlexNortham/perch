@@ -185,10 +185,10 @@ describe('Vulture', () => {
     it('pulls enemies toward the centre, grounds them and deals 40 a second for 5 s', async () => {
       const { sb, me, foe } = await setup([0, 0, 0, 0], { x: 0, y: 0, z: 13 });
       sb.cast(me, 3, NEAR); // centre z 5: the Pelican starts 8 m out
-      sb.step(TICK_RATE * 2);
+      sb.step(TICK_RATE * 4);
       expect(sb.entity(foe).pos.z).toBeLessThan(11);
       expect(statusOn(sb, foe, 'grounded').length).toBeGreaterThan(0);
-      sb.step(TICK_RATE * 4);
+      sb.step(TICK_RATE * 2);
       const hits = hitsOn(sb, me, foe, 'vulture.deathSpiral');
       expect(total(hits)).toBeGreaterThan(40 * 5 - 21);
       expect(total(hits)).toBeLessThanOrEqual(40 * 5 + 0.5);

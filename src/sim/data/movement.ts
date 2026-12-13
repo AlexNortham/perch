@@ -268,6 +268,8 @@ export const DISPLACE = {
   /** Air control while displaced, as a fraction of AIR.accel. */
   airControl: 0.2,
   knockUpMaxS: 1.5,
+  /** D-SYS-024: after a displacement ends (landing or knock-up timeout) the hero cannot be displaced again for this long. */
+  immuneS: 1,
   /** GDD §3.9: wall slam effects (DisplaceEffect.onWall) need at least this displacement speed toward the wall. */
   wallSlamSpeed: 4,
   /** Default for teleport 'behindTarget' without `behind`. */
