@@ -263,7 +263,7 @@ describe('the pre-match and the zipline start (GDD §3.7, §6.6, D-ARCH-034 to -
     expect([sim.tick, sim.view.phase]).toEqual([0, 'match']);
   });
 
-  it('at 0:00 every hero rides its own lane\'s Updraft out from the station nearest its base; the view has the lane', { timeout: 60_000 }, async () => {
+  it('at 0:00 every hero rides its own lane\'s Updraft out from its Roost hub, the cable end nearest its base; the view has the lane', { timeout: 60_000 }, async () => {
     const sim = await createSim({ seed: 3, roster: humanRoster(3, 'kingfisher', { bots: 11 }) });
     stepTo(sim, 1);
     const map = sim.ctx.map;
@@ -271,9 +271,9 @@ describe('the pre-match and the zipline start (GDD §3.7, §6.6, D-ARCH-034 to -
       const u = h.motor.updraft === null ? undefined : map.updrafts[h.motor.updraft];
       expect(u?.lane, `${h.hero.heroId} rides`).toBe(h.hero.lane);
       expect(sim.view.heroes.find((v) => v.id === h.id)?.lane).toBe(h.hero.lane);
-      // Out from its own end: a tick of riding has moved it toward the enemy base, from the station by its own.
+      // Out from its own end: a tick of riding has moved it toward the enemy base, from the hub in its Roost (D-SYS-023).
       const own = map.spawns.find((s) => s.team === h.team)!.pos;
-      const ends = [u!.stations[0]!, u!.stations.at(-1)!].sort((a, b) => Math.abs(a.z - own.z) - Math.abs(b.z - own.z));
+      const ends = [u!.points[0]!, u!.points.at(-1)!].sort((a, b) => Math.abs(a.z - own.z) - Math.abs(b.z - own.z));
       expect(Math.abs(h.pos.z - ends[0]!.z), `${h.hero.heroId} starts by its own end`).toBeLessThan(1);
       expect(Math.sign(h.vel.z), `${h.hero.heroId} rides out`).toBe(Math.sign(ends[1]!.z - ends[0]!.z));
     }

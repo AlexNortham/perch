@@ -22,11 +22,11 @@ Fledgling waves march along three authored lanes between the bases. Each has its
 
 ## Bases
 
-Each base is a walled square. Inside are three gates, the Nest Wardens just outside them, the two Roost Shrines, the Patron on its dais and the Home Roost behind it. See [[units/patrons|Patrons]]. A marker at each gate shows where that lane's Updraft begins.
+Each base is a walled square. Inside are three gates, the Nest Wardens just outside them, the two Roost Shrines, the Patron on its dais and the Home Roost behind it. See [[units/patrons|Patrons]]. Every lane's Updraft runs from the gate into the Home Roost and ends over the spawn, so you can board any lane where you respawn. A marker at each gate shows where the lane's run begins.
 
 ## Traversal features
 
-- **Updrafts** are wind currents strung above each lane from base to base, with a station at each gate, near the towers and in the centre. Hold Jump within a few metres of the cable to latch on, but only on stretches your flock owns: see [[map/index#updraft-ownership|Who owns the Updraft]] below and [[mechanics/movement|Movement]].
+- **Updrafts** are wind currents strung above each lane from base to base, with a station at each gate, near the towers and in the centre. They run on into each Home Roost and end over the spawn. Hold Jump within a few metres of the cable to latch on, but only on stretches your flock owns: see [[map/index#updraft-ownership|Who owns the Updraft]] below and [[mechanics/movement|Movement]].
 - **Chimneys** lift you to rooftops, **Vines** let you climb walls and trees, **ledges** let you mantle, and **Bough Springs** fling you up and across to a landing.
 - **Shops:** the Home Roost and a Magpie stall on each lane, for your own flock, and a neutral Magpie Den in each Cellar Run that both flocks use. See [[items/index|The Magpie's Hoard]].
 - **The Jungle:** the blocks and woods between lanes, with Thicket camps, Nests, Bell Feeders and the rest: see [[units/objectives|Objectives and the jungle]].
@@ -40,10 +40,12 @@ Each lane's cable is cut into short **stretches**, and each stretch belongs to o
 
 {{updraft-claim-table}}
 
-- **Fledglings claim.** A fledgling on foot within a few metres of the cable claims the stretch over it for its flock, at once. If both flocks stand under the same stretch it stays as it is. Heroes do not claim.
+- **The lane phase.** At the start each flock owns its end of the cable up to its first tower, and that split holds until a tower in the lane falls, either flock's. Until then nothing claims.
+- **Fledglings claim.** Once the lane phase is over, a fledgling on foot within a few metres of the cable claims the stretch over it for its flock, at once. If both flocks stand under the same stretch it stays as it is. Heroes do not claim.
+- **Every lane from the spawn.** Each lane's cable runs on into the Home Roost and ends over the spawn: face the lane you want there and hold Jump.
 - **Fledglings ride.** A new wave boards the cable at its gate and rides its own flock's stretches towards the front, then drops off a little short and walks the rest. Damage, a stun or a root knocks a rider off early. See [[units/fledglings|Fledglings]].
 - **Heroes ride only their own flock's stretches.** You can latch on only where the stretch in reach is yours, and a ride stops where your flock's run of stretches ends. The bots follow the same rule.
-- **Each end is safe.** The 12 m by each base can never be claimed by the other flock.
+- **Each end is safe.** The cable's run inside each Home Roost and the 12 m past its gate can never be claimed by the other flock.
 
 {{cables-shot}}
 

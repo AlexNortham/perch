@@ -35,7 +35,8 @@ export function registerWorld(ctx: Ctx, extra: Map<string, string>): void {
     'minimap-shot': () => ctx.figure('ui:minimap', 'The minimap at 8:30.'),
     'updraft-claim-table': () => table(['Rule', 'Value'], [
       ['Length of one stretch', `${num(UPDRAFT_CLAIM.segmentM)} m`], ['A fledgling claims a stretch when it walks within', `${num(UPDRAFT_CLAIM.underM)} m of the cable`],
-      ['Each flock always owns its end of the cable', `the first ${num(UPDRAFT_CLAIM.baseHoldM)} m`],
+      ['Each flock always owns its end of the cable', `its Roost spur and the first ${num(UPDRAFT_CLAIM.baseHoldM)} m past its gate`],
+      ['Claiming starts on a lane when', 'a Hawk or Heron in that lane falls (either flock\'s)'],
       ['Fledglings ride at', `${num(UPDRAFT_CLAIM.rideSpeed.riverbank)} m/s on Riverbank, ${num(UPDRAFT_CLAIM.rideSpeed.hedgerow)} m/s on Hedgerow and Pinewood`],
       ['Riders drop off short of the front by', `${num(UPDRAFT_CLAIM.dropShortM)} m`], ['A ride shorter than this is walked', `${num(UPDRAFT_CLAIM.minRideM)} m`],
     ], [1]),

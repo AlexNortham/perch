@@ -4354,7 +4354,6 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
   - Measured: enemy heroes seen 71 % at 20–40 m, 28 % at 40–60 m, about 0 % beyond 100 m.
   - The reference shows them down the whole lane. Routed to the EP.
 **Interface requests:** a sight-range decision (gameplay). **Blocked:** nothing.
-
 ### W11 · Rendering & VFX · world health bars · 12/12/2026
 **Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 8a9aff2. D-RENDER-023.
 - **Bars:** fledglings in the flock colour, Thicket creatures neutral, the Roc larger, and other heroes with a
@@ -4495,6 +4494,30 @@ D-DIR-010), the medic's extra damage against troopers, the objective damage ramp
 distinct): e.g. a gold-trimmed crest or sash and a faint glow, readable at 40 m. The view needs `UnitInfo.rallied`
 copied to `EntityView` for it (Systems can add it with the model).
 **Interface requests:** none. Additive: `UnitInfo.rallied`.
+### W12 · Systems engineer · every lane from the Roost, and the lane-phase lock (SYS) · 13/12/2026
+**Done:** D-SYS-023, from the user's corrections (da29d90).
+- Every lane's cable runs on into the Roost to a hub 16 m up behind the spawn row, clear over the Patron.
+- On the spawn platform, holding Jump latches the faced lane's cable. This covers 0:00, respawns and bots.
+- Ownership stays at the start split (each flock up to its Hawk) until a Hawk or Heron in that lane falls, either
+  flock's (`ObjectiveState.updraftsOpen`, additive).
+- The maps draw no lock (the user); their ownership colours show the fixed split through the lane phase.
+- Reference: the frames' minimap keeps each team's line at its own first Guardian at 1:40 and 6:28, and moves it only
+  after a Guardian falls (10:00). The unlock rule and respawn boarding are **assumed** from the user's words.
+- GDD §3.7, the zipline reference, the wiki pages.
+
+**Verified:**
+- `npm run typecheck` and `npm run lint` pass.
+- vitest on `src/sim`, `tests`, `src/client/{ui,render,app}` and `tools`: 122 files, 1563 tests. Two failures
+  came from the new geometry (the start-ride end and a sleeve colour test); both tests are fixed and pass.
+- New tests: the lock per lane; boarding at the hub from all 12 spawn points into each lane; a respawned bot boards at
+  the hub without walking off; spur geometry and Patron clearance.
+- Release matches (`PERCH_MATCH_WORKERS=5`): 20 completed, 0 crashed, all decided, 25.3–38.5 min. Telemetry medians:
+  27.9 min, first Hawk 17.2 min, first Heron 23.2 min. Dusk won 13, Dawn 7. Bot AI's 7332fd5 baseline is a 30.4 min
+  median.
+- No on-screen check: the machine was running matches.
+
+**Owed:** a look at the hub cables in the Roost on screen, and `tools/pacing.ts`.
+**Interface requests:** none. Additive: `ObjectiveState.updraftsOpen`, `UPDRAFT.hubReach`.
 ### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
 - **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
@@ -4706,3 +4729,65 @@ the same file, so main can crash the same way.
 **Tests:** the crash's exact ray on the exact ramp (fails with "unreachable" before the fix), the twin's ray and ground
 answers, a hero on the ramp, and the guard's messages.
 **Blocked:** nothing.
+## Category investment (Items & Economy, branch feature/investment-bonuses)
+
+**Done:** reference note, `sim/data/investment.ts` thresholds, stat modifiers from `sim/items`, `HeroView.investment`,
+shop bars and crossing toast, tests (sim, UI model, e2e). Decision D-SYS-022. Match-length effect: see the
+release-matches note in the commit message.
+
+**Investment verification:** typecheck, lint and `npx vitest run` (130 files, 1664 tests) pass. Release matches 20/20
+decided, 0 crashed, Dawn 8 / Dusk 12, 24.7 to 32.2 min, mean 28.0 (the previous release's median was 31.2): the bonuses
+shorten matches by about 10%. Balance may want to retune. Item tests that assert exact passives run with
+`options.investment: false`. e2e `investment.spec.ts` passes.
+### W11 · Bot AI · WP-H bots and fights (gap-audit-3 gaps 2 and 6, every match ends) · 13/12/2026
+**Branch:** `worktree-agent-ab0a222c15d139b2e`, reset to `integrate/w5` 83474bf. `integrate/w5` merged in at 35eaec6
+(0fe0d47), 165ab8a (131c96b, zipline ownership) and 7332fd5 (b2ecc58, the combined build). Edits only `src/sim/ai/**` and
+`src/sim/data/ai.ts`. D-AI-015, D-AI-016. Head afc5a53. 60ec382 is a WIP repro point for Physics, not for merging.
+**Done:**
+1. **Gap 2, fights** (44db841, aa48fb7, 7c9678f):
+   - smooth-pursuit aim (0.6) and sticky targets (the switch bonus never applied before);
+   - peek, or switch target, when the line is blocked;
+   - finish a kill under half our HP fraction before going home;
+   - shoot back and dash away from a chaser in a retreat, and ride home;
+   - join an ally's fight within 60 m with 70% HP, and trade in lane.
+2. **Every match ends** (82c47a4): a flock pushing a Warded base structure holds its siege stand and fights the
+   defenders.
+3. **Gap 6, mirror** (9c3989a): `src/sim/ai/symmetry.test.ts` checks that the lane stand and the Shrine siege stand
+   mirror. Both checks fail on the old code.
+4. **Combined build** (cae5b2c), for 150 m sight, Menders and Salves, the range gate and W11 movement:
+   - a Warded structure stops a siege only for an enemy hero within 40 m;
+   - a retreating bot takes a Salve within 20 m before going home;
+   - Menders are shot first in the wave;
+   - the escape dash has its own interval;
+   - the fight dash is the instant air dash (93c7cb6).
+**Acceptance on 7c9678f (before the combined build), 20 release seeds and 100 seeds:**
+- Kills a minute 1.50 and 1.54.
+- Damage a hero a minute 699 and 694.
+- All decided.
+- Median length 37.0 and 36.6 min.
+**Combined build** (b2ecc58 + cae5b2c, seeds 1–20, `tools/pacing.ts` and `npm run sim`):
+
+| Measure | Target | Result |
+|---|---|---|
+| Hero kills a minute (median / pooled) | 1.2–1.6, reference 1.4 | 1.28 / 1.29 ok |
+| Hero damage a hero a minute (median / pooled) | ≥ 600, reference 760 | 478 / 516 **miss** |
+| Decided by the Patron | all | 20 of 20 ok |
+| Length, median | 33–40 min | 30.4 **miss** |
+| Net worth 10:00 / 16:00 / 24:00 / 30:00 | 8k / 15k / 25k / 33k | 6,030 / 10,390 / 19,628 / 30,135 (**miss** to 24:00) |
+| Level at the same marks | 13 / 19 / 27 / 32 | 9 / 14 / 23 / 30 (**miss** to 24:00) |
+
+- Pooled damage over the same 20 seeds fell from 723 (7c9678f) to 626 (zipline ownership) to 516. Healing fell with it:
+  225, 192, then 156 a hero a minute.
+- Eight variants moved nothing outside the 20-seed noise (about ±10%): pursuit 0.8, escape every 2 s, retreat HP 0.25,
+  healed HP 0.75, engage and retreat scores 0.7 and 0.45, and projectile aim through the muzzle line. They gave kills
+  1.16–1.45, damage 436–522 and medians of 27.5–30.4 min.
+- What sets the length now is pacing:
+  - The first Hawk falls at 18.8 min (median), and no objective Seeds are earned by 10:00.
+  - After the Roc (about 22 min), the winners take the Heron, a Shrine and the Patron within 3–8 min.
+  - Routed to the EP.
+- **Crash:** the seed 11 Rapier panic ("unreachable" in `castRayAndGetNormal`, from `vision.ts` `clear()`) reproduces from
+  60ec382. Sent to Physics.
+- AI perf: 0.41 ms a tick against 0.25, but under load (51 node processes, whole step 1.93 ms). That is 21% of the step
+  against the AI's 25% share. It needs an idle machine. Release matches, the 100-seed run and `check --release` on the
+  combined build were not run: the pacing above already misses.
+- Systems' da29d90 (Roost hub, lane-phase cable lock) conflicts in `ride()`. I sent Systems the resolution.

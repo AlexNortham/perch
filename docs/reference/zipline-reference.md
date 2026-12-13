@@ -26,11 +26,12 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
 - **Stretches.** Each Updraft cable is owned in 4 m stretches (the user: small, and lots), held in
   `ObjectiveState.updrafts`. A stretch is Dawn's, Dusk's or no one's.
 - **Start.** Each flock owns its end of the cable up to its Hawk's station, where the start ride already drops it
-  (D-ARCH-036); the middle between the Hawks is no one's until fledglings walk it. **Assumed**: the reference does not
-  say where the line starts the match.
-- **Claiming.** A fledgling on foot within 6 m of the cable's line on the ground claims the stretch over it for its
-  flock at once. A stretch with both flocks' fledglings under it stays as it is. The 12 m at each flock's end of the
-  cable is its base hold: the other flock can't claim it. Heroes don't claim.
+  (D-ARCH-036); the middle between the Hawks is no one's. The reference's map shows the same split through the lane
+  phase (see the W12 section below), and it holds until a tower in the lane falls (D-SYS-023).
+- **Claiming.** Once the lane phase ends on a cable (D-SYS-023), a fledgling on foot within 6 m of the cable's line on
+  the ground claims the stretch over it for its flock at once. A stretch with both flocks' fledglings under it stays as
+  it is. Each flock's Roost spur and the 12 m past its gate are its base hold: the other flock can't claim them. Heroes
+  don't claim.
 - **Heroes ride** only their own flock's stretches: they can't latch elsewhere (and the HUD prompt doesn't show), and a
   ride ends where the flock's stretches end, setting the bird down as the start ride does. Their speed stays PERCH's
   11 m/s (boost 18, D-EP-039, movement's data); aligning it with the reference's is the movement owner's call.
@@ -46,10 +47,35 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
 - **Not built:** the Express Line and boosted trooper waves after base guardians fall; the "nearby troopers dismount
   too" rule; the reference's knock-off and boost numbers (PERCH keeps its own, D-EP-039).
 
+## Spawn access and the lane-phase lock (W12, D-SYS-023)
+
+The user's rules: every zipline is reachable from the spawn point with no walking, and ziplines can't be claimed in the
+lane phase; they stay set until a tower in that lane is destroyed. Researched 13/12/2026.
+
+| Question | Finding | Source |
+|---|---|---|
+| How the base reaches every lane | Each lane's line runs out from the base: on the map all lane lines start together at the spawn end of the base (17:20). Heroes start the match on their lane's zipline, and in the base the starting lane's zipline wears a halo. The wiki says nothing of launch pads, and nothing on respawn. **Assumed**: a respawned hero boards any lane's line at the base from where it stands, as the user says. | wiki Ziplines page; `HP8-yBieQK8/t1020.jpg` |
+| What each team owns at the start | On the map at 1:40 and again at 6:28, each team's line runs from its base to its own first lane Guardian in every lane, and the stretch between the two Guardians is bare. It hasn't moved between the two frames, though waves met in the lane all that time. | `HP8-yBieQK8/t0100.jpg`, `t0390.jpg` (minimap) |
+| What unlocks claiming | At 10:00 one lane's enemy Guardian is down, and the team's line now runs past where it stood, up to the enemy Walker. The other two lanes still show the 1:40 split. No source names the rule. **Assumed**, from the user's words: the first tower to fall in a lane, either team's, opens that lane. | `HP8-yBieQK8/t0600.jpg`; the user |
+| What ownership does then | Not stated. The frames show the line moving with the push after the unlock, with no jump at the moment of the fall. **Assumed**: nothing changes at once; troopers claim from then on. | (assumed) |
+| A ping or announcer line | None found for the unlock itself; the tower's fall is already announced. | (none) |
+
+What PERCH builds:
+
+- **Roost hub.** Every lane's cable runs on from its gate into the Roost and ends 16 m up, 2 m behind the spawn row
+  against the back wall, clear over the Patron. On the spawn platform (within 10 m of the hub), holding Jump latches
+  the faced lane's cable, the one whose way out is nearest the facing, within 90°. That covers every spawn point at
+  0:00 and on respawn. The 0:00 start ride starts there too. Bots face their lane's way out and hold Jump.
+- **Lane-phase lock.** `ObjectiveState.updraftsOpen` holds one flag per cable, all false at 0:00. While a flag is
+  false, nothing claims on that cable. When a Hawk or Heron in that lane dies, either flock's, the flag turns true and
+  the D-SYS-018 rules apply from then on.
+- **Shows.** No lock display (the user): the maps' ownership colours show the fixed split through the lane phase.
+
 ## Sources
 
 - The reference wiki: Ziplines, Lanes, Troopers and Trooper/Update history pages (deadlock.wiki).
 - Zipline patch history: deadlog.io/mechanic/ziplines (44 changes, May 2024 – May 2026).
 - A zipline guide: guides-factory.com/guides/deadlock-zipline-guide.
-- Reference frames: `out/reference/HP8-yBieQK8/burst-start.jpg`, `out/reference/HP8-yBieQK8/t1020.jpg` (the map),
+- Reference frames: `out/reference/HP8-yBieQK8/burst-start.jpg`, `out/reference/HP8-yBieQK8/t1020.jpg` (the map; also
+  `t0100`, `t0390`, `t0600` for the lane-phase split),
   `out/reference/7zjBAwpUeBU/burst-zip.jpg`. The `twitch-2923707869` frames are 360p and too small to read the map.

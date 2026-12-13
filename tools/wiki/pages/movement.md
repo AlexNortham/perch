@@ -38,7 +38,7 @@ Hold jump next to a ledge within reach and your bird pulls itself up.
 
 ## Updrafts, Chimneys and Vines
 
-An **Updraft** is a rideable wind current strung above each lane from base to base: hold **Jump** while you are near the cable to latch on, boost, and press Jump again to hop off (crouch drops you). You can only latch on where the stretch of cable in reach belongs to your own flock, and a ride ends where your flock's run of stretches ends. Fledglings claim stretches by walking under them: see [[map/index#updraft-ownership|Who owns the Updraft]]. While you ride, the bird hangs under the cable by a hook. A **Chimney** is a warm-air shaft that lifts you to a rooftop, and a **Vine** is a climbable rope on a wall or tree.
+An **Updraft** is a rideable wind current strung above each lane from base to base: hold **Jump** while you are near the cable to latch on, boost, and press Jump again to hop off (crouch drops you). Every lane's Updraft runs on into your Home Roost and ends over the spawn: stand there, face the lane you want and hold Jump. You can only latch on where the stretch of cable in reach belongs to your own flock, and a ride ends where your flock's run of stretches ends. Early on your flock's part runs up to your first tower; the lane's split starts to move once a tower in that lane falls, and fledglings then claim stretches by walking under them: see [[map/index#updraft-ownership|Who owns the Updraft]]. While you ride, the bird hangs under the cable by a hook. A **Chimney** is a warm-air shaft that lifts you to a rooftop, and a **Vine** is a climbable rope on a wall or tree.
 
 {{move-world}}
 

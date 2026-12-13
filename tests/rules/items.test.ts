@@ -80,7 +80,7 @@ interface Shop {
 async function shop(hero: HeroId = 'shrike', regen = false): Promise<Shop> {
   const sb = await createSandbox({
     map: 'main', heroes: [hero, { hero: 'lyrebird', team: 'dusk' }, { hero: 'kingfisher', team: 'dawn' }],
-    options: { structures: false, startSeeds: 200_000, unlockAbilities: true }, regen,
+    options: { structures: false, startSeeds: 200_000, unlockAbilities: true, investment: false }, regen,
   });
   const [buyer, foe, ally] = sb.heroes as [EntityId, EntityId, EntityId];
   const roost = sb.ctx.map.shops.find((s) => s.kind === 'roost' && s.team === 'dawn')!;
