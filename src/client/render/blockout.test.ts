@@ -58,6 +58,21 @@ describe('map layer', () => {
     b.dispose();
   });
 
+  it('paves a lane only where there is ground under it (none drawn over a gap)', () => {
+    const lane = { id: 'riverbank' as const, halfWidth: 4, path: [{ x: -30, y: 0, z: 20 }, { x: 30, y: 0, z: 20 }] };
+    // The kerb setts (cobble) are drawn only by lane paving in a Riverbank district.
+    const paved = (prims: BlockoutPrim[]): boolean => {
+      const b = buildBlockout({ ...map(prims), lanes: [lane], spawns: [] }, lib);
+      const out = uses(b.root, 'cobble');
+      b.dispose();
+      return out;
+    };
+    const ground = loadMap('arena').prims;
+    expect(paved([...ground])).toBe(true);
+    // Sink the ground 5 m: the lane's path now crosses a gap.
+    expect(paved(ground.map((p) => ({ ...p, centre: { ...p.centre, y: p.centre.y - 5 } })))).toBe(false);
+  });
+
   it('turns roof ramps by yaw: the slope rises toward (sin yaw, cos yaw)', () => {
     const ramp = (yaw: number): BlockoutPrim => ({ shape: 'ramp', centre: { x: 0, y: 1, z: 0 }, size: { x: 2, y: 2, z: 4 }, yaw, material: 'roof', solid: true });
     const top = (yaw: number): { x: number; z: number } => {

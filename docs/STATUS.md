@@ -4196,6 +4196,14 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Interface requests:** Architect, only if WP-I needs it: a recoil field in the weapon data.
 **Next:** the EP routes the eight packages (§4 of the audit).
 
+### Hotfix · Level Designer · the Old Mill Bridge and the Hollow's entrances · 13/12/2026
+**Branch:** `hotfix/hollow-bridge` from `main` 2684fe7. D-LEVEL-015. Replaces 768ca54 (not shipped: the user chose a
+wider bridge over a paving trim).
+- **Cause:** the Riverbank lane is 18 m wide but the bridge was 10 m, so 4 m of paving each side hung over the pit.
+- **Fix:** the bridge is 18 m with whole rails; the pit is railed all round except two 3 m ramps, east and west.
+- **Tests:** deck holds a hero everywhere; exactly two 3 m openings; walking routes in by a ramp from both bases; bots
+  reach and hit the Roc.
+- **Wiki:** the map page text, SVG and shots are rebuilt.
 ### Hotfix · Technical Architect · no jungle camps in Play · 12/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 83474bf. D-ARCH-038.
 - **Cause (app layer):** `matchConfig` had `neutrals: false` since W3.5, so Play had no Thicket camps, Nests,
@@ -4431,6 +4439,17 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
 **Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
 `tests/preview-aim.test.ts` still fits.
+### Hotfix 3.6 · Technical Architect · stuck minions · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` c7d4fcf (ships as a hotfix). D-ARCH-041. Edits in World's
+`fledglings.ts`, `thickets.ts` and `neutral.ts` (D-EP-018). Nothing in the zipline agent's `updrafts.ts`; it was told.
+- **Check:** `tools/stuck.ts` (stalled for 3 s with a goal, or floating over 1 s). It runs in every `npm run sim`
+  match, and `release-matches` fails on any stuck unit. `tools/stuck.test.ts`: 129 reports before, 0 after.
+- **Causes:** riders dropped mid-cable didn't fall; Scrappers walked off the Riverbank bridge into the bed; Scrappers held
+  targets on another level, or stood at a drop switching between targets across it; idle creatures kept their last
+  velocity.
+- **Result:** 2,450 reports over seeds 1–3 (15 min) before. Final build, release matches (seeds 1–20 to the end): 20
+  completed, 0 crashed, all decided (dawn 9, dusk 11), 0 stuck. The first run with the gate found 21 in seeds 4 and
+  17, which led to the edge slide.
 
 ### W12 · Systems engineer · Menders, the Salve and the range gate (SYS) · 13/12/2026
 **Done (branch `worktree-agent-a0342759b4129fd5c`, after merging `integrate/w5` 165ab8a):** D-SYS-019, D-SYS-020,
@@ -4685,6 +4704,26 @@ changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e
 spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
 re-bake and the 3-minute sim step.
 
+### W11 · Level Designer · the collision audit (LEVEL) · 13/12/2026
+**Branch:** `worktree-agent-acf352408673877f6` from `integrate/w5` (72fee43 merged in). D-LEVEL-014.
+- **Audit:** `src/client/render/collision-audit.ts`, `npm run collision-audit` (→ `out/collision-audit.json`), and
+  `collision-audit.test.ts`, which expects 0 floors you fall through on the main map. A run takes about 20 s.
+- **Found:**
+  - 22 real gaps, all fixed where each surface is made:
+    - lane paving over the Hollow;
+    - hollow-tree crown boards;
+    - market-hall gallery decks;
+    - floating Pinewood nest rings;
+    - warehouse shelves.
+  - Decoration tidied so it doesn't read as a floor:
+    - chimney crowns and dished nests;
+    - furniture and lane life only on floors;
+    - pitched stall awnings.
+- **With the bridge:** the audit still finds 0 with D-LEVEL-015's 18 m bridge merged in.
+**Verified:** typecheck and lint clean; `collision-audit.test.ts` passes (0 hits), with and without the bridge port.
+Also: world, map and render tests (258) and ai and rules tests (304) pass. **Play:** on the Market Hall's north
+gallery, the hero stands at y 4 up to x −22.36. The slab ends at −22.5, and at −21.65 the hero drops into the open shaft,
+where the drawn deck now ends too. The chimney then lifts the hero to the roof.
 ### W11 · Physics & Movement · slide hotfix (user: slides too long, too much speed) · 13/12/2026
 **Branches:**
 - `phys-slide-hotfix` 1850614, from main 690979e: for main.
@@ -4791,3 +4830,20 @@ shorten matches by about 10%. Balance may want to retune. Item tests that assert
   against the AI's 25% share. It needs an idle machine. Release matches, the 100-seed run and `check --release` on the
   combined build were not run: the pacing above already misses.
 - Systems' da29d90 (Roost hub, lane-phase cable lock) conflicts in `ride()`. I sent Systems the resolution.
+### Hotfix 3.6 · Technical Architect · stuck minions, second pass · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` cf64711 (first pass merged). D-ARCH-041 amended.
+- **Seed 10 (12 stuck):** Scrappers jittered at the Riverbank bridge's east edge toward a fledgling on the diagonal
+  bank. A slide now follows the edge (`holdAtLedge`, `world/neutral.ts`).
+- **Seeds 6 and 8 (1 each):** a Slinger standing 7 cm past an 8.5 m ledge's edge, inside the same 0.25 m ground cell.
+  This was a watch false positive: `tools/stuck.ts` now reads the ground under the unit's cell too.
+- **Result:** seeds 6, 8 and 10 have 0 stuck. Release matches: 20 completed, 0 crashed, all decided (dusk 12, dawn 8),
+  0 stuck.
+### W11 · Technical Architect · main 4199a6a merged into integrate/w5 · 13/12/2026
+**Branch:** `merge/main-into-w5` from `integrate/w5` bbcbe37. Merge e97967a. D-ARCH-041 amended.
+- **Conflicts, both sides kept:** `fledglings.ts` (w5's base gate first, then the stuck fixes), `thickets.ts` (w5's
+  DISPLACE gravity), `map/main.test.ts` (Roost hub and Old Mill Bridge imports). D-PHYS-008 had merged in twice; one
+  copy dropped.
+- **One stuck unit on the merge:** a camp 22 toad (seed 19) left hanging in the air. Its camp went idle mid-fall
+  after it walked off a cellar stair. Camps now wait for their creatures to land, and a unit below its floor keeps
+  within a step of its ground.
+- **Result:** release matches 20 completed, 0 crashed, all decided (dusk 12, dawn 8), 0 stuck, 23.8–34.9 min.

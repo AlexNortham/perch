@@ -14,7 +14,7 @@ const frame = (e: EntityView): Frame => {
   const view = { entities: [e], heroes: [], localHero: 1, seconds: 0 } as unknown as SimView;
   return { prev: view, curr: view, alpha: 1, dt: 1 / 60 };
 };
-const gl = { autoClear: true, render: () => undefined } as unknown as WebGLRenderer;
+const gl = { autoClear: true, render: () => undefined, compileAsync: () => Promise.resolve() } as unknown as WebGLRenderer;
 
 describe('Updraft ride overlay (G16)', () => {
   for (const [name, speed] of [['ride', 11], ['boost', 18]] as const) {
@@ -50,7 +50,7 @@ describe('Updraft ride overlay (G16)', () => {
     const overlay = new RideOverlay();
     const mesh = (overlay as unknown as { mesh: InstancedMesh }).mesh;
     let calls = 0;
-    const counting = { autoClear: true, render: () => void calls++ } as unknown as WebGLRenderer;
+    const counting = { autoClear: true, render: () => void calls++, compileAsync: () => Promise.resolve() } as unknown as WebGLRenderer;
     overlay.render(counting, frame(hero(5, 0)), W, H);
     expect(calls).toBe(0);
     for (let f = 0; f < 30; f++) overlay.render(counting, frame(hero(11, ViewFlag.OnUpdraft)), W, H);

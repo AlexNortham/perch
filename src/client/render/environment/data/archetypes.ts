@@ -9,7 +9,7 @@ import { Vector3 } from 'three';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
 import { hash2 } from '../world';
-import { awning, bframe, ivyPatch, lantern, PLINTH } from './buildings';
+import { awning, bframe, inPrim, ivyPatch, lantern, PLINTH } from './buildings';
 import type { Ctx, Face } from './buildings';
 import { nest } from './nest';
 import { flockTint } from './props';
@@ -216,10 +216,22 @@ function hollowTree(c: Ctx): void {
     g1.paint(ROPE, c.seed).tube([new Vector3(x0, deck + 0.95, z0), new Vector3((x0 + x1) / 2, deck + 0.82, (z0 + z1) / 2), new Vector3(x1, deck + 0.95, z1)], 0.03, 5);
     g1.paint({ mat: 'timber' }, c.seed + 1);
   }
-  // Deck boards (pale, worn: a place to land) over the roof slab.
+  // Deck boards (pale, worn: a place to land) over the roof slab, only where there is slab: open over the spiral's top.
   const gd = c.M(2, f);
+  const slab = (x: number, z: number): boolean => {
+    const p = new Vector3(x, deck - 0.05, z).applyMatrix4(f);
+    return c.w.map.prims.some((q) => q.solid && q.shape === 'box' && inPrim(q, p));
+  };
   for (let x = -D + 0.25; x < D; x += 0.5) {
-    gd.paint(LANDING, c.seed + Math.round(x * 4)).span(x - 0.23, x + 0.23, deck - 0.02, deck + 0.025, -D, D, 0);
+    let from: number | null = null;
+    for (let z = -D; z <= D; z += 0.5) {
+      const on = z < D && slab(x, z + 0.25);
+      if (on && from === null) from = z;
+      if (!on && from !== null) {
+        gd.paint(LANDING, c.seed + Math.round(x * 4)).span(x - 0.23, x + 0.23, deck - 0.02, deck + 0.025, from, z, 0);
+        from = null;
+      }
+    }
   }
   lantern(g1, D - 0.4, deck + 1.6, -D + 0.4, c.seed);
   g1.paint({ mat: 'timberDark' }, c.seed).span(D - 0.45, D - 0.35, deck, deck + 1.7, -D + 0.35, -D + 0.45);

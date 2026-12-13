@@ -150,7 +150,8 @@ function warehouse(): SpecPart {
   })), props('warehouse', [
     // The mantle chain to the north catwalk: 1.5 m, 3.0 m, then the 4 m deck.
     crate(-30, -84.5, 1.5, 2, 2), crate(-30, -82.5, 3.0, 2, 2),
-    deco('shelf', -47, -84, 0.8, 4, 2.4, 0), deco('sacks', -33, -90.5, 3, 1.5, 1.0, deckY),
+    // Shelving under a hero's height (1.7 m): furniture you brush past, not a ledge with no collider to land on.
+    deco('shelf', -47, -84, 0.8, 4, 1.7, 0), deco('sacks', -33, -90.5, 3, 1.5, 1.0, deckY),
     deco('nest-pile', -45.5, -79.8, 2, 1.5, 0.8, deckY), deco('rope-walkway', -54, -72.5, 2, 19.1, 0.3, 10, dmath.atan2(-14, 13)),
   ]));
 }
@@ -273,8 +274,8 @@ function hollowTree(): SpecPart {
     rooms: [{ building: 0, storey: 0, volume: volumeOf(rect(t.x - 4, t.x + 4, t.z - 4, t.z + 4), 0, t.wallTop) }],
     openings: [opening(0, 0, 3.6, 'arch'), opening(180, 0, 3.6, 'arch'), opening(90, 6.9, 9.3, 'leap'), opening(180, 4.9, 7.3, 'leap')],
     dress: [{
-      style: 'hollow-trunk', enterable: true, marks: [], landings: boards,
-      balconies: [volumeOf(rect(t.x - 6, t.x + 6, t.z - 6, t.z + 6), t.wallTop, t.deck)],
+      // The crown deck is the roof (style 'deck'), open over the spiral's top: the archetype boards its slabs.
+      style: 'hollow-trunk', enterable: true, marks: [], landings: boards, balconies: [],
       stairs: [{ from: at3(0), to: at3(t.turns), width: 2 }],
       roof: { style: 'deck', nestCrown: true, pitchDeg: 0, ridge: null, eaves: t.wallTop, top: t.deck },
     }],
@@ -392,7 +393,8 @@ function marketHall(): SpecPart {
   return joinParts(patchDress(withExtras, (d) => ({
     ...d,
     stairs: [...d.stairs, ...stairs.map(([r, up]) => stairDress(r, up, 0, g)), stairDress(u, 's', m.under, 0)],
-    balconies: [...d.balconies, ...galleries.map((r) => volumeOf(r, g - 0.4, g)), volumeOf(balcony, g - 0.4, g + 1)],
+    // The gallery decks as built: the shaft's opening is cut out of them, as it is out of their slabs.
+    balconies: [...d.balconies, ...galleries.flatMap((r) => carve(r, [shaft]).map((q) => volumeOf(q, g - 0.4, g))), volumeOf(balcony, g - 0.4, g + 1)],
   })), props('oldsquare', [
     // Market counters (cover).
     { kind: 'counter', x: -24.75, z: -33.5, w: 0.5, d: 5, h: 1.2, solid: true },

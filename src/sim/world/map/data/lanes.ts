@@ -476,6 +476,19 @@ function stiltHouse(id: string, x0: number, z0: number, y: number): SpecPart {
   });
 }
 
+/**
+ * A lane-edge pine with a nest platform ringing its trunk: a plank deck NEST_DECK.reach wide at NEST_DECK.y, solid (the
+ * Environment layer dresses it with brackets, a rope rail and a nest; it reads as somewhere to land).
+ */
+const NEST_DECK = { y: 4.2, reach: 1, thick: 0.08 } as const;
+const PINE = { trunk: 0.7, height: 18, crown: 2.6, crownFrom: 5 } as const;
+function nestPine(x: number, z: number): BlockoutPrim[] {
+  return [
+    ...tree(x, z, PINE.trunk, PINE.height, PINE.crown, PINE.crownFrom),
+    column(x, z, PINE.trunk + NEST_DECK.reach, NEST_DECK.y - NEST_DECK.thick, NEST_DECK.y, 'wood'),
+  ];
+}
+
 const pinewoodPrims: BlockoutPrim[] = [
   // East: a platform over a timber store by the Magpie stall, rope stair up to a 10 m lookout.
   block(104, 116, -72, -60, 5.6, 6, 'wood'),
@@ -506,16 +519,16 @@ const pinewoodPrims: BlockoutPrim[] = [
   block(99, 103, -92, -89, 0, 1.5, 'wood'),
   ...tree(112, -98, 0.7, 18, 2.6, 5),
   // Pines: lane edges, the east band and the first leg.
-  ...tree(104.5, -26, 0.7, 18, 2.6, 5),
-  ...tree(104.5, -10, 0.7, 18, 2.6, 5),
+  ...nestPine(104.5, -26),
+  ...nestPine(104.5, -10),
   ...tree(122, -84, 0.8, 20, 3, 6),
   ...tree(124, -64, 0.8, 20, 3, 6),
   ...tree(124, -48, 0.8, 20, 3, 6),
   ...tree(122, -24, 0.8, 20, 3, 6),
   ...tree(120, -8, 0.8, 20, 3, 6),
-  ...tree(77, -101, 0.7, 18, 2.6, 5),
-  ...tree(70, -106, 0.7, 18, 2.6, 5),
-  ...tree(84, -96, 0.7, 18, 2.6, 5),
+  ...nestPine(77, -101),
+  ...nestPine(70, -106),
+  ...nestPine(84, -96),
 ];
 
 /** Pinewood's timber fronts (D-EP-054): sheds and lofts with 11 m roofs, and the 12 m loft a step up from the lookout. */
@@ -651,14 +664,7 @@ const riverbankPrims: BlockoutPrim[] = [
   block(12, 13.5, -62, -58, 0, 1.2, 'wood'),
   // Waterwheel of the Water Mill (decoration).
   block(14, 14.6, -42, -35, 0, 6, 'wood', false),
-  // Old Mill Bridge rails (the 4 m gaps let you drop into the Hollow; the 0.5 m ones split the rails into cover every
-  // few metres) and piers.
-  block(-5, -4.4, -20, -16.25, 0, 1.4, 'wood'),
-  block(-5, -4.4, -15.75, -12, 0, 1.4, 'wood'),
-  block(-5, -4.4, -8, -2, 0, 1.4, 'wood'),
-  block(4.4, 5, -20, -16.25, 0, 1.4, 'wood'),
-  block(4.4, 5, -15.75, -12, 0, 1.4, 'wood'),
-  block(4.4, 5, -8, -2, 0, 1.4, 'wood'),
+  // Old Mill Bridge piers (its rails are whole, so they are centre prims: main.ts HOLLOW_RAMP).
   column(-3, -11, 1.2, -10, -1, 'stone'),
   column(3, -11, 1.2, -10, -1, 'stone'),
 ];
@@ -678,7 +684,8 @@ const riverbank = joinParts(
   props('riverbank', [
     // 1.5 m tall, so the ones on the cutting's ramps stand a metre clear of the slope.
     ...[-104, -88, -64, -58, -38, -30, -20].map((z, i) => onRiver(cover(i % 2 ? 'crate' : 'barrel', -7, z, 1.5, 1.5, 1.5))),
-    ...[-108, -100, -88, -72, -52, -44, -24].map((z, i) => onRiver(cover(i % 2 ? 'barrel' : 'crate', 7, z, 1.5, 1.5, 1.5))),
+    // The last one stands on the Old Mill Bridge, cover on its 44 m span now that its rails are whole (D-LEVEL-015).
+    ...[-108, -100, -88, -72, -52, -44, -24, -10].map((z, i) => onRiver(cover(i % 2 ? 'barrel' : 'crate', 7, z, 1.5, 1.5, 1.5))),
     deco('stall', 12.75, -60, 3, 5, 3), deco('reeds', 11.5, -100, 4, 10, 1.6), deco('reeds', 11.5, -48, 4, 6, 1.6),
     deco('reeds', 11.5, -28, 4, 6, 1.6), deco('bird-bath', -5.5, -36, 1.4, 1.4, 0.9), deco('fountain', -5, -30, 3, 3, 1.4),
     deco('seed-stall', -12, -40, 2.5, 1.5, 2.2), deco('feather-banner', 0, -112.5, 1.4, 0.1, 4, 6),

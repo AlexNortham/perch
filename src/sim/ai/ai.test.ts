@@ -5,13 +5,14 @@ import { HERO_IDS, IDLE_COMMAND } from '../core/contracts';
 import type { HeroEntity, HeroId, ItemScores, RosterSlot } from '../core/contracts';
 import { createRng } from '../core/rng';
 import { AP_COSTS } from '../data/abilities';
-import { DIFFICULTIES, PICK_ORDER } from '../data/ai';
+import { DIFFICULTIES, OBJECTIVE, PICK_ORDER } from '../data/ai';
 import { BUILDS } from '../data/builds';
 import { ITEMS } from '../data/items';
-import { STRUCTURE_RADIUS } from '../data/world';
+import { ROC, STRUCTURE_RADIUS } from '../data/world';
 import { HEROES } from '../heroes/registry';
 import { createSim, humanRoster } from '../index';
 import { loadMap } from '../world/map';
+import { HOLLOW_RAMP } from '../world/map/data/main';
 import { acquire, createAim, track } from './aim';
 import { assignLanes, botsOf, pickBotHero } from './index';
 import { laneGeom } from './lanes';
@@ -217,4 +218,47 @@ describe('G22: Play (1 human + 11 bots) fights in every lane within the first mi
     expect([...lanesHit].sort()).toEqual(['hedgerow', 'pinewood', 'riverbank']);
     expect(heroOnHero).toBeGreaterThan(0);
   }, 60_000);
+});
+
+describe('the Hollow (D-LEVEL-015): two 3 m ramps in, the Old Mill Bridge over the Roc', () => {
+  const map = loadMap('main');
+  const nav = navFor(map);
+  const hollow = map.hollow!;
+  // On foot: walking and dropping, no vault over a rail or parapet (a mantle) and no jumps.
+  const walkOnly = { walk: 1, drop: 1, jump: Infinity, dashJump: Infinity, mantle: Infinity, chimney: Infinity, vine: Infinity, updraft: Infinity };
+
+  it('a walking bot from either Home Roost reaches the Hollow floor in both open wells, and goes down by a ramp', () => {
+    for (const [team, sx] of [['dawn', -1], ['dawn', 1], ['dusk', -1], ['dusk', 1]] as const) {
+      const start = nav.nearest(map.spawns.find((s) => s.team === team)!.pos);
+      // A floor point in the well beside the bridge, the Roc's ring distance out on the flock's side.
+      const floor = { x: sx * (OBJECTIVE.rocRingM + 4), y: hollow.floorY, z: (team === 'dawn' ? -1 : 1) * OBJECTIVE.rocRingM };
+      const route = nav.route(start, nav.nearest(floor), walkOnly);
+      expect(route, team).not.toBeNull();
+      const nodes = route!.nodes.map((id) => nav.node(id));
+      expect(nodes.at(-1)!.y, team).toBeCloseTo(hollow.floorY, 0);
+      // Every step from the rim down into the pit starts at a ramp's head (on z = 0 at the east or west rim).
+      for (let k = 1; k < nodes.length; k++) {
+        const [a, b] = [nodes[k - 1]!, nodes[k]!];
+        const inside = Math.max(Math.abs(b.x - hollow.centre.x), Math.abs(b.z - hollow.centre.z)) <= hollow.radius;
+        if (inside && a.y > -0.5 && b.y < -0.5) expect(Math.abs(a.z) <= HOLLOW_RAMP / 2 + 1 && Math.abs(a.x) >= hollow.radius - 2, `${team} enters from ${a.x},${a.y},${a.z}`).toBe(true);
+      }
+    }
+  });
+
+  it('bots called to the Roc reach the Hollow floor and fight it', async () => {
+    const roster: RosterSlot[] = (['owl', 'shrike', 'kingfisher', 'lyrebird', 'flamingo'] as const).map((hero) => ({ team: 'dawn', hero, controller: 'normal' }));
+    const sim = await createSim({ seed: 3, map: 'main', roster, options: { structures: false, waves: false, neutrals: true, laneStart: false, prematchS: 0 } });
+    sim.ctx.objectives.rocAt = sim.tick + 1; // awake now: the same code path as 20:00
+    const roc = () => sim.ctx.store.list('unit').find((u) => u.unit.type === 'roc');
+    let hits = 0;
+    while (sim.tick < 150 * 60 && hits < 3) {
+      sim.step();
+      for (const e of sim.drainEvents()) {
+        if (e.type !== 'damage.applied' || e.target !== roc()?.id || e.source === null) continue;
+        const bot = sim.ctx.store.getKind(e.source, 'hero');
+        if (bot && bot.pos.y <= ROC.hollowMaxY) hits++;
+      }
+    }
+    expect(hits, 'bots on the Hollow floor hit the Roc').toBeGreaterThanOrEqual(3);
+  }, 120_000);
 });

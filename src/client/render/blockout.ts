@@ -25,6 +25,7 @@ import {
 import type { Camera, Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BlockoutPrim, Climb, MapData, MaterialTag, PlayerTeam, Vec3 } from '../../sim/core/contracts';
+import { indexPrims, surfacesAt } from '../../sim/world/map/geometry';
 import { CellBatch, LodInstances, updateBands } from './batch';
 import { runNow } from '../app/stages';
 import { bakeAO, compactGeometry, paint, retarget } from './materials';
@@ -388,11 +389,16 @@ function sides(path: readonly Vec3[], hw: number): Vector3[] {
   });
 }
 
-/** A paved strip across a lane from fraction `from` to `to` of its half-width (−1 left … 1 right), uv in metres. */
-function laneStrip(path: readonly Vec3[], side: readonly Vector3[], hw: number, from: number, to: number, lift: number): BufferGeometry {
+/**
+ * A paved strip across a lane from fraction `from` to `to` of its half-width (−1 left … 1 right), uv in metres. A
+ * piece is left out unless `ground` holds all its corners: no paving drawn over a gap (a lane wider than its bridge).
+ */
+function laneStrip(path: readonly Vec3[], side: readonly Vector3[], hw: number, from: number, to: number, lift: number, ground: (p: readonly number[]) => boolean): BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   let along = 0;
+  // Pieces across the strip about one segment wide, so a gap under one side doesn't take the whole width.
+  const m = Math.max(1, Math.ceil((Math.abs(to - from) * hw) / LANE_ART.segment));
   for (let k = 0; k + 1 < path.length; k++) {
     const [a, b, sa, sb] = [path[k], path[k + 1], side[k], side[k + 1]];
     if (!a || !b || !sa || !sb) continue;
@@ -405,10 +411,14 @@ function laneStrip(path: readonly Vec3[], side: readonly Vector3[], hw: number, 
       };
       const [t0, t1] = [j / n, (j + 1) / n];
       const [v0, v1] = [along + len * t0, along + len * t1];
-      const quad = [[t0, from, v0], [t1, from, v1], [t1, to, v1], [t0, from, v0], [t1, to, v1], [t0, to, v0]] as const;
-      for (const [t, f, v] of quad) {
-        pos.push(...pt(t, f));
-        uv.push(f * hw, v);
+      for (let i = 0; i < m; i++) {
+        const [f0, f1] = [from + ((to - from) * i) / m, from + ((to - from) * (i + 1)) / m];
+        if (![pt(t0, f0), pt(t1, f0), pt(t0, f1), pt(t1, f1), pt((t0 + t1) / 2, (f0 + f1) / 2)].every(ground)) continue;
+        const quad = [[t0, f0, v0], [t1, f0, v1], [t1, f1, v1], [t0, f0, v0], [t1, f1, v1], [t0, f1, v0]] as const;
+        for (const [t, f, v] of quad) {
+          pos.push(...pt(t, f));
+          uv.push(f * hw, v);
+        }
       }
     }
     along += len;
@@ -423,6 +433,8 @@ function laneStrip(path: readonly Vec3[], side: readonly Vector3[], hw: number, 
 
 /** Lanes (§2.5): calm paving down the middle, a kerb band of granite setts along both edges. */
 function lanes(ctx: Ctx, map: MapData): void {
+  const index = indexPrims(map.prims);
+  const ground = ([x = 0, y = 0, z = 0]: readonly number[]): boolean => surfacesAt(index, x, z).some((top) => Math.abs(top - y) <= LANE_ART.ground);
   for (const l of map.lanes) {
     // The Home Roosts have their own paving: the lane is paved only between them.
     const runs: Vec3[][] = [];
@@ -444,9 +456,9 @@ function lanes(ctx: Ctx, map: MapData): void {
     const paving = LANE_ART.paving[l.id] as MaterialId;
     for (const path of runs) {
       const side = sides(path, l.halfWidth);
-      ctx.batch.add(paint(laneStrip(path, side, l.halfWidth, -kerb, kerb, LANE_ART.lift), paving, { uv: 'keep', tint: LANE_ART.tint }), { rays: false, cast: false });
+      ctx.batch.add(paint(laneStrip(path, side, l.halfWidth, -kerb, kerb, LANE_ART.lift, ground), paving, { uv: 'keep', tint: LANE_ART.tint }), { rays: false, cast: false });
       for (const [a, b] of [[-1, -kerb], [kerb, 1]] as const) {
-        ctx.batch.add(paint(laneStrip(path, side, l.halfWidth, a, b, LANE_ART.lift + LANE_ART.kerbLift), 'cobble', { uv: 'keep', tint: LANE_ART.kerbTint }), { rays: false, cast: false });
+        ctx.batch.add(paint(laneStrip(path, side, l.halfWidth, a, b, LANE_ART.lift + LANE_ART.kerbLift, ground), 'cobble', { uv: 'keep', tint: LANE_ART.kerbTint }), { rays: false, cast: false });
       }
     }
   }

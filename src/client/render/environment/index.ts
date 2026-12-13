@@ -202,7 +202,7 @@ function bakeLater(map: MapData): { covered: Promise<readonly number[]>; baked: 
 }
 
 /** The map for the blockout: without the prims and climbs the environment draws itself. */
-function blockoutOf(map: MapData, covered: readonly number[]): MapData {
+export function blockoutOf(map: MapData, covered: readonly number[]): MapData {
   const skip = new Set(covered);
   return {
     ...map,

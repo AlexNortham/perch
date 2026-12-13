@@ -3471,6 +3471,43 @@ The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
 **Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
 staggering the far checks and taking structures out.
 
+### D-LEVEL-014 · 13/12/2026 — Every floor the renderer draws has a collider: the collision audit is a test
+**Context:** players found floors they fell through, such as the Old Mill Bridge's paving over the Hollow (D-LEVEL-015).
+The art layers draw from the prims, but they add their own decks, boards and props, and nothing checked that a hero
+could stand where the art says.
+**Decision:** `src/client/render/collision-audit.ts` (and `npm run collision-audit`, which writes
+`out/collision-audit.json`) goes through every up-facing triangle the renderer draws that is level enough to stand
+on (normal y ≥ 0.94). Its sources are the Environment meshes for each stage (tagged with their generator), the blockout
+meshes for prims the Environment leaves alone, and the dressing's balcony decks and landing boards. Each triangle is
+rasterised at 0.25 m and every sample is ray-cast down onto the colliders. A sample is supported when a collider top
+lies within 0.2 m under it. A sample is flagged when it is:
+- **unsupported**, with a fall of at least a hero's height (1.8 m);
+- **uncapped**: no drawn matter from 0.1 m to crouch height above it, since anything nearer is detail on the surface
+  and anything in that band means no one stands there;
+- **part of a standing square** of at least 0.75 m × 0.75 m, a little under the hero's footprint;
+- **part of a surface of at least 1 m²**.
+Eaves, sills, copings and kerb lips fall under these limits. Lower surfaces are met side-on, so a gap there shows as
+walking through, not falling. There is no clutter filter: a prop drawn on air is fixed where it is placed.
+`collision-audit.test.ts` expects no hits on the main map.
+**Found:**
+- Candidates: about 2,100 on the first loose pass, 141 at the final square before capping, and 22 real gaps:
+  - the Hollow's lane paving: 2;
+  - hollow-tree crown boards: 8;
+  - market-hall gallery decks: 4;
+  - Pinewood nest rings floating off their trees: 4;
+  - warehouse shelves: 4.
+- Fixed where each surface is made:
+  - lane paving only on ground;
+  - Pinewood nests on their decks;
+  - galleries carved where they have floors;
+  - crown boards only over solid;
+  - shelving at 1.7 m.
+- Also tidied so they don't read as floors:
+  - mortar crowns on chimneys and dished nest bowls;
+  - interior furniture and lane life only on a floor;
+  - stall awnings pitched so they can't be stood on.
+- The audit now finds 0.
+**Why:** the art and the colliders come from separate code, so the only lasting guard is a test that compares them.
 ### D-SYS-022 · 13/12/2026 — Category investment bonuses (the reference's spend spikes)
 
 **Decision:** Seeds invested per category (Talon, Plumage, Song) earn cumulative bonuses at 11 thresholds
@@ -3588,3 +3625,77 @@ a minute)) so net worth at 16:00 stays inside ±15%.
 about 8–10 min and the first Walker at 20–25 min from the reference footage notes (gap-audit-3) and a 33–40 min match.
 **Measured** (`tools/pacing.ts`, 20 seeds, medians): net worth 1.93k, 7.5k, 12.9k, 23.2k, 33.7k at 3, 10, 16, 24, 30 min (all inside ±15%); match 37.7 min (27.8-45.0), 20/20 decided; first Hawk 9.9, Heron 22.4, Warden 24.9, Shrine 28.5 min.
 **Open:** max HP multiple at 24:00 and 30:00 is 5.1 and 6.8 against 3.8 and 4.8, from the investment bonuses, not this change.
+### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.6)
+**Decision:**
+- **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
+  still applies gravity unless physics is moving it (`physics:displaced`). A creature knocked below killY goes home.
+- **They keep off drops.** `holdAtLedge` (`world/neutral.ts`) turns an on-foot step into a drop below the unit's floor
+  into a full step along the edge, on whichever axis keeps it on its ground, or stops it if neither does. A
+  fledgling's floor is its lane track's height at its place, less a step (0.45 m). A creature's is its camp's ground,
+  less a step. Dropping from a deck above that floor to the floor, and falling, are unaffected. Units still ignore
+  walls (D-CTRL-002).
+- **Scrappers don't hold targets on another level.** A melee fledgling rejects a unit or hero more than its reach above
+  or below it. Inside its slot ring but out of reach, it closes in on the target itself. A fledgling stopped dead at a
+  drop ignores that target for 3 s (`shun`, hashed) and walks on for a retarget (0.5 s) before it picks again.
+- **Idle camps stand still.** A camp going home → idle zeroes its creatures' horizontal velocity.
+- **The check stays.** `tools/stuck.ts` flags a fledgling or creature that has a goal but moves under 0.5 m in 3 s, or
+  that stays over 0.5 m above the ground for over 1 s without falling, riding, being displaced, or being knocked up.
+  Every `npm run sim` match runs it and reports `stuck` per match and in total. `release-matches` fails on any.
+  `tools/stuck.test.ts` runs 3 minutes of seed 1 (129 reports before the fix, 0 after).
+**Why:** the user saw minions "stuck on objects or in the air" on main (Release 3 + Hotfix 3.1). Over seeds 1–3, 15
+minutes each, the watch found 2,450 reports:
+- 1,300 in the air. A ride ends on HP loss, a stun or a root with the rider at cable height (~12.6 m) and vel zeroed,
+  which is correct. But a dropped rider with a target in reach called `stand`, which skipped gravity, so it hung there.
+  The Scrappers under it then stood at their slots forever, out of reach.
+- 143 Scrappers in the Riverbank bed (y −10). They had chased a hero off the bridge edge and could never step back up.
+- Scrappers deadlocked with targets 2.6–6 m up on balconies and bridges.
+- The first 20 release matches with the gate found two more cases. Each was a Scrapper stopped dead at a drop (the
+  Riverbank bank by the bridge end, the rim of a 2.5 m sunken stair in a base), switching each tick between two
+  targets across it. The slide and the 0.5 s re-pick delay fix both.
+- 53 creatures "running on the spot": steering only runs while a camp fights or goes home.
+No case came from dressing, props, steps or crowding: units ignore walls and step 0.45 m. After the fix: 0 stuck units in
+the 20 release matches (seeds 1–20, each to the end).
+**Amended (Hotfix 3.6, 13/12/2026):**
+- **A slide follows the edge.** A unit already sliding along one axis keeps sliding that way until a full step is safe,
+  or until both axes are blocked and it stops dead. It no longer re-aims at the target every tick.
+- **The watch reads the unit's ground cell.** Units stand on the ground under their 0.25 m cell's centre (the physics
+  cache), so "floating" counts the higher of the ground under the unit and under its cell's centre.
+**Why:** main with the first pass (cf64711) still had stuck units in `npm run sim -- --matches 10`:
+- **Seed 10, 12 Scrappers.** They stood on the Riverbank bridge's east edge, 5 m from a dawn fledgling on the
+  diagonal east bank. Each re-aimed slide along the edge passed the target's line and turned back, so they jittered
+  in place at 5 m/s for good, a fresh wave each time from 6:00 to 19:30. Now they follow the edge off the bridge end
+  and along the bank to it. The match ends at 32.4 min instead of 42.5.
+- **Seeds 6 and 8, one Slinger each.** It was shooting from an 8.5 m ledge by a base and stepped 7 cm past the edge,
+  still in the same ground cell. It stood there with its body over the ledge and fell as soon as it moved on. This
+  was the watch's false positive, not a stuck unit.
+Neither case came from the knockback immunity (D-SYS-024) or the hero slide changes (D-PHYS-007). Those only changed
+where the matches went. Release matches after the fix: 20 completed, all decided, 0 stuck.
+**Amended (merging main into integrate/w5, 13/12/2026):**
+- **A camp goes idle only once its creatures have landed** (`vel.y` is 0) as well as being home. Idle camps aren't
+  stepped, so a creature still falling stayed in the air.
+- **Below its floor, a unit keeps within a step of where it stands.** A unit already below its floor (in the bed, on
+  a stair down) was not guarded at all. Now it may not step off more than 0.45 m below the ground it stands on.
+**Why:** release matches on the merge e97967a had 1 stuck unit. In seed 19 a camp 22 toad going home walked off the
+side of a cellar stair, through the wall, toward the cellar floor 1.7 m below. Its camp passed the flat-distance home
+check mid-fall and went idle, so the toad hung 0.87 m up. After the fix: 20 completed, 0 crashed, all decided, 0 stuck
+(23.8–34.9 min).
+
+### D-LEVEL-015 · 13/12/2026 — The Old Mill Bridge is the lane's full 18 m; the Hollow is entered by two 3 m ramps (hotfix)
+**Context:** the user, on main c7d4fcf: "the floor above midboss has no collisions". Riverbank is 18 m wide, but the
+bridge was 10 m, so 4 m of paving on each side hung over the pit. Offered a paving trim (768ca54), the user chose:
+"wider bridge pls id rather have smaller entrances to midboss".
+**Decision:**
+- **Bridge:** the deck spans x −9..9 (`RIVERBANK_HALF`), z −22..22, at y 0, so all the paving over the Hollow is
+  walkable. Whole rails 1.4 m tall (`HOLLOW_RAIL`) run just outside it, rim to rim. The old rails had 4 m drop gaps.
+- **Entrances:** the east and west ramps, on z = 0, so the same distance from both flocks, are the only ways down on
+  foot. They narrow from 4 m to 3 m (`HOLLOW_RAMP`). Parapets 1.4 m tall wall the rest of the rim (the four diagonal
+  edges and the east and west edges beside each ramp head). Before, the whole rim was open.
+- **Vaults stay:** a rail or parapet is a mantle, not a wall. Mobile birds can still vault and drop in; the ramps are
+  the chokepoints for everyone else. Bots that may mantle use those links (nav ranks them after walking).
+- **Unchanged:** the Roc's home (0, −10, 0), its leash (radius + `ROC.hollowPadM`), `ROC.hollowMaxY`, the Hollow's
+  footprint, the camps, nests and pickups around it. Nav is built from the prims, so it follows. A cover barrel stands
+  on the bridge in place of the old rail stubs (the lane needs cover every 10 m).
+**Why:** the user's call. Two narrow ramps make the Roc fight a hold-the-door fight, closer to the reference's pit.
+**Tests:** `main.test.ts` checks every point of the deck holds a hero, and that walking the pit's boundary finds
+exactly two openings, 3 m wide, at the ramp heads. `ai.test.ts` checks that walk-and-drop routes from both Home Roosts
+reach the floor in both wells by a ramp, and that five bots called to the awake Roc reach the floor and hit it.

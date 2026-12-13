@@ -324,7 +324,14 @@ const signpost: Builder = (c) => {
   }
 };
 
-/** A market stall (§5.6): posts, a striped canvas roof with a feather-cut edge, a counter heaped with goods. */
+/** A stall roof's fall (rise over run): 22°, a lean-to you would slide off, never level enough to read as a ledge. */
+const AWNING_PITCH = 0.4;
+/** A stall's roof front (m over its base) for a stall `sy` tall. */
+const awningFront = (sy: number): number => sy - 0.45;
+/** A stall's roof back edge (m over its base) for a stall `sy` tall and `d` deep: pitched up from the front. */
+export const awningBack = (sy: number, d: number): number => awningFront(sy) + (d + 0.45) * AWNING_PITCH;
+
+/** A market stall (§5.6): posts, a pitched striped canvas roof with a feather-cut edge, a counter heaped with goods. */
 function stallAt(c: PropCtx, seedGoods: boolean): void {
   const { x: sx, y: sy, z: sz } = c.p.size;
   const g = c.M(2, 'cast');
@@ -333,10 +340,10 @@ function stallAt(c: PropCtx, seedGoods: boolean): void {
   const turn = sx >= sz ? 0 : Math.PI / 2;
   g.within(placed(0, 0, 0, turn), () => {
     g.paint(TIMBER_DARK, c.seed);
-    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.span(a * (w / 2 - 0.08) - 0.06, a * (w / 2 - 0.08) + 0.06, 0, sy - 0.1 - (b > 0 ? 0.3 : 0), b * (d / 2 - 0.08) - 0.06, b * (d / 2 - 0.08) + 0.06);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) g.span(a * (w / 2 - 0.08) - 0.06, a * (w / 2 - 0.08) + 0.06, 0, b > 0 ? sy - 0.4 : awningBack(sy, d) - 0.1, b * (d / 2 - 0.08) - 0.06, b * (d / 2 - 0.08) + 0.06);
     g.paint({ mat: 'canvas', tint: hash2(c.seed, 1) < 0.5 ? 0x8c9a74 : 0xa08060 }, c.seed + 1);
-    const back = new Vector3(0, sy, -d / 2 - 0.1);
-    const front = new Vector3(0, sy - 0.45, d / 2 + 0.35);
+    const back = new Vector3(0, awningBack(sy, d), -d / 2 - 0.1);
+    const front = new Vector3(0, awningFront(sy), d / 2 + 0.35);
     const a = new Vector3(-w / 2 - 0.15, back.y, back.z);
     const b = new Vector3(w / 2 + 0.15, back.y, back.z);
     const cc = new Vector3(w / 2 + 0.15, front.y, front.z);
