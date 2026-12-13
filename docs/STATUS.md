@@ -4180,3 +4180,75 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Notes:** `?scene=replay` ignores `t` and runs to the result. `npm run shots` times out at 60 s, which is too short
 for `t` ≥ about 1,000 s on a busy machine, so I used a git-ignored copy with a longer timeout. The recoil pose keeps
 its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/constants.ts`.
+
+### W12 · VFX artist, batch 3 · WP-I per-ability VFX (gap-audit-3 gap 4) · 13/12/2026
+**Done (branch `worktree-agent-aaf8ba4dea728cba8` from `integrate/w5` 8ba95c6):** shared emitters 694ee26, 05f6c60,
+d7513ed; one commit per bird: d52c3b2 Cassowary, 4e34f74 Toucan, 340265b Woodpecker, 54aa1bd Nightjar,
+46d23e4 Frigatebird, 0687b28 Cockatoo, ae9536e Swan, 169bd93 Kiwi.
+- **32 specs** in `src/client/vfx/data/abilities/batch3.ts`. Each ability has its own cast, travel, impact and area
+  read, in colours taken from the bird. None uses the friend-or-foe red or teal.
+  - **Cassowary** (wattle blue): Rampage, a casque flash and a blue wake of streaks along the charge, with dust thrown
+    back. Dagger Kick, a blue fan and three white rakes across the 4 m cone, with a hoop for the victim. Bristle, a
+    crown of blue quills and white spikes round a settling shell. Boom Call, a 12 m ring snapping shut on the bird
+    (the pull), then a blue shockwave and bass rings.
+  - **Toucan:** Fruit Lob, an orange target ring shutting on the spot over 1.2 s, then pulp bursting out of the floor;
+    the T3 pulp patch puffs. Seed Spit, a lime seed with a cone tail and a pulsing husk hoop that pops with a reveal
+    spiral. Branch Swing, a short vine line, an anchor ring and leaves shaken loose. Fruit Barrage, flares from the
+    bill, a dim berry ring marking the zone and fruit bursting across it in three waves.
+  - **Woodpecker:** Drumroll, red rings whirling round the bird (one facing each way) and red-cap sparks. Bore Hole, a
+    drill bit (white tip, two crossed spinning flutes, red cap) boring in with chips, a spiral and bark dust. Tree
+    Cling, a grip ring on the surface and bark chips. Hammerhead, a shockwave thump and the red crest flaring up.
+  - **Nightjar:** Gape, a mouth ring round the bird and speed lines along the 6 m lunge. Nightfall, a puff of dusk, a
+    spiral and white wing spots drifting down. Churring Call, violet rings rolling out across the cone. Night
+    Swallow, a ring shutting on the prey, the swoop line, and a dark maw (shell and spiral) gulping it.
+  - **Frigatebird:** Plunder Shot, a gold coin with a tumbling ring; on a hit, gold motes fly back to the shooter.
+    High Pass, a take-off ripple and a gold landing ring. Balloon Boom, the pink throat pouch swelling (bloom) and
+    popping in a shockwave. Harpoon Line, a barbed head trailing a 3 m rope, biting with a reel-in spiral.
+  - **Cockatoo** (sulphur): Screech, two volleys of yellow shrieks. Crest Flare, a crown of sulphur streaks up from
+    the crest. Seed Crack, a glowing nut, a 5 m ring shutting on it and the husk erupting at 0.8 s. Sulphur Shriek,
+    embers rising for the channel while four dim rings roll out at staggered speeds (one reaches 15 m about every
+    half second), then a last burst.
+  - **Swan:** Grace Link, a silver line, a ring round the ally and feathers settling. Hiss, a gust of mist and white
+    feathers along the cone. Lake Glide, ripples from the feet and small ripples in the 6 m areas. Swan Song, a
+    slender column, a gold halo, a 15 m ripple and a spiral of gold feathers.
+  - **Kiwi:** Burrow, a head-first dive in a spray of clods; surfacing bursts the ground open in a ring. Probe, a short
+    green spear of light. Night Sense, a sonar ping, a slower moonlit ring behind it and fireflies. Ambush Pit, a 6 m
+    ring shutting on the spot over 1 s, then clods and a ring bursting out of the floor.
+- **Shared emitters, added at the end of `emitters.ts` (no existing numbers changed):** `converge` (a ring closing on
+  its site with no centre: a pull, or a telegraph that shuts as a delayed blow lands), `erupt` (debris thrown out of
+  the floor about 0.55–1 × size s later) and `upheave` (a ring bursting up out of the ground about 0.6–1 × size s
+  later). A first `wave` emitter was replaced: a flat ring with a negative scale still shows.
+- **Models:** the four projectiles above. Seed Spit, Plunder Shot and Harpoon Line set `trail: false`, because their
+  own tails carry the travel and the kit trail is 0.3–0.5 m wide (a slab near the player camera). Batch 3 has no
+  summons or traps.
+- **Budgets:** worst cast 39 records (Swan Song), impact 19 (Bore Hole), area 4 (Fruit Lob), end 27 (Burrow).
+- **Checked on screen:** practice range, `?vfxslow=0.15`, blue hour, from the player camera and from an enemy camera
+  20 m away (3 frames each; late frames for the delayed bursts; frozen frames at 40 and 110 ms for the projectiles).
+  Fixed from those frames: white slabs near the player camera (shards, feathers, pillars, beams, rings), the Shriek
+  flooding the screen yellow, rings that faced away from the caster, and erupt debris flying too high. Captures are in
+  `out/vfx3/` (git-ignored).
+
+**D-RENDER-026 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
+Ambush Pit land later than any event, and the Shriek's pulses have no event. Their specs time a `converge` ring to shut
+as the blow lands, and `erupt` and `upheave` burst out of the floor at about that moment, all fired at the cast. If a
+delay changes, the spec has to change too, until the interface request below lands. (The number skips 024–025 for the
+batch 1 and 2 artists; renumber at merge if it clashes.)
+
+**Interface requests (WP-I, VFX engineer):**
+- **Events for delayed bursts and channel pulses** (above), so the specs can stop guessing the timing.
+- **A spec hook while a hero is in a mode.** Kiwi's Burrow should leave a dirt trail that enemies within 10 m see
+  (GDD §9). The spec API has no per-frame hook, so only the dive and the surfacing show.
+- **No event for:** a dash arriving (Gape's bite lands 6 m ahead, so it reads only as speed lines and the victim's
+  ring), Hammerhead's detonations, Swan Song's undying and heal, and the Plunder shield.
+- **Cones in `docs/vfx-abilities.md`:** the doc puts the apex at the origin, but the geometry has its base at `at` and
+  its apex at +z (checked numerically). `bound.ts` draws area-cone fills wide at the caster, so that fill is reversed.
+- **One-sided rings:** an `aim` ring is invisible from the caster's own camera. Worth a line in the doc.
+- **Direction casts:** `point` is the crosshair hit up to 300 m away, so Harpoon Line has no beam; its rope is on the
+  model.
+
+**Verified:** VFX tests (`npx vitest run src/client/vfx`, 37) pass after every bird's commit; `tsc -b` and ESLint
+clean. `npm run check -- --release`: typecheck, lint and test PASS; perf FAILED on three sim timing budgets (bot AI
+0.33 against 0.25 ms, world 0.506 against 0.5, objectives 0.325 against 0.3), so the gate stopped there. Batch 3
+changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e2e`: 119 passed, 1 failed (the audio
+spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
+re-bake and the 3-minute sim step.
