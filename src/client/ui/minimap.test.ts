@@ -6,7 +6,7 @@ import { UPDRAFT_CLAIM } from '../../sim/data/world';
 import { makeLine } from '../../sim/core/updrafts';
 import type { PlayerTeam } from '../../sim/core/contracts';
 import { CAMP_TIER_STYLE, TEAM_CSS } from './constants';
-import { LEGEND, pickupGlyph, shopGlyph, structureKind } from './mapglyphs';
+import { LEGEND, pickupGlyph, shopGlyph, structureKind, darkTint, MINION_COLOUR } from './mapglyphs';
 import { cableMarks, campUp, mapMarks, ownedFronts, ownedRuns, ruinedAnchors, timerFraction, towerFlash } from './minimap';
 
 const structure = (id: number, type: string): EntityView => ({ id, kind: 'structure', type, structure: { type } }) as unknown as EntityView;
@@ -123,5 +123,13 @@ describe('tower and fledgling map marks', () => {
     for (const id of ['hawk', 'heron', 'warden', 'shrine', 'patron', 'ruin', 'ward', 'minion']) expect(ids).toContain(id);
     expect(structureKind('hawk')).toBe('hawk');
     expect(structureKind('nest')).toBeNull();
+  });
+});
+
+describe('map readability', () => {
+  it('drained towers keep their flock hue: the dark tint is never black', () => {
+    expect(darkTint('#ff8800')).not.toBe('rgb(0,0,0)');
+    expect(darkTint('#ff8800')).toBe('rgb(91,87,14)');
+    expect(MINION_COLOUR.dawn).not.toBe(MINION_COLOUR.dusk);
   });
 });

@@ -65,6 +65,16 @@ function structurePath(ctx: CanvasRenderingContext2D, kind: StructureKind, x: nu
   ctx.closePath();
 }
 
+/** A dark tint of a #rrggbb colour (never black): the empty part of a drained tower keeps its flock's hue. */
+export const darkTint = (css: string): string => {
+  const n = parseInt(css.slice(1), 16);
+  const ch = (shift: number): number => Math.round(((n >> shift) & 0xff) * 0.3 + 14);
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+};
+
+/** Lane fledgling pip colours: bright amber (Dawn) and violet (Dusk), whatever the flock's own hue. */
+export const MINION_COLOUR = { dawn: '#ffb81f', dusk: '#b46cff' } as const;
+
 export interface StructureStyle {
   readonly colour: string;
   /** Health left, 0 to 1: the colour fill drains from the top down. */
@@ -78,7 +88,7 @@ export interface StructureStyle {
 /** A tower on the map: dark body, flock-colour fill that drains with health, thick dark outline, optional flash and Ward ring. */
 export function drawStructure(ctx: CanvasRenderingContext2D, kind: StructureKind, x: number, y: number, r: number, st: StructureStyle): void {
   structurePath(ctx, kind, x, y, r);
-  ctx.fillStyle = '#10141b';
+  ctx.fillStyle = darkTint(st.colour);
   ctx.fill();
   ctx.save();
   ctx.clip();
@@ -95,6 +105,10 @@ export function drawStructure(ctx: CanvasRenderingContext2D, kind: StructureKind
   ctx.lineJoin = 'round';
   ctx.lineWidth = Math.max(1.5, r * 0.3);
   ctx.strokeStyle = '#05070a';
+  ctx.stroke();
+  // The flock-colour rim on top of the dark one: identity stays clear however drained the tower is.
+  ctx.lineWidth = Math.max(1, r * 0.17);
+  ctx.strokeStyle = st.colour;
   ctx.stroke();
   if (kind === 'shrine') {
     ctx.fillStyle = '#05070a';
@@ -149,9 +163,9 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, id: GlyphId, x: number,
   if (id === 'minion') {
     ctx.beginPath();
     ctx.arc(x, y, r * MINION_LEGEND_R * 2, 0, TAU);
-    ctx.fillStyle = hex(TEAM_COLOURS.dawn.primary);
+    ctx.fillStyle = MINION_COLOUR.dawn;
     ctx.fill();
-    ctx.lineWidth = Math.max(1, r * 0.3);
+    ctx.lineWidth = Math.max(1, r * 0.15);
     ctx.strokeStyle = '#05070a';
     ctx.stroke();
     return;

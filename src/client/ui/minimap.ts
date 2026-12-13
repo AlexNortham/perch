@@ -13,7 +13,7 @@ import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
 import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
 import { el } from './dom';
-import { drawGlyph, drawRuin, drawStructure, pickupGlyph, shopGlyph, structureKind } from './mapglyphs';
+import { drawGlyph, drawRuin, MINION_COLOUR, drawStructure, pickupGlyph, shopGlyph, structureKind } from './mapglyphs';
 import { createGhosts, laneName, mapPoint, mapVisible, mapWorld, startLane } from './model';
 import type { PingMark } from './world';
 
@@ -288,11 +288,12 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
           ctx.moveTo(q.x + MAP_STYLE.minion * k, q.y);
           ctx.arc(q.x, q.y, MAP_STYLE.minion * k, 0, Math.PI * 2);
         }
-        ctx.fillStyle = teamCss(side);
-        ctx.fill();
-        ctx.lineWidth = MAP_STYLE.minionRim * k;
+        // Rim first, fill over it: only a wave's outline gets a rim, so an overlapping cluster reads as one bright blob.
+        ctx.lineWidth = MAP_STYLE.minionRim * k * 2;
         ctx.strokeStyle = '#05070a';
         ctx.stroke();
+        ctx.fillStyle = MINION_COLOUR[side];
+        ctx.fill();
       }
       for (const e of mapMarks(view.entities)) {
         if (!mapVisible(e, team) && e.kind !== 'structure') continue;
