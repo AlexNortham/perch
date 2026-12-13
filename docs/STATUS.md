@@ -4211,3 +4211,42 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
   - Measured: enemy heroes seen 71 % at 20–40 m, 28 % at 40–60 m, about 0 % beyond 100 m.
   - The reference shows them down the whole lane. Routed to the EP.
 **Interface requests:** a sight-range decision (gameplay). **Blocked:** nothing.
+### W11 · Bot AI · WP-H bots and fights (gap-audit-3 gaps 2 and 6, every match ends) · 13/12/2026
+**Branch:** `worktree-agent-ab0a222c15d139b2e`, reset to `integrate/w5` 83474bf; `integrate/w5` merged in at 25f78dc
+and 35eaec6 (0fe0d47). Edits only `src/sim/ai/**` and `src/sim/data/ai.ts`. D-AI-015, D-AI-016.
+**Done:**
+1. **Gap 2, fights** (44db841, aa48fb7, 7c9678f): smooth-pursuit aim (0.6), sticky targets (the switch bonus never
+   applied before), peek or switch target when the line is blocked, finish a kill under half our HP fraction before
+   going home, shoot back and dash away from a chaser in a retreat, ride home, join an ally's fight within 60 m with
+   70% HP, trade in lane.
+2. **Every match ends** (82c47a4): a flock pushing a Warded base structure holds its siege stand and fights the
+   defenders, instead of walking back down the lane to its wave (which handed the base its respawns).
+3. **Gap 6, mirror** (9c3989a): the lane side offset is the same for both flocks; the siege fan, strafes, peeks and tower
+   slides turn by the flock's hand. `src/sim/ai/symmetry.test.ts` mirrors a world state and checks the lane and Shrine
+   siege stands mirror; both checks fail on the old code.
+4. **Movement (93c7cb6, instant air dash in fights):** not yet in `integrate/w5`; nothing in WP-H conflicts with it.
+**Acceptance** (`PERCH_MATCH_WORKERS=8 npm run release-matches` on 7c9678f; same hashes as the tuning run):
+
+| Measure | Target | Before (83474bf) | 20 release seeds | 100 seeds (1–100) |
+|---|---|---|---|---|
+| Hero kills a minute, median | 1.2–1.6 | 0.83 | 1.50 ok | 1.54 ok |
+| Hero damage a hero a minute, median | ≥ 600 | 331 | 699 ok | 694 ok |
+| Decided by the Patron | all | 20 of 20 | 20 of 20 ok | 100 of 100 ok |
+| Length, median | 33–40 min | 34.2 | 37.0 ok | 36.6 ok |
+| Over 50 min | – | 1 (55.0) | 0 | 2 (52.8, 58.7) |
+| Wins Dawn–Dusk | – | – | 12–8 | 53–47 |
+
+- Damage per death 4.4k (was 3.8k before the escape dash; the reference's about 6.5k). The rest is sustain, Balance's.
+- Tried and dropped (20 seeds each, inside the noise): retreat HP 0.45, a distance-weighted target choice, pursuit 0.5.
+- **D-DIR-017** (`tools/pacing.ts`, 20 seeds), WP-H against its start 83474bf:
+
+| Mark | Net worth (target) | Level (target) | Max HP × (target) |
+|---|---|---|---|
+| 3:00 | 1,749 / 1,760 (1,700) ok | 2 / 3 (3) ok | 1.14 / 1.14 (1.12) ok |
+| 10:00 | 6,249 / 6,427 (8,000) **miss, both** | 10 / 10 (13) **miss, both** | 1.85 / 1.85 (2.0) ok |
+| 16:00 | 11,803 / 12,309 (15,000) **miss, both** | 16 / 16 (19) **miss, both** | 2.48 / 2.56 (3.05) **miss, both** |
+| 24:00 | 24,278 / 24,113 (25,000) ok | 26 / 26 (27) ok | 3.67 / 3.67 (3.8) ok |
+| 30:00 | 33,893 / 33,135 (33,000) ok | 33 / 32 (32) ok | 4.75 / 4.47 (4.8) ok |
+
+  - The 10:00 and 16:00 misses were already on 83474bf (WP-A1's pass 5 met them; something between moved the early
+    economy). WP-H moves them by 3–4%. Economy is Balance's lever; routed to the EP.

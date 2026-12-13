@@ -3124,3 +3124,38 @@ These are fixes in the Technical Artist's and the Character Controller's code (D
 
 That is VISION (hero 40 m, fledgling 20 m, structure 30 m, with line of sight). The reference shows enemies and
 troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the EP to route.
+
+### D-AI-015 · 13/12/2026 — Bots fight like the reference's players (WP-H, gap audit 3 gap 2)
+**Decision:** in sim/ai:
+1. **Aim:** smooth pursuit. The look follows 0.6 of the target's angular speed on its own (`AIM.pursuit`), before the
+   smoothing, so a target moving steadily isn't trailed by the tracking lag. Difficulty still lives in the error terms.
+2. **Targets:** the current target keeps its switch bonus. The bonus never applied before: the target was cleared
+   before the new one was picked.
+3. **Line of sight:** a fighter with no line to its target tries up to two other heroes in range (one ray each), then
+   steps 3 m to the side with a clear shot (a peek), and only then walks at the target.
+4. **Kills and retreat:** a target in gun range with under half the bot's own HP fraction is finished before the bot
+   goes home (`FIGHT.finishRatio`). A retreating bot shoots back at a chaser in range, dashes away from an enemy hero
+   within 30 m whenever a dash is ready (normal and hard bots, `FIGHT.dashEveryS`), and rides its lane's Updraft home
+   when under it.
+5. **Skirmishes:** a bot with at least 70% HP joins an ally fighting an enemy hero within 60 m, and trades with an enemy
+   hero in its own lane with no more HP than its own (`joinable`).
+6. **Sieges:** a flock pushing a Warded base structure holds its siege stand and fights the defenders and their
+   fledglings while enemy heroes are in sight, instead of walking back down the lane to escort its wave (D-AI-014). The
+   walk back gave the base its respawns back and caused the long tail.
+**Why:** bots made 0.83 hero kills a minute and 331 hero damage a hero a minute against the reference's 1.4 and 760.
+Probes showed why: 72% of fight ticks did not fire (52% aim lag or no line of sight), about 25% of bot time was spent
+walking home, and 94% of deaths came during a retreat. Pursuit is the strongest damage lever: 0.9 gave 2.2 kills a
+minute and 820 damage, 0.6 gives 1.8 and 690 (20 seeds). Kills then ran high because bots that ran were chased down:
+damage per death was 3.8k against the reference's about 6.5k. A higher retreat HP (0.45), a distance-weighted target
+choice and a tighter finish alone moved nothing outside the noise. The escape dash with the tighter finish did: 1.50
+kills a minute, 699 damage, 4.4k damage per death, matches 37.0 min (20 release seeds). The rest of the damage-per-death
+gap is sustain (regeneration, heals, recall), Balance's lever.
+
+### D-AI-016 · 13/12/2026 — Mirrored bots make mirrored choices (WP-H, gap audit 3 gap 6)
+**Decision:** the main map mirrors Dawn's half onto Dusk's across z = 0, which swaps left and right. A bot's lane side
+offset is now the same signed offset for both flocks, because the mirror maps the lane's right-of-Dawn offset onto
+itself. Every sideways choice is multiplied by the flock's hand (Dawn +1, Dusk −1): the siege stand fan, the first
+strafe direction, peeks, and sliding past a tower. `src/sim/ai/symmetry.test.ts` mirrors a world state (a lone Owl on
+each flock, same seed and lane) and checks that the lane stand and the Shrine siege stand mirror. Both checks fail
+on the old code.
+**Why:** Balance & Data's side-balance study (100 seeds, Dawn 47, Dusk 48) found these two inconsistencies.
