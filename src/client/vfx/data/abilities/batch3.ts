@@ -360,4 +360,68 @@ export const BATCH3: SpecTable = {
       { fx: 'vortex', at: 'point', axis: 'aim', size: 0.8 },
     ],
   },
+
+  // ── Cockatoo (venom, rings): a white bird whose sulphur crest fans up like a flame when it shrieks.
+
+  /** Screech: the crest fans up and a narrow volley of sulphur shrieks tears forward. */
+  'cockatoo.screech': {
+    palette: { glow: INK.sulphur, core: 0xfffff0, accent: 0xa8e030 },
+    cast: [{ fx: 'streaks', at: 'caster', size: 1.2, count: 6 }],
+    release: [
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 2.8, count: 9, life: 2.4 },
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 1.6, count: 7, life: 2, ink: 'core' },
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 1.2, life: 0.8, ink: 'accent' },
+      { fx: 'flash', at: 'caster', axis: 'aim', size: 0.5 },
+    ],
+  },
+  /** Crest Flare: the crest becomes a flame: a crown of sulphur streaks up from the head, sparks rising round it. */
+  'cockatoo.crestFlare': {
+    palette: { glow: 0xffd23a, core: 0xfffbe0, accent: 0xff9a2a },
+    cast: [{ fx: 'implode', at: 'feet', ink: 'accent' }],
+    release: [
+      { fx: 'streaks', at: 'caster', size: 1.1, count: 10, life: 3 },
+      { fx: 'rise', at: 'feet' },
+      { fx: 'ring', at: 'caster', size: 1.2, ink: 'accent' },
+      { fx: 'flash', at: 'caster', size: 0.6, ink: 'glow' },
+    ],
+  },
+  /** Seed Crack: a nut lands and glows while a 5 m ring shuts on it; at 0.8 s it cracks and the husk erupts. */
+  'cockatoo.seedCrack': {
+    palette: { glow: INK.nut, core: 0xfff0c0, accent: 0xa8e030 },
+    cast: [
+      { fx: 'flash', at: 'caster', axis: 'aim', size: 0.5 },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 1.2, count: 4 },
+    ],
+    release: [
+      { fx: 'flash', at: 'point', size: 0.8, life: 6 },
+      { fx: 'converge', at: 'point', size: 5, life: 0.8, ink: 'accent' },
+      { fx: 'erupt', at: 'point', size: 0.8 },
+      { fx: 'upheave', at: 'point', size: 0.8, ink: 'glow' },
+    ],
+  },
+  /**
+   * Sulphur Shriek: the crest burns and sulphur embers rise for the whole channel, while dim rings roll out together
+   * at four speeds, one reaching the 15 m edge about every half second (the pulses); the last pulse bursts out.
+   */
+  'cockatoo.sulphurShriek': {
+    palette: { glow: INK.sulphur, core: 0xffffe8, accent: 0xb8f040 },
+    cast: [
+      { fx: 'streaks', at: 'caster', size: 1.6, count: 10, life: 5 },
+      { fx: 'flash', at: 'caster', size: 1, ink: 'glow' },
+    ],
+    release: [
+      { fx: 'ring', at: 'feet', size: 11, life: 2, ink: INK.dimSulphur },
+      { fx: 'ring', at: 'feet', size: 11, life: 4, ink: INK.dimSulphur },
+      { fx: 'ring', at: 'feet', size: 11, life: 6, ink: INK.dimSulphur },
+      { fx: 'ring', at: 'feet', size: 11, life: 8, ink: 'accent' },
+      { fx: 'vortex', at: 'caster', life: 4, ink: 'core' },
+      { fx: 'rise', at: 'caster', size: 0.7, life: 2.8 },
+      { fx: 'puff', at: 'caster', size: 1.6, count: 5, life: 4, ink: INK.haze },
+    ],
+    end: [
+      { fx: 'shockwave', at: 'feet', size: 3.75, life: 1.2, ink: INK.dimSulphur },
+      { fx: 'flash', at: 'caster', size: 1.2 },
+      { fx: 'sparks', at: 'caster', size: 1.6, count: 12 },
+    ],
+  },
 };
