@@ -7,7 +7,7 @@ import { createSandbox, standInGate, type Sandbox } from '../helpers/sandbox';
 const PHASE_ONE_HP = STRUCTURE_BODY.patron.hp;
 const PHASE_TWO_HP = DEFENCE.transition.hp;
 const TRANSITION_TICKS = 3 * TICK_RATE;
-const FINISHING_HIT = 100_000;
+const FINISHING_HIT = 1_000_000;
 const SIEGE_LANE = 'riverbank';
 const otherTeam = (team: PlayerTeam): PlayerTeam => team === 'dawn' ? 'dusk' : 'dawn';
 const beside = (at: Vec3, dx: number, dz = 0): Vec3 => ({ x: at.x + dx, y: at.y, z: at.z + dz });

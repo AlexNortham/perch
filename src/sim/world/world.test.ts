@@ -47,7 +47,7 @@ describe('marching (GDD §7.1)', () => {
     const dusk = sb.ctx.store.list('structure').filter((s) => s.team === 'dusk');
     const kill = (id: EntityId) => {
       standInGate(sb, source, id);
-      sb.apply({ kind: 'damage', amount: 100_000, type: 'talon' }, id, sb.cause(source, { via: 'weapon' }));
+      sb.apply({ kind: 'damage', amount: 1_000_000, type: 'talon' }, id, sb.cause(source, { via: 'weapon' }));
       sb.step();
     };
     for (const type of ['hawk', 'heron', 'warden']) {

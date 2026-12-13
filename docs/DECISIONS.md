@@ -3576,3 +3576,15 @@ lands in flight or in the immunity window).
 **Source:** deadlock.wiki (Knockdown page) states no immunity, once-per-cast or pulse rule, so this is the fallback
 rule. Reported by the user: area knockbacks were impossible to escape.
 **Test:** controller.test.ts, spamming three sources every tick leaves a hero displaced at most 60% of any 5 s window.
+
+### D-SYS-026 · 13/12/2026 — Pacing on the combined build: structure health and a longer trooper bounty ramp (WP-C)
+**Decision:** on integrate/w5 bbcbe37 (investment bonuses, Roost hub, lane lock) the economy already met the D-DIR-017
+marks but matches ran 26.6 min with the first Hawk at 14.2. Structure health is now Hawk 8 500 (was 11 500), Heron
+26 000 (12 000), Warden 40 000 (7 000), Shrine 70 000 (12 000), Patron 200 000 (20 000): the first Guardian falls early
+and the later structures hold, as in the reference (Walkers 6 000 rising by 3 000 as their lane-mates fall, a 35:00
+fledgling surge, a Patron fight that decides the match). The fledgling bounty cap rises to 7.2 (100 × min(7.2, 1 + 0.4
+a minute)) so net worth at 16:00 stays inside ±15%.
+**Source:** D-DIR-017's reference marks; the wiki gives no first-tower times, so the targets are the first Guardian at
+about 8–10 min and the first Walker at 20–25 min from the reference footage notes (gap-audit-3) and a 33–40 min match.
+**Measured** (`tools/pacing.ts`, 20 seeds, medians): net worth 1.93k, 7.5k, 12.9k, 23.2k, 33.7k at 3, 10, 16, 24, 30 min (all inside ±15%); match 37.7 min (27.8-45.0), 20/20 decided; first Hawk 9.9, Heron 22.4, Warden 24.9, Shrine 28.5 min.
+**Open:** max HP multiple at 24:00 and 30:00 is 5.1 and 6.8 against 3.8 and 4.8, from the investment bonuses, not this change.

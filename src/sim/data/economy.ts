@@ -36,7 +36,7 @@ export const ECONOMY = {
      */
     base: { scrapper: 100, slinger: 100, mender: 100 },
     growthPerMin: 0.4,
-    growthCap: 6.5,
+    growthCap: 7.2,
     /** A rallied fledgling (RALLY, D-SYS-021) is worth this fraction of V: the reference's 15% less. */
     rallied: 0.85,
     /** Fraction of V paid at once to the last hitter (or split among enemy heroes in range). */
