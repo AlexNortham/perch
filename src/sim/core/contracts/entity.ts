@@ -284,6 +284,8 @@ export interface UnitInfo {
   asleep?: boolean;
   /** The Roc: below its enrage threshold (GDD §7.12). */
   enraged?: boolean;
+  /** Fledglings riding out on their lane's Updraft (D-SYS-018): its MapData.updrafts index; absent or null on foot. */
+  updraft?: number | null;
   /**
    * Neutral units: sim/combat drops damage whose credited hero stands outside this region (a sphere, cut off above
    * `maxY` when set). World sets it: the Hollow below y −2 for the Roc, 35 m around a dormant camp's anchor.
@@ -469,5 +471,11 @@ export interface ObjectiveState {
   nestAt?: (Tick | null)[];
   /** Per MapData.interactables index (Berries, Bell Feeders): respawn tick, or null while it is up. */
   interactableAt?: (Tick | null)[];
+  /**
+   * Per MapData.updrafts index: the flock owning each UPDRAFT_CLAIM.segmentM stretch of the cable from its first point,
+   * null where neither does (D-SYS-018, core/updrafts.ts). Fledglings on foot under a stretch claim it; heroes ride and
+   * latch only on their own flock's. Absent when the match has no waves or no structures: every cable is open to all.
+   */
+  updrafts?: (PlayerTeam | null)[][];
   egg?: EggState;
 }

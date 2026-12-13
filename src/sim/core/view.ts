@@ -54,6 +54,7 @@ function flagsOf(e: Entity): number {
       if (e.unit.attacking) f |= ViewFlag.Attacking;
       if (e.unit.asleep) f |= ViewFlag.Asleep;
       if (e.unit.enraged) f |= ViewFlag.Enraged;
+      if (e.unit.updraft != null) f |= ViewFlag.OnUpdraft;
       break;
     case 'structure':
       if (e.structure.target !== null) f |= ViewFlag.Attacking;
@@ -94,6 +95,7 @@ function objectivesView(o: ObjectiveState): ObjectiveState {
     ...(o.campAt && { campAt: [...o.campAt] }),
     ...(o.nestAt && { nestAt: [...o.nestAt] }),
     ...(o.egg && { egg: { ...o.egg } }),
+    ...(o.updrafts && { updrafts: o.updrafts.map((u) => [...u]) }),
   };
 }
 

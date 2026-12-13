@@ -4140,6 +4140,57 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 ### W6 · Audio Engineer (WP-J) · 12/12/2026
 **Done:** voice, announcer and weight (D-AUDIO-005), in `src/client/audio/**`, with unit data tests (every bird three barks, every objective announced or deliberately silent) and e2e renders (each announcer line non-silent and distinct, result line on match end, a bark per bird).
 **Listening note:** not heard by a human; levels set by measurement only. Expect to tune announcer pace and bark pitch by ear (`ANNOUNCER_TIMBRE`, `BARKS[...].timbre`).
+
+### W11 · Systems engineer · zipline ownership and claiming (SYS) · 13/12/2026
+**Done (branch `worktree-agent-a0342759b4129fd5c` from `integrate/w5` 193e9eb):** D-SYS-018, mechanics summary in
+`docs/reference/zipline-reference.md`.
+- **Sim:** each lane's Updraft owned in 4 m stretches (`ObjectiveState.updrafts`, an additive contract change;
+  `UnitInfo.updraft`; `core/updrafts.ts`). Fledglings on foot claim the stretch over them; each flock's 12 m base hold
+  can't be claimed; the match starts with each flock owning up to its Hawk's station. New fledglings ride their flock's
+  stretches out from the gate at the reference's speeds (18 m/s Riverbank, 21 m/s outer) to 6 m short of the front,
+  then drop and march; damage, stun or root drops them early. Heroes latch and ride only on their own stretches and are
+  set down where they end (`controller.ts`, two small edits; the hold-Jump latch and ride pose are unchanged).
+- **Bots (small, for Bot AI):** `bot.ts` rides only with `RIDE.minM` of own cable ahead, and the lane stand ignores
+  fledglings still riding. The siege agent (`siege-proof.testkit.ts`) now steps onto the bank above the Riverbank
+  cutting for its Shrine stand: the stand was unreachable from the lane floor since D-LEVEL-010 and the proof had
+  passed on timing alone.
+- **Client:** `render/updraft-owners.ts`: an instanced sleeve per stretch, a lamp per pulley and a strap per riding
+  fledgling, three draw calls in all; riding fledglings swing under the cable (`fledgling-rig.ts`, three lines). Both
+  maps draw each flock's stretches bold over a dark edge with a white bar at each front (`minimap.ts`).
+- **Tests:** `world/updrafts.test.ts` (helpers, start split, claims, contest and base hold, rider boundary and latch,
+  fledgling rides and drops), `render/updraft-owners.test.ts`, `ui/minimap.test.ts` (colours and fronts follow
+  ownership). Checked on screen: cable colours, hanging riders, minimap and big map.
+- **Release matches** (`PERCH_MATCH_WORKERS=5 npm run release-matches`, 7422229): 20 completed, 0 crashed, all decided;
+  Dawn 11, Dusk 9; 25.6–41.9 min.
+- **Tempo** (`tools/pacing.ts`, 20 normal-bot matches, ownership on against the same build with it switched off):
+
+| Measure (medians) | Off | On | Target |
+|---|---|---|---|
+| Net worth 10:00 / 16:00 | 6,427 / 12,309 | 6,034 / 11,475 | 8,000 / 15,000 (both miss either way) |
+| Net worth 24:00 / 30:00 | 24,113 / 33,135 | 23,894 / 32,769 | 25,000 / 33,000 ok |
+| Level 10:00 / 16:00 | 10 / 16 | 9 / 15 | 13 / 19 |
+| First Hawk / Heron / Warden / Shrine, min | 8.3 / 21.0 / 23.0 / 23.9 | 9.6 / 19.3 / 23.5 / 25.3 | Hawk 8–14, Heron 15–25 |
+| Length | 34.2 (25.3–55.0) | 31.2 (25.1–41.4) | 33–40, none over 50 |
+
+  Waves that ride to the front turn a lead into pressure, as the user wanted: matches end about 3 minutes sooner and
+  the long tail is gone (no match over 42 min), but the median is now under the 33-minute floor and mid-game earnings
+  are 6–7 % lower. **For the EP / Balance:** the levers are `UPDRAFT_CLAIM` (`dropShortM`, `baseHoldM`, ride speeds)
+  or the tower and wave numbers; I left them at the reference's values.
+- **Cost:** the claim pass is about 13 µs a tick with 150 lane units (loaded machine); rendering adds three draw calls.
+- **`npm run check -- --release`** (c2bb836, about 40 other agents' node processes on the machine): typecheck, lint
+  and unit tests pass; perf failed on two budgets I don't touch alone (AI 0.277 ms against 0.25, nav build 252 ms
+  against 250; world and objectives within budget), and an in-process A/B of the AI with ownership on and off gave
+  0.332 against 0.348 ms, so it's load. I ran the remaining steps by hand: sim pass, skins 30/30, e2e 114/115 with the
+  serial suites (`--no-deps`) all passing; the one failure, the walk-and-dash ratio at the spawn (13.8 against 15.6
+  m/s), passed three of three on rerun.
+- **Merged `integrate/w5` (0f6fcc0, 298223b):** ownership runs and front bars kept with the UI agent's glyphs, stations
+  and key and Rendering's health bars; the station chevron now has the other glyphs' dark edge so it reads on a cable.
+  Typecheck, lint, ui, render and sim tests pass; release matches 20 completed, all decided, Dawn 10, Dusk 10, 25.2–38.3
+  min. The 31.2-minute median is accepted for this release (EP); Balance tunes `UPDRAFT_CLAIM` after it.
+**Interface change (additive, D-SYS-018):** `ObjectiveState.updrafts`, `UnitInfo.updraft`, `ViewFlag.OnUpdraft` on
+riding units; `core/updrafts.ts` is a pure helper the client may import (ARCHITECTURE §5).
+**Queued for me after this merge (EP, user):** fledgling types with a healer, and the range gate on lane structures.
+Not started.
 ### W11 · Technical Artist · WP-L Animation and the Patron (gap-audit-3 gaps 10, 15) · 12/12/2026
 **Done (branch `worktree-agent-ae2834bbf29365e8d` from `integrate/w5` 83474bf):** a1350eb, f2b823e, 8a7156c.
 - **Gap 10, poses:** run lean 0.10 → 0.22 rad (sprint 0.22 → 0.36), shot kick 4 → 6.5 cm with a 0.2 rad climb and

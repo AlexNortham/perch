@@ -20,7 +20,7 @@ export const ViewFlag = {
   Dashing: 0x8,
   /** Motor.mantling */
   Mantling: 0x10,
-  /** Motor.updraft !== null */
+  /** Motor.updraft !== null; UnitInfo.updraft != null for a riding fledgling (D-SYS-018) */
   OnUpdraft: 0x20,
   /** Motor.climb !== null */
   Climbing: 0x40,

@@ -65,7 +65,7 @@ Every system factory receives one `SimContext`:
 | `effects` | `handle(kind, owner, handler)`, `apply`, `applyAll`, `magnitude` | core (router); owners implement kinds |
 | `physics` | `raycast`, `shapeCast`, `overlap`, `moveCharacter`, `groundHeight` | sim/physics |
 | `teams` | `TeamState` per flock: `flexSlots` (economy), `emberUntil` (world) | fields' writers |
-| `objectives` | `ObjectiveState` timers: next wave, Egg, runes, Roc | sim/world |
+| `objectives` | `ObjectiveState` timers: next wave, Egg, runes, Roc; `updrafts`, each cable's stretch owners (D-SYS-018) | sim/world |
 
 **Shared visibility service** (GDD §11.1, §5.9): `EntityBase.seenBy`, written by **sim/world** every tick in the world
 phase from the vision rule (allied hero line of sight within 40 m, allied fledgling within 20 m, allied structure
@@ -100,7 +100,7 @@ One writer per component; anyone may read. "core" means createSim or the store.
 | `pickup` | pickups | economy (pods); world (runes, Egg, Ember) | combat (pods are hittable), ai, render |
 | `area` | areas | abilities | render |
 | `TeamState.flexSlots` / `.emberUntil` | ctx.teams | economy / world | items, combat (respawn), ui |
-| `ObjectiveState` | ctx.objectives | world | ui, ai |
+| `ObjectiveState` | ctx.objectives | world | ui, ai; physics reads `updrafts` (who may ride where, D-SYS-018) |
 
 Stat source keys in use: `'economy:molts'` (economy), `'items:<item>'` (items), `'status:<n>'` (combat),
 `'world:<rule>'` such as Brood Ward and gates (world), `'physics:displaced'` (physics: `rooted` on a unit while it
@@ -496,6 +496,7 @@ truth; this section says who does what. Reconciled with the Director's W4.5 GDD 
 
 | Piece | Components | Events | View |
 |---|---|---|---|
+| Updraft ownership (D-SYS-018) | `ObjectiveState.updrafts`: per cable, the owner of each `UPDRAFT_CLAIM.segmentM` stretch; `UnitInfo.updraft` on a fledgling riding out; pure helpers in `core/updrafts.ts` | none | `SimView.objectives.updrafts` (a copy), `ViewFlag.OnUpdraft` on riding units |
 | Thickets | Units of type beetle, weasel, rat, toad, badger, cub; `UnitInfo.camp`, `asleep` (dormant); `ObjectiveState.campAt` | `objective` campSpawned / campCleared (`camp`); `unit.attack` telegraphs; `unit.state` awake / asleep | `EntityView.camp`, `ViewFlag.Asleep` |
 | Nests | Structure `'nest'`, `variant` twig / woven / keepsake, `anchor`, `breakable.by` (woven: heavyMelee), `solid: false` for twig and keepsake; `ObjectiveState.nestAt` | `entity.died` (victimType 'nest'); drops are pickups | `EntityView.variant` |
 | Drops | Pickups `sprig` (value), `crumb` (variant), `keepsake`; collected by walking within 1.5 m | crumbs are statuses | type, variant |

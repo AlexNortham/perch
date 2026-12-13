@@ -5,15 +5,14 @@
  */
 import type { MapData, PhysicsService, Vec3 } from '../core/contracts';
 import { clamp } from '../core/math';
+import { makeLine } from '../core/updrafts';
+import type { Line } from '../core/updrafts';
 import { UPDRAFT } from '../data/movement';
 import * as dmath from '../core/dmath';
 
-/** An Updraft polyline with cumulative lengths. */
-export interface Line {
-  readonly points: readonly Vec3[];
-  readonly cum: readonly number[];
-  readonly length: number;
-}
+// The cable polylines moved to core/updrafts.ts, for world and ai too (D-SYS-018).
+export { arcLengthAt, makeLine, pointOnLine } from '../core/updrafts';
+export type { Line } from '../core/updrafts';
 
 /** A cable point in reach: which Updraft, where, its arc length `t`, and the 3D distance `d` from the feet. */
 export interface Reach {
@@ -21,61 +20,6 @@ export interface Reach {
   readonly point: Vec3;
   t: number;
   d: number;
-}
-
-export function makeLine(points: readonly Vec3[]): Line {
-  const cum = [0];
-  let length = 0;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1];
-    const b = points[i];
-    if (a && b) length += dmath.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
-    cum.push(length);
-  }
-  return { points, cum, length };
-}
-
-/** Point at arc length `s` (clamped) into `out`, unit tangent into `tan`. */
-export function pointOnLine(line: Line, s: number, out: Vec3, tan: Vec3): void {
-  let i = 1;
-  while (i < line.points.length - 1 && (line.cum[i] ?? 0) < s) i++;
-  const a = line.points[i - 1];
-  const b = line.points[i];
-  const start = line.cum[i - 1] ?? 0;
-  const end = line.cum[i] ?? 0;
-  if (!a || !b) return;
-  const t = end > start ? clamp((s - start) / (end - start), 0, 1) : 0;
-  const len = end - start || 1;
-  tan.x = (b.x - a.x) / len;
-  tan.y = (b.y - a.y) / len;
-  tan.z = (b.z - a.z) / len;
-  out.x = a.x + (b.x - a.x) * t;
-  out.y = a.y + (b.y - a.y) * t;
-  out.z = a.z + (b.z - a.z) * t;
-}
-
-/** Arc length of the cable point nearest `p` (3D). */
-export function arcLengthAt(line: Line, p: Vec3): number {
-  let best = 0;
-  let bestD2 = Number.POSITIVE_INFINITY;
-  for (let i = 1; i < line.points.length; i++) {
-    const a = line.points[i - 1] as Vec3;
-    const b = line.points[i] as Vec3;
-    const ex = b.x - a.x;
-    const ey = b.y - a.y;
-    const ez = b.z - a.z;
-    const len2 = ex * ex + ey * ey + ez * ez;
-    const f = len2 > 0 ? clamp(((p.x - a.x) * ex + (p.y - a.y) * ey + (p.z - a.z) * ez) / len2, 0, 1) : 0;
-    const dx = a.x + ex * f - p.x;
-    const dy = a.y + ey * f - p.y;
-    const dz = a.z + ez * f - p.z;
-    const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < bestD2) {
-      bestD2 = d2;
-      best = (line.cum[i - 1] ?? 0) + f * ((line.cum[i] ?? 0) - (line.cum[i - 1] ?? 0));
-    }
-  }
-  return best;
 }
 
 export interface Updrafts {
