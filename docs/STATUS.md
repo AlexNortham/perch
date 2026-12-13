@@ -4818,3 +4818,12 @@ shorten matches by about 10%. Balance may want to retune. Item tests that assert
   This was a watch false positive: `tools/stuck.ts` now reads the ground under the unit's cell too.
 - **Result:** seeds 6, 8 and 10 have 0 stuck. Release matches: 20 completed, 0 crashed, all decided (dusk 12, dawn 8),
   0 stuck.
+### W11 · Technical Architect · main 4199a6a merged into integrate/w5 · 13/12/2026
+**Branch:** `merge/main-into-w5` from `integrate/w5` bbcbe37. Merge e97967a. D-ARCH-041 amended.
+- **Conflicts, both sides kept:** `fledglings.ts` (w5's base gate first, then the stuck fixes), `thickets.ts` (w5's
+  DISPLACE gravity), `map/main.test.ts` (Roost hub and Old Mill Bridge imports). D-PHYS-008 had merged in twice; one
+  copy dropped.
+- **One stuck unit on the merge:** a camp 22 toad (seed 19) left hanging in the air. Its camp went idle mid-fall
+  after it walked off a cellar stair. Camps now wait for their creatures to land, and a unit below its floor keeps
+  within a step of its ground.
+- **Result:** release matches 20 completed, 0 crashed, all decided (dusk 12, dawn 8), 0 stuck, 23.8–34.9 min.

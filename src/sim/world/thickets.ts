@@ -442,7 +442,9 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
           continue;
         }
         if (c.state === 'home') {
-          if (c.creatures.every((x) => flatDistSq(x.e.pos, x.home) <= T.homeM ** 2)) {
+          // Every creature home and on the ground: idle camps aren't stepped, so one still falling would hang in the air
+          // (D-ARCH-041, w5).
+          if (c.creatures.every((x) => flatDistSq(x.e.pos, x.home) <= T.homeM ** 2 && x.e.vel.y === 0)) {
             for (const x of c.creatures) {
               ctx.effects.apply({ kind: 'heal', amount: x.e.stats.final.maxHealth }, targetOf(x.e), x.cause);
               // Idle camps aren't steered: a creature left with its last step's velocity ran on the spot (Hotfix 3.5).

@@ -3621,6 +3621,15 @@ the 20 release matches (seeds 1–20, each to the end).
   was the watch's false positive, not a stuck unit.
 Neither case came from the knockback immunity (D-SYS-024) or the hero slide changes (D-PHYS-007). Those only changed
 where the matches went. Release matches after the fix: 20 completed, all decided, 0 stuck.
+**Amended (merging main into integrate/w5, 13/12/2026):**
+- **A camp goes idle only once its creatures have landed** (`vel.y` is 0) as well as being home. Idle camps aren't
+  stepped, so a creature still falling stayed in the air.
+- **Below its floor, a unit keeps within a step of where it stands.** A unit already below its floor (in the bed, on
+  a stair down) was not guarded at all. Now it may not step off more than 0.45 m below the ground it stands on.
+**Why:** release matches on the merge e97967a had 1 stuck unit. In seed 19 a camp 22 toad going home walked off the
+side of a cellar stair, through the wall, toward the cellar floor 1.7 m below. Its camp passed the flat-distance home
+check mid-fall and went idle, so the toad hung 0.87 m up. After the fix: 20 completed, 0 crashed, all decided, 0 stuck
+(23.8–34.9 min).
 
 ### D-LEVEL-015 · 13/12/2026 — The Old Mill Bridge is the lane's full 18 m; the Hollow is entered by two 3 m ramps (hotfix)
 **Context:** the user, on main c7d4fcf: "the floor above midboss has no collisions". Riverbank is 18 m wide, but the
