@@ -15,8 +15,8 @@ of view for a frame; now the view stays steady while you fire, as in the referen
 crosshair carry the recoil.
 
 **How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
-the Updraft cables: who owns them now decides how fast each flock can push. The wiki is not regenerated for this
-release; it still describes Release 2.
+the Updraft cables: who owns them now decides how fast each flock can push. The wiki now describes this release:
+the Updraft ownership rules, the map key and the health bars each have a page section.
 
 **Claiming the Updrafts.**
 - Each lane cable is split into short **4 m stretches**. Fledglings walking under a stretch claim it for their flock.

@@ -1879,7 +1879,7 @@ from there (`rigs/ride.ts`, one mesh and one draw call per rider, shown only whi
 **Why:** lowering the model under the line would split it from its hitboxes, muzzle point and camera, which all come
 from the sim position. Moving the rider down would change the sim, and hitboxes are frozen. Drawing the cable higher
 changes nothing the sim sees: the latch reach (cable 0.5–14 m over the feet) is measured to the line.
-### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+### D-ART-016 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
 **Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
 bird pipeline without touching its shared files.
 - **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
@@ -3178,7 +3178,7 @@ troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the
 **Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
 compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
 at any distance; they fade out instead of shrinking.
-### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+### D-RENDER-025 · 13/12/2026 — Guns read by class; recoil never turns the aim
 **Decision:** for gap audit 3 #3 and D-DIR-018:
 - **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
   a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
@@ -3192,7 +3192,7 @@ at any distance; they fade out instead of shrinking.
 - **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
   the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
 - **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
-### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+### D-RENDER-026 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
 **Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
 - **A derived signature for every ability (`signatures.ts`).**
   - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
@@ -3213,7 +3213,7 @@ at any distance; they fade out instead of shrinking.
   improve on a working base.
 - **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
 - **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
-### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+### D-RENDER-027 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
 **Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
 - air moves draw pale streaks and rings;
 - ground and wall moves draw dust and chips;

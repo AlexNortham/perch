@@ -14,6 +14,8 @@ A Thicket is a camp of neutral creatures that guards a patch of jungle. Every ca
 
 {{thicket-rules}}
 
+On the minimap and big map each tier has its own mark (a green circle, an amber diamond and a red square, with one, two or three pips) and a waiting camp is drawn faint with a timer ring. The full list is in [[map/index#the-map-key|The map key]].
+
 {{thicket-shot}}
 
 Fledglings and creatures ignore each other: a camp only fights heroes.

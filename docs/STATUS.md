@@ -3818,7 +3818,7 @@ The siege Roost-heal case now sums the Roost's heals, because passive income can
 ### W10 · Technical Artist (ART-W) · WP-F part 1: units and creatures (gap-audit-2 gap 10) · 12/12/2026
 Branch `worktree-agent-a65b479d5b1ddffce`, from `integrate/w5` 5ee09f7. I took the fledglings and creatures from
 `wip/structures` (ee314cb) and finished them, then added the Roc, the Embers, Nests, Bell Feeders, the small pickups
-and decoys, so nothing in a match falls through to the kit's placeholder box any more. Decision: D-ART-015 (it was
+and decoys, so nothing in a match falls through to the kit's placeholder box any more. Decision: D-ART-016 (it was
 cited as D-ART-014 in code, which clashed with the Lyrebird's lyre; renumbered).
 
 **Commits:** fledglings c503c14 · creatures, the Roc and Embers 5f4b674 · Nests, Feeders and pickups dab70ab · decoys
@@ -4273,7 +4273,7 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
 - **Tests:** `render/bars.test.ts` (6) covers the kinds, colours, names, fog of war, culling, fade and the shield share.
 ### W11 · Rendering & VFX · WP-I gun, ability and movement feel · 13/12/2026
 **Branch:** `worktree-agent-a32ff0e6baae3a597` from `integrate/w5` 83474bf, with the movement events 41f5dbe
-cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-021, -022, -023. API: `docs/vfx-abilities.md`.
+cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-025, -026, -027. API: `docs/vfx-abilities.md`.
 **Done:**
 - **Gap 3, gun feel (D-DIR-018).** Tracers are a 3–6 px core at 10 m, a 3–6 m streak with a round head and a faint
   trail, on screen 0.12–0.15 s at any range. Gun classes come from `WeaponDef` (rifle, auto, shotgun, marksman), and
@@ -4288,7 +4288,7 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - **Gap 4, ability feel.** Every one of the 96 abilities has its own recipe:
   - A **derived signature** for each (kit element and motif per bird, form from its own effects, scale by slot, a
     shockwave on the ultimate) replaces the shared `castFlash`. No two birds share a kit.
-  - On top of it, a **per-ability spec framework** (D-RENDER-022): cast, release, end and impact emits from 17 shared
+  - On top of it, a **per-ability spec framework** (D-RENDER-026): cast, release, end and impact emits from 17 shared
     emitters, beams, projectile and summon models built from the effect layers' unit shapes (no new draw calls,
     nothing to load), and emitters inside areas.
   - **Batch 1 is written:** Shrike, Albatross, Kingfisher, Lyrebird, Owl, Pelican, Secretarybird and Starling, 32
@@ -4296,7 +4296,7 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
     construct, and live briar, thorn-ring, mob, chorus and black-sun areas.
   - Batches 2 and 3 are stubbed for the other artists.
   - Barriers show two pale bands while they hold, and summoned walls are rimmed panes, not slabs.
-- **Movement techniques (D-RENDER-023).** Every `MovementAction` has an effect:
+- **Movement techniques (D-RENDER-027).** Every `MovementAction` has an effect:
   - dashes: streaks with kicked dust and a soft dust streak; air dashes: streaks and a ring; a trail while dashing;
   - jumps: air-jump rings, bunny, slide and short hops;
   - walls and ledges: wall-jump puffs and chips; edge, corner and mantle boosts (thin speed streaks and grey dust);
