@@ -122,7 +122,7 @@ export function createUnitMover(ctx: CoreContext, service: PhysicsService): Unit
       d.z = m.step.z;
     } else {
       const before = v.y;
-      v.y = Math.max(v.y - AIR.gravity * dt, -AIR.maxFallSpeed);
+      v.y = Math.max(v.y - DISPLACE.gravity * dt, -AIR.maxFallSpeed);
       d.x = v.x * dt;
       d.y = (before + v.y) * HALF * dt;
       d.z = v.z * dt;

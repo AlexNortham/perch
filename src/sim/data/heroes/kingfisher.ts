@@ -169,7 +169,7 @@ export const kingfisherDef: HeroDef = {
     height: 1.6,
     radius: 0.28,
     head: { centre: { right: 0, up: 1.42, forward: 0 }, radius: 0.16 },
-    muzzle: { right: 0.25, up: 1.12, forward: 0.35 },
+    muzzle: { right: 0.43, up: 1.12, forward: 0.5 },
   },
   stats: {
     maxHealth: 520,

@@ -4,7 +4,8 @@ import type { EntityView, SimEvent, SimView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { BUILDS } from '../../sim/data/builds';
 import { ITEMS } from '../../sim/data/items';
-import { nextQueued, objectiveFeedDeath, statSheet, clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { STRUCTURE_GATE } from '../../sim/data/world';
+import { nextQueued, objectiveFeedDeath, statSheet, clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, outOfGate, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
@@ -227,5 +228,23 @@ describe('shop depth (gap audit 3 #8)', () => {
     expect(nextQueued(['a', 'b', 'c'], (id) => id !== 'a')).toBe('b');
     expect(nextQueued(['a'], () => false)).toBeNull();
     expect(nextQueued([], () => true)).toBeNull();
+  });
+});
+
+describe('the range gate cue (D-SYS-020)', () => {
+  const tower = (type: string, team: 'dawn' | 'dusk', hp = 1000): EntityView =>
+    ({ id: 2, kind: 'structure', type, team, hp, pos: { x: 0, y: 0, z: 0 }, structure: { type } }) as unknown as EntityView;
+  const view = (z: number, t: EntityView) =>
+    ({ localHero: 1, entities: [{ id: 1, kind: 'hero', team: 'dawn', hp: 500, pos: { x: 0, y: 0, z } } as unknown as EntityView, t] });
+  it('says OUT OF RANGE only on an enemy Hawk or Heron the bird stands outside the range of', () => {
+    for (const type of ['hawk', 'heron'] as const) {
+      const gate = STRUCTURE_GATE[type]!;
+      expect(outOfGate(view(gate + 1, tower(type, 'dusk')), 2), type + ' outside').toBe(true);
+      expect(outOfGate(view(gate - 1, tower(type, 'dusk')), 2), type + ' inside').toBe(false);
+      expect(outOfGate(view(gate + 1, tower(type, 'dawn')), 2), type + ' own flock').toBe(false);
+      expect(outOfGate(view(gate + 1, tower(type, 'dusk', 0)), 2), type + ' fallen').toBe(false);
+    }
+    expect(outOfGate(view(60, tower('warden', 'dusk')), 2), 'Wardens are not gated').toBe(false);
+    expect(outOfGate(view(60, tower('hawk', 'dusk')), null), 'nothing under the crosshair').toBe(false);
   });
 });

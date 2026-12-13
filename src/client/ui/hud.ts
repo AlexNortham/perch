@@ -15,7 +15,7 @@ import { ABILITY_SLOTS, ALLY_CSS, BASE_ITEM_SLOTS, EDGE_PULSE, RECAP_KEEP, CROSS
 import { abilityDisplay, ammoText, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
 import { attr, cell, display, el, flag, pct, text } from './dom';
 import type { RecapHit } from './hud-model';
-import { countdownSecs, entityName, FULL_CHUNK, recapRows, ledgerRows, pulseAlpha, meleeTargetNear, statusWord, stepChunk } from './hud-model';
+import { countdownSecs, entityName, FULL_CHUNK, recapRows, ledgerRows, outOfGate, pulseAlpha, meleeTargetNear, statusWord, stepChunk } from './hud-model';
 import type { Chunk } from './hud-model';
 import { abilityIcon, itemIcon } from './icons';
 import { dummies, upgradeDisplay } from './model';
@@ -64,6 +64,9 @@ export function createHud(actions: AppActions): Hud {
   const cross = el('pu-cross', 'div', root);
   for (let i = 0; i < CROSSHAIR_PARTS; i++) el('', 'i', cross);
   const hit = el('pu-hit', 'div', cross);
+  // D-SYS-020: on a Hawk or Heron the bird is too far from to hurt, the crosshair turns red and says so.
+  el('pu-far', 'div', cross, 'OUT OF RANGE');
+  const setFar = flag(cross, 'far');
   const ammoBox = el('pu-ammo', 'div', cross);
   const ammoMain = el('', 'span', ammoBox);
   const ammoSub = el('', 'small', ammoBox);
@@ -394,6 +397,9 @@ export function createHud(actions: AppActions): Hud {
       setGauge(true);
       setWallet(true);
       setBottom(true);
+      // ponytail: entities only, so the cue also shows through a wall; march the level here if that matters.
+      const aimed = actions.crosshairPing(true);
+      setFar(outOfGate(curr, aimed?.kind === 'attack' ? aimed.target : null));
       const def = HEROES[h.heroId].def;
 
       // Health gauge: the real fill, the shield caps and the red chunk of recent damage.

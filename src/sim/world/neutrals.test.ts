@@ -417,8 +417,8 @@ describe('siege flight (GDD §7.12)', () => {
     const sb = await createSandbox({ map: 'main', heroes: [], options: { waves: true, neutrals: false } });
     sb.ctx.teams.dawn.rekindle = { until: 10 * TICK_RATE * 60, charges: 1 };
     advanceTo(sb, 31);
-    const dawn = sb.ctx.store.list('unit').filter((u) => u.team === 'dawn' && u.unit.type === 'scrapper');
-    const dusk = sb.ctx.store.list('unit').filter((u) => u.team === 'dusk' && u.unit.type === 'scrapper');
+    const dawn = sb.ctx.store.list('unit').filter((u) => u.team === 'dawn' && u.unit.type === 'slinger');
+    const dusk = sb.ctx.store.list('unit').filter((u) => u.team === 'dusk' && u.unit.type === 'slinger');
     expect(dawn[0]!.stats.final.maxHealth / dusk[0]!.stats.final.maxHealth).toBeCloseTo(1 + EMBERS.siegeFlight.hp, 5);
     expect(dawn[0]!.health.hp / dusk[0]!.health.hp).toBeCloseTo(1 + EMBERS.siegeFlight.hp, 1);
   }, T);

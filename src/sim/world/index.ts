@@ -7,6 +7,7 @@ import { createGranary, createNests } from './nests';
 import { createPickups } from './pickups';
 import { createRoc } from './roc';
 import { createRunes } from './runes';
+import { createSalves } from './salves';
 import { createStructures } from './structures';
 import { createThickets } from './thickets';
 import { createUpdraftClaims } from './updrafts';
@@ -37,6 +38,7 @@ export const createWorldSystem: SystemFactory = (ctx) => {
   const vision = createVision(ctx, hides);
   const claims = createUpdraftClaims(ctx);
   const fledglings = createFledglings(ctx, claims);
+  const salves = createSalves(ctx);
   const structures = ctx.config.options.structures ? createStructures(ctx, fledglings.hurtAt) : null;
   const neutrals = ctx.config.options.neutrals ? createNeutrals(ctx) : null;
   return {
@@ -51,12 +53,14 @@ export const createWorldSystem: SystemFactory = (ctx) => {
         vision.update();
         fledglings.update();
         claims.update();
+        salves.update();
         structures?.update();
         neutrals?.update();
       },
     },
     hash(h) {
       fledglings.hash(h);
+      salves.hash(h);
       structures?.hash(h);
       hides.hash(h);
       neutrals?.hash(h);

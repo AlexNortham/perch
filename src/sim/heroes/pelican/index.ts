@@ -50,7 +50,7 @@ export const pelican: HeroModule = {
         }
       };
       for (const h of ctx.store.list('hero')) if (h.id !== hero.id) consider(h);
-      for (const u of ctx.store.list('unit')) if (u.unit.type === 'scrapper' || u.unit.type === 'slinger') consider(u);
+      for (const u of ctx.store.list('unit')) if (u.unit.type === 'scrapper' || u.unit.type === 'slinger' || u.unit.type === 'mender') consider(u);
       return best;
     };
 

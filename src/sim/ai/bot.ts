@@ -18,7 +18,7 @@ import { AIM, AP_PRIORITY, CAST, DIFFICULTIES, FIGHT, LANE, NAV, OBJECTIVE, RETR
 import { BUILDS } from '../data/builds';
 import { ECONOMY } from '../data/economy';
 import { SHOP as STORE } from '../data/items';
-import { DEFENCE, ROC, STRUCTURE_RADIUS } from '../data/world';
+import { DEFENCE, ROC, STRUCTURE_GATE, STRUCTURE_RADIUS } from '../data/world';
 import { acquire, createAim, kick, lookAlong, track } from './aim';
 import type { LaneGeom } from './lanes';
 import type { Nav, Route } from './nav';
@@ -261,6 +261,26 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         return { ...e.pos };
     }
   }
+  /** D-SYS-020: a Hawk or Heron takes this bot's damage only while the bot stands within its range. */
+  function inGate(s: StructureEntity): boolean {
+    const g = STRUCTURE_GATE[s.structure.type];
+    return g === undefined || (h.pos.x - s.pos.x) ** 2 + (h.pos.y - s.pos.y) ** 2 + (h.pos.z - s.pos.z) ** 2 <= g * g;
+  }
+  /** D-SYS-019: the nearest Salve this bot may take within LANE.salveM, while hurt. */
+  function salve(): Vec3 | null {
+    if (hpFrac() >= LANE.salveHp) return null;
+    let best: Vec3 | null = null;
+    let bestD: number = LANE.salveM;
+    for (const p of ctx.store.list('pickup')) {
+      if (p.pickup.type !== 'salve' || p.pickup.variant === team) continue;
+      const d0 = flat(p.pos, h.pos);
+      if (d0 <= bestD) {
+        best = p.pos;
+        bestD = d0;
+      }
+    }
+    return best && { ...best };
+  }
   /** Horizontal distance to the target's surface. */
   function reach(e: Entity): number {
     const r = e.kind === 'structure' ? e.structure.body.radius : 0;
@@ -341,6 +361,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       }
       if (s.stats.conditions.has('invulnerable') && !s.structure.weakPoint) continue;
       if (warded(s) && foes.length > 0) continue;
+      if (!inGate(s)) continue;
       const t = s.structure.target === null ? undefined : ctx.store.get(s.structure.target);
       const onWave = !!t && t.kind === 'unit' && t.team === team;
       // A tower busy with our wave is the siege moment: it outranks pokes and the enemy wave.
@@ -614,7 +635,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       siegeOn(sg.target, foes);
       return;
     }
-    goal = laneStand();
+    goal = salve() ?? laneStand();
     target = laneTarget(foes, true)?.id ?? null;
     rideOk = true;
   }
@@ -628,7 +649,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   function siegeOn(t: StructureEntity, foes: readonly HeroEntity[]): void {
     rideOk = true;
     goal = siegeStand(t);
-    const shootable = reach(t) <= gunRange && !(warded(t) && foes.length > 0);
+    const shootable = reach(t) <= gunRange && inGate(t) && !(warded(t) && foes.length > 0);
     // Otherwise an enemy hero in gun range, else what the lane offers (fledglings and pods; never a stop on the way).
     const prey = shootable ? null : fightTarget(foes);
     target = shootable ? t.id : prey && reach(prey) <= gunRange ? prey.id : (laneTarget(foes, true)?.id ?? null);
@@ -705,7 +726,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
    */
   function siegeStand(t: StructureEntity): Vec3 {
     const r = Math.min(SIEGE.maxM, Math.max(SIEGE.minM, gunRange - SIEGE.slackM)) + t.structure.body.radius;
-    if (t.structure.lane !== null && geom) return lanePoint(Math.max(0, geom.forward(team, geom.project(t.pos).s) - r));
+    const gateR = STRUCTURE_GATE[t.structure.type];
+    const lr = gateR === undefined ? r : Math.min(r, gateR - LANE.rangeGateM);
+    if (t.structure.lane !== null && geom) return lanePoint(Math.max(0, geom.forward(team, geom.project(t.pos).s) - lr));
     if (stand && stand.id === t.id) return stand.p;
     const gate = geom ? lanePoint(geom.length) : home;
     const base = dmath.atan2(gate.x - t.pos.x, gate.z - t.pos.z);
@@ -1299,7 +1322,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       wx += (-tz / tl) * strafeDir;
       wz += (tx / tl) * strafeDir;
       if (now - dashAt > ticks(FIGHT.dashEveryS) && h.motor.stamina >= FIGHT.dashStamina && h.motor.grounded && rng.chance(FIGHT.dashChance)) {
-        cmd.pressed |= Button.Dash;
+        // An instant air dash (Dash and Jump together): a ground dash stops the gun, an air dash doesn't (D-PHYS-004).
+        cmd.pressed |= Button.Dash | Button.Jump;
         cmd.held |= Button.Dash;
         dashAt = now;
       }

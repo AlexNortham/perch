@@ -140,7 +140,7 @@ export const peacockDef: HeroDef = {
     height: 1.9,
     radius: 0.32,
     head: { centre: { right: 0, up: 1.75, forward: 0 }, radius: 0.15 },
-    muzzle: { right: 0.38, up: 1.3, forward: 0.35 },
+    muzzle: { right: 0.47, up: 1.3, forward: 0.5 },
   },
   stats: {
     maxHealth: 540,

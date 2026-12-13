@@ -3,7 +3,7 @@ import { type EntityId, type ItemId, type PlayerTeam, type SeedReason, type Stru
 import { TICK_RATE } from '../../src/sim/data/core';
 import { ECONOMY } from '../../src/sim/data/economy';
 import { HEROES } from '../../src/sim/heroes/registry';
-import { createSandbox, type Sandbox } from '../helpers/sandbox';
+import { createSandbox, standInGate, type Sandbox } from '../helpers/sandbox';
 
 // Seed amounts, the level curve and growth are the data's (D-BAL-007 retuned them to the reference's pacing).
 const LEVELS = ECONOMY.levels;
@@ -49,12 +49,16 @@ function trade(sb: Sandbox, hero: EntityId, request: { buy: ItemId } | { sell: I
 }
 
 function damage(sb: Sandbox, source: EntityId, target: EntityId, amount = LETHAL): void {
+  standInGate(sb, source, target);
   sb.apply({ kind: 'damage', amount, type: 'talon' }, target, sb.cause(source, { via: 'weapon' }));
 }
 
 function fall(sb: Sandbox, credit: EntityId, target: EntityId): void {
+  const back = { ...sb.hero(credit).pos };
   damage(sb, credit, target);
   sb.step();
+  // Back from the tower's range gate (standInGate) to the shop.
+  sb.place(credit, back);
   const died = sb.eventsOf('entity.died').find((e) => e.victim === target && e.killer === credit);
   expect(died, `real Combat death for ${target}`).toBeDefined();
 }

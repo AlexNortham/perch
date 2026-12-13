@@ -161,7 +161,7 @@ export const woodpeckerDef: HeroDef = {
     height: 1.75,
     radius: 0.3,
     head: { centre: { right: 0, up: 1.6, forward: 0 }, radius: 0.16 },
-    muzzle: { right: 0.22, up: 1.3, forward: 0.35 },
+    muzzle: { right: 0.45, up: 1.3, forward: 0.5 },
   },
   stats: {
     maxHealth: 600,

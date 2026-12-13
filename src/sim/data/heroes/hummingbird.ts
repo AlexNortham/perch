@@ -148,7 +148,7 @@ export const hummingbirdDef: HeroDef = {
     height: 1.3,
     radius: 0.24,
     head: { centre: { right: 0, up: 1.18, forward: 0 }, radius: 0.13 },
-    muzzle: { right: 0.28, up: 0.9, forward: 0.35 },
+    muzzle: { right: 0.39, up: 0.9, forward: 0.5 },
   },
   stats: {
     maxHealth: 480,

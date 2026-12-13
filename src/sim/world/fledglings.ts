@@ -11,7 +11,9 @@
  *
  * Fighting: every 0.5 s (staggered by id) a fledgling picks a target by the §7.1 rules, keeping its current one unless
  * a higher-priority one appears; a target that dies, goes out of sight or leaves 18 m is dropped at once. In reach it
- * stands and attacks: Scrappers apply a melee `damage` effect, Slingers fire a combat `projectile`, both `via: 'unit'`.
+ * stands and attacks: Scrappers apply a melee `damage` effect, Slingers and Menders fire a combat `projectile`, all
+ * `via: 'unit'`. A dying Mender drops a Salve (salves.ts, D-SYS-019). A flock that fells an enemy Shrine
+ * spawns rallied fledglings in that Shrine's lanes from then on (RALLY, D-SYS-021).
  */
 import type {
   CharacterMove,
@@ -23,6 +25,7 @@ import type {
   EntityId,
   Hasher,
   Lane,
+  LaneId,
   PlayerTeam,
   SimContext,
   StatBlock,
@@ -33,9 +36,9 @@ import type {
 import { distSq, ticks } from '../core/math';
 import { canSee } from '../core/vision';
 import { TICK_RATE, TICK_SECONDS } from '../data/core';
-import { AIR, GROUND } from '../data/movement';
+import { DISPLACE, GROUND } from '../data/movement';
 import type { HeroThreat } from './structures';
-import { DEFENCE, EMBERS, FLEDGLING_AI as AI, FLEDGLINGS, STRUCTURE_RADIUS, WAVES } from '../data/world';
+import { DEFENCE, EMBERS, FLEDGLING_AI as AI, FLEDGLING_TYPES, FLEDGLINGS, RALLY, STRUCTURE_RADIUS, WAVES } from '../data/world';
 import type { FledglingDef, FledglingType } from '../data/world';
 import { aimHeight } from './vision';
 import type { UnitRide, UpdraftClaims } from './updrafts';
@@ -52,11 +55,11 @@ const SHOT_AFFECTS = { teams: 'enemies', kinds: ['hero', 'unit', 'structure'] } 
 /** Target priorities (GDD §7.1), lower wins; NONE when there is no target. */
 const NONE = 9;
 const RULE = { fledgling: 1, hurtHero: 2, structure: 3, hero: 4 } as const;
-const UNIT_RADIUS = Math.max(FLEDGLINGS.scrapper.radius, FLEDGLINGS.slinger.radius);
+const UNIT_RADIUS = Math.max(...FLEDGLING_TYPES.map((t) => FLEDGLINGS[t].radius));
 /** A melee attacker this close to its slot stands still. */
 const SLOT_EPS = 0.01;
 
-export const isFledgling = (u: UnitEntity): boolean => u.unit.type === 'scrapper' || u.unit.type === 'slinger';
+export const isFledgling = (u: UnitEntity): boolean => (FLEDGLING_TYPES as readonly string[]).includes(u.unit.type);
 
 /** A lane in one flock's walking order, with the structures to step round and where to hold. */
 export interface Track {
@@ -225,9 +228,17 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   const movement: CharacterMove = { pos: { x: 0, y: 0, z: 0 }, grounded: false, wall: null };
   const retarget = ticks(AI.retargetS);
   const hurtWindow = ticks(AI.hurtWindowS);
-  const everyWave = ticks(WAVES.everyS);
+  const everyAt = (at: Tick) => ticks(WAVES.every.reduce((b, x) => (at >= ticks(x.fromS) ? x : b)).s);
   let wave = 0;
   if (ctx.config.options.waves) ctx.objectives.nextWaveAt = ticks(WAVES.firstS);
+  /** Lanes where each flock's new fledglings spawn rallied (D-SYS-021). */
+  const rallied: Record<PlayerTeam, Set<LaneId>> = { dawn: new Set(), dusk: new Set() };
+  ctx.bus.on('entity.died', (ev) => {
+    if (ev.victimKind !== 'structure' || ev.victimType !== 'shrine' || ev.victimTeam === 'neutral') return;
+    const shrine = ctx.store.get(ev.victim);
+    if (!shrine) return;
+    for (const lane of RALLY.lanes[shrine.pos.x < 0 ? 'west' : 'east']) rallied[ev.victimTeam === 'dawn' ? 'dusk' : 'dawn'].add(lane);
+  });
 
   ctx.bus.on('damage.applied', (ev) => {
     if (ev.targetKind !== 'hero' || ev.source === null) return;
@@ -247,60 +258,66 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
 
   // Each stat block is private to its fledgling. Prepare one per preceding tick so the whole formation
   // can enter on the authored tick without paying the stat service's setup cost 24–36 times in that tick.
-  const prepared: Record<FledglingType, StatBlock[]> = { scrapper: [], slinger: [] };
+  const prepared: Record<FledglingType, StatBlock[]> = { scrapper: [], slinger: [], mender: [] };
   let preparedFor = -1;
   const largest = WAVES.bands[WAVES.bands.length - 1]!;
-  const lead = tracks.length * (largest.scrapper + largest.slinger);
+  const lead = tracks.length * FLEDGLING_TYPES.reduce((n, t) => n + largest[t], 0);
   const scaleAt = (at: Tick) => 1 + WAVES.scalingPerMinute * at / TICK_RATE / SECONDS_PER_MINUTE;
+  /** Health scale: the per-minute growth, and the surge from 35:00 (D-SYS-021). */
+  const hpAt = (at: Tick) => scaleAt(at) * (at >= ticks(WAVES.surge.fromS) ? 1 + WAVES.surge.hp : 1);
   const bandAt = (at: Tick) => WAVES.bands.reduce((b, x) => (at >= ticks(x.fromS) ? x : b));
-  const statsFor = (type: FledglingType, at: Tick) => ctx.stats.create({ maxHealth: FLEDGLINGS[type].hp * scaleAt(at), moveSpeed: AI.marchSpeed });
+  const statsFor = (type: FledglingType, at: Tick) => ctx.stats.create({ maxHealth: FLEDGLINGS[type].hp * hpAt(at), moveSpeed: AI.marchSpeed });
 
   function prepareWave(at: Tick): void {
     if (at !== preparedFor) {
       preparedFor = at;
-      prepared.scrapper.length = prepared.slinger.length = 0;
+      for (const t of FLEDGLING_TYPES) prepared[t].length = 0;
     }
     const band = bandAt(at);
-    if (prepared.scrapper.length < tracks.length * band.scrapper) prepared.scrapper.push(statsFor('scrapper', at));
-    else if (prepared.slinger.length < tracks.length * band.slinger) prepared.slinger.push(statsFor('slinger', at));
+    const t = FLEDGLING_TYPES.find((x) => prepared[x].length < tracks.length * band[x]);
+    if (t) prepared[t].push(statsFor(t, at));
   }
 
   const spawnWave = (): void => {
     const now = ctx.clock.tick;
     const band = bandAt(now);
     const scale = scaleAt(now);
-    const types: FledglingType[] = [
-      ...Array<FledglingType>(band.scrapper).fill('scrapper'),
-      ...Array<FledglingType>(band.slinger).fill('slinger'),
-    ];
+    const types = FLEDGLING_TYPES.flatMap((t) => Array<FledglingType>(band[t]).fill(t));
     const rows = Math.ceil(types.length / WAVES.files);
-    const attacksFor = (flight: boolean) => ({
-      scrapper: [attackOf('scrapper', scale, false, flight), attackOf('scrapper', scale, true, flight)],
-      slinger: [attackOf('slinger', scale, false, flight), attackOf('slinger', scale, true, flight)],
-    } as const);
-    const plain = attacksFor(false);
+    const attacksFor = (flight: boolean, rally: boolean) => {
+      const s = rally ? scale * (1 + RALLY.damage) : scale;
+      return Object.fromEntries(FLEDGLING_TYPES.map((t) => [t, [attackOf(t, s, false, flight), attackOf(t, s, true, flight)] as const])) as Record<FledglingType, readonly [Effect, Effect]>;
+    };
+    const kits = new Map<number, Record<FledglingType, readonly [Effect, Effect]>>();
+    const kit = (flight: boolean, rally: boolean) => {
+      const key = (flight ? 1 : 0) + (rally ? 2 : 0);
+      let k = kits.get(key);
+      if (!k) kits.set(key, (k = attacksFor(flight, rally)));
+      return k;
+    };
     // GDD §7.12 siege flight: a flock holding Rekindle spawns tougher fledglings that hit structures harder.
     const flying = (team: PlayerTeam): boolean => {
       const rk = ctx.teams[team].rekindle;
       return rk !== undefined && rk.charges > 0 && now < rk.until;
     };
     const flight = { dawn: flying('dawn'), dusk: flying('dusk') };
-    const boosted = flight.dawn || flight.dusk ? attacksFor(true) : plain;
+    const hp = hpAt(now);
     for (const track of tracks) {
-      const attacks = flight[track.team] ? boosted : plain;
+      const rally = rallied[track.team].has(track.lane.id);
+      const attacks = kit(flight[track.team], rally);
       types.forEach((type, i) => {
         const fileIndex = (i % WAVES.files) as 0 | 1;
         const file = (fileIndex - (WAVES.files - 1) / 2) * WAVES.gap;
         const s = (rows - 1 - Math.floor(i / WAVES.files)) * WAVES.gap;
-        spawn(track, type, s, file, fileIndex, scale, now, attacks[type], flight[track.team]);
+        spawn(track, type, s, file, fileIndex, hp, now, attacks[type], flight[track.team], rally);
       });
     }
   };
 
-  const spawn = (track: Track, type: FledglingType, s: number, file: number, fileIndex: 0 | 1, scale: number, now: Tick,
-    attacks: readonly [Effect, Effect], flight: boolean): void => {
+  const spawn = (track: Track, type: FledglingType, s: number, file: number, fileIndex: 0 | 1, hpScale: number, now: Tick,
+    attacks: readonly [Effect, Effect], flight: boolean, rally: boolean): void => {
     const def = FLEDGLINGS[type];
-    const hp = def.hp * scale * (flight ? 1 + EMBERS.siegeFlight.hp : 1);
+    const hp = def.hp * hpScale * (flight ? 1 + EMBERS.siegeFlight.hp : 1) * (rally ? 1 + RALLY.hp : 1);
     const pos = pointAt(track, s, file, { x: 0, y: 0, z: 0 });
     const d = track.dx[0] as number;
     const e = ctx.store.spawn({
@@ -316,6 +333,10 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       statuses: [],
     });
     if (flight) ctx.stats.set(e.id, 'world:siegeFlight', { stats: [{ stat: 'maxHealth', op: 'pct', value: EMBERS.siegeFlight.hp }] });
+    if (rally) {
+      e.unit.rallied = true;
+      ctx.stats.set(e.id, 'world:rally', { stats: [{ stat: 'maxHealth', op: 'mul', value: 1 + RALLY.hp }] });
+    }
     live.push({
       e,
       def,
@@ -341,6 +362,12 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   /** Centre-to-surface distance from the fledgling to a target. */
   const reach = (f: Fledgling, t: Damageable): number => Math.sqrt(distSq(f.e.pos, t.pos)) - t.radius;
   const inReach = (f: Fledgling, t: Damageable, range = f.def.range): boolean => distSq(f.e.pos, t.pos) <= (range + t.radius) ** 2;
+  /**
+   * A Shrine or the Patron stands inside the base walls: a fledgling walks its lane to the end, through the gate, before
+   * it closes in or shoots, or a Slinger in reach at the gate shoots the wall (D-SYS-021).
+   */
+  const outsideGate = (f: Fledgling, t: Damageable): boolean =>
+    t.kind === 'structure' && (t.structure.type === 'shrine' || t.structure.type === 'patron') && f.at.s < f.track.length - AI.gateEndM;
 
   const valid = (f: Fledgling, t: Damageable): boolean =>
     !t.removed &&
@@ -440,7 +467,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       mx *= max / l;
       mz *= max / l;
     }
-    e.vel.y = e.vel.y - AIR.gravity * TICK_SECONDS;
+    e.vel.y = e.vel.y - DISPLACE.gravity * TICK_SECONDS;
     delta.x = mx;
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;
@@ -529,7 +556,10 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
         const step = Math.max(GROUND.minSlowedSpeed, st.moveSpeed * (1 - Math.min(1, st.slow))) * TICK_SECONDS;
         const t = f.target;
         if (t && !t.removed && !t.health.dead) {
-          if (inReach(f, t)) {
+          if (outsideGate(f, t)) {
+            pointAt(f.track, Math.min(f.track.length, f.at.s + AI.returnLookahead), f.file, dest);
+            moveBy(e, dest.x - e.pos.x, dest.z - e.pos.z, step);
+          } else if (inReach(f, t)) {
             stand(e);
           } else if (f.def.projectileSpeed > 0) {
             moveBy(e, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step);
@@ -553,7 +583,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       if (ctx.config.options.waves && waveAt !== null) {
         if (now >= waveAt) {
           spawnWave();
-          ctx.objectives.nextWaveAt = waveAt + everyWave;
+          ctx.objectives.nextWaveAt = waveAt + everyAt(waveAt);
           ctx.bus.emit({ type: 'wave.spawned', wave: ++wave });
         } else if (waveAt - now <= lead) prepareWave(waveAt);
       }
@@ -583,7 +613,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
         const t = f.target;
         const cond = e.stats.conditions;
         e.unit.attacking = false;
-        if (!t || !inReach(f, t) || cond.has('stunned')) continue;
+        if (!t || !inReach(f, t) || outsideGate(f, t) || cond.has('stunned')) continue;
         if (f.def.projectileSpeed > 0 && cond.has('disarmed')) continue;
         e.unit.attacking = true;
         face(e, t.pos.x - e.pos.x, t.pos.z - e.pos.z);
@@ -609,6 +639,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       }
       for (const t of tracks) h.value(t.holding);
       h.value(hurtAt);
+      for (const team of ['dawn', 'dusk'] as const) for (const lane of rallied[team]) h.str(team + lane);
     },
   };
 }

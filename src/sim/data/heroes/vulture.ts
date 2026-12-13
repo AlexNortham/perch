@@ -186,7 +186,7 @@ export const vultureDef: HeroDef = {
     height: 2,
     radius: 0.42,
     head: { centre: { right: 0, up: 1.7, forward: 0 }, radius: 0.16 },
-    muzzle: { right: 0.5, up: 1.35, forward: 0.35 },
+    muzzle: { right: 0.57, up: 1.35, forward: 0.5 },
   },
   stats: {
     maxHealth: 600,

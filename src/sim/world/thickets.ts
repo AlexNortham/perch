@@ -20,7 +20,7 @@ import { LAYERS_SOLID } from '../core/contracts';
 import { ticks } from '../core/math';
 import { SLOW } from '../data/combat';
 import { TICK_SECONDS } from '../data/core';
-import { AIR } from '../data/movement';
+import { DISPLACE } from '../data/movement';
 import { CREATURE_SPECIALS as SPECIAL, CREATURES, RAT_BITE, THICKET_FAMILIES, THICKETS as T } from '../data/world';
 import type { CreatureDef, CreatureType } from '../data/world';
 import type { Granary } from './nests';
@@ -312,7 +312,7 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
       mx *= max / l;
       mz *= max / l;
     }
-    e.vel.y -= AIR.gravity * TICK_SECONDS;
+    e.vel.y -= DISPLACE.gravity * TICK_SECONDS;
     delta.x = mx;
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;

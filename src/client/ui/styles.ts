@@ -48,6 +48,9 @@ export const STYLES = `
 .pu-cross i:nth-child(3){left:-14px;top:-1px;width:8px;height:2px}
 .pu-cross i:nth-child(4){left:6px;top:-1px;width:8px;height:2px}
 .pu-cross i:nth-child(5){left:-1px;top:-1px;width:2px;height:2px}
+.pu-cross.far i{background:#ff5a4a}
+.pu-far{display:none;position:absolute;left:-60px;top:-38px;width:120px;text-align:center;font:700 12px/1 system-ui,sans-serif;letter-spacing:.08em;color:#ff5a4a;text-shadow:0 0 3px #000,0 0 1px #000}
+.pu-cross.far .pu-far{display:block}
 .pu-hit{position:absolute;left:-16px;top:-16px;width:32px;height:32px;opacity:0}
 .pu-hit::before,.pu-hit::after{content:'';position:absolute;left:14px;top:-2px;width:4px;height:36px;background:var(--c,#fff);box-shadow:0 0 0 1px rgba(0,0,0,.6);border-radius:2px;-webkit-mask:linear-gradient(#000 0 30%,transparent 30% 70%,#000 70%);mask:linear-gradient(#000 0 30%,transparent 30% 70%,#000 70%)}
 .pu-hit::before{transform:rotate(45deg)}
