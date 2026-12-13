@@ -10,6 +10,10 @@ at <http://localhost:4173> and opens your browser on the main menu. Stop it with
 
 ## Stage 4 (M3 — Release 3, the zipline update) · reached 13/12/2026
 
+**Hotfix 3.1:** firing no longer judders the camera. Each shot used to push, lift and sway the view and punch the field
+of view for a frame; now the view stays steady while you fire, as in the reference, and the gun model, tracers and
+crosshair carry the recoil.
+
 **How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
 the Updraft cables: who owns them now decides how fast each flock can push. The wiki is not regenerated for this
 release; it still describes Release 2.
