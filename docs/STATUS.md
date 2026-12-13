@@ -4830,6 +4830,11 @@ shorten matches by about 10%. Balance may want to retune. Item tests that assert
   against the AI's 25% share. It needs an idle machine. Release matches, the 100-seed run and `check --release` on the
   combined build were not run: the pacing above already misses.
 - Systems' da29d90 (Roost hub, lane-phase cable lock) conflicts in `ride()`. I sent Systems the resolution.
+- **Final pre-release build** (`integrate/w5` d046f44, which already holds every WP-H change; seeds 1–20, `npm run sim`):
+  20 of 20 decided, none crashed, 0 stuck, median length 37.3 min (29.2–45.8), first Hawk 10.5 min. Kills a minute 1.02
+  median (1.06 pooled; 1.2–1.6 target, reference 1.4): **low**. Damage a hero a minute 711 median (802 pooled;
+  reference 760): ok. Damage per death 6.5k, the reference's figure; healing 249 a hero a minute (156 before D-SYS-026).
+  Bots fight and push; they kill less because heroes now survive more damage. Not tuned, as the EP asked.
 ### Hotfix 3.6 · Technical Architect · stuck minions, second pass · 13/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854` from `main` cf64711 (first pass merged). D-ARCH-041 amended.
 - **Seed 10 (12 stuck):** Scrappers jittered at the Riverbank bridge's east edge toward a fledgling on the diagonal
