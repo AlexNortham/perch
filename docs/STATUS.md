@@ -4271,3 +4271,72 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
 - **On screen:** at 5:00 in the Hedgerow lane, two allied heroes (Owl 5, Hornbill 4) and the fledglings show their
   bars. At the Thicket camp at (−65, −22), the beetles carry neutral bars (`?renderReveal`).
 - **Tests:** `render/bars.test.ts` (6) covers the kinds, colours, names, fog of war, culling, fade and the shield share.
+### W11 · Rendering & VFX · WP-I gun, ability and movement feel · 13/12/2026
+**Branch:** `worktree-agent-a32ff0e6baae3a597` from `integrate/w5` 83474bf, with the movement events 41f5dbe
+cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-021, -022, -023. API: `docs/vfx-abilities.md`.
+**Done:**
+- **Gap 3, gun feel (D-DIR-018).** Tracers are a 3–6 px core at 10 m, a 3–6 m streak with a round head and a faint
+  trail, on screen 0.12–0.15 s at any range. Gun classes come from `WeaponDef` (rifle, auto, shotgun, marksman), and
+  each class sets its muzzle flash (core, glow, flare ring, star streaks; smoke on shotguns and marksman rifles), its
+  tracer size and its camera recoil. The local bird's flash is drawn at 0.6 scale. Projectile guns' bullets draw like
+  tracers, and no trail reaches back past its first position. Impacts add a pinpoint flash, falling spark streaks
+  and a puff. Beak shots (the crit read) get a double ring and eight gold streaks. Hit flashes are smaller and shorter.
+- **Recoil (camera).** An ammo drop kicks the camera in along its own ray, up and sideways, and narrows the FOV. It
+  never turns the view, so the sight the app sends stays on the aim ray. It is back at rest within `RECOIL.recoverS`
+  (0.25 s, which WP-L's recoil pose reads), and shotgun and marksman kicks are about twice a rifle's. The dt clamp
+  (D-RENDER-018) and the WP-G framing are unchanged.
+- **Gap 4, ability feel.** Every one of the 96 abilities has its own recipe:
+  - A **derived signature** for each (kit element and motif per bird, form from its own effects, scale by slot, a
+    shockwave on the ultimate) replaces the shared `castFlash`. No two birds share a kit.
+  - On top of it, a **per-ability spec framework** (D-RENDER-022): cast, release, end and impact emits from 17 shared
+    emitters, beams, projectile and summon models built from the effect layers' unit shapes (no new draw calls,
+    nothing to load), and emitters inside areas.
+  - **Batch 1 is written:** Shrike, Albatross, Kingfisher, Lyrebird, Owl, Pelican, Secretarybird and Starling, 32
+    specs. They include thorn-bolt, silencing-bolt, moon-lance and swarm models, a thorn-trap and a wind-wall
+    construct, and live briar, thorn-ring, mob, chorus and black-sun areas.
+  - Batches 2 and 3 are stubbed for the other artists.
+  - Barriers show two pale bands while they hold, and summoned walls are rimmed panes, not slabs.
+- **Movement techniques (D-RENDER-023).** Every `MovementAction` has an effect:
+  - dashes: streaks with kicked dust and a soft dust streak; air dashes: streaks and a ring; a trail while dashing;
+  - jumps: air-jump rings, bunny, slide and short hops;
+  - walls and ledges: wall-jump puffs and chips; edge, corner and mantle boosts (thin speed streaks and grey dust);
+  - landings scale with fall speed, and a hard landing adds a shockwave;
+  - slides: slide dust and sparks; climbs: climb puffs;
+  - carried momentum: speed lines in the world round other birds, and in screen space for the local bird
+    (`render/ride.ts`, 0.6 of a ride's strength, the sim's 1.25/1.1 hysteresis).
+  - The local bird never gets world-space dash streaks (G16); it keeps the FOV kick.
+- Dev builds only: `?vfxslow=0.15` ages effects at that fraction of real time, for captures.
+**Captures** (this worktree's `out/feel/`, git-ignored; practice range, 1920 × 1080):
+- **before:** `before-hornbill.jpg` (no tracer or flash; Heavy Rounds and Mud Seal show nothing) and
+  `before-hornbill-fire2-crop.jpg` (a pale disc for a flash).
+- **after:** `before-after-hornbill.jpg` (the same shot and cast, then and now), `after-hornbill.jpg`,
+  `after-hornbill-fire-crops.jpg` (a streak with a head and a flash at full speed), `after-alb-fire-crops.jpg`
+  (shotgun impacts, a gold beak-shot burst) and `after-hum-alb.jpg`.
+- **batch 1 and movement, slowed:** `batch1-a.jpg` and `batch1-b.jpg` (32 casts at `vfxslow=0.2`), and
+  `move-slow.jpg`.
+- Capture scripts: `out/feel-capture.ts`, `out/sheet.ts`, `out/crop.ts`.
+**Acceptance (gap audit 3 §3):**
+- **#3:** `vfx.test.ts` covers every gun class at 3–6 px, 3–6 m with a round head; 0.1–0.15 s on screen at 6–60 m;
+  and a tracer in at least 6 frames of a 10-fps capture of a 10-shot burst. `camera.test.ts` checks recoil back at
+  rest within 0.25 s, a kick that never turns the aim ray, and no kick on a reload.
+- **#4:** `signatures.test.ts` checks that all 96 ids map to distinct recipes, that no two birds share a kit, that
+  forms are read from data, and that something at least 1 m (4 m for ultimates) shows within 0.3 s of every cast.
+  `abilities.test.ts` checks the spec API, batch 1's completeness and models, and area emits.
+**Verified:** `npm run check -- --release` on c567cf8, with the machine at 85–94 % CPU from other agents:
+- typecheck, lint and test (unit) PASS.
+- perf FAIL: bot AI 0.29–0.34 ms against 0.25, physics and objectives over by a little on other runs. The sim is
+  untouched here, and the `integrate/w5` sim fails the same way under this load (bot AI 0.41 ms).
+- Run by hand after perf: sim PASS (seed 1, 3 min, hash ff93f74a488e2228) and skins PASS (30/30).
+- e2e app project: 82 of 83 pass each run, with a different load flake each time (all-heroes `goto` abort, play dash
+  ratio 15.17 against 15.50), and each passes on a rerun. Draw budget, tracers and smoke pass.
+- e2e serial project: result and preview regressions pass; one audio offline render times out (30 s) per run, a
+  different test each time, and the rest of that serial spec then skips. This branch does not touch `e2e/` or
+  `src/client/audio/`.
+**Open:**
+- **For the movement package:** with all of 008e3e1, `src/sim/ai/ai.test.ts` "bots reach all three lanes and trade
+  shots … by 1:05" fails (no bot reaches Pinewood). It passes without it, so this branch carries only its contract.
+- Batch 2 and 3 specs (the other artists).
+- The HUD's crosshair hit marker and bloom are UI's (`ui/hud.ts`); this package drew the in-world hit and crit reads.
+- The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
+**Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
+`tests/preview-aim.test.ts` still fits.
