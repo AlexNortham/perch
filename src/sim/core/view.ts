@@ -96,6 +96,7 @@ function objectivesView(o: ObjectiveState): ObjectiveState {
     ...(o.nestAt && { nestAt: [...o.nestAt] }),
     ...(o.egg && { egg: { ...o.egg } }),
     ...(o.updrafts && { updrafts: o.updrafts.map((u) => [...u]) }),
+    ...(o.updraftsOpen && { updraftsOpen: [...o.updraftsOpen] }),
   };
 }
 

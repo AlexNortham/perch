@@ -38,7 +38,7 @@ Hold jump next to a ledge within reach and your bird pulls itself up.
 
 ## Updrafts, Chimneys and Vines
 
-An **Updraft** is a rideable wind current strung above each lane from base to base: hold **Jump** while you are near the cable to latch on, boost, and press Jump again to hop off (crouch drops you). A **Chimney** is a warm-air shaft that lifts you to a rooftop, and a **Vine** is a climbable rope on a wall or tree.
+An **Updraft** is a rideable wind current strung above each lane from base to base: hold **Jump** while you are near the cable to latch on, boost, and press Jump again to hop off (crouch drops you). Every lane's Updraft runs on into your Home Roost and ends over the spawn: stand there, face the lane you want and hold Jump. Early on you can ride only your own flock's part, up to your first tower; the lane's split starts to move once a tower in that lane falls. A **Chimney** is a warm-air shaft that lifts you to a rooftop, and a **Vine** is a climbable rope on a wall or tree.
 
 {{move-world}}
 

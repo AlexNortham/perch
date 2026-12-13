@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ViewFlag } from '../../sim/core/contracts';
 import type { EntityView, ObjectiveState, PlayerTeam, SimView } from '../../sim/core/contracts';
 import type { Frame } from '../app/contracts';
-import { makeLine, segmentCount } from '../../sim/core/updrafts';
+import { arcLengthAt, makeLine, segmentCount } from '../../sim/core/updrafts';
 import { loadMap } from '../../sim/world/map';
 import { ENV_COLOURS, TEAM_COLOURS } from '../app/palette';
 import { UPDRAFT_CLAIM } from '../../sim/data/world';
@@ -43,12 +43,14 @@ describe('Updraft ownership on the cables (D-SYS-018)', () => {
     expect(hexAt(sleeves!, 0)).toBe(ENV_COLOURS.rope);
     const updrafts = counts.map((n) => Array<PlayerTeam | null>(n).fill(null));
     const lane = updrafts[0]!;
+    // Dusk's from the stretch under its gate station on (its Roost spur beyond, D-SYS-022).
+    const gate = Math.floor(arcLengthAt(makeLine(map.updrafts[0]!.points), map.updrafts[0]!.stations.at(-1)!) / UPDRAFT_CLAIM.segmentM);
     lane.fill('dawn', 0, lane.length / 2);
-    lane.fill('dusk', lane.length - 3);
+    lane.fill('dusk', gate);
     owners.update(frameOf({ ...timers, updrafts }));
     expect(hexAt(sleeves!, 0)).toBe(TEAM_COLOURS.dawn.primary);
     expect(hexAt(sleeves!, lane.length - 1)).toBe(TEAM_COLOURS.dusk.primary);
-    expect(hexAt(sleeves!, lane.length - 4), 'no one\'s').toBe(ownerColour(null));
+    expect(hexAt(sleeves!, gate - 1), 'no one\'s').toBe(ownerColour(null));
     expect(hexAt(sleeves!, lane.length), 'the next cable is untouched').toBe(ENV_COLOURS.rope);
     // The first station stands at the cable's Dawn end, the last at its Dusk end.
     const stations = map.updrafts[0]!.stations.length;

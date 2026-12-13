@@ -485,5 +485,10 @@ export interface ObjectiveState {
    * latch only on their own flock's. Absent when the match has no waves or no structures: every cable is open to all.
    */
   updrafts?: (PlayerTeam | null)[][];
+  /**
+   * Per MapData.updrafts index: true once a tower (Hawk or Heron, either flock's) in that cable's lane has fallen
+   * (D-SYS-022). Until then the lane phase holds the start split: nothing claims on that cable. Present with `updrafts`.
+   */
+  updraftsOpen?: boolean[];
   egg?: EggState;
 }

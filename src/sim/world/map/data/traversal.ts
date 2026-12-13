@@ -30,6 +30,15 @@ export const MAX_SLOPE_RISE = dmath.tan((REACH.maxSlopeDeg * Math.PI) / 180);
 export const UPDRAFT_HEIGHT = 12;
 /** Stations at a Hawk or Heron sit this far from it along the lane, on the owning flock's side. */
 export const STATION_SETBACK = 6;
+/**
+ * The Roost hub (D-SYS-022): every lane's cable runs on from its gate to one point over the flock's spawn row, set
+ * ROOST_HUB_BACK behind it against the Roost's back wall (where the cables are anchored) and ROOST_HUB_UP higher than
+ * the lane cables so the spurs clear the Patron; each spur keeps that height for ROOST_LIP metres out from the hub
+ * (over the Patron), then slopes down to its lane cable at the gate.
+ */
+export const ROOST_HUB_BACK = 2;
+export const ROOST_HUB_UP = 4;
+export const ROOST_LIP = 22;
 /** Chimney shaft radius (GDD §3.8) and the gap between shaft and wall. */
 export const CHIMNEY_RADIUS = 1.5;
 export const CHIMNEY_GAP = 0.1;

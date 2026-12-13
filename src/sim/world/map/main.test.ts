@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Anchor, BlockoutPrim, LaneId, MapData, NavLinkKind, Vec3 } from '../../core/contracts';
 import { TEAM_SIZE } from '../../data/core';
 import { corners2d, pathLength, projectOnPath, pointOnPath, wrapAngle } from './build';
-import { NAV, REACH, STATION_SETBACK, UPDRAFT_HEIGHT } from './data/traversal';
+import { NAV, REACH, ROOST_HUB_BACK, ROOST_HUB_UP, ROOST_LIP, STATION_SETBACK, UPDRAFT_HEIGHT } from './data/traversal';
 import { columnClear, indexPrims, inFootprint, primBottom, primTop, standAt } from './geometry';
 import { ARENA, loadMap, mapSvg } from './index';
 
@@ -305,11 +305,27 @@ describe('traversal', () => {
     }
   });
 
-  it('Updrafts run 12 m over the lanes\' corners (level over causeways), clear of geometry, with stations on the line', () => {
+  it('Updrafts run 12 m over the lanes\' corners (level over causeways) and on to the Roost hubs, clear of geometry, with stations on the line', () => {
     expect(map.updrafts.map((u) => u.lane).sort()).toEqual([...LANE_IDS].sort());
+    const spawns = map.spawns.filter((s) => s.team === 'dawn');
+    const hub = {
+      x: spawns.reduce((a, s) => a + s.pos.x, 0) / spawns.length,
+      y: UPDRAFT_HEIGHT + ROOST_HUB_UP,
+      z: spawns.reduce((a, s) => a + s.pos.z, 0) / spawns.length - ROOST_HUB_BACK,
+    };
     for (const u of map.updrafts) {
       const lane = map.lanes.find((l) => l.id === u.lane);
-      expect(u.points).toEqual(corners2d(lane?.path ?? []).map((p) => ({ ...p, y: p.y + UPDRAFT_HEIGHT })));
+      // D-SYS-022: [hub, lip, …lane corners…, lip, hub]; the lip holds the hub's height ROOST_LIP out, over the Patron.
+      expect(u.points.slice(2, -2)).toEqual(corners2d(lane?.path ?? []).map((p) => ({ ...p, y: p.y + UPDRAFT_HEIGHT })));
+      expect(u.points[0]).toEqual(hub);
+      expect(u.points[1]?.y).toBe(hub.y);
+      expect(flat(u.points[0]!, u.points[1]!)).toBeCloseTo(ROOST_LIP, 6);
+      // Clear over the Patron (its collider, STRUCTURE_BODY: 11 m on its plinth, 8 m round) by a rider's height.
+      const patron = map.structures.find((s) => s.type === 'patron' && s.team === 'dawn')!.pos;
+      for (let s = 0; s <= pathLength(u.points.slice(0, 3)); s += 0.5) {
+        const p = pointOnPath(u.points, s);
+        if (flat(p, patron) < 8 + 1) expect(p.y, `${u.lane} over the Patron at ${s}`).toBeGreaterThan(patron.y + 11 + 1.5);
+      }
       const len = pathLength(u.points);
       for (let s = 0; s <= len; s += 0.5) {
         const p = pointOnPath(u.points, s);

@@ -22,11 +22,11 @@ Fledgling waves march along three authored lanes between the bases. Each has its
 
 ## Bases
 
-Each base is a walled square. Inside are three gates, the Nest Wardens just outside them, the two Roost Shrines, the Patron on its dais and the Home Roost behind it. See [[units/patrons|Patrons]]. A marker at each gate shows where that lane's Updraft begins.
+Each base is a walled square. Inside are three gates, the Nest Wardens just outside them, the two Roost Shrines, the Patron on its dais and the Home Roost behind it. See [[units/patrons|Patrons]]. Every lane's Updraft runs from the gate into the Home Roost and ends over the spawn, so you can board any lane where you respawn. A marker at each gate shows where the lane's run begins.
 
 ## Traversal features
 
-- **Updrafts** are wind currents strung above each lane from base to base, with markers at the gates, near the towers and in the centre. Hold Jump within a few metres of the cable to latch on. See [[mechanics/movement|Movement]].
+- **Updrafts** are wind currents strung above each lane from base to base, with markers at the gates, near the towers and in the centre. They run on into each Home Roost. Hold Jump within a few metres of the cable to latch on. See [[mechanics/movement|Movement]].
 - **Chimneys** lift you to rooftops, **Vines** let you climb walls and trees, **ledges** let you mantle, and **Bough Springs** fling you up and across to a landing.
 - **Shops:** the Home Roost and a Magpie stall on each lane, for your own flock, and a neutral Magpie Den in each Cellar Run that both flocks use. See [[items/index|The Magpie's Hoard]].
 - **The Jungle:** the blocks and woods between lanes, with Thicket camps, Nests, Bell Feeders and the rest: see [[units/objectives|Objectives and the jungle]].

@@ -131,6 +131,9 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
   const ctx = canvas.getContext('2d');
   let lastView: SimView | null = null;
   const waits = new Map<string, number>();
+  /** Cables seen locked (D-SYS-022), and when each was first seen open after that (view seconds). */
+  const locked = new Set<number>();
+  const opened = new Map<number, number>();
 
   canvas.addEventListener('mousedown', (e) => {
     if (e.button !== 0 && e.button !== 1) return;
@@ -146,6 +149,8 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
     reset: () => {
       ghosts.reset();
       waits.clear();
+      locked.clear();
+      opened.clear();
     },
     draw(view, pings) {
       lastView = view;
@@ -218,7 +223,11 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
           ctx.lineWidth = w;
           ctx.stroke();
         }
-        // Each front: a white bar across the lane over a dark edge.
+        // Each front: a white bar across the lane over a dark edge; grey while the lane phase holds it, a ring as it opens.
+        const held = view.objectives.updraftsOpen?.[i] === false;
+        if (held) locked.add(i);
+        else if (locked.delete(i)) opened.set(i, view.seconds);
+        const age = (view.seconds - (opened.get(i) ?? -Infinity)) / PING_S;
         const half = w / 2 + MAP_STYLE.cableEdgeWidth * k * 2;
         for (const q of marks.fronts) {
           ctx.beginPath();
@@ -227,9 +236,16 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
           ctx.strokeStyle = MAP_STYLE.cableEdge;
           ctx.lineWidth = (MAP_STYLE.frontWidth + MAP_STYLE.cableEdgeWidth * 2) * k;
           ctx.stroke();
-          ctx.strokeStyle = MAP_STYLE.front;
+          ctx.strokeStyle = held ? MAP_STYLE.frontLocked : MAP_STYLE.front;
           ctx.lineWidth = MAP_STYLE.frontWidth * k;
           ctx.stroke();
+          if (age >= 0 && age <= 1) {
+            ctx.globalAlpha = 1 - age;
+            ctx.beginPath();
+            ctx.arc(q.x, q.y, (MAP_STYLE.pingBase + ((age * MAP_STYLE.pingWave) % MAP_STYLE.pingWrap) * MAP_STYLE.pingGrow) * k, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          }
         }
       });
       ctx.lineCap = 'round';

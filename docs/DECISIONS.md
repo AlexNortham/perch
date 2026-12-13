@@ -3345,6 +3345,37 @@ rift troopers, the late 25 s and 20 s wave intervals.
 
 **Not built:** rift troopers (no rift event in PERCH, D-DIR-010), the medic's extra damage against troopers, the
 objective damage ramp (PERCH keeps its 35:00 lever), spirit resist growth.
+### D-SYS-022 · 13/12/2026 — Every lane boards from the Roost, and the lane phase holds the cable split until a tower falls
+**Decision:** (the user's corrections: "ziplines should all be reachable from spawn point no walking", and "ziplines
+cant be claimed in lane phase they are set until a tower in that lane is destroyed". Research is in
+`docs/reference/zipline-reference.md`.)
+- **Roost hub:** every lane's cable runs on from its gate into the Roost and ends at a hub 16 m up, 2 m behind the
+  spawn row, clear over the Patron (`ROOST_HUB_BACK`, `ROOST_HUB_UP`, `ROOST_LIP` in map traversal data).
+  - Within `UPDRAFT.hubReach` (10 m) of the hub and below it, holding Jump latches the faced lane's cable there: the
+    one whose way out is nearest the facing, within 90° (`physics/updrafts.ts` `hub`, checked before the normal reach).
+  - The 0:00 start ride starts from the hub.
+  - Bots in the Roost face their lane's way out and hold Jump (`bot.ts` `hubYaw`).
+  - The hub is no station: no mast in the spawn, and the start split and nav are unchanged.
+  - The reference's lane lines all start together at the base, and heroes start on them. **Assumed**: one hub,
+    boarded by facing, is how PERCH gives respawns the same reach without walking.
+- **Lane-phase lock:** `ObjectiveState.updraftsOpen` holds one flag per cable, false at 0:00 (an additive contract
+  field, copied into the view and hashed with the objectives).
+  - While a cable's flag is false, nothing claims on it, so the D-SYS-018 start split holds.
+  - When a Hawk or Heron in that lane dies, either flock's, the flag turns true. No stretch changes at that moment;
+    the claiming rules apply from then on.
+  - The base hold now covers each flock's Roost spur plus 12 m past its gate.
+  - The reference's map keeps each team's line at its own first Guardian through the lane phase (1:40 and 6:28) and
+    moves it only after a Guardian falls (10:00). **Assumed** from the user's words, since no source states it: the
+    first tower down in a lane, either team's, opens that lane.
+- **Shows:** while a lane is locked, its front bars on the minimap and big map are grey. They turn white when it opens,
+  with a white ring at each front for `PING_S`. The reference has no announcer line for the unlock; the tower's fall
+  is already announced.
+
+**Why:** the user's rules, matched to the reference where the frames show it.
+**Tests:**
+- `world/updrafts.test.ts`: the lock holds and opens per lane; boarding at the hub from every spawn point of both
+  flocks into each lane; a respawned bot boards its lane at the hub without walking off.
+- `map/main.test.ts`: the spur geometry, including clearance over the Patron.
 ### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
 **Decision:**
 - Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
