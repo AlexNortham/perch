@@ -5,7 +5,7 @@
 // over the second half (a leak shows as a steady climb after the first GC cycles) and the frame-time p95 of the first
 // versus last quarter. Exit 1 on a page error, a heap that grows more than HEAP_MB_PER_MIN_MAX a minute over the second
 // half, or a last-quarter p95 frame time more than 1.5x the first quarter's.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, resolve } from 'node:path';
@@ -34,8 +34,10 @@ const port = await new Promise<number>((done) => {
   });
 });
 const server = spawn('npx', ['vite', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { shell: true, stdio: 'ignore' });
+// On Windows kill() stops only the shell, and vite outlives it holding node_modules open: kill the whole tree.
 const stop = (): void => {
-  server.kill();
+  if (process.platform === 'win32' && server.pid !== undefined) spawnSync('taskkill', ['/pid', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+  else server.kill();
 };
 process.on('exit', stop);
 
