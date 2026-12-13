@@ -228,6 +228,7 @@ export function createShop(actions: AppActions): Shop {
     },
     update(view) {
       last = view;
+      let bought: string | null = null;
       const me = view.heroes.find((h) => h.id === view.localHero);
       if (me) {
         // Purchase toast and buy queue work with the shop closed.
@@ -235,7 +236,8 @@ export function createShop(actions: AppActions): Shop {
         if (ownedBefore) {
           for (const id of ownedNow)
             if (!ownedBefore.has(id)) {
-              toast.textContent = `Bought ${catalogue.find((d) => d.id === id)?.name ?? id}`;
+              bought = `Bought ${catalogue.find((d) => d.id === id)?.name ?? id}`;
+              toast.textContent = bought;
               toastUntil = view.seconds + TOAST_S;
             }
         }
@@ -256,7 +258,8 @@ export function createShop(actions: AppActions): Shop {
       // The investment bars run with the shop closed too, so a threshold cue shows in play.
       const cue = me ? investment.update(me.investment) : null;
       if (cue && me && ownedBefore) {
-        toast.textContent = cue;
+        // A buy that crosses a threshold keeps its own line: both show.
+        toast.textContent = bought === null ? cue : `${bought} · ${cue}`;
         toastUntil = view.seconds + TOAST_S;
         toast.style.display = '';
       }
