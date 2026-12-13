@@ -4,6 +4,7 @@
  */
 import { COMBAT } from '../data/combat';
 import { EFFECT_TICK_SECONDS, TICK_RATE } from '../data/core';
+import { STRUCTURE_GATE } from '../data/world';
 import type {
   Damageable,
   DamageBonus,
@@ -423,6 +424,14 @@ export function createDamage(
       const by = creditOf(r.cause.source);
       const hero = by === null ? undefined : ctx.store.getKind(by, 'hero');
       if (hero && !inRegion(e.unit.damageFrom, hero.pos)) return;
+    }
+    // The range gate (D-SYS-020): a hit credited to a hero counts on a Hawk or a Heron only while that hero stands
+    // within the tower's own attack range, measured as the tower targets (3D, to its base).
+    const gate = e.kind === 'structure' ? STRUCTURE_GATE[e.structure.type] : undefined;
+    if (gate !== undefined) {
+      const by = creditOf(r.cause.source);
+      const hero = by === null ? undefined : ctx.store.getKind(by, 'hero');
+      if (hero && (hero.pos.x - e.pos.x) ** 2 + (hero.pos.y - e.pos.y) ** 2 + (hero.pos.z - e.pos.z) ** 2 > gate * gate) return;
     }
     // Breakables (Nests, Bell Feeders, GDD §§7.9, 7.14): only what `by` allows; a melee hit may deal a fixed amount.
     const brk = e.kind === 'structure' ? e.structure.breakable : undefined;

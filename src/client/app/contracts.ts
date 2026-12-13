@@ -210,8 +210,11 @@ export interface AppActions {
   capturePointer(release: boolean): void;
   /** Project a world point to overlay CSS pixels, null behind the camera. */
   project(point: Vec3): { x: number; y: number } | null;
-  /** World point or entity under the actual crosshair. */
-  crosshairPing(): Ping | null;
+  /**
+   * World point or entity under the actual crosshair. `entitiesOnly` skips the march through the level (about 2 ms),
+   * for per-frame use: entities only, walls don't hide them.
+   */
+  crosshairPing(entitiesOnly?: boolean): Ping | null;
   /** heroSelect → match */
   startMatch(setup: MatchSetup): void;
   /** heroSelect → menu, end → menu, pause → menu (quit the match) */

@@ -1,12 +1,14 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored proportions: the numbers are the sculpture */
 /**
- * Fledglings (GDD §7.1, style guide §8.8; D-ART-015): round chicks on the implicit-body pipeline, instanced per type
+ * Fledglings (GDD §7.1, style guide §8.8; D-ART-016): round chicks on the implicit-body pipeline, instanced per type
  * and team at two levels of detail (≤ 700 triangles to 30 m, ≤ 250 beyond).
  * - A down shell with a scalloped rim and head fluff (the chick body), down tufts, big glossy eyes with catchlights,
  *   a two-part bill, and little feet planted on the ground.
  * - Scrapper (0.9 m): the head down in the flock colour, stubby wing-fists bound in flock-coloured wraps.
  * - Slinger (0.8 m): a knitted cap in the flock colour with a pompom, a sling of leather and cord in its wing, and a
  *   pebble satchel on a strap.
+ * - Mender (0.85 m, D-SYS-019; a placeholder until the creature artist's model): a tall crest of three leaves, a
+ *   flock-coloured sash and a pale salve satchel with a leaf on its flap.
  */
 import { CylinderGeometry, Matrix4, SphereGeometry, TorusGeometry } from 'three';
 import type { Vector3 } from 'three';
@@ -22,7 +24,8 @@ import { WORLD_BODIES } from './world-bodies';
 import { StaticMesh } from './world-mesh';
 import { worldSkin } from './world-skins';
 
-export type FledglingType = 'scrapper' | 'slinger';
+export type FledglingType = 'scrapper' | 'slinger' | 'mender';
+export const FLEDGLING_TYPES: readonly FledglingType[] = ['scrapper', 'slinger', 'mender'];
 /** Distances each level starts at (style guide §11.3). */
 export const FLEDGLING_LOD = [0, 30] as const;
 
@@ -44,14 +47,15 @@ function bead(k: Sculpt, at: V3, r: number, lod: 0 | 1): void {
 function chick(type: FledglingType, team: TeamColours, lod: 0 | 1): BufferGeometry {
   const k = new Sculpt();
   const slinger = type === 'slinger';
+  const mender = type === 'mender';
   const down = CHICK_DOWN;
   const regions = new Field(WORLD_BODIES.chick()).regions;
   // The Scrapper's flock-coloured down runs from the crown over the shoulders as a hood (the 40 m read).
-  const hood = (p: Vector3): number => (slinger ? down : mix(down, team.primary, Math.min(1, Math.max(0, (p.y - 0.5) / 0.1)) * (p.z < 0.2 ? 1 : 0.4)));
+  const hood = (p: Vector3): number => (slinger || mender ? down : mix(down, team.primary, Math.min(1, Math.max(0, (p.y - 0.5) / 0.1)) * (p.z < 0.2 ? 1 : 0.4)));
   const style = {
     down: { paint: hood, finish: DOWN },
     belly: { paint: mix(down, 0xfff6dc, 0.45), finish: DOWN },
-    cap: { paint: slinger ? down : team.primary, finish: DOWN },
+    cap: { paint: slinger || mender ? down : team.primary, finish: DOWN },
     face: { paint: 0xfff0cc, finish: { ...DOWN, size: 0.025 } },
     wing: { paint: FLEDGLING.wing, finish: DOWN },
   };
@@ -63,12 +67,12 @@ function chick(type: FledglingType, team: TeamColours, lod: 0 | 1): BufferGeomet
       k.mesh(new SphereGeometry(0.06, 5, 2, 0, Math.PI * 2, 0, Math.PI / 2), { at: [s * 0.11, 0.0, 0.11], scale: [1, 0.35, 1.3], paint: FLEDGLING.foot, finish: { gloss: 0.3 } });
     }
     // Wing-fists bound in a flock-coloured wrap.
-    if (!slinger) k.mesh(new TorusGeometry(0.07, 0.026, 3, lod === 0 ? 8 : 5), { at: [s * 0.4, 0.37, 0.05], rot: [0.25, 0, s * 0.3 + Math.PI / 2], paint: team.primary, finish: { gloss: 0.15 } });
+    if (!slinger && !mender) k.mesh(new TorusGeometry(0.07, 0.026, 3, lod === 0 ? 8 : 5), { at: [s * 0.4, 0.37, 0.05], rot: [0.25, 0, s * 0.3 + Math.PI / 2], paint: team.primary, finish: { gloss: 0.15 } });
   }
   // The bill: upper and lower mandibles, a tip-to-base gradient.
   k.mesh(new CylinderGeometry(0, 0.05, 0.11, 4).rotateX(Math.PI / 2), { at: [0, 0.615, 0.385], scale: [1.2, 0.7, 1], paint: (p) => mix(FLEDGLING.bill, shade(FLEDGLING.bill, 1.15), p.z * 8 + 0.4), finish: { gloss: 0.6 } });
   if (lod === 0) k.mesh(new CylinderGeometry(0, 0.038, 0.08, 4).rotateX(Math.PI / 2), { at: [0, 0.585, 0.37], scale: [1.1, 0.5, 1], paint: shade(FLEDGLING.bill, 0.85), finish: { gloss: 0.5 } });
-  if (lod === 0 && !slinger) {
+  if (lod === 0 && !slinger && !mender) {
     // Down tufts on the crown, in the flock colour.
     for (let i = 0; i < 3; i++) {
       const a = (i - 1) * 0.5;
@@ -95,11 +99,23 @@ function chick(type: FledglingType, team: TeamColours, lod: 0 | 1): BufferGeomet
       k.mesh(new SphereGeometry(0.09, 4, 2), { at: [-0.33, 0.27, 0.12], scale: [0.7, 1, 1], paint: 0x7a5236, finish: { tile: TILE.leather, size: 0.06 } });
     }
   }
+  if (mender) {
+    // A tall crest of three leaves: the silhouette that tells a Mender from the others at range.
+    for (let i = 0; i < 3; i++) {
+      const a = (i - 1) * 0.45;
+      k.card({ at: [Math.sin(a) * 0.06, 0.88, 0.06], dir: [Math.sin(a) * 0.5, 1, -0.15], face: [0, 0.2, 1], len: i === 1 ? 0.3 : 0.22, wid: 0.11, cell: CARD.contour, root: FLEDGLING.leaf, tip: FLEDGLING.leafTip, curl: -0.2, segs: lod === 0 ? 3 : 2 });
+    }
+    // A sash in the flock colour across the body to a pale salve satchel on the hip.
+    k.loft([{ c: [0.3, 0.62, 0.18], w: 0.045, up: 0.01 }, { c: [0, 0.45, 0.39], w: 0.045, up: 0.01 }, { c: [-0.3, 0.3, 0.2], w: 0.045, up: 0.01 }], { seg: lod === 0 ? 4 : 2, sq: 4, paint: team.primary, finish: { tile: TILE.weave, size: 0.05 } });
+    k.mesh(new SphereGeometry(0.12, lod === 0 ? 6 : 4, lod === 0 ? 3 : 2), { at: [-0.34, 0.28, 0.12], scale: [0.7, 1, 1], paint: FLEDGLING.satchel, finish: { tile: TILE.leather, size: 0.06 } });
+    if (lod === 0) k.card({ at: [-0.42, 0.24, 0.12], dir: [0, 1, 0.2], face: [-1, 0, 0], len: 0.12, wid: 0.07, cell: CARD.contour, root: FLEDGLING.leaf, tip: FLEDGLING.leafTip, segs: 2 });
+  }
   const sm = new StaticMesh();
   const level = worldSkin('chick')[lod];
   if (level) sm.skin(paintSkin(level, regions, style));
   sm.sculpt(k);
   const g = sm.build();
-  if (slinger) g.applyMatrix4(new Matrix4().makeScale(FLEDGLING.slingerScale, FLEDGLING.slingerScale, FLEDGLING.slingerScale));
+  const scale = slinger ? FLEDGLING.slingerScale : mender ? FLEDGLING.menderScale : 1;
+  if (scale !== 1) g.applyMatrix4(new Matrix4().makeScale(scale, scale, scale));
   return g;
 }

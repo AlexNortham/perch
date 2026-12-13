@@ -16,6 +16,9 @@ const READY_MS = 240_000;
 const QUALITY = 72;
 const CONCURRENCY = 3;
 const SETTLE_MS = 700;
+/** The map shots are taken this many match seconds in (8:30: every camp family is up, the cables are owned). */
+const PLAY_MAP_T = 510;
+const PLAY_SETTLE_MS = 4000;
 const CAST_MS = 450;
 /** Street-level lane shots stand this far down the lane from the Dawn gate and look this far ahead (m). */
 const LANE_SHOT_AT = 35;
@@ -67,7 +70,7 @@ const key = (slot: number): string => [DEFAULT_BINDINGS.ability1, DEFAULT_BINDIN
 
 async function run(page: Page, base: string, s: ImageSpec): Promise<Buffer> {
   const j = s.job;
-  const clip = s.key === 'ui:minimap' ? { x: 10, y: 10, width: 220, height: 252 } : s.key === 'ui:scoreboard' ? { x: 0, y: 0, width: 1280, height: 160 } : undefined;
+  const clip = s.key === 'ui:minimap' ? { x: 1010, y: 440, width: 270, height: 280 } : s.key === 'ui:scoreboard' ? { x: 0, y: 0, width: 1280, height: 160 } : undefined;
   switch (j.t) {
     case 'model':
       await open(page, base, { scene: 'sandbox', modelLineup: j.lineup.join(','), modelYaw: String(j.yaw), modelState: j.states.join(','), modelTeam: j.team, renderCam: abs(j.cam) });
@@ -100,6 +103,18 @@ async function run(page: Page, base: string, s: ImageSpec): Promise<Buffer> {
         await page.getByRole('button', { name: j.name === 'options' ? 'Options' : 'Play', exact: true }).first().click();
         if (j.name === 'heroselect') await page.getByRole('button', { name: /^Owl\b/ }).hover();
         await page.waitForTimeout(SETTLE_MS);
+        break;
+      }
+      if (j.name === 'bigmap' || j.name === 'minimap' || j.name === 'mapkey') {
+        // The real Play flow (menu, Play, Owl, 1 + 11 bots, objectives on) fast-forwarded to 8:30, so camps, pickups and the cables show.
+        await open(page, base, { scene: 'menu', t: String(PLAY_MAP_T) });
+        await page.getByRole('button', { name: 'Play', exact: true }).first().click();
+        await page.getByRole('button', { name: /^Owl\b/ }).click();
+        await page.getByText(/Seeds \d+/).first().waitFor({ timeout: READY_MS });
+        await page.waitForTimeout(PLAY_SETTLE_MS);
+        if (j.name !== 'minimap') await page.keyboard.press(DEFAULT_BINDINGS.bigMap);
+        await page.waitForTimeout(SETTLE_MS);
+        if (j.name === 'mapkey') return page.locator('.pu-maplegend').screenshot({ type: 'jpeg', quality: QUALITY });
         break;
       }
       await open(page, base, { scene: j.name === 'practice' ? 'practice' : j.name === 'scoreboard' ? 'match' : 'lane', hero: 'lyrebird', ...(j.name === 'practice' ? {} : { renderCam: '0,3.4,-80,0,2.6,-45' }), t: j.name === 'hud' || j.name === 'minimap' || j.name === 'scoreboard' ? '95' : '5' });

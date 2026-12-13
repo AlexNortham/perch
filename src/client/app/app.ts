@@ -127,7 +127,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       input.setEnabled(!release && playable());
     },
     project: (point) => pose && projectPoint(point, pose, root.clientWidth, root.clientHeight),
-    crosshairPing: () => resolvePing(),
+    crosshairPing: (entitiesOnly) => resolvePing(entitiesOnly),
     swapBird: () => {
       if (mode !== 'practice' || (screen !== 'match' && screen !== 'pause')) return;
       show('heroSelect', true);
@@ -179,7 +179,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   };
   const input = createInput(stage, settings, onUiAction);
   // A tap of the ping button pings the world point under the crosshair (GDD §12.5: the ground tap is "go here").
-  const resolvePing = (): Ping | null => {
+  const resolvePing = (entitiesOnly = false): Ping | null => {
     const s = session;
     const view = s.curr;
     const hero = view.heroes.find((h) => h.id === s.hero);
@@ -191,7 +191,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       (me.pos.y + pivotHeight(body, crouch) - sight.origin.y) * sight.dir.y + (me.pos.z - sight.origin.z) * sight.dir.z + CAMERA.aimStartPad) }
       : aimRay(me.pos, input.look.yaw, input.look.pitch, hero.shoulder, body, crouch);
     const range = HEROES[hero.heroId].def.weapon.aimRange ?? CAMERA.aimRange;
-    const pos = rayWorldPoint(loadMap(view.map), ray.origin, ray.dir, range, ray.start);
+    const pos = entitiesOnly ? null : rayWorldPoint(loadMap(view.map), ray.origin, ray.dir, range, ray.start);
     return targetPing(view, hero.team, ray.origin, ray.dir, ray.start, range, pos);
   };
   input.setPingResolver(resolvePing);

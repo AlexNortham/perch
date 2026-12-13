@@ -22,7 +22,10 @@ export interface BodyPlan {
   readonly radius: number;
   /** Head hitbox sphere. */
   readonly head: { readonly centre: LocalOffset; readonly radius: number };
-  /** Gun muzzle socket (GDD §4.5: about 0.35 m forward, 0.25 m right, chest height). */
+  /**
+   * Gun muzzle socket (GDD §4.5): chest height, the body radius + 0.15 m to the right and about 0.5 m forward, so the
+   * gun reads beside the bird from the player camera (gap-audit-3 #10, D-ARCH-039). Shots start here.
+   */
   readonly muzzle: LocalOffset;
 }
 

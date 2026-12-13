@@ -114,6 +114,11 @@ export const LANE = {
   corridorM: 6,
   /** Fledglings this far forward of the gate count as on the lane. */
   gateM: 3,
+  /** D-SYS-020: a siege stand this far inside a Hawk's or Heron's range gate. */
+  rangeGateM: 4,
+  /** D-SYS-019: a hurt bot (below this health fraction) walks to a Salve it may take within salveM. */
+  salveHp: 0.9,
+  salveM: 20,
 } as const;
 
 /** Targets and fights (GDD §11.3). */

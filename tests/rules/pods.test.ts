@@ -26,7 +26,7 @@ const RIPE_S = 1.4;
 /** GDD §8.2: no-hero kills share the instant half among enemy heroes within this range. */
 const SHARE_RANGE = 25;
 /** GDD §7.1: model heights (the pod appears at the chest). */
-const HEIGHT = { scrapper: 0.9, slinger: 0.8 } as const;
+const HEIGHT = { scrapper: 0.9, slinger: 0.8, mender: 0.85 } as const;
 const PAYOUT_REASONS: readonly SeedReason[] = ['lastHit', 'pod', 'share'];
 
 /** V = base × min(cap, 1 + growth × minutes) at the death tick (GDD §8.2). */

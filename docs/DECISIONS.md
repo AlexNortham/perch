@@ -1879,7 +1879,7 @@ from there (`rigs/ride.ts`, one mesh and one draw call per rider, shown only whi
 **Why:** lowering the model under the line would split it from its hitboxes, muzzle point and camera, which all come
 from the sim position. Moving the rider down would change the sim, and hitboxes are frozen. Drawing the cable higher
 changes nothing the sim sees: the latch reach (cable 0.5–14 m over the feet) is measured to the line.
-### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+### D-ART-016 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
 **Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
 bird pipeline without touching its shared files.
 - **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
@@ -3237,7 +3237,7 @@ troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the
 **Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
 compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
 at any distance; they fade out instead of shrinking.
-### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+### D-RENDER-025 · 13/12/2026 — Guns read by class; recoil never turns the aim
 **Decision:** for gap audit 3 #3 and D-DIR-018:
 - **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
   a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
@@ -3251,7 +3251,7 @@ at any distance; they fade out instead of shrinking.
 - **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
   the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
 - **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
-### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+### D-RENDER-026 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
 **Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
 - **A derived signature for every ability (`signatures.ts`).**
   - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
@@ -3272,7 +3272,7 @@ at any distance; they fade out instead of shrinking.
   improve on a working base.
 - **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
 - **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
-### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+### D-RENDER-027 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
 **Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
 - air moves draw pale streaks and rings;
 - ground and wall moves draw dust and chips;
@@ -3286,3 +3286,129 @@ dash kick.
 - **Every technique needs its effect.** The user wants one for each technique the reference shows.
 - **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
   (G16), as `move-slow.jpg` showed before the change.
+
+### D-SYS-019 · 13/12/2026 — Menders: a third fledgling type that drops a Salve for the flock that kills it
+**Decision:** (user request: "different types of minions like deadlock eg the ones that heal"; mechanics from
+`docs/reference/trooper-reference.md`.)
+- **Type:** `mender` joins `UnitType` and `FledglingType` (`FLEDGLING_TYPES` lists all three in a wave's front-to-back
+  order). It fights as a Slinger (same shot, range and damage) with 230 HP (the reference's medic has 350 to the
+  ranged trooper's 300); bounty as a Slinger. Every wave has one, in place of a Scrapper, so wave sizes (24, 30, 36)
+  stay as GDD §7.1 tuned them: 2+1+1, 2+2+1, 3+2+1. It walks at the back of the column.
+- **Salve:** the reference's medic no longer heals over time (Nov 2025); it drops a pack that only the other team
+  takes. A dying Mender drops a Salve (`PickupType` 'salve', `variant` the Mender's flock), handled by
+  `world/salves.ts` whenever fledglings run (not only with neutrals). A hero of the other flock within 12 m (flat, in
+  the pickups' height band) takes it in its 10 s; the taker's flock within 25 m heals over 4 s: each hero
+  (14% missing + 150 + 2 a minute) ÷ heroes there, each fledgling that × 1.3. Radii are the reference's 18 m and
+  35 m at PERCH's scale (about 0.7, as the lane ranges); the 10 s life is **assumed**.
+- **Bots:** a bot below 90% health walks to a Salve it may take within 20 m; otherwise it is taken in passing.
+- **Look:** placeholder Mender chick (leaf crest, sash, satchel) and Salve pouch until the creature artist's models
+  (requests in STATUS); both instanced like the others.
+
+**Not built:** the medic's extra damage against troopers and 3% a minute ramp, the shrine buff ("super troopers"),
+rift troopers, the late 25 s and 20 s wave intervals.
+
+### D-SYS-020 · 13/12/2026 — The range gate: heroes hurt Hawks and Herons only from within their range
+**Decision:** (user request: "you have to be close to guardians and walkers ... to be able to attack them".)
+- The reference's lane guardian "will not take any damage from the player if the player is outside the Guardian's
+  range", and its walker takes damage only within its circle. PERCH: damage credited to a hero (shots, abilities,
+  summons, projectiles, via `creditOf`) counts on a Hawk or a Heron only while that hero is within the tower's own
+  attack range (`STRUCTURE_GATE`: Hawk 22 m, Heron 30 m), measured as the tower targets (3D, to its base). One check
+  in `combat/damage.ts`, beside the neutral `damageFrom` region rule. Fledgling damage isn't gated.
+- **Not gated, as in the reference:** Wardens (base guardians) and the Patron. The reference's shrine platform rule
+  isn't carried over: PERCH's Shrines stand on open ground with no platform. The reference's "no enemy within 24 m"
+  immunity isn't either: fledglings always attack from inside it here.
+- **Cue:** the crosshair turns red with OUT OF RANGE above it while it is on an enemy Hawk or Heron the bird stands
+  outside the range of (`outOfGate` in `hud-model.ts`). It reads the entity under the crosshair each frame without
+  the march through the level (`crosshairPing(true)`; the march costs about 2.5 ms), so it also shows through a wall.
+- **Bots:** shoot a Hawk or Heron only from inside its range; a committed siege stands 4 m inside it
+  (`LANE.rangeGateM`); laning bots go in only while the tower is busy with their wave, as before. The siege-proof
+  agent stands 4 m inside each Hawk's and Heron's range.
+
+### D-SYS-021 · 13/12/2026 — The reference's waves: make-up, timing, rallied fledglings, and bounties retuned to hold the Seeds marks
+**Decision:** (EP, D-EP-054 closeness first; mechanics from `docs/reference/trooper-reference.md`.)
+- **Make-up:** 3 Slingers and a Mender per lane per flock to 4:59, then 2 Slingers, a Scrapper and a Mender: 24 a
+  wave all match (was 24, 30, 36). The Slinger is PERCH's ranged type; no new type was needed. Columns keep Scrappers
+  in front and Menders at the back.
+- **Timing:** first wave 0:30, then every 30 s, every 25 s from 20:00 and every 20 s from 35:00 (`WAVES.every`).
+  Fledglings spawned from 35:00 have +50% health (`WAVES.surge`).
+- **Rallied fledglings** (the reference's super troopers, `RALLY`): a flock that fells an enemy Shrine spawns its
+  fledglings in that Shrine's lanes rallied from then on: +60% damage, +40% health (a `mul` stat source), 15% less
+  bounty (`ECONOMY.fledgling.rallied`). West Shrine (x < 0): Hedgerow and Riverbank; east: Pinewood and Riverbank.
+  `UnitInfo.rallied` marks them (additive). New spawns only **(assumed)**. No client read yet (creature artist).
+- **Into the base:** a fledgling targeting a Shrine or the Patron walks its lane to the end, through the gate, before it
+  closes in or shoots. With mostly Slingers, waves otherwise stood in range at the gate and shot the base wall
+  (`world.test.ts` breach test).
+- **Bounties:** every type worth the same (the reference pays every trooper alike): 110 × min(4.75, 1 + 0.16 ×
+  minutes), was Scrapper 120 / Slinger 150 × min(3, 1 + 0.1 × minutes). Fitted so the wave value spawned by 3, 10, 16,
+  24 and 30 min is 95%, 105%, 97%, 99% and 101% of the old waves', which met the D-DIR-017 marks. To be measured with
+  `tools/pacing.ts` when the machine is free; the knobs are `ECONOMY.fledgling.base`, `growthPerMin`, `growthCap`.
+
+**Not built:** rift troopers (no rift event in PERCH, D-DIR-010), the medic's extra damage against troopers, the
+objective damage ramp (PERCH keeps its 35:00 lever), spirit resist growth.
+### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
+**Decision:**
+- Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
+  more than before. The 24 hero data files keep the numbers explicit, and a unit test holds the rule over all 24.
+- Shots still go from the muzzle to the crosshair's world point, so they converge as before.
+- Because the muzzle is now outside the capsule, combat pulls a muzzle that would sit inside a wall the bird hugs back
+  to 5 cm short of the wall (one ray per shot from the bird's axis).
+- A shape attached to its caster (Kiwi's Probe cone, and the like) now points from the caster at the aimed point,
+  not along the muzzle-to-aim ray. That ray is now 0.3–0.55 m to the side and skewed short cones off target.
+**Why:** from the player camera 36–95 % of each gun was drawn but only 0–19 % cleared the body. The reference
+holds the weapon out to the right. Acting for the hero data owners, Combat and Ability Systems (D-EP-018).
+**Tests:**
+- the rule over all 24 birds;
+- a wall-hugging Albatross's shot starts on its own side of the wall; this fails without the pull-back.
+The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
+
+### D-ARCH-040 · 12/12/2026 — Vision matched to the reference: long line of sight in the world, 65 m on the minimap
+**Research** ([deadlock.wiki/Vision](https://deadlock.wiki/Vision), mechanics reference only, D-EP-002):
+- In the world, enemies are seen wherever a hero has line of sight. There is no fog in the 3D view beyond occlusion
+  by walls.
+- The minimap reveals an enemy within **65 m** of an allied hero's line of sight, centre to centre with no blockers.
+- A reveal lasts about 2 s after the action that caused it. Weapon damage to troopers or heroes reveals the shooter,
+  and so does being damaged by troopers or being inside a guardian's, walker's, shrine's or the patron's targeting
+  radius.
+- Troopers have no proximity sight of their own. Buildings are in plain sight.
+- The wiki gives no trooper or structure sight radii.
+
+**Decision (in data, `VISION`, and world vision):**
+- **Heroes:** line of sight out to `hero` 150 m. That is what the world draws and what bots perceive (`seenBy`). An
+  enemy goes on the minimap only within `heroMap` 65 m; beyond that it is seen in the world only, the new
+  `EntityBase.worldOnlySeenBy`, which the view subtracts from `mapSeenBy`. A Lookout (GDD §6.8, PERCH's own) now raises
+  the minimap sight to 100 m (`INTERACTABLES.lookout.sight`, was 60 m of world sight).
+- **Structures** are always visible, as the map is.
+- **Fledglings and structures** keep their short proximity sight (20 m and 30 m). Fledgling and tower targeting need
+  it, and the fledgling part is a deliberate difference from the reference.
+- **Long-range checks:** units at their stagger. Heroes as targets also every `staggerTicks`, holding the last
+  world-only sight in between; their near and minimap checks still run every tick. Projectiles and areas get the
+  65 m sight only.
+- **Not modelled:** reveals on shooting, on being shot by troopers, and the 2 s reveal linger. Line of sight to
+  150 m covers most of what those make visible.
+
+**Why:** the user saw enemies and minions vanish at 40 m. Rendering proved the renderer draws to 160 m, and the sim's
+40 m hero sight was the limit.
+
+**Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
+staggering the far checks and taking structures out.
+
+### D-RENDER-024 · 13/12/2026 — The soak plays two matches and gates the heap carried between end screens
+**Decision:** `npm run soak` plays a full Play match to its end screen, then "Play again" for the same match in the
+same page (`--matches`, at least 2). The gate is the end-screen heap of the last match against the first, per minute of
+play between them: at most 0.2 MB/min. Frame p95 of the last match against the first is also gated.
+**Why:** with zipline claiming, matches end before 30 minutes, and the old 30-minute soak's second half measured the
+late game's first-time growth (damage stages, ruins, effect pools filling up to their caps), not a leak: replaying the
+last minutes twice in one page added 17 MB, then 0.8 MB. A leak is growth that survives a match.
+**Measured (Release 3):** end-screen heap 257.4 → 262.0 MB, 0.16 MB/min, frame p95 ×1.03, 0 page errors.
+
+### D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast
+**Decision:** abilities whose blow lands later than any sim event (Fruit Lob, Seed Crack, Fruit Barrage, Ambush Pit)
+and the Shriek's pulses (no event) time their effects from the cast: a `converge` ring shuts as the blow lands, and
+`erupt` and `upheave` burst from the floor at about that moment. If a delay changes, the spec must change with it until
+the sim emits events for delayed bursts and channel pulses (interface request in STATUS). Full note in STATUS.
+### D-UI-009 · 13/12/2026 — Both flocks' lane fledglings always show on the maps
+**Decision:** the minimap and full map draw every lane fledgling of both flocks as a large flock-colour pip with a dark rim, whether or not the local flock can see it. Enemy heroes stay fog-limited (map-visibility bits, then ghosts); neutral creatures keep their small grey dot. Towers show their health, a damage flash, a Ward ring and, once destroyed, a grey broken icon that stays on the map.
+
+**Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
+
+**Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.

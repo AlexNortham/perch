@@ -68,8 +68,9 @@ Every system factory receives one `SimContext`:
 | `objectives` | `ObjectiveState` timers: next wave, Egg, runes, Roc; `updrafts`, each cable's stretch owners (D-SYS-018) | sim/world |
 
 **Shared visibility service** (GDD §11.1, §5.9): `EntityBase.seenBy`, written by **sim/world** every tick in the world
-phase from the vision rule (allied hero line of sight within 40 m, allied fledgling within 20 m, allied structure
-within 30 m, or revealed) and the reveal, invisibility and true-sight statuses. Everyone reads it through
+phase from the vision rule (allied hero line of sight within 150 m, allied fledgling within 20 m, allied structure
+within 30 m, or revealed; structures always) and the reveal, invisibility and true-sight statuses. A hero's sight
+beyond 65 m is world-only (`worldOnlySeenBy`, D-ARCH-040): not on the minimap. Everyone reads it through
 `canSee(team, entity)`: bots (sim/ai), fledgling and structure targeting (sim/world), the minimap and outlines (ui,
 render). Entities spawn visible to both flocks until world computes them.
 
@@ -402,7 +403,7 @@ The W3 integration log establishes what shipped. Each numbered row records a W3 
 | 20 | Settings/Input → UI | S. d522c02 applied all saved controls and swapped conflicts. New shared binding route and safe default migration below. |
 | 21 | UI → settings | A. UI can expose aim sensitivity, invert Y and crouch toggle through existing Settings. |
 | 22 | Combat/kit → World | A. trueSightRadius stat in metres; set strongest radius with op max alongside the condition. |
-| 23 | World → UI/AI/Render | A. World writes extra mapOnlySeenBy bits. Core projects mapSeenBy as the union. Use canSeeOnMap for map, canSee for world. |
+| 23 | World → UI/AI/Render | A. World writes extra mapOnlySeenBy bits and world-only worldOnlySeenBy bits (D-ARCH-040). Core projects mapSeenBy = (seenBy minus world-only) ∪ map-only. Use canSeeOnMap for map, canSee for world. |
 | 24 | Physics → World | M. Optional caller-owned out argument to existing moveCharacter. Return the same result/position when supplied. |
 | 25 | Rendering/VFX → each other | A. Public app/palette, app/render-host, app/drawn. Both ends migrate together; no render ↔ vfx imports. |
 | 26 | Input/UI → settings | A. Public app/bindings owns default codes and conflict swap; options and input share it. |

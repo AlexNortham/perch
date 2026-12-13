@@ -164,7 +164,7 @@ export const shrikeDef: HeroDef = {
     height: 1.75,
     radius: 0.32,
     head: { centre: { right: 0, up: 1.55, forward: 0 }, radius: 0.17 },
-    muzzle: { right: 0.25, up: 1.22, forward: 0.35 },
+    muzzle: { right: 0.47, up: 1.22, forward: 0.5 },
   },
   stats: {
     maxHealth: 580,

@@ -109,6 +109,9 @@ export function sameStorey(ctx: SimContext, c: Vec3, p: Vec3): boolean {
 }
 
 /** Unit horizontal direction; +z when the input has no horizontal part. */
+/** Below this the aimed point is the caster itself (self casts): its shapes keep the cast direction (D-ARCH-039). */
+const AIM_FROM_CASTER_MIN_M = 0.5;
+
 function flat(dir: Vec3): Vec3 {
   const len = dmath.hypot(dir.x, dir.z);
   return len > 0 ? { x: dir.x / len, y: 0, z: dir.z / len } : { x: 0, y: 0, z: 1 };
@@ -201,7 +204,10 @@ export function createZones(ctx: SimContext, hooksOf: (source: EntityId | null) 
     const follow = effect.attach === 'source' ? cause.source : effect.attach === 'target' ? target.entity : null;
     const anchor = follow === null ? undefined : alive(follow);
     const centre = copy(anchor?.pos ?? (effect.attach === 'source' ? cause.origin : target.point));
-    const dir = flat(target.dir);
+    // A shape on its caster points from the caster at the aimed point. target.dir starts at the muzzle, which sits
+    // beside the body (D-ARCH-039), so it would skew a short cone off the crosshair.
+    const aimed = { x: target.point.x - centre.x, y: 0, z: target.point.z - centre.z };
+    const dir = effect.attach === 'source' && anchor && dmath.hypot(aimed.x, aimed.z) > AIM_FROM_CASTER_MIN_M ? flat(aimed) : flat(target.dir);
     const bound = boundRadius(shape);
     const duration = lasting(effect.durationS, cause);
     if (duration <= 0) {

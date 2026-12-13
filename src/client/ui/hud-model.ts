@@ -6,6 +6,7 @@ import { HEROES } from '../../sim/heroes/registry';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
 import { ECONOMY } from '../../sim/data/economy';
+import { STRUCTURE_GATE } from '../../sim/data/world';
 import { EDGE_MARKER, EDGE_PULSE, LEDGER_MAX_ROWS, NUMBER_PX, PERCENT, RECAP_ROWS, RECAP_WINDOW_S } from './constants';
 import { clock } from './model';
 
@@ -280,3 +281,15 @@ export function statSheet(hero: HeroId, owned: readonly ItemDef[]): StatRow[] {
 
 /** The first queued item that can be bought now (queue order), else null. */
 export const nextQueued = (queue: readonly string[], canBuy: (id: string) => boolean): string | null => queue.find((id) => canBuy(id)) ?? null;
+
+/**
+ * The range gate (D-SYS-020): the crosshair is on an enemy Hawk or Heron that the local bird stands too far from to hurt
+ * (outside the tower's own attack range, measured as the sim measures it: 3D, to its base).
+ */
+export function outOfGate(view: Pick<SimView, 'entities' | 'localHero'>, target: number | null): boolean {
+  const t = target === null ? undefined : view.entities.find((e) => e.id === target);
+  const me = view.localHero === null ? undefined : view.entities.find((e) => e.id === view.localHero);
+  const gate = t?.kind === 'structure' && t.structure ? STRUCTURE_GATE[t.structure.type] : undefined;
+  if (!t || !me || gate === undefined || t.team === me.team || !(t.hp > 0)) return false;
+  return (me.pos.x - t.pos.x) ** 2 + (me.pos.y - t.pos.y) ** 2 + (me.pos.z - t.pos.z) ** 2 > gate * gate;
+}

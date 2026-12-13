@@ -5,7 +5,7 @@ import type { StatId, StatOp } from '../../src/sim/core/contracts';
 import { DIFFICULTIES, OBJECTIVE } from '../../src/sim/data/ai';
 import { ECONOMY } from '../../src/sim/data/economy';
 import {
-  CREATURES, CREATURE_SPECIALS, CRUMBS, EGG, EMBERS, FEEDERS, INTERACTABLES, KEEPSAKES, NESTS, NEST_RULES, ROC, RUNES, THICKETS, THICKET_FAMILIES,
+  CREATURES, CREATURE_SPECIALS, CRUMBS, EGG, EMBERS, FEEDERS, INTERACTABLES, KEEPSAKES, NESTS, NEST_RULES, ROC, RUNES, THICKETS, THICKET_FAMILIES
 } from '../../src/sim/data/world';
 import { esc, num, pct } from './lib';
 import type { Ctx } from './generate';
