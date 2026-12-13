@@ -248,9 +248,10 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     if (by?.kind === 'hero' && victim && by.team !== victim.team) hurtAt.set(by.id, { tick: ctx.clock.tick, victimPos: { ...victim.pos } });
   });
 
-  function attackOf(type: FledglingType, scale: number, late: boolean, flight: boolean): Effect {
+  function attackOf(type: FledglingType, scale: number, late: boolean, flight: boolean, ramp = 1): Effect {
     const def = FLEDGLINGS[type];
-    const bonus = flight ? [...(late ? LATE_VS_STRUCTURES : VS_STRUCTURES), FLIGHT_VS_STRUCTURES] : late ? LATE_VS_STRUCTURES : VS_STRUCTURES;
+    const base = flight ? [...(late ? LATE_VS_STRUCTURES : VS_STRUCTURES), FLIGHT_VS_STRUCTURES] : late ? LATE_VS_STRUCTURES : VS_STRUCTURES;
+    const bonus = ramp === 1 ? base : [...base, { mult: ramp, targetKinds: ['structure'] } as DamageBonus];
     const hit: DamageEffect = { kind: 'damage', amount: def.damage * scale, type: 'talon', bonus };
     return def.projectileSpeed === 0 ? hit : { kind: 'projectile', speed: def.projectileSpeed, radius: AI.shotRadius,
       range: def.range + AI.shotRangePad, gravity: 0, pierce: 'none', affects: SHOT_AFFECTS, onHit: [hit] };
@@ -266,7 +267,13 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   /** Health scale: the per-minute growth, and the surge from 35:00 (D-SYS-021). */
   const hpAt = (at: Tick) => scaleAt(at) * (at >= ticks(WAVES.surge.fromS) ? 1 + WAVES.surge.hp : 1);
   const bandAt = (at: Tick) => WAVES.bands.reduce((b, x) => (at >= ticks(x.fromS) ? x : b));
-  const statsFor = (type: FledglingType, at: Tick) => ctx.stats.create({ maxHealth: FLEDGLINGS[type].hp * hpAt(at), moveSpeed: AI.marchSpeed });
+  /** D-SYS-025: Song resist grows with match time. */
+  const resistAt = (at: Tick) => {
+    const g = WAVES.growth;
+    const s = at / TICK_RATE;
+    return s <= g.resistAtS ? (g.resistAt * s) / g.resistAtS : Math.min(g.resistEnd, g.resistAt + ((g.resistEnd - g.resistAt) * (s - g.resistAtS)) / (g.resistEndS - g.resistAtS));
+  };
+  const statsFor = (type: FledglingType, at: Tick) => ctx.stats.create({ maxHealth: FLEDGLINGS[type].hp * hpAt(at), moveSpeed: AI.marchSpeed, songResist: resistAt(at) });
 
   function prepareWave(at: Tick): void {
     if (at !== preparedFor) {
@@ -282,11 +289,15 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     const now = ctx.clock.tick;
     const band = bandAt(now);
     const scale = scaleAt(now);
+    const minutes = now / TICK_RATE / SECONDS_PER_MINUTE;
+    const g = WAVES.growth;
+    const structRamp = 1 + g.structMax * Math.min(1, Math.max(0, (now / TICK_RATE - g.structFromS) / (g.structToS - g.structFromS)));
     const types = FLEDGLING_TYPES.flatMap((t) => Array<FledglingType>(band[t]).fill(t));
     const rows = Math.ceil(types.length / WAVES.files);
     const attacksFor = (flight: boolean, rally: boolean) => {
       const s = rally ? scale * (1 + RALLY.damage) : scale;
-      return Object.fromEntries(FLEDGLING_TYPES.map((t) => [t, [attackOf(t, s, false, flight), attackOf(t, s, true, flight)] as const])) as Record<FledglingType, readonly [Effect, Effect]>;
+      const ts = (t: FledglingType) => (t === 'mender' ? s * (1 + WAVES.growth.menderDamagePerMin * minutes) : s);
+      return Object.fromEntries(FLEDGLING_TYPES.map((t) => [t, [attackOf(t, ts(t), false, flight, structRamp), attackOf(t, ts(t), true, flight, structRamp)] as const])) as Record<FledglingType, readonly [Effect, Effect]>;
     };
     const kits = new Map<number, Record<FledglingType, readonly [Effect, Effect]>>();
     const kit = (flight: boolean, rally: boolean) => {

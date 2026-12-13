@@ -65,3 +65,10 @@ source and is PERCH's best reading.
   https://widgets.sportskeeda.com/esports/deadlock-patch-notes-november-28-2025-medic-pack-changes-walker-buffs,
   https://liquipedia.net/deadlock/Gameplay_Update_2026-05-22.
 - Walker attack distance, Aug 2024: https://www.shacknews.com/article/141236/deadlock-patch-notes-2024-08-29.
+
+## Scaling over the match (D-SYS-025)
+Strength depends on **both** time and, per lane, Shrines destroyed; not on Guardians or Walkers (deadlock.wiki Troopers and
+Shrine pages). Shrines: "Once an enemy Shrine has been destroyed, allied Troopers from that Shrine's lane" become Super
+Troopers (+60% damage, +40% health, 15% less bounty); already in PERCH as the rally (D-SYS-021). Time: spirit resist 20%
+at 25:00 and 70% at 50:00, +50% health at 35:00, the medic's +3% damage a minute, objective damage 0% at 10:00 to +25%
+at 30:00 (all team-wide). Not carried over: the 35% damage resistance near the enemy base.

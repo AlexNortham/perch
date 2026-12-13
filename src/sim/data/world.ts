@@ -54,6 +54,12 @@ export const WAVES = {
   ],
   /** Fledglings spawned from this match time have this much more health (the reference's +50% at 35:00, D-SYS-021). */
   surge: { fromS: 35 * 60, hp: 0.5 },
+  /**
+   * D-SYS-025, the reference's trooper growth over the match: spirit (Song) resist 0 at the start, 20% at 25:00, 70% at
+   * 50:00 (linear between, so 0.8% a minute then 2%); the Mender's damage +3% a minute; damage to structures +0% at
+   * 10:00 rising to +25% at 30:00. All fixed at spawn, on top of `scalingPerMinute`.
+   */
+  growth: { resistAtS: 25 * 60, resistAt: 0.2, resistEndS: 50 * 60, resistEnd: 0.7, menderDamagePerMin: 0.03, structFromS: 10 * 60, structToS: 30 * 60, structMax: 0.25 },
   /** A column two wide; files and rows this far apart. */
   files: 2,
   gap: 1.5,
