@@ -114,6 +114,8 @@ export type HudIntent = { buy: ItemId } | { sell: ItemId } | { upgrade: number }
 export interface InputController {
   /** Latest look angles, updated on every mouse move (the camera reads them each frame). */
   readonly look: Look;
+  /** Mouse events dropped so far as browser spikes (diagnostics for the e2e camera replay). */
+  readonly drops?: { settle: number };
   /** Set the look (match start, respawn). */
   setLook(look: Look): void;
   /** Effective zoom scale used for aimed mouse look. */
