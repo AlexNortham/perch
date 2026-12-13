@@ -259,6 +259,12 @@ export const MELEE = {
 export const FLEDGLING = {
   nominalRadius: 0.45,
   slingerScale: 0.89,
+  /** The Mender (D-SYS-019) is 0.85 m against the Scrapper's 0.9. */
+  menderScale: 0.94,
+  /** The Mender's leaf crest and salve satchel. */
+  leaf: 0x5f9a3c,
+  leafTip: 0x9cc858,
+  satchel: 0xd8c8a0,
   /** Instances per (type, team) mesh. Comfortably above the ~150 a match holds. */
   capacity: 256,
   bobRate: 18,

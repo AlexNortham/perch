@@ -29,10 +29,10 @@ import type { StatusInstance } from './statuses';
 export type EntityKind = 'hero' | 'unit' | 'structure' | 'projectile' | 'pickup' | 'area';
 
 /**
- * Non-hero units (GDD §7): fledglings (Scrappers, Slingers) march the lanes; Thicket creatures (beetles, weasels,
+ * Non-hero units (GDD §7): fledglings (Scrappers, Slingers, Menders: D-SYS-019) march the lanes; Thicket creatures (beetles, weasels,
  * rats, toads, badgers and cubs) and the Roc are neutral; summons belong to a hero.
  */
-export type UnitType = 'scrapper' | 'slinger' | 'beetle' | 'weasel' | 'rat' | 'toad' | 'badger' | 'cub' | 'roc' | 'summon';
+export type UnitType = 'scrapper' | 'slinger' | 'mender' | 'beetle' | 'weasel' | 'rat' | 'toad' | 'badger' | 'cub' | 'roc' | 'summon';
 /** Thicket (neutral camp) tiers (GDD §7.8). */
 export type ThicketTier = 1 | 2 | 3;
 
@@ -46,9 +46,10 @@ export const SeenBy = { dawn: 0x1, dusk: 0x2, all: 0x3 } as const;
 export type StructureType = 'hawk' | 'heron' | 'warden' | 'shrine' | 'patron' | 'nest';
 /**
  * Seed pod (last-hit orb, also the Egg's golden pods), Feather rune, the Golden Egg, a Phoenix Ember; Stage 4: a
- * Nest's seed sprig, crumb or keepsake drop, and a Berry (GDD §§7.9, 7.13, 7.15).
+ * Nest's seed sprig, crumb or keepsake drop, and a Berry (GDD §§7.9, 7.13, 7.15); a dying Mender's Salve (D-SYS-019,
+ * its `variant` the Mender's flock, which can't take it).
  */
-export type PickupType = 'pod' | 'rune' | 'egg' | 'ember' | 'sprig' | 'crumb' | 'keepsake' | 'berry';
+export type PickupType = 'pod' | 'rune' | 'egg' | 'ember' | 'sprig' | 'crumb' | 'keepsake' | 'berry' | 'salve';
 
 /** Fields every entity has. */
 export interface EntityBase {

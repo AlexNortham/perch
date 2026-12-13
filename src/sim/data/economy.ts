@@ -29,8 +29,8 @@ export const ECONOMY = {
   objective: { hawk: 900, heron: 1800, warden: 750, shrine: 1500 },
   flexAwards: { hawk: 2, heron: 1, warden: 0, shrine: 1 },
   fledgling: {
-    /** GDD §8.2: base value by type; V = base × min(growthCap, 1 + growthPerMin × minutes). */
-    base: { scrapper: 120, slinger: 150 },
+    /** GDD §8.2: base value by type (the Mender as a Slinger, D-SYS-019); V = base × min(growthCap, 1 + growthPerMin × minutes). */
+    base: { scrapper: 120, slinger: 150, mender: 150 },
     growthPerMin: 0.1,
     growthCap: 3,
     /** Fraction of V paid at once to the last hitter (or split among enemy heroes in range). */

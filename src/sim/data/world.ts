@@ -8,7 +8,10 @@ import { HEAL_REDUCTION } from './combat';
 
 const DEG = Math.PI / 180;
 
-export type FledglingType = 'scrapper' | 'slinger';
+export type FledglingType = 'scrapper' | 'slinger' | 'mender';
+
+/** Every fledgling type, in a wave's front-to-back order (D-SYS-019). */
+export const FLEDGLING_TYPES: readonly FledglingType[] = ['scrapper', 'slinger', 'mender'];
 
 export interface FledglingDef {
   readonly hp: number;
@@ -24,21 +27,23 @@ export interface FledglingDef {
   readonly radius: number;
 }
 
-/** GDD §7.1 table. */
+/** GDD §7.1 table; the Mender is D-SYS-019. */
 export const FLEDGLINGS: Readonly<Record<FledglingType, FledglingDef>> = {
   scrapper: { hp: 260, damage: 20, intervalS: 1.0, range: 2.5, projectileSpeed: 0, height: 0.9, radius: 0.45 },
   slinger: { hp: 200, damage: 14, intervalS: 1.2, range: 18, projectileSpeed: 30, height: 0.8, radius: 0.4 },
+  /** D-SYS-019: fights as a Slinger with more health (the reference medic has 350 to the ranged 300); drops a Salve. */
+  mender: { hp: 230, damage: 14, intervalS: 1.2, range: 18, projectileSpeed: 30, height: 0.85, radius: 0.4 },
 };
 
 /** GDD §7.1 waves. */
 export const WAVES = {
   firstS: 30,
   everyS: 30,
-  /** Composition per lane per flock from these match times. */
+  /** Composition per lane per flock from these match times: one Mender a wave in a Scrapper's place (D-SYS-019). */
   bands: [
-    { fromS: 0, scrapper: 3, slinger: 1 },
-    { fromS: 10 * 60, scrapper: 3, slinger: 2 },
-    { fromS: 20 * 60, scrapper: 4, slinger: 2 },
+    { fromS: 0, scrapper: 2, slinger: 1, mender: 1 },
+    { fromS: 10 * 60, scrapper: 2, slinger: 2, mender: 1 },
+    { fromS: 20 * 60, scrapper: 3, slinger: 2, mender: 1 },
   ],
   /** A column two wide; files and rows this far apart. */
   files: 2,
@@ -456,3 +461,30 @@ export const UPDRAFT_CLAIM = {
   /** A riding fledgling's feet hang this far over the ride line, a strap's length under the drawn cable (D-ART-015 draws it 2.3 m up). */
   hangAboveM: 0.6,
 } as const;
+
+/**
+ * The Mender's Salve (D-SYS-019, docs/reference/trooper-reference.md): a dying Mender drops it; a hero of the other
+ * flock takes it within `reachM`. The taker's flock within `radiusM` heals over `overS`: each hero
+ * (missing × `missing` + `base` + `perMinute` × minutes) ÷ the heroes there, each fledgling that × `unitMult`.
+ */
+export const SALVE = {
+  reachM: 12,
+  /** Assumed: the reference gives its soul orb's duration, not a number. */
+  lifeS: 10,
+  radiusM: 25,
+  missing: 0.14,
+  base: 150,
+  perMinute: 2,
+  overS: 4,
+  unitMult: 1.3,
+  radius: 0.35,
+} as const;
+
+/**
+ * The range gate (D-SYS-020): damage credited to a hero counts on these structures only while that hero stands within
+ * this distance of the structure's base, its own attack range, measured as its targeting is (3D, to `pos`).
+ */
+export const STRUCTURE_GATE: Readonly<Partial<Record<StructureType, number>>> = {
+  hawk: DEFENCE.hawk.range,
+  heron: DEFENCE.heron.range,
+};

@@ -11,7 +11,8 @@
  *
  * Fighting: every 0.5 s (staggered by id) a fledgling picks a target by the §7.1 rules, keeping its current one unless
  * a higher-priority one appears; a target that dies, goes out of sight or leaves 18 m is dropped at once. In reach it
- * stands and attacks: Scrappers apply a melee `damage` effect, Slingers fire a combat `projectile`, both `via: 'unit'`.
+ * stands and attacks: Scrappers apply a melee `damage` effect, Slingers and Menders fire a combat `projectile`, all
+ * `via: 'unit'`. A dying Mender drops a Salve (pickups.ts, D-SYS-019).
  */
 import type {
   CharacterMove,
@@ -35,7 +36,7 @@ import { canSee } from '../core/vision';
 import { TICK_RATE, TICK_SECONDS } from '../data/core';
 import { AIR, GROUND } from '../data/movement';
 import type { HeroThreat } from './structures';
-import { DEFENCE, EMBERS, FLEDGLING_AI as AI, FLEDGLINGS, STRUCTURE_RADIUS, WAVES } from '../data/world';
+import { DEFENCE, EMBERS, FLEDGLING_AI as AI, FLEDGLING_TYPES, FLEDGLINGS, STRUCTURE_RADIUS, WAVES } from '../data/world';
 import type { FledglingDef, FledglingType } from '../data/world';
 import { aimHeight } from './vision';
 import type { UnitRide, UpdraftClaims } from './updrafts';
@@ -52,11 +53,11 @@ const SHOT_AFFECTS = { teams: 'enemies', kinds: ['hero', 'unit', 'structure'] } 
 /** Target priorities (GDD §7.1), lower wins; NONE when there is no target. */
 const NONE = 9;
 const RULE = { fledgling: 1, hurtHero: 2, structure: 3, hero: 4 } as const;
-const UNIT_RADIUS = Math.max(FLEDGLINGS.scrapper.radius, FLEDGLINGS.slinger.radius);
+const UNIT_RADIUS = Math.max(...FLEDGLING_TYPES.map((t) => FLEDGLINGS[t].radius));
 /** A melee attacker this close to its slot stands still. */
 const SLOT_EPS = 0.01;
 
-export const isFledgling = (u: UnitEntity): boolean => u.unit.type === 'scrapper' || u.unit.type === 'slinger';
+export const isFledgling = (u: UnitEntity): boolean => (FLEDGLING_TYPES as readonly string[]).includes(u.unit.type);
 
 /** A lane in one flock's walking order, with the structures to step round and where to hold. */
 export interface Track {
@@ -247,10 +248,10 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
 
   // Each stat block is private to its fledgling. Prepare one per preceding tick so the whole formation
   // can enter on the authored tick without paying the stat service's setup cost 24–36 times in that tick.
-  const prepared: Record<FledglingType, StatBlock[]> = { scrapper: [], slinger: [] };
+  const prepared: Record<FledglingType, StatBlock[]> = { scrapper: [], slinger: [], mender: [] };
   let preparedFor = -1;
   const largest = WAVES.bands[WAVES.bands.length - 1]!;
-  const lead = tracks.length * (largest.scrapper + largest.slinger);
+  const lead = tracks.length * FLEDGLING_TYPES.reduce((n, t) => n + largest[t], 0);
   const scaleAt = (at: Tick) => 1 + WAVES.scalingPerMinute * at / TICK_RATE / SECONDS_PER_MINUTE;
   const bandAt = (at: Tick) => WAVES.bands.reduce((b, x) => (at >= ticks(x.fromS) ? x : b));
   const statsFor = (type: FledglingType, at: Tick) => ctx.stats.create({ maxHealth: FLEDGLINGS[type].hp * scaleAt(at), moveSpeed: AI.marchSpeed });
@@ -258,26 +259,21 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   function prepareWave(at: Tick): void {
     if (at !== preparedFor) {
       preparedFor = at;
-      prepared.scrapper.length = prepared.slinger.length = 0;
+      for (const t of FLEDGLING_TYPES) prepared[t].length = 0;
     }
     const band = bandAt(at);
-    if (prepared.scrapper.length < tracks.length * band.scrapper) prepared.scrapper.push(statsFor('scrapper', at));
-    else if (prepared.slinger.length < tracks.length * band.slinger) prepared.slinger.push(statsFor('slinger', at));
+    const t = FLEDGLING_TYPES.find((x) => prepared[x].length < tracks.length * band[x]);
+    if (t) prepared[t].push(statsFor(t, at));
   }
 
   const spawnWave = (): void => {
     const now = ctx.clock.tick;
     const band = bandAt(now);
     const scale = scaleAt(now);
-    const types: FledglingType[] = [
-      ...Array<FledglingType>(band.scrapper).fill('scrapper'),
-      ...Array<FledglingType>(band.slinger).fill('slinger'),
-    ];
+    const types = FLEDGLING_TYPES.flatMap((t) => Array<FledglingType>(band[t]).fill(t));
     const rows = Math.ceil(types.length / WAVES.files);
-    const attacksFor = (flight: boolean) => ({
-      scrapper: [attackOf('scrapper', scale, false, flight), attackOf('scrapper', scale, true, flight)],
-      slinger: [attackOf('slinger', scale, false, flight), attackOf('slinger', scale, true, flight)],
-    } as const);
+    const attacksFor = (flight: boolean) =>
+      Object.fromEntries(FLEDGLING_TYPES.map((t) => [t, [attackOf(t, scale, false, flight), attackOf(t, scale, true, flight)] as const])) as Record<FledglingType, readonly [Effect, Effect]>;
     const plain = attacksFor(false);
     // GDD §7.12 siege flight: a flock holding Rekindle spawns tougher fledglings that hit structures harder.
     const flying = (team: PlayerTeam): boolean => {

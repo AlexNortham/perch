@@ -115,12 +115,11 @@ export const createEconomySystem: SystemFactory = (ctx) => {
   });
 
   bus.on('entity.died', (e) => {
-    if (e.victimKind !== 'unit' || (e.victimType !== 'scrapper' && e.victimType !== 'slinger') || e.victimTeam === 'neutral') {
-      return;
-    }
+    const base = e.victimKind === 'unit' && e.victimTeam !== 'neutral' ? (FLEDGLING.base as Partial<Record<string, number>>)[e.victimType] : undefined;
+    if (base === undefined) return;
     const body = store.getKind(e.victim, 'unit');
     if (!body) return;
-    const v = FLEDGLING.base[e.victimType] * Math.min(FLEDGLING.growthCap, 1 + FLEDGLING.growthPerMin * clock.seconds / ECONOMY.secondsPerMinute);
+    const v = base * Math.min(FLEDGLING.growthCap, 1 + FLEDGLING.growthPerMin * clock.seconds / ECONOMY.secondsPerMinute);
     const instant = v * FLEDGLING.instantShare;
 
     if (e.creditHero !== null) {

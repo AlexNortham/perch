@@ -39,6 +39,7 @@ import type {
 import { aimRay, lookDir, toWorld } from '../../src/sim/core/aim';
 import { copy, normalize, sub, vec3 } from '../../src/sim/core/math';
 import { CROUCH_SCALE } from '../../src/sim/data/core';
+import { STRUCTURE_GATE } from '../../src/sim/data/world';
 import { createSim } from '../../src/sim/index';
 
 export interface SandboxHero {
@@ -424,4 +425,14 @@ export async function createSandbox(config: SandboxConfig): Promise<Sandbox> {
     else if (s.yaw !== undefined) look(id, s.yaw);
   });
   return sandbox;
+}
+
+/**
+ * The range gate (D-SYS-020): a hero's hit on a Hawk or a Heron counts only from within its range. For tests that
+ * credit a hit to a hero standing anywhere, this puts the hero beside such a target first (no-op otherwise).
+ */
+export function standInGate(sb: Sandbox, hero: EntityId | null, target: EntityId): void {
+  const t = sb.ctx.store.get(target);
+  if (hero === null || t?.kind !== 'structure' || STRUCTURE_GATE[t.structure.type] === undefined || sb.ctx.store.get(hero)?.kind !== 'hero') return;
+  sb.place(hero, { x: t.pos.x + t.structure.body.radius + 2, y: t.pos.y, z: t.pos.z });
 }

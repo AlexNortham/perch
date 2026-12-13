@@ -17,7 +17,7 @@ const LONG_TIMEOUT_MS = 600_000;
 /** GDD §7.1 numbers. */
 const FIRST_WAVE_S = 30;
 const WAVE_EVERY_S = 30;
-const HP = { scrapper: 260, slinger: 200 } as const;
+const HP = { scrapper: 260, slinger: 200, mender: 230 } as const;
 const HIT = { scrapper: { dmg: 20, everyS: 1.0 }, slinger: { dmg: 14, everyS: 1.2 } } as const;
 const SCALING_PER_MIN = 0.015;
 const VS_STRUCTURES = 1.5;
@@ -27,11 +27,11 @@ const AGGRO_FLEDGLING = 14;
 const AGGRO_HERO = 10;
 const LEASH = 18;
 const RETARGET_S = 0.5;
-/** Composition per lane per flock from these match times (§7.1 table); 3 lanes × 2 flocks = 6 groups. */
+/** Composition per lane per flock from these match times (§7.1 table, a Mender in a Scrapper's place: D-SYS-019); 3 lanes × 2 flocks = 6 groups. */
 const BANDS = [
-  { fromS: 0, scrapper: 3, slinger: 1 },
-  { fromS: 10 * 60, scrapper: 3, slinger: 2 },
-  { fromS: 20 * 60, scrapper: 4, slinger: 2 },
+  { fromS: 0, scrapper: 2, slinger: 1, mender: 1 },
+  { fromS: 10 * 60, scrapper: 2, slinger: 2, mender: 1 },
+  { fromS: 20 * 60, scrapper: 3, slinger: 2, mender: 1 },
 ] as const;
 const GROUPS = 6;
 
@@ -42,8 +42,8 @@ const scaling = (tick: number): number => 1 + (SCALING_PER_MIN * tick) / TICK_RA
 /** Two marching waves close at 10 m/s, so an enemy this near now was within 14 m a full re-pick ago. */
 const SURELY_IN_AGGRO = AGGRO_FLEDGLING - RETARGET_S * 2 * MARCH_SPEED;
 
-type FledglingType = 'scrapper' | 'slinger';
-const isFledgling = (u: UnitEntity): boolean => u.unit.type === 'scrapper' || u.unit.type === 'slinger';
+type FledglingType = 'scrapper' | 'slinger' | 'mender';
+const isFledgling = (u: UnitEntity): boolean => u.unit.type === 'scrapper' || u.unit.type === 'slinger' || u.unit.type === 'mender';
 const dist = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 const TEAMS = ['dawn', 'dusk'] as const;
 
@@ -141,7 +141,7 @@ describe('fledgling waves (GDD §7.1)', () => {
     expect(second.tick - first.tick).toBe(ticks(WAVE_EVERY_S));
   }, TIMEOUT_MS);
 
-  it('§7.1: before 10:00 a wave is 3 Scrappers + 1 Slinger per lane per flock (24), at 260/200 HP +1.5% per minute', async () => {
+  it('§7.1: before 10:00 a wave is 2 Scrappers + 1 Slinger + 1 Mender per lane per flock (24), at 260/200/230 HP +1.5% per minute', async () => {
     const sb = await match();
     const w = nextWave(sb);
     const all = [...w.units];
@@ -150,12 +150,13 @@ describe('fledgling waves (GDD §7.1)', () => {
       sb.step();
       all.push(...spawnedUnits(sb));
     }
-    expect(all).toHaveLength(BANDS[0].scrapper * GROUPS + BANDS[0].slinger * GROUPS);
+    expect(all).toHaveLength((BANDS[0].scrapper + BANDS[0].slinger + BANDS[0].mender) * GROUPS);
     for (const team of TEAMS) {
       for (const l of sb.ctx.map.lanes) {
         const group = all.filter((u) => u.team === team && u.unit.lane === l.id);
         expect(group.filter((u) => u.unit.type === 'scrapper'), `${team} ${l.id} scrappers`).toHaveLength(BANDS[0].scrapper);
         expect(group.filter((u) => u.unit.type === 'slinger'), `${team} ${l.id} slingers`).toHaveLength(BANDS[0].slinger);
+        expect(group.filter((u) => u.unit.type === 'mender'), `${team} ${l.id} menders`).toHaveLength(BANDS[0].mender);
       }
     }
     for (const u of w.units) {
@@ -308,11 +309,11 @@ describe('fledgling targeting and attacks (GDD §7.1)', () => {
 describe('wave composition over a match (GDD §7.1; slow: 20 sim minutes)', () => {
   it('§7.1: 24 per wave until 9:59, 30 from 10:00, 36 from 20:00; HP scaling fixed at spawn', async () => {
     const sb = await match();
-    const waves: { wave: number; tick: number; scrapper: number; slinger: number; hp: number[] }[] = [];
+    const waves: { wave: number; tick: number; scrapper: number; slinger: number; mender: number; hp: number[] }[] = [];
     while (sb.sim.tick < ticks(BANDS[2].fromS + 2)) {
       sb.clearEvents();
       sb.step();
-      for (const e of sb.eventsOf('wave.spawned')) waves.push({ wave: e.wave, tick: sb.sim.tick, scrapper: 0, slinger: 0, hp: [] });
+      for (const e of sb.eventsOf('wave.spawned')) waves.push({ wave: e.wave, tick: sb.sim.tick, scrapper: 0, slinger: 0, mender: 0, hp: [] });
       const current = waves.at(-1);
       if (!current || sb.sim.tick - current.tick >= TICK_RATE) continue;
       for (const u of spawnedUnits(sb)) {
@@ -323,7 +324,7 @@ describe('wave composition over a match (GDD §7.1; slow: 20 sim minutes)', () =
     for (const [n, band] of [[19, BANDS[0]], [20, BANDS[1]], [39, BANDS[1]], [40, BANDS[2]]] as const) {
       const w = waves.find((x) => x.wave === n);
       expect(w, `wave ${n}`).toBeDefined();
-      expect([w?.scrapper, w?.slinger], `wave ${n} at ${(n * WAVE_EVERY_S) / 60} min`).toEqual([band.scrapper * GROUPS, band.slinger * GROUPS]);
+      expect([w?.scrapper, w?.slinger, w?.mender], `wave ${n} at ${(n * WAVE_EVERY_S) / 60} min`).toEqual([band.scrapper * GROUPS, band.slinger * GROUPS, band.mender * GROUPS]);
     }
     const w20 = waves.find((x) => x.wave === 20);
     for (const hp of w20?.hp ?? []) expect(hp).toBeCloseTo(HP.scrapper * scaling(w20?.tick ?? 0), 6);

@@ -5,7 +5,7 @@ import { canSee } from '../core/vision';
 import { createSim } from '../index';
 import { TICK_RATE } from '../data/core';
 import { FLEDGLING_AI, STRUCTURE_RADIUS } from '../data/world';
-import { createSandbox } from '../../../tests/helpers/sandbox';
+import { createSandbox, standInGate } from '../../../tests/helpers/sandbox';
 import type { Sandbox } from '../../../tests/helpers/sandbox';
 import { buildTrack, isFledgling, pointAt, project } from './fledglings';
 
@@ -46,6 +46,7 @@ describe('marching (GDD §7.1)', () => {
     const source = sb.heroes[0]!;
     const dusk = sb.ctx.store.list('structure').filter((s) => s.team === 'dusk');
     const kill = (id: EntityId) => {
+      standInGate(sb, source, id);
       sb.apply({ kind: 'damage', amount: 100_000, type: 'talon' }, id, sb.cause(source, { via: 'weapon' }));
       sb.step();
     };
@@ -87,12 +88,12 @@ describe('marching (GDD §7.1)', () => {
     );
     const hold = wardenS - STRUCTURE_RADIUS.warden - FLEDGLING_AI.holdStandoff;
     expect(track.holdS).toBeCloseTo(hold, 6);
-    // Two Dawn Riverbank Scrappers of one file, put 10 m and 12 m short of the hold line.
+    // Two Dawn Riverbank fledglings of one file, put 10 m and 12 m short of the hold line.
     const latOf = (u: UnitEntity): number => project(track, u.pos.x, u.pos.z, { s: 0, lat: 0, off: 0 }).lat;
-    const scrappers = fledglings(sb).filter((u) => u.team === 'dawn' && u.unit.lane === 'riverbank' && u.unit.type === 'scrapper');
+    const scrappers = fledglings(sb).filter((u) => u.team === 'dawn' && u.unit.lane === 'riverbank');
     const a = scrappers[0];
     const b = scrappers.find((u) => u !== a && a && Math.abs(latOf(u) - latOf(a)) < 1e-6);
-    if (!a || !b) throw new Error('two scrappers in one file');
+    if (!a || !b) throw new Error('two fledglings in one file');
     const lat = latOf(a);
     sb.place(a.id, pointAt(track, hold - 10, lat, { x: 0, y: 0, z: 0 }));
     sb.place(b.id, pointAt(track, hold - 12, lat, { x: 0, y: 0, z: 0 }));
