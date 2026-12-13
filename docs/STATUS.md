@@ -4346,5 +4346,8 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - **Check:** `tools/stuck.ts` (stalled for 3 s with a goal, or floating over 1 s). It runs in every `npm run sim`
   match, and `release-matches` fails on any stuck unit. `tools/stuck.test.ts`: 129 reports before, 0 after.
 - **Causes:** riders dropped mid-cable didn't fall; Scrappers walked off the Riverbank bridge into the bed; Scrappers held
-  targets on another level; idle creatures kept their last velocity.
-- **Result:** 2,450 reports over seeds 1–3 (15 min) before, 0 over seeds 1–8 (25 min) after.
+  targets on another level, or stood at a drop switching between targets across it; idle creatures kept their last
+  velocity.
+- **Result:** 2,450 reports over seeds 1–3 (15 min) before. Final build, release matches (seeds 1–20 to the end): 20
+  completed, 0 crashed, all decided (dawn 9, dusk 11), 0 stuck. The first run with the gate found 21 in seeds 4 and
+  17, which led to the edge slide.

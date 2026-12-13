@@ -326,9 +326,9 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     delta.z = mz;
     const r = ctx.physics.moveCharacter(e.id, delta, moved);
     // Never off an edge into a drop below its camp's ground (the river gorge, Hotfix 3.2).
-    if (!r.grounded && holdAtLedge(ctx, e, r, k.home.y - GROUND.stepUp)) {
-      mx = 0;
-      mz = 0;
+    if (holdAtLedge(ctx, e, r, k.home.y - GROUND.stepUp)) {
+      mx = r.pos.x - e.pos.x;
+      mz = r.pos.z - e.pos.z;
     }
     // Knocked somewhere it can't walk out of, it would fall through the floor forever: below killY it goes home.
     if (r.pos.y < ctx.map.killY) {

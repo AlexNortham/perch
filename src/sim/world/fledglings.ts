@@ -450,7 +450,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     moveBy(f, 0, 0, 0);
   };
 
-  /** Moves on foot (with gravity); true when a ledge held it back (holdAtLedge). */
+  /** Moves on foot (with gravity); true when a ledge stopped it dead (holdAtLedge). */
   const moveBy = (f: Fledgling, mx: number, mz: number, max: number): boolean => {
     const e = f.e;
     const l = dmath.hypot(mx, mz);
@@ -464,10 +464,11 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     delta.z = mz;
     const r = ctx.physics.moveCharacter(e.id, delta, movement);
     // Never off an edge into a drop below its lane's floor (the Riverbank bed under the bridge, Hotfix 3.2).
-    const held = !r.grounded && holdAtLedge(ctx, e, r, pointAt(f.track, f.at.s, 0, ledge).y - GROUND.stepUp);
-    if (held) {
-      mx = 0;
-      mz = 0;
+    let held = false;
+    if (holdAtLedge(ctx, e, r, pointAt(f.track, f.at.s, 0, ledge).y - GROUND.stepUp)) {
+      mx = r.pos.x - e.pos.x;
+      mz = r.pos.z - e.pos.z;
+      held = mx === 0 && mz === 0;
     }
     // A displaced fledgling that ends up under a floor finds no ground below and falls forever, keeping its target and
     // hold slot (D-AI-010). Below the map's killY it is put back on the ground under it.
@@ -572,12 +573,13 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
                 ? moveBy(f, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step)
                 : moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step);
             }
-            // Across a drop it won't step into, the target is out of its reach: it lets it go for a while (Hotfix 3.2).
+            // Stopped dead at a drop, the target is out of its reach: it lets it go for a while, and walks on for a retarget
+            // before it picks again, so two targets across the drop can't hold it there by turns (Hotfix 3.2).
             if (held) {
               f.shun = t.id;
               f.shunUntil = ctx.clock.tick + shunFor;
               setTarget(f, null, NONE);
-              f.nextPick = ctx.clock.tick;
+              f.nextPick = ctx.clock.tick + retarget;
             }
           }
         } else if (f.returning || f.at.off > f.track.lane.halfWidth) {

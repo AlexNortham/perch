@@ -3232,13 +3232,14 @@ dash kick.
 **Decision:**
 - **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
   still applies gravity unless physics is moving it (`physics:displaced`). A creature knocked below killY goes home.
-- **They stop at ledges.** `holdAtLedge` (`world/neutral.ts`) cancels an on-foot step into a drop below the unit's floor:
-  for a fledgling, its lane track's height at its place, less a step (0.45 m); for a creature, its camp's ground, less a
-  step. Dropping from a deck above that floor to the floor, and falling, are unaffected. Units still ignore walls
-  (D-CTRL-002).
+- **They keep off drops.** `holdAtLedge` (`world/neutral.ts`) turns an on-foot step into a drop below the unit's floor
+  into a full step along the edge, on whichever axis keeps it on its ground, or stops it if neither does. A
+  fledgling's floor is its lane track's height at its place, less a step (0.45 m). A creature's is its camp's ground,
+  less a step. Dropping from a deck above that floor to the floor, and falling, are unaffected. Units still ignore
+  walls (D-CTRL-002).
 - **Scrappers don't hold targets on another level.** A melee fledgling rejects a unit or hero more than its reach above
-  or below it. Inside its slot ring but out of reach, it closes in on the target itself. A target it is held back from
-  at a ledge is ignored for 3 s (`shun`, hashed).
+  or below it. Inside its slot ring but out of reach, it closes in on the target itself. A fledgling stopped dead at a
+  drop ignores that target for 3 s (`shun`, hashed) and walks on for a retarget (0.5 s) before it picks again.
 - **Idle camps stand still.** A camp going home → idle zeroes its creatures' horizontal velocity.
 - **The check stays.** `tools/stuck.ts` flags a fledgling or creature that has a goal but moves under 0.5 m in 3 s, or
   that stays over 0.5 m above the ground for over 1 s without falling, riding, being displaced, or being knocked up.
@@ -3251,6 +3252,9 @@ minutes each, the watch found 2,450 reports:
   The Scrappers under it then stood at their slots forever, out of reach.
 - 143 Scrappers in the Riverbank bed (y −10). They had chased a hero off the bridge edge and could never step back up.
 - Scrappers deadlocked with targets 2.6–6 m up on balconies and bridges.
+- The first 20 release matches with the gate found two more cases. Each was a Scrapper stopped dead at a drop (the
+  Riverbank bank by the bridge end, the rim of a 2.5 m sunken stair in a base), switching each tick between two
+  targets across it. The slide and the 0.5 s re-pick delay fix both.
 - 53 creatures "running on the spot": steering only runs while a camp fights or goes home.
-No case came from dressing, props, steps or crowding: units ignore walls and step 0.45 m. After the fix: 0 reports over
-seeds 1–8, 25 minutes each.
+No case came from dressing, props, steps or crowding: units ignore walls and step 0.45 m. After the fix: 0 stuck units in
+the 20 release matches (seeds 1–20, each to the end).

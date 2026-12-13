@@ -101,20 +101,37 @@ export const flatDistSq = (a: Vec3, b: Vec3): number => (a.x - b.x) ** 2 + (a.z 
 
 /**
  * Units ignore walls (D-CTRL-002), so nothing else stops one walking off a bridge, a bank or a yard's edge into a drop
- * below `floor` (its lane's or camp's ground, less a step), where it can never step back up: a fledgling in the
- * Riverbank bed under the bridge, a creature in the river gorge. A unit standing on ground at or above `floor` stays at
- * the edge instead: its move `r` this tick is cancelled. Falling, or dropping toward `floor` from a deck above it, is
- * unaffected. True when it held the unit back (Hotfix 3.2). Shared by fledglings and Thicket creatures.
+ * below `floor` (its lane's or camp's ground, less a step), where it may never step back up: a fledgling in the
+ * Riverbank bed under the bridge, a creature in the river gorge. A unit standing on ground at or above `floor` slides
+ * along the edge instead, a full step along whichever axis keeps it on its ground (the step's larger one first), or, if
+ * neither does, stays put. Falling, or dropping toward `floor` from a deck above it, is unaffected. True when it changed
+ * the move `r` (Hotfix 3.2). Shared by fledglings and Thicket creatures.
  */
 export function holdAtLedge(ctx: SimContext, e: Entity, r: CharacterMove, floor: number): boolean {
   if (r.grounded || (r.pos.x === e.pos.x && r.pos.z === e.pos.z)) return false;
-  const here = ctx.physics.groundHeight(e.pos.x, e.pos.z, e.pos.y + GROUND.stepUp);
+  const top = e.pos.y + GROUND.stepUp;
+  const here = ctx.physics.groundHeight(e.pos.x, e.pos.z, top);
   if (here === null || e.pos.y - here > GROUND.snapDown || here < floor) return false;
-  const there = ctx.physics.groundHeight(r.pos.x, r.pos.z, e.pos.y + GROUND.stepUp);
+  const there = ctx.physics.groundHeight(r.pos.x, r.pos.z, top);
   if (there !== null && there >= floor) return false;
-  r.pos.x = e.pos.x;
-  r.pos.y = here;
-  r.pos.z = e.pos.z;
+  const dx = r.pos.x - e.pos.x;
+  const dz = r.pos.z - e.pos.z;
+  const l = dmath.hypot(dx, dz);
+  const onto = (x: number, z: number): boolean => {
+    const g = ctx.physics.groundHeight(x, z, top);
+    if (g === null || g < floor || e.pos.y - g > GROUND.snapDown) return false;
+    r.pos.x = x;
+    r.pos.y = g;
+    r.pos.z = z;
+    return true;
+  };
+  const alongX = (): boolean => dx !== 0 && onto(e.pos.x + Math.sign(dx) * l, e.pos.z);
+  const alongZ = (): boolean => dz !== 0 && onto(e.pos.x, e.pos.z + Math.sign(dz) * l);
+  if (!(Math.abs(dx) >= Math.abs(dz) ? alongX() || alongZ() : alongZ() || alongX())) {
+    r.pos.x = e.pos.x;
+    r.pos.y = here;
+    r.pos.z = e.pos.z;
+  }
   r.grounded = true;
   return true;
 }
