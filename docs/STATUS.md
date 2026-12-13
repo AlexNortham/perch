@@ -4463,8 +4463,9 @@ damage range).
 `src/sim/ai/gate-salve`, `src/client/render/models`, `src/client/ui`, `tests/rules` (fledglings, market, siege, pods)
 and `tests/siege-proof.test.ts` pass.
 **Not run (EP: the machine is busy with the release perf step):** release matches, `tools/pacing.ts`,
-`npm run check -- --release` and an on-screen check of the cue (a Playwright probe walked to the Riverbank Hawk but was
-stopped at the EP's request before the crosshair was on it). Gating hero tower damage will slow sieges; the pacing numbers are owed when the EP frees
+`npm run check -- --release`. **Checked on screen** later (bot-free `?scene=lane`, 3120e44): the crosshair turns red with
+OUT OF RANGE on the Dusk Riverbank Hawk from 34 m and is plain from 16 m; a Mender (leaf crest) walks in the Dusk wave
+(this worktree's `out/shots/gate-far.png`, `gate-near.png`, `wave-10.png`). Gating hero tower damage will slow sieges; the pacing numbers are owed when the EP frees
 the machine.
 **Requests for the creature artist (models to replace the placeholders):**
 - **Mender chick**, 0.85 m, the third fledgling beside the Scrapper and Slinger: must read as the healer at 40 m.
