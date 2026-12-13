@@ -424,4 +424,55 @@ export const BATCH3: SpecTable = {
       { fx: 'sparks', at: 'caster', size: 1.6, count: 12 },
     ],
   },
+
+  // ── Swan (frost, feathers): a white heart with a long neck; still water, mist and grace.
+
+  /** Grace Link: a silver line to the ally, a ring about it and white feathers settling on it. */
+  'swan.graceLink': {
+    cast: [{ fx: 'bloom', at: 'caster' }],
+    release: [
+      { fx: 'ring', at: 'target', size: 1.2 },
+      { fx: 'feathers', at: 'target', count: 6, ink: 'core' },
+      { fx: 'motes', at: 'caster', size: 0.8, count: 4 },
+    ],
+    beam: { width: 0.05, life: 0.6, ink: 'core' },
+  },
+  /** Hiss: a gust of mist with white feathers blown along the cone. */
+  'swan.hiss': {
+    palette: { glow: 0xbfe8ff, core: 0xffffff, accent: INK.billOrange },
+    cast: [{ fx: 'ring', at: 'caster', axis: 'aim', size: 0.6, ink: 'accent' }],
+    release: [
+      { fx: 'fan', at: 'caster', axis: 'aim', size: 1.2 },
+      { fx: 'puff', at: 'caster', axis: 'aim', size: 1.5, count: 6, life: 1, ink: INK.mist },
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 1.6, count: 5, ink: 'core' },
+      { fx: 'feathers', at: 'caster', axis: 'aim', size: 1, count: 5, ink: 'core' },
+    ],
+  },
+  /** Lake Glide: ripples spread from the bird's feet and keep rippling under it and its flock. */
+  'swan.lakeGlide': {
+    cast: [{ fx: 'ring', at: 'feet', size: 1.1 }],
+    release: [
+      { fx: 'shockwave', at: 'feet', size: 0.75 },
+      { fx: 'ring', at: 'feet', size: 2.2, life: 2, ink: 'core' },
+      { fx: 'puff', at: 'feet', axis: 'back', size: 1, count: 4, ink: INK.mist },
+      { fx: 'feathers', at: 'feet', count: 5, ink: 'core' },
+    ],
+    area: [{ fx: 'ring', at: 'point', size: 0.45, life: 2 }],
+  },
+  /** Swan Song: a slender column of light and a gold halo, a great ripple to 15 m and white feathers in a spiral. */
+  'swan.swanSong': {
+    palette: { glow: 0xcfeaff, core: 0xffffff, accent: 0xffc870 },
+    cast: [
+      { fx: 'bloom', at: 'caster', size: 1, ink: 'core' },
+      { fx: 'pillar', at: 'caster', size: 0.45, ink: 'glow' },
+    ],
+    release: [
+      { fx: 'shockwave', at: 'feet', size: 1.5, reach: true },
+      { fx: 'feathers', at: 'caster', size: 0.7, count: 12, life: 1.6, ink: 'accent' },
+      { fx: 'rise', at: 'feet', size: 1.6, ink: 'accent' },
+      { fx: 'ring', at: 'caster', size: 3, life: 2, ink: 'accent' },
+      { fx: 'vortex', at: 'feet', size: 1.6, life: 2 },
+      { fx: 'motes', at: 'feet', count: 8, life: 4, ink: 'accent' },
+    ],
+  },
 };
