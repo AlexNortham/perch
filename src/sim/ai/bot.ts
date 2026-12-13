@@ -478,8 +478,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     // Retreat (GDD §11.3): HP under the threshold → the Home Roost until healed; outnumbered or losing → fall back.
     // Committed to an open base, a bot stays in until a lower threshold ("commit everyone to the push").
     const atBase = sg.commit && sg.target !== null && sg.target.structure.lane === null;
-    // A kill in hand comes first: a target in gun range lower than us is finished before going home.
-    const finishing = prey !== null && reach(prey) <= gunRange && fraction(prey) < hp;
+    // A kill in hand comes first: a target in gun range under half our HP fraction is finished before going home.
+    const finishing = prey !== null && reach(prey) <= gunRange && fraction(prey) < hp * FIGHT.finishRatio;
     if (!finishing && ((homeRetreat && hp < RETREAT.healedHp) || hp < (atBase ? RETREAT.committedHp : d.retreatHp))) {
       homeRetreat = true;
       mode = 'retreat';
@@ -1290,6 +1290,12 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         cmd.held |= Button.Dash;
         dashAt = now;
       }
+    }
+    // Running from a fight with an enemy hero close: dash away (the reference's escape; a ground dash goes where we walk).
+    if (d.strafe && !riding && mode === 'retreat' && danger && walk && h.motor.grounded && now - dashAt > ticks(FIGHT.dashEveryS) && h.motor.stamina >= FIGHT.dashStamina) {
+      cmd.pressed |= Button.Dash;
+      cmd.held |= Button.Dash;
+      dashAt = now;
     }
     // Off-route moves (strafing, backing off, walking straight at a goal) never step off a ledge: bridges and the
     // Hollow's rim drop a fighter out of the fight.

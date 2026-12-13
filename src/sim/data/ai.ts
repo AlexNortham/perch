@@ -140,7 +140,7 @@ export const FIGHT = {
   /** Strafe changes direction every min..max seconds. */
   strafeMinS: 0.45,
   strafeMaxS: 1.2,
-  /** Dashes sideways at most this often in a fight, with at least dashStamina pips left. */
+  /** Dashes (sideways in a fight, away from a chaser in a retreat) at most this often, with at least dashStamina pips left. */
   dashEveryS: 4,
   dashStamina: 2,
   /** Backs off inside this fraction of the gun's falloff start; closes in beyond it. */
@@ -157,6 +157,8 @@ export const FIGHT = {
   /** Joins an ally fighting an enemy hero (or trades with its lane opponent) within this distance, with at least joinHp. */
   joinM: 60,
   joinHp: 0.7,
+  /** Below its retreat HP, a bot still finishes a target in gun range whose HP fraction is under this share of its own. */
+  finishRatio: 0.5,
   /** With no line to its target, tries this many other heroes in range (one ray each), nearest first. */
   losTries: 2,
   /** … then looks for a clear shot this far to either side and steps there (a peek). */
