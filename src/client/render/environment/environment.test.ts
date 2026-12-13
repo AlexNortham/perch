@@ -1,6 +1,7 @@
 import { BatchedMesh, PerspectiveCamera, Sphere } from 'three';
 import type { BufferAttribute } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { MapData } from '../../../sim/core/contracts';
 import { ARENA } from '../../../sim/world/map';
 import { runSliced } from '../../app/stages';
 import { buildEnvironment, buildEnvironmentSteps, generate } from './index';
@@ -32,6 +33,20 @@ describe('environment mesher', () => {
     const w = generate(ARENA);
     expect(w.buckets.size).toBeGreaterThan(0);
     expect(w.covered.size).toBeGreaterThan(0);
+  });
+
+  it("rings a Pinewood trunk with a nest platform only over the map's solid deck, and skins that deck", () => {
+    const lane = { id: 'pinewood' as const, halfWidth: 8, path: [{ x: 0, y: 0, z: -40 }, { x: 0, y: 0, z: 40 }] };
+    const trunk = { shape: 'cylinder' as const, material: 'trunk' as const, solid: true, centre: { x: 10, y: 9, z: 0 }, radius: 0.7, height: 18 };
+    const deck = { shape: 'cylinder' as const, material: 'wood' as const, solid: true, centre: { x: 10, y: 4.16, z: 0 }, radius: 1.7, height: 0.08 };
+    const triangles = (prims: MapData['prims']): number => {
+      const w = generate({ ...ARENA, lanes: [lane], prims });
+      return [...w.buckets.values()].reduce((n, b) => n + b.mesher.triangles, 0);
+    };
+    const w = generate({ ...ARENA, lanes: [lane], prims: [trunk, deck] });
+    expect(w.covered.has(1)).toBe(true);
+    // Without the deck there is no ring (no planks, brackets, rail or nest), only the bough.
+    expect(triangles([trunk])).toBeLessThan(triangles([trunk, deck]));
   });
 
   it('builds the same layer in slices (no worker in Node: baked inline) as at once', async () => {

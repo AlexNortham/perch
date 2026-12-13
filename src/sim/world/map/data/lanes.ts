@@ -476,6 +476,19 @@ function stiltHouse(id: string, x0: number, z0: number, y: number): SpecPart {
   });
 }
 
+/**
+ * A lane-edge pine with a nest platform ringing its trunk: a plank deck NEST_DECK.reach wide at NEST_DECK.y, solid (the
+ * Environment layer dresses it with brackets, a rope rail and a nest; it reads as somewhere to land).
+ */
+const NEST_DECK = { y: 4.2, reach: 1, thick: 0.08 } as const;
+const PINE = { trunk: 0.7, height: 18, crown: 2.6, crownFrom: 5 } as const;
+function nestPine(x: number, z: number): BlockoutPrim[] {
+  return [
+    ...tree(x, z, PINE.trunk, PINE.height, PINE.crown, PINE.crownFrom),
+    column(x, z, PINE.trunk + NEST_DECK.reach, NEST_DECK.y - NEST_DECK.thick, NEST_DECK.y, 'wood'),
+  ];
+}
+
 const pinewoodPrims: BlockoutPrim[] = [
   // East: a platform over a timber store by the Magpie stall, rope stair up to a 10 m lookout.
   block(104, 116, -72, -60, 5.6, 6, 'wood'),
@@ -506,16 +519,16 @@ const pinewoodPrims: BlockoutPrim[] = [
   block(99, 103, -92, -89, 0, 1.5, 'wood'),
   ...tree(112, -98, 0.7, 18, 2.6, 5),
   // Pines: lane edges, the east band and the first leg.
-  ...tree(104.5, -26, 0.7, 18, 2.6, 5),
-  ...tree(104.5, -10, 0.7, 18, 2.6, 5),
+  ...nestPine(104.5, -26),
+  ...nestPine(104.5, -10),
   ...tree(122, -84, 0.8, 20, 3, 6),
   ...tree(124, -64, 0.8, 20, 3, 6),
   ...tree(124, -48, 0.8, 20, 3, 6),
   ...tree(122, -24, 0.8, 20, 3, 6),
   ...tree(120, -8, 0.8, 20, 3, 6),
-  ...tree(77, -101, 0.7, 18, 2.6, 5),
-  ...tree(70, -106, 0.7, 18, 2.6, 5),
-  ...tree(84, -96, 0.7, 18, 2.6, 5),
+  ...nestPine(77, -101),
+  ...nestPine(70, -106),
+  ...nestPine(84, -96),
 ];
 
 /** Pinewood's timber fronts (D-EP-054): sheds and lofts with 11 m roofs, and the 12 m loft a step up from the lookout. */

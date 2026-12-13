@@ -261,6 +261,8 @@ export const LANE_ART = {
   kerb: 0.6,
   lift: 0.03,
   kerbLift: 0.01,
+  /** Paving needs a walkable surface this close (m) under each corner, or that piece is left out. */
+  ground: 0.35,
   tint: 0xe8e2d8,
   kerbTint: 0xf4efe6,
   paving: { hedgerow: 'flagstone', riverbank: 'flagstone', pinewood: 'earth' },

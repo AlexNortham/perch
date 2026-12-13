@@ -179,10 +179,14 @@ function tree(w: World, lane: Lane, t: Trunk, seed: number): void {
   const [tx, tz] = towardLane(lane, x, z);
   const g = w.m('opaque', 1, x, z, base);
   const r = t.radius;
-  if (r >= 0.5 && t.height >= 12) {
-    // A plank ring on three brackets at 4.2 m, a rope rail on six posts, a nest and birds on it.
-    const y = base + 4.2;
-    const ring = r + 1.0;
+  // The map's nest platform round this trunk (a solid wooden disc): dressed as a plank ring on three brackets, a rope
+  // rail on six posts, a nest and birds on it.
+  const k = w.map.prims.findIndex((q) => q.shape === 'cylinder' && q.material === 'wood' && q.radius > r && Math.hypot(q.centre.x - x, q.centre.z - z) < 0.01);
+  const deck = w.map.prims[k];
+  if (deck && deck.shape === 'cylinder') {
+    w.covered.add(k);
+    const y = deck.centre.y + deck.height / 2;
+    const ring = deck.radius;
     g.paint({ mat: 'boards', tint: 0xd8c4a8 }, seed).within(placed(x, y, z, 0), () => g.lathe([[r + 0.02, -0.08], [ring, -0.08], [ring, 0], [r + 0.02, 0]], 12));
     g.paint(DARK, seed);
     for (let k = 0; k < 3; k++) {

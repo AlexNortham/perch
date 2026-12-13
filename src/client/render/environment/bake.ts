@@ -20,19 +20,28 @@ import { dressPinewood } from './data/pinewood';
 
 const EMPTY_DRESSING = { buildings: [], props: [] } as const;
 
-/** Build every generator's geometry for the map (pure: no GL, runs in unit tests). */
-export function generate(map: MapData): World {
+/**
+ * Build every generator's geometry for the map (pure: no GL, runs in unit tests). `stage`, if given, runs after each
+ * generator with its name, so a tool can tell which generator drew what (the collision audit).
+ */
+export function generate(map: MapData, stage: (name: string, world: World) => void = () => undefined): World {
   // The dressing descriptor (MapData.dressing, D-ARCH-028); a map without one gets bare generators.
   const world = new World(map, map.dressing ?? EMPTY_DRESSING);
-  dressBuildings(world);
-  dressInteriors(world);
-  dressProps(world);
-  dressNature(world);
-  dressObjectives(world);
-  dressWalls(world);
-  dressLanes(world);
-  dressPinewood(world, bridgeDecks(world));
-  dressLife(world);
+  const steps: readonly [string, () => void][] = [
+    ['buildings', () => dressBuildings(world)],
+    ['interiors', () => dressInteriors(world)],
+    ['props', () => dressProps(world)],
+    ['nature', () => dressNature(world)],
+    ['objectives', () => dressObjectives(world)],
+    ['walls', () => dressWalls(world)],
+    ['lanes', () => dressLanes(world)],
+    ['pinewood', () => dressPinewood(world, bridgeDecks(world))],
+    ['life', () => dressLife(world)],
+  ];
+  for (const [name, run] of steps) {
+    run();
+    stage(name, world);
+  }
   return world;
 }
 
