@@ -4348,7 +4348,7 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
 **Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
 `tests/preview-aim.test.ts` still fits.
-### Hotfix 3.5 · Technical Architect · stuck minions · 13/12/2026
+### Hotfix 3.6 · Technical Architect · stuck minions · 13/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854` from `main` c7d4fcf (ships as a hotfix). D-ARCH-041. Edits in World's
 `fledglings.ts`, `thickets.ts` and `neutral.ts` (D-EP-018). Nothing in the zipline agent's `updrafts.ts`; it was told.
 - **Check:** `tools/stuck.ts` (stalled for 3 s with a goal, or floating over 1 s). It runs in every `npm run sim`

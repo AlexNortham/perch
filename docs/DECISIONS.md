@@ -3265,7 +3265,7 @@ lands in flight or in the immunity window).
 **Source:** deadlock.wiki (Knockdown page) states no immunity, once-per-cast or pulse rule, so this is the fallback
 rule. Reported by the user: area knockbacks were impossible to escape.
 **Test:** controller.test.ts, spamming three sources every tick leaves a hero displaced at most 60% of any 5 s window.
-### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.5)
+### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.6)
 **Decision:**
 - **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
   still applies gravity unless physics is moving it (`physics:displaced`). A creature knocked below killY goes home.
