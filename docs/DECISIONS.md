@@ -3406,3 +3406,9 @@ last minutes twice in one page added 17 MB, then 0.8 MB. A leak is growth that s
 and the Shriek's pulses (no event) time their effects from the cast: a `converge` ring shuts as the blow lands, and
 `erupt` and `upheave` burst from the floor at about that moment. If a delay changes, the spec must change with it until
 the sim emits events for delayed bursts and channel pulses (interface request in STATUS). Full note in STATUS.
+### D-UI-009 · 13/12/2026 — Both flocks' lane fledglings always show on the maps
+**Decision:** the minimap and full map draw every lane fledgling of both flocks as a large flock-colour pip with a dark rim, whether or not the local flock can see it. Enemy heroes stay fog-limited (map-visibility bits, then ghosts); neutral creatures keep their small grey dot. Towers show their health, a damage flash, a Ward ring and, once destroyed, a grey broken icon that stays on the map.
+
+**Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
+
+**Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.
