@@ -4617,5 +4617,6 @@ re-bake and the 3-minute sim step.
     - pitched stall awnings.
 - **With the bridge:** the audit still finds 0 with D-LEVEL-015's 18 m bridge merged in.
 **Verified:** typecheck and lint clean; `collision-audit.test.ts` passes (0 hits), with and without the bridge port.
-**Not yet run:** the full world, map and render suites, and a Play check on the fixed floors. Both were held while the
-EP tested Hotfix 3.7 on a quiet machine.
+Also: world, map and render tests (258) and ai and rules tests (304) pass. **Play:** on the Market Hall's north
+gallery, the hero stands at y 4 up to x −22.36. The slab ends at −22.5, and at −21.65 the hero drops into the open shaft,
+where the drawn deck now ends too. The chimney then lifts the hero to the roof.
