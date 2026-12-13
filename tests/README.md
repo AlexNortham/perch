@@ -87,5 +87,6 @@ it('Briar Patch damages and slows an enemy standing in it', async () => {
   workers. Stage 4 Release 1 needs three in a row.
 - `npm run slow`: the slow tier (bot shopping).
 - `npm run release-matches`: 20 seeded headless matches, each with a winner, none crashing.
-- `npm run soak -- --minutes 30`: the in-browser soak (heap and frame-time trend).
+- `npm run soak`: the in-browser soak, two real Play matches back to back in one page (about an hour). It gates the
+  heap carried from the first end screen to the second and the frame time of match 2 against match 1 (D-RENDER-024).
 - `e2e/all-heroes.spec.ts`: every implemented hero (from the registry) starts a 1 + 11 match from the menu.
