@@ -1,6 +1,7 @@
 // The map page (generated from the Level Designer's map data and mapSvg) and the units and objectives pages.
 import { loadMap, mapSvg } from '../../src/sim/world/map';
 import { DEFENCE, FLEDGLING_AI, FLEDGLINGS, STRUCTURE_BODY, STRUCTURE_RADIUS, WAVES } from '../../src/sim/data/world';
+import type { FledglingType } from '../../src/sim/data/world';
 import { ECONOMY } from '../../src/sim/data/economy';
 import { TRAINING_TARGET } from '../../src/sim/data/core';
 import { ITEMS } from '../../src/sim/data/items';
@@ -45,20 +46,24 @@ export function registerWorld(ctx: Ctx, extra: Map<string, string>): void {
   });
 
   // ---- units and objectives ----
-  const fr = (k: 'scrapper' | 'slinger') => FLEDGLINGS[k];
+  const fr = (k: FledglingType) => FLEDGLINGS[k];
   const towerRows = (): (string | number)[][] => (['hawk', 'heron', 'warden', 'shrine', 'patron'] as const).map((t) => [
     ctx.link(t === 'patron' ? 'units/patrons' : `units/towers#${t}`, { hawk: 'Sentinel Hawk', heron: 'Stilt Heron', warden: 'Nest Warden', shrine: 'Roost Shrine', patron: 'Patron' }[t]),
     num(STRUCTURE_BODY[t].hp), `${num(STRUCTURE_BODY[t].height)} m`, `${num(STRUCTURE_RADIUS[t])} m`,
     t in ECONOMY.objective ? num(ECONOMY.objective[t as keyof typeof ECONOMY.objective]) : 'none (ends the match)',
   ]);
   const blocks: Record<string, () => string> = {
-    'fledgling-table': () => table(['', 'Scrapper (melee)', 'Slinger (ranged)'], [
-      ['Health', num(fr('scrapper').hp), num(fr('slinger').hp)], ['Damage per hit', num(fr('scrapper').damage), num(fr('slinger').damage)], ['Attack interval', `${num(fr('scrapper').intervalS)} s`, `${num(fr('slinger').intervalS)} s`],
-      ['Range', `${num(fr('scrapper').range)} m`, `${num(fr('slinger').range)} m`], ['Projectile speed', '-', `${num(fr('slinger').projectileSpeed)} m/s`], ['Size', `${num(fr('scrapper').height)} m tall`, `${num(fr('slinger').height)} m tall`],
-    ]),
-    'wave-table': () => table(['From match time', 'Scrappers per lane', 'Slingers per lane'], WAVES.bands.map((b) => [`${Math.floor(b.fromS / 60)}:00`, b.scrapper, b.slinger]), [1, 2]),
+    'fledgling-table': () => {
+      const types = ['scrapper', 'slinger', 'mender'] as const;
+      const row = (label: string, f: (t: (typeof types)[number]) => string) => [label, ...types.map(f)];
+      return table(['', 'Scrapper (melee)', 'Slinger (ranged)', 'Mender (healer)'], [
+        row('Health', (t) => num(fr(t).hp)), row('Damage per hit', (t) => num(fr(t).damage)), row('Attack interval', (t) => `${num(fr(t).intervalS)} s`),
+        row('Range', (t) => `${num(fr(t).range)} m`), row('Projectile speed', (t) => (fr(t).projectileSpeed ? `${num(fr(t).projectileSpeed)} m/s` : '-')), row('Size', (t) => `${num(fr(t).height)} m tall`),
+      ]);
+    },
+    'wave-table': () => table(['From match time', 'Scrappers per lane', 'Slingers per lane', 'Menders per lane'], WAVES.bands.map((b) => [`${Math.floor(b.fromS / 60)}:00`, b.scrapper, b.slinger, b.mender]), [1, 2, 3]),
     'fledgling-rules': () => table(['Rule', 'Value'], [
-      ['First wave / every', `${num(WAVES.firstS)} s / ${num(WAVES.everyS)} s`], ['March speed', `${num(FLEDGLING_AI.marchSpeed)} m/s`], ['Column', `${WAVES.files} wide, ${num(WAVES.gap)} m apart`],
+      ['First wave / every', `${num(WAVES.firstS)} s / ${WAVES.every.map((x) => `${num(x.s)} s from ${Math.floor(x.fromS / 60)}:00`).join(', ')}`], ['March speed', `${num(FLEDGLING_AI.marchSpeed)} m/s`], ['Column', `${WAVES.files} wide, ${num(WAVES.gap)} m apart`],
       ['Health and damage growth', `+${pct(WAVES.scalingPerMinute)} per minute, fixed at spawn`], ['Damage against structures', `×${num(WAVES.vsStructures)}`],
       ['Picks the nearest enemy fledgling within', `${num(FLEDGLING_AI.fledglingAggro)} m`], ['Retaliates against a hero who hurt an ally within', `${num(FLEDGLING_AI.hurtAggro)} m in the last ${num(FLEDGLING_AI.hurtWindowS)} s`], ['Attacks any hero within', `${num(FLEDGLING_AI.heroAggro)} m`],
       ['Drops a target after', `${num(FLEDGLING_AI.leash)} m`], ['Retargets every', `${num(FLEDGLING_AI.retargetS)} s`],

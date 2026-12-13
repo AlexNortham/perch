@@ -3264,3 +3264,25 @@ rift troopers, the late 25 s and 20 s wave intervals.
 - **Bots:** shoot a Hawk or Heron only from inside its range; a committed siege stands 4 m inside it
   (`LANE.rangeGateM`); laning bots go in only while the tower is busy with their wave, as before. The siege-proof
   agent stands 4 m inside each Hawk's and Heron's range.
+
+### D-SYS-021 · 13/12/2026 — The reference's waves: make-up, timing, rallied fledglings, and bounties retuned to hold the Seeds marks
+**Decision:** (EP, D-EP-054 closeness first; mechanics from `docs/reference/trooper-reference.md`.)
+- **Make-up:** 3 Slingers and a Mender per lane per flock to 4:59, then 2 Slingers, a Scrapper and a Mender: 24 a
+  wave all match (was 24, 30, 36). The Slinger is PERCH's ranged type; no new type was needed. Columns keep Scrappers
+  in front and Menders at the back.
+- **Timing:** first wave 0:30, then every 30 s, every 25 s from 20:00 and every 20 s from 35:00 (`WAVES.every`).
+  Fledglings spawned from 35:00 have +50% health (`WAVES.surge`).
+- **Rallied fledglings** (the reference's super troopers, `RALLY`): a flock that fells an enemy Shrine spawns its
+  fledglings in that Shrine's lanes rallied from then on: +60% damage, +40% health (a `mul` stat source), 15% less
+  bounty (`ECONOMY.fledgling.rallied`). West Shrine (x < 0): Hedgerow and Riverbank; east: Pinewood and Riverbank.
+  `UnitInfo.rallied` marks them (additive). New spawns only **(assumed)**. No client read yet (creature artist).
+- **Into the base:** a fledgling targeting a Shrine or the Patron walks its lane to the end, through the gate, before it
+  closes in or shoots. With mostly Slingers, waves otherwise stood in range at the gate and shot the base wall
+  (`world.test.ts` breach test).
+- **Bounties:** every type worth the same (the reference pays every trooper alike): 110 × min(4.75, 1 + 0.16 ×
+  minutes), was Scrapper 120 / Slinger 150 × min(3, 1 + 0.1 × minutes). Fitted so the wave value spawned by 3, 10, 16,
+  24 and 30 min is 95%, 105%, 97%, 99% and 101% of the old waves', which met the D-DIR-017 marks. To be measured with
+  `tools/pacing.ts` when the machine is free; the knobs are `ECONOMY.fledgling.base`, `growthPerMin`, `growthCap`.
+
+**Not built:** rift troopers (no rift event in PERCH, D-DIR-010), the medic's extra damage against troopers, the
+objective damage ramp (PERCH keeps its 35:00 lever), spirit resist growth.

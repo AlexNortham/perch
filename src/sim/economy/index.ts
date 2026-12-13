@@ -119,7 +119,7 @@ export const createEconomySystem: SystemFactory = (ctx) => {
     if (base === undefined) return;
     const body = store.getKind(e.victim, 'unit');
     if (!body) return;
-    const v = base * Math.min(FLEDGLING.growthCap, 1 + FLEDGLING.growthPerMin * clock.seconds / ECONOMY.secondsPerMinute);
+    const v = base * Math.min(FLEDGLING.growthCap, 1 + FLEDGLING.growthPerMin * clock.seconds / ECONOMY.secondsPerMinute) * (body.unit.rallied ? FLEDGLING.rallied : 1);
     const instant = v * FLEDGLING.instantShare;
 
     if (e.creditHero !== null) {

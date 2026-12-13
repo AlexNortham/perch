@@ -287,6 +287,8 @@ export interface UnitInfo {
   enraged?: boolean;
   /** Fledglings riding out on their lane's Updraft (D-SYS-018): its MapData.updrafts index; absent or null on foot. */
   updraft?: number | null;
+  /** Fledglings spawned rallied after their flock felled an enemy Shrine (D-SYS-021): more damage and health, less bounty. */
+  rallied?: boolean;
   /**
    * Neutral units: sim/combat drops damage whose credited hero stands outside this region (a sphere, cut off above
    * `maxY` when set). World sets it: the Hollow below y −2 for the Roc, 35 m around a dormant camp's anchor.

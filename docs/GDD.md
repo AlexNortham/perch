@@ -943,21 +943,29 @@ General rules for all non-hero units and structures:
 | Attack | 20 Talon per hit, every 1.0 s, 2.5 m reach | 14 Talon per shot, every 1.2 s, 18 m range, projectile 30 m/s | as the Slinger |
 | Vs structures | ×1.5 damage | ×1.5 damage | ×1.5 damage |
 | March speed | 5.0 m/s | 5.0 m/s | 5.0 m/s |
-| Scaling | HP and damage +1.5% per minute of match time, fixed at spawn | same | same |
-| Seed value | 40 at 0:00 (§8.2) | 50 at 0:00 | 50 at 0:00 |
+| Scaling | HP and damage +1.5% per minute of match time, fixed at spawn; +50% HP from 35:00 (D-SYS-021) | same | same |
+| Seed value | The same for all three (§8.2; tuned in `ECONOMY.fledgling`, D-SYS-021) | same | same |
 | On death | — | — | Drops a **Salve** (below) |
 
 **Salve (D-SYS-019).** A dying Mender drops a Salve where it fell. Only a hero of the *other* flock can take it, by
 coming within 12 m in the 10 s it lasts. Taking it heals the taker's flock within 25 m over 4 s: each hero
 (14% of its missing HP + 150 + 2 per minute of match time) ÷ the number of those heroes, each fledgling that × 1.3.
 
-**Waves:** first wave at 0:30, then every 30 s, from each gate of both bases, down every lane.
+**Waves (D-SYS-021, the reference's):** first wave at 0:30, then every 30 s, every 25 s from 20:00 and every 20 s from
+35:00, from each gate of both bases, down every lane.
 
 | Match time | Per lane per flock | Map-wide per wave |
 |---|---|---|
-| 0:30–9:59 | 2 Scrappers + 1 Slinger + 1 Mender | 24 |
-| 10:00–19:59 | 2 Scrappers + 2 Slingers + 1 Mender | 30 |
-| 20:00+ | 3 Scrappers + 2 Slingers + 1 Mender | 36 |
+| 0:30–4:59 | 3 Slingers + 1 Mender | 24 |
+| 5:00+ | 2 Slingers + 1 Scrapper + 1 Mender | 24 |
+
+**Rallied fledglings (D-SYS-021, the reference's super troopers).** Once a flock fells an enemy Shrine, the
+fledglings it spawns in that Shrine's lanes from then on are rallied: +60% damage, +40% HP, and 15% less bounty to the
+enemy. The western Shrine (x < 0) rallies Hedgerow and Riverbank, the eastern one Pinewood and Riverbank. Fledglings
+already marching aren't changed **(assumed)**.
+
+**Into the base.** A fledgling going for a Shrine or the Patron walks its lane to the end, through the gate, before it
+closes in or shoots (a Slinger in range at the gate would hit the wall).
 
 Waves march in a column two wide, 1.5 m apart, Scrappers in front and the Mender at the back. They reach the map centre line ~22 s
 (Riverbank) or ~29 s (side lanes) after spawning, so waves meet near z = 0 when lanes are even.
@@ -1018,6 +1026,7 @@ Nests, the Roc and the Egg.
 | Pulse | Every 3 s: 120 Song damage to enemy heroes within 12 m |
 | Bounty | 500 seeds per player |
 | Unlocks | The flock's first Shrine kill unlocks flex slot 4 |
+| Rally | Each one felled rallies the destroying flock's new fledglings in its lanes (§7.1, D-SYS-021) |
 
 ### 7.6 Brood Ward (backdoor protection)
 
@@ -1222,7 +1231,8 @@ full mapping.
 ### 8.2 Fledglings, seed pods, last hits and denies
 
 Fledgling value at death: **V = base × min(2.4, 1 + 0.035 × minutes)** where base is 40 (Scrapper) or 50
-(Slinger) and minutes is the match time. Each fledgling's V is split into two halves:
+(Slinger) and minutes is the match time. **Tuned:** `ECONOMY.fledgling` holds the live values (D-BAL-007, then
+D-SYS-021: 110 for every type, × min(4.75, 1 + 0.16 × minutes), × 0.85 for a rallied fledgling). Each fledgling's V is split into two halves:
 
 | Half | Who gets it |
 |---|---|

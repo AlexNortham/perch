@@ -129,7 +129,7 @@ describe('performance', () => {
     console.log(`world siege seed ${seed}, 12 bots, 3 min, ms: startup ${startupMs.toFixed(2)}, first tick ${firstMs.toFixed(2)}, ` +
       `warm wave ticks 1800..10800 ${spawns.map(ms => ms.toFixed(3)).join(', ')}, mean ${mean.toFixed(3)}, ` +
       `p99 ${samples[Math.floor(samples.length * 0.99)]!.toFixed(3)}, max ${samples.at(-1)!.toFixed(3)}`);
-    expect(spawns).toHaveLength(Math.floor((MATCH_S - WAVES.firstS) / WAVES.everyS) + 1);
+    expect(spawns).toHaveLength(Math.floor((MATCH_S - WAVES.firstS) / WAVES.every[0].s) + 1);
   }, 120_000);
 
   it('~150 fledglings marching and fighting, vision included, stay inside the world budget', async () => {

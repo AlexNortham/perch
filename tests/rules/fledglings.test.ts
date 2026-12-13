@@ -27,12 +27,15 @@ const AGGRO_FLEDGLING = 14;
 const AGGRO_HERO = 10;
 const LEASH = 18;
 const RETARGET_S = 0.5;
-/** Composition per lane per flock from these match times (§7.1 table, a Mender in a Scrapper's place: D-SYS-019); 3 lanes × 2 flocks = 6 groups. */
+/** Composition per lane per flock from these match times (§7.1 table, the reference's: D-SYS-021); 3 lanes × 2 flocks = 6 groups. */
 const BANDS = [
-  { fromS: 0, scrapper: 2, slinger: 1, mender: 1 },
-  { fromS: 10 * 60, scrapper: 2, slinger: 2, mender: 1 },
-  { fromS: 20 * 60, scrapper: 3, slinger: 2, mender: 1 },
+  { fromS: 0, scrapper: 0, slinger: 3, mender: 1 },
+  { fromS: 5 * 60, scrapper: 1, slinger: 2, mender: 1 },
 ] as const;
+/** Waves every 30 s, every 25 s from 20:00 and every 20 s from 35:00; +50% health from 35:00 (D-SYS-021). */
+const EVERY_25_FROM_S = 20 * 60;
+const EVERY_20_FROM_S = 35 * 60;
+const SURGE_HP = 1.5;
 const GROUPS = 6;
 
 const ticks = (s: number): number => Math.round(s * TICK_RATE);
@@ -90,10 +93,10 @@ function marching(sb: Sandbox, u: UnitEntity): Vec3 {
   return u.team === 'dawn' ? d : { x: -d.x, y: 0, z: -d.z };
 }
 
-/** The scrapper furthest along its lane, for one flock and lane. */
-function front(sb: Sandbox, units: readonly UnitEntity[], team: PlayerTeam, id: LaneId): UnitEntity {
-  const group = units.filter((u) => u.team === team && u.unit.lane === id && u.unit.type === 'scrapper');
-  expect(group.length, `${team} ${id} scrappers`).toBeGreaterThan(0);
+/** The fledgling of a type furthest along its lane, for one flock and lane. */
+function front(sb: Sandbox, units: readonly UnitEntity[], team: PlayerTeam, id: LaneId, type: FledglingType = 'slinger'): UnitEntity {
+  const group = units.filter((u) => u.team === team && u.unit.lane === id && u.unit.type === type);
+  expect(group.length, `${team} ${id} ${type}s`).toBeGreaterThan(0);
   const l = laneOf(sb.ctx.map, id);
   return group.reduce((a, b) => (progress(l, team, b.pos) > progress(l, team, a.pos) ? b : a));
 }
@@ -141,7 +144,7 @@ describe('fledgling waves (GDD §7.1)', () => {
     expect(second.tick - first.tick).toBe(ticks(WAVE_EVERY_S));
   }, TIMEOUT_MS);
 
-  it('§7.1: before 10:00 a wave is 2 Scrappers + 1 Slinger + 1 Mender per lane per flock (24), at 260/200/230 HP +1.5% per minute', async () => {
+  it('§7.1: before 5:00 a wave is 3 Slingers + 1 Mender per lane per flock (24), at 200/230 HP +1.5% per minute', async () => {
     const sb = await match();
     const w = nextWave(sb);
     const all = [...w.units];
@@ -166,7 +169,7 @@ describe('fledgling waves (GDD §7.1)', () => {
     }
   }, TIMEOUT_MS);
 
-  it('§7.1: a wave forms a column two wide, 1.5 m apart, Scrappers in front, on its lane', async () => {
+  it('§7.1: a wave forms a column two wide, 1.5 m apart, Scrappers in front and Menders at the back, on its lane', async () => {
     const sb = await match();
     const w = nextWave(sb);
     expect(w.units.length).toBeGreaterThan(0);
@@ -177,6 +180,10 @@ describe('fledgling waves (GDD §7.1)', () => {
         const scrapperMin = Math.min(...group.filter((u) => u.unit.type === 'scrapper').map(along));
         for (const s of group.filter((u) => u.unit.type === 'slinger')) {
           expect(along(s), `${team} ${l.id}: slingers behind scrappers`).toBeLessThanOrEqual(scrapperMin + 0.01);
+        }
+        const slingerMin = Math.min(...group.filter((u) => u.unit.type === 'slinger').map(along));
+        for (const m of group.filter((u) => u.unit.type === 'mender')) {
+          expect(along(m), `${team} ${l.id}: menders at the back`).toBeLessThanOrEqual(slingerMin + 0.01);
         }
         const side = (u: UnitEntity): number => {
           const p = project(l, u.pos);
@@ -209,15 +216,19 @@ describe('fledgling waves (GDD §7.1)', () => {
 });
 
 describe('fledgling targeting and attacks (GDD §7.1)', () => {
-  /** A Dawn hero, a Dusk hero and the first wave; returns the Dawn Hedgerow leader 2 s after it spawned. */
-  async function lead(): Promise<{ sb: Sandbox; ally: EntityId; foe: EntityId; f: UnitEntity; w: Wave }> {
+  /**
+   * A Dawn hero, a Dusk hero and a wave; returns the Dawn Hedgerow leader of a type 2 s after it spawned: a Slinger from
+   * the first wave, a Scrapper from the 5:00 wave (the first with one).
+   */
+  async function lead(type: FledglingType = 'slinger'): Promise<{ sb: Sandbox; ally: EntityId; foe: EntityId; f: UnitEntity; w: Wave }> {
     const sb = await match([
       { hero: 'albatross', team: 'dawn' },
       { hero: 'shrike', team: 'dusk' },
     ]);
     const [ally, foe] = sb.heroes as [EntityId, EntityId];
+    if (type === 'scrapper') sb.stepUntil(() => sb.sim.tick >= ticks(BANDS[1].fromS - 1), ticks(BANDS[1].fromS));
     const w = nextWave(sb);
-    const f = front(sb, w.units, 'dawn', 'hedgerow');
+    const f = front(sb, w.units, 'dawn', 'hedgerow', type);
     sb.step(ticks(2));
     keep(sb, ally, f, -20);
     keep(sb, foe, f, 60);
@@ -243,15 +254,18 @@ describe('fledgling targeting and attacks (GDD §7.1)', () => {
 
   it('§7.1 rule 3: an enemy structure in reach is attacked, for ×1.5 damage', async () => {
     const { sb, f, w } = await lead();
-    const tower = sb.dummy({ kind: 'structure', type: 'hawk', team: 'dusk', at: offset(f.pos, marching(sb, f), 20), hp: 50_000, radius: 1.5, height: 6 });
+    // On the ground where it stands: the lane climbs here, and a Slinger's shot at a sunken tower hits the slope.
+    const at = offset(f.pos, marching(sb, f), 20);
+    at.y = sb.ctx.physics.groundHeight(at.x, at.z, at.y + 5) ?? at.y;
+    const tower = sb.dummy({ kind: 'structure', type: 'hawk', team: 'dusk', at, hp: 50_000, radius: 1.5, height: 6 });
     expect(sb.stepUntil(() => f.unit.target === tower, ticks(10)), 'targets the structure').not.toBeNull();
     const hits = hitsOver(sb, ticks(2.5), () => undefined, f.id, tower);
     expect(hits.length).toBeGreaterThan(0);
-    for (const { e } of hits) expect(e.amount).toBeCloseTo(HIT.scrapper.dmg * scaling(w.tick) * VS_STRUCTURES, 6);
+    for (const { e } of hits) expect(e.amount).toBeCloseTo(HIT.slinger.dmg * scaling(w.tick) * VS_STRUCTURES, 6);
   }, TIMEOUT_MS);
 
   it('§7.1: a Scrapper hits for 20 Talon (+1.5%/min at spawn) every 1.0 s; a Slinger for 14 every 1.2 s', async () => {
-    const { sb, foe, f, w } = await lead();
+    const { sb, foe, f, w } = await lead('scrapper');
     const melee = hitsOver(sb, ticks(3.5), () => keep(sb, foe, f, 2), f.id, foe);
     expect(melee.length).toBeGreaterThanOrEqual(2);
     for (const { e } of melee) {
@@ -271,9 +285,10 @@ describe('fledgling targeting and attacks (GDD §7.1)', () => {
 
   it('§7.1 rule 1: when waves meet, enemy fledglings within 14 m come first, even with an enemy hero closer', async () => {
     const { sb, foe } = await lead();
+    // Slingers stop where they first have a fledgling in aggro, so the waves close to 14 m, not nearer.
     const contact = (): UnitEntity | undefined => {
       const units = live(sb);
-      return units.find((a) => a.team === 'dawn' && units.some((b) => b.team === 'dusk' && dist(a.pos, b.pos) <= SURELY_IN_AGGRO));
+      return units.find((a) => a.team === 'dawn' && units.some((b) => b.team === 'dusk' && dist(a.pos, b.pos) <= AGGRO_FLEDGLING));
     };
     expect(sb.stepUntil(() => contact() !== undefined, ticks(45)), 'the waves meet').not.toBeNull();
     const f = contact() as UnitEntity;
@@ -291,7 +306,7 @@ describe('fledgling targeting and attacks (GDD §7.1)', () => {
   }, TIMEOUT_MS);
 
   it('§7.1: a fledgling pulled more than 18 m off its path drops its target and walks back', async () => {
-    const { sb, foe, f } = await lead();
+    const { sb, foe, f } = await lead('scrapper');
     const l = laneFor(sb, f);
     const pull = (): void => {
       const p = project(l, f.pos);
@@ -306,11 +321,11 @@ describe('fledgling targeting and attacks (GDD §7.1)', () => {
   }, TIMEOUT_MS);
 });
 
-describe('wave composition over a match (GDD §7.1; slow: 20 sim minutes)', () => {
-  it('§7.1: 24 per wave until 9:59, 30 from 10:00, 36 from 20:00; HP scaling fixed at spawn', async () => {
+describe('wave composition over a match (GDD §7.1; slow: 35 sim minutes)', () => {
+  it('§7.1: 3 Slingers + a Mender until 4:59, then 2 Slingers, a Scrapper and a Mender; every 25 s from 20:00, 20 s from 35:00, +50% health from 35:00', async () => {
     const sb = await match();
     const waves: { wave: number; tick: number; scrapper: number; slinger: number; mender: number; hp: number[] }[] = [];
-    while (sb.sim.tick < ticks(BANDS[2].fromS + 2)) {
+    while (sb.sim.tick < ticks(EVERY_20_FROM_S + 22)) {
       sb.clearEvents();
       sb.step();
       for (const e of sb.eventsOf('wave.spawned')) waves.push({ wave: e.wave, tick: sb.sim.tick, scrapper: 0, slinger: 0, mender: 0, hp: [] });
@@ -318,15 +333,26 @@ describe('wave composition over a match (GDD §7.1; slow: 20 sim minutes)', () =
       if (!current || sb.sim.tick - current.tick >= TICK_RATE) continue;
       for (const u of spawnedUnits(sb)) {
         current[u.unit.type as FledglingType]++;
-        if (u.unit.type === 'scrapper') current.hp.push(u.stats.final.maxHealth);
+        if (u.unit.type === 'mender') current.hp.push(u.stats.final.maxHealth);
       }
     }
-    for (const [n, band] of [[19, BANDS[0]], [20, BANDS[1]], [39, BANDS[1]], [40, BANDS[2]]] as const) {
+    const at = (n: number) => {
       const w = waves.find((x) => x.wave === n);
       expect(w, `wave ${n}`).toBeDefined();
-      expect([w?.scrapper, w?.slinger, w?.mender], `wave ${n} at ${(n * WAVE_EVERY_S) / 60} min`).toEqual([band.scrapper * GROUPS, band.slinger * GROUPS, band.mender * GROUPS]);
+      return w as (typeof waves)[number];
+    };
+    // Wave n spawns at 30n s up to wave 40 (20:00), then every 25 s to wave 76 (35:00), then every 20 s.
+    for (const [n, band] of [[9, BANDS[0]], [10, BANDS[1]], [40, BANDS[1]], [77, BANDS[1]]] as const) {
+      const w = at(n);
+      expect([w.scrapper, w.slinger, w.mender], `wave ${n}`).toEqual([band.scrapper * GROUPS, band.slinger * GROUPS, band.mender * GROUPS]);
     }
-    const w20 = waves.find((x) => x.wave === 20);
-    for (const hp of w20?.hp ?? []) expect(hp).toBeCloseTo(HP.scrapper * scaling(w20?.tick ?? 0), 6);
+    expect(at(10).tick - ticks(BANDS[1].fromS)).toBeLessThanOrEqual(1);
+    expect(at(40).tick - ticks(EVERY_25_FROM_S)).toBeLessThanOrEqual(1);
+    expect(at(41).tick - at(40).tick).toBe(ticks(25));
+    expect(at(76).tick - ticks(EVERY_20_FROM_S)).toBeLessThanOrEqual(1);
+    expect(at(76).tick - at(75).tick).toBe(ticks(25));
+    expect(at(77).tick - at(76).tick).toBe(ticks(20));
+    for (const n of [10, 75]) for (const hp of at(n).hp) expect(hp, `wave ${n} Mender HP`).toBeCloseTo(HP.mender * scaling(at(n).tick), 6);
+    for (const hp of at(76).hp) expect(hp, 'wave 76 Mender HP').toBeCloseTo(HP.mender * scaling(at(76).tick) * SURGE_HP, 6);
   }, LONG_TIMEOUT_MS);
 });

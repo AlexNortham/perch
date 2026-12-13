@@ -30,8 +30,7 @@ source and is PERCH's best reading.
 
 - **Menders (D-SYS-019).** A third fledgling type, PERCH's own: a chick with a leaf crest and a salve satchel. It
   fights like a Slinger (same shot and range) with a little more health (230 against 200: the reference's medic has
-  350 against 300). One Mender in every wave from the first, in place of a Scrapper, so the wave sizes and the GDD
-  §7.1 pacing stay put. When it dies it drops a **Salve** that only the other flock can take, within 12 m (the
+  350 against 300). One Mender in every wave. When it dies it drops a **Salve** that only the other flock can take, within 12 m (the
   reference's 18 m, at PERCH's scale), for 10 s (**assumed**: the reference gives the soul orb's duration, not a
   number). Taking it heals the taker's flock within 25 m (35 m at PERCH's scale): heroes get (14 % of missing health +
   150 + 2 a minute) ÷ the heroes there, over 4 s; fledglings get that × 1.3.
@@ -39,9 +38,23 @@ source and is PERCH's best reading.
   while the hero stands within that tower's own attack range (22 m and 30 m), as the reference's guardian takes no
   damage from a player outside its range. Fledgling damage isn't gated, as in the reference, whose troopers always
   close in. The crosshair says OUT OF RANGE while it is on a Hawk or Heron the bird is too far from.
+- **Waves (D-SYS-021, EP: match the reference).** The reference's make-up and timing: 3 Slingers and a Mender, from
+  5:00 2 Slingers, a Scrapper and a Mender; a wave every 30 s, 25 s from 20:00, 20 s from 35:00; +50% health for
+  fledglings spawned from 35:00. The Slinger is the ranged type and needed no new one. Every type is worth the same, as
+  in the reference; the value grows faster and further (110 × min(4.75, 1 + 0.16 a minute)) so the smaller waves still
+  earn what the old ones did at the D-DIR-017 marks (modelled; `tools/pacing.ts` to confirm).
+- **Rallied fledglings (D-SYS-021).** The reference's super troopers: once an enemy Shrine is destroyed, allied
+  troopers from that Shrine's lane get +60% damage and +40% health for the rest of the match and yield 15% less
+  bounty. Each Shrine belongs to a side lane; the middle lane upgrades when either falls (wiki Troopers page; the
+  Shrines page records the March 2026 patch making it "either" and notes a possible undocumented revert to "both").
+  PERCH: the western Shrine rallies Hedgerow and Riverbank, the eastern Pinewood and Riverbank. The wiki doesn't say
+  whether troopers already alive change; PERCH rallies new spawns only (**assumed**).
 - **Not carried over:** the "no enemy within 24 m" immunity (fledglings always attack from inside it in PERCH),
-  the Shrine platform rule (PERCH's Shrines stand on open ground with no platform), the shrine buff, rift troopers,
-  the 25 s and 20 s late wave intervals, and the medic's extra damage against fledglings. Queued for the EP if wanted.
+  the Shrine platform rule (PERCH's Shrines stand on open ground with no platform), the medic's extra damage against
+  fledglings and its 3% a minute damage ramp, the objective damage ramp (0% at 10:00 to 25% at 30:00; PERCH has its
+  own 35:00 lever), late spirit resist, and **rift troopers**: capturing an Unstable Rift spawns at least 5 big
+  troopers for the winner (up to 14 for a trailing team; +100% health and damage, rising 20% a rift; no souls). PERCH
+  has no rift event (D-DIR-010 left the king-of-the-hill rift out), so there is nothing to hang them on.
 
 ## Sources
 

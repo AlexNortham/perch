@@ -4382,3 +4382,23 @@ the machine.
   turning like the other pickups. Neutral colour: it belongs to whoever can take it.
 **Interface requests:** none open. Additive contract changes: `UnitType` 'mender', `PickupType` 'salve' (its
 `variant` is the Mender's flock), `AppActions.crosshairPing(entitiesOnly?)`.
+
+### W12 · Systems engineer · the reference's waves and rallied fledglings (SYS) · 13/12/2026
+**Done:** D-SYS-021 (EP: match the reference, D-EP-054). Waves are 3 Slingers + a Mender, from 5:00 2 Slingers + a
+Scrapper + a Mender, every 30 s, 25 s from 20:00, 20 s from 35:00, +50% health from 35:00. A flock that fells an enemy
+Shrine spawns rallied fledglings in that Shrine's lanes (+60% damage, +40% health, 15% less bounty). Fledglings
+going for a Shrine or the Patron now pass the base gate first (Slingers in range at the gate were shooting the wall).
+Bounties are one value for all types, growing faster (110 × min(4.75, 1 + 0.16/min)), fitted to the old waves' value
+at the D-DIR-017 marks (95–105%). GDD §7.1, §7.5, §8.2; reference summary; wiki page and tables.
+**Verified:** `npx tsc -b`, eslint on the changed files; vitest (two workers) on `tests/rules`, `src/sim/world`,
+`src/sim/economy`, `src/sim/ai`, `src/sim/combat/gate`, `tests/siege-proof`, `src/client/app`, `src/client/render`,
+`src/client/ui`, `src/sim/index`, `tests/determinism`, `tools/buildlab`, telemetry and Hero B bots: all pass. New
+`world/rally.test.ts`; the §7.1 slow test now runs to 35:20 and checks make-up, both interval changes and the surge.
+**Owed when the EP frees the machine:** release matches and `tools/pacing.ts` (net worth at 3, 10, 16, 24, 30 min
+against 1.7k, 8k, 15k, 25k, 33k; tower timings and length), then a bounty retune if they miss.
+**Logged, not built:** rift troopers (the reference spawns them from captured Unstable Rifts; PERCH has no rift event,
+D-DIR-010), the medic's extra damage against troopers, the objective damage ramp, spirit resist growth.
+**Request for the creature artist:** a rallied read for all three fledglings (the reference's super troopers look
+distinct): e.g. a gold-trimmed crest or sash and a faint glow, readable at 40 m. The view needs `UnitInfo.rallied`
+copied to `EntityView` for it (Systems can add it with the model).
+**Interface requests:** none. Additive: `UnitInfo.rallied`.

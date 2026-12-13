@@ -129,8 +129,8 @@ describe('target priority (GDD §7.1)', () => {
       { hero: 'kingfisher', team: 'dusk' },
     ]);
     const [ally, foe, other] = sb.heroes as [EntityId, EntityId, EntityId];
-    const f = fledglings(sb).find((u) => u.team === 'dawn' && u.unit.lane === 'riverbank' && u.unit.type === 'scrapper');
-    if (!f) throw new Error('no Dawn Riverbank Scrapper');
+    const f = fledglings(sb).find((u) => u.team === 'dawn' && u.unit.lane === 'riverbank' && u.unit.type === 'slinger');
+    if (!f) throw new Error('no Dawn Riverbank Slinger');
     const near = (d: number, side: number): Vec3 => ({ x: f.pos.x + side, y: f.pos.y, z: f.pos.z + d });
     const keep = (id: EntityId, d: number, side = 0): (() => void) => () => sb.place(id, near(d, side));
     sb.place(ally, near(-25, 0));

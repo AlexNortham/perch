@@ -38,13 +38,22 @@ export const FLEDGLINGS: Readonly<Record<FledglingType, FledglingDef>> = {
 /** GDD §7.1 waves. */
 export const WAVES = {
   firstS: 30,
-  everyS: 30,
-  /** Composition per lane per flock from these match times: one Mender a wave in a Scrapper's place (D-SYS-019). */
-  bands: [
-    { fromS: 0, scrapper: 2, slinger: 1, mender: 1 },
-    { fromS: 10 * 60, scrapper: 2, slinger: 2, mender: 1 },
-    { fromS: 20 * 60, scrapper: 3, slinger: 2, mender: 1 },
+  /** Seconds between waves from these match times: the reference's 30 s, 25 s from 20:00 and 20 s from 35:00 (D-SYS-021). */
+  every: [
+    { fromS: 0, s: 30 },
+    { fromS: 20 * 60, s: 25 },
+    { fromS: 35 * 60, s: 20 },
   ],
+  /**
+   * Composition per lane per flock from these match times, the reference's (D-SYS-021): 3 Slingers and a Mender, then
+   * from 5:00 2 Slingers, a Scrapper and a Mender.
+   */
+  bands: [
+    { fromS: 0, scrapper: 0, slinger: 3, mender: 1 },
+    { fromS: 5 * 60, scrapper: 1, slinger: 2, mender: 1 },
+  ],
+  /** Fledglings spawned from this match time have this much more health (the reference's +50% at 35:00, D-SYS-021). */
+  surge: { fromS: 35 * 60, hp: 0.5 },
   /** A column two wide; files and rows this far apart. */
   files: 2,
   gap: 1.5,
@@ -69,6 +78,8 @@ export const FLEDGLING_AI = {
   avoidMargin: 0.3,
   /** Returning to the path, a fledgling heads for the point this far ahead on it. */
   returnLookahead: 3,
+  /** D-SYS-021: within this arc of its lane's end a fledgling counts as through the base gate (Shrines, the Patron). */
+  gateEndM: 1,
   /** Holding at the enemy base: this far short of the last structure's footprint (assumed). */
   holdStandoff: 1,
   /**
@@ -487,4 +498,15 @@ export const SALVE = {
 export const STRUCTURE_GATE: Readonly<Partial<Record<StructureType, number>>> = {
   hawk: DEFENCE.hawk.range,
   heron: DEFENCE.heron.range,
+};
+
+/**
+ * D-SYS-021: a flock that fells an enemy Shrine rallies the fledglings it spawns from then on in that Shrine's lane, the
+ * reference's super troopers: more damage and health, a smaller bounty (ECONOMY.fledgling.rallied). A Shrine west of
+ * the centre line (x < 0) is Hedgerow's, east Pinewood's; Riverbank rallies when either falls.
+ */
+export const RALLY: { readonly damage: number; readonly hp: number; readonly lanes: Readonly<Record<'west' | 'east', readonly LaneId[]>> } = {
+  damage: 0.6,
+  hp: 0.4,
+  lanes: { west: ['hedgerow', 'riverbank'], east: ['riverbank', 'pinewood'] },
 };
