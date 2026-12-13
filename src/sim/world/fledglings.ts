@@ -208,7 +208,7 @@ interface Fledgling {
   projectedZ: number;
   /** Riding out on the lane's Updraft (D-SYS-018), or null on foot. */
   ride: UnitRide | null;
-  /** A target it couldn't reach across a drop, ignored until shunUntil (Hotfix 3.2). */
+  /** A target it couldn't reach across a drop, ignored until shunUntil (Hotfix 3.5). */
   shun: EntityId | null;
   shunUntil: Tick;
 }
@@ -361,7 +361,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     !t.stats.conditions.has('intangible') &&
     (t.kind === 'structure' ? !t.stats.conditions.has('invulnerable') && (f.assault || inReach(f, t, AI.leash)) : distSq(f.e.pos, t.pos) <= AI.leash ** 2) &&
     // A Scrapper can't strike a unit or hero on another level (a bridge or balcony over it, or the bed below one):
-    // holding it, both stood at their slots out of reach for good (Hotfix 3.2).
+    // holding it, both stood at their slots out of reach for good (Hotfix 3.5).
     (t.kind === 'structure' || f.def.projectileSpeed > 0 || Math.abs(t.pos.y - f.e.pos.y) <= f.def.range + t.radius) &&
     (t.id !== f.shun || ctx.clock.tick >= f.shunUntil);
 
@@ -445,7 +445,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     if (Math.abs(x) + Math.abs(z) > EPS) e.yaw = dmath.atan2(x, z);
   };
 
-  /** Stands where it is, but still falls: a fledgling dropped off a cable or a ledge lands (Hotfix 3.2). */
+  /** Stands where it is, but still falls: a fledgling dropped off a cable or a ledge lands (Hotfix 3.5). */
   const stand = (f: Fledgling): void => {
     moveBy(f, 0, 0, 0);
   };
@@ -463,7 +463,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;
     const r = ctx.physics.moveCharacter(e.id, delta, movement);
-    // Never off an edge into a drop below its lane's floor (the Riverbank bed under the bridge, Hotfix 3.2).
+    // Never off an edge into a drop below its lane's floor (the Riverbank bed under the bridge, Hotfix 3.5).
     let held = false;
     if (holdAtLedge(ctx, e, r, pointAt(f.track, f.at.s, 0, ledge).y - GROUND.stepUp)) {
       mx = r.pos.x - e.pos.x;
@@ -574,7 +574,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
                 : moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step);
             }
             // Stopped dead at a drop, the target is out of its reach: it lets it go for a while, and walks on for a retarget
-            // before it picks again, so two targets across the drop can't hold it there by turns (Hotfix 3.2).
+            // before it picks again, so two targets across the drop can't hold it there by turns (Hotfix 3.5).
             if (held) {
               f.shun = t.id;
               f.shunUntil = ctx.clock.tick + shunFor;

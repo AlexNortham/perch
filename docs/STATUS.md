@@ -4633,3 +4633,11 @@ the same file, so main can crash the same way.
 **Tests:** the crash's exact ray on the exact ramp (fails with "unreachable" before the fix), the twin's ray and ground
 answers, a hero on the ramp, and the guard's messages.
 **Blocked:** nothing.
+### Hotfix 3.6 · Technical Architect · stuck minions, second pass · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` cf64711 (Hotfix 3.5 merged). D-ARCH-041 amended.
+- **Seed 10 (12 stuck):** Scrappers jittered at the Riverbank bridge's east edge toward a fledgling on the diagonal
+  bank. A slide now follows the edge (`holdAtLedge`, `world/neutral.ts`).
+- **Seeds 6 and 8 (1 each):** a Slinger standing 7 cm past an 8.5 m ledge's edge, inside the same 0.25 m ground cell.
+  This was a watch false positive: `tools/stuck.ts` now reads the ground under the unit's cell too.
+- **Result:** seeds 6, 8 and 10 have 0 stuck. Release matches: 20 completed, 0 crashed, all decided (dusk 12, dawn 8),
+  0 stuck.

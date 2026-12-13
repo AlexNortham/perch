@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Stage 4 Release 1 gate (D-EP-050, D-QA-018): 20 seeded headless 6v6 bot matches, each of which must end with a winner
-# and not crash, and (Hotfix 3.2) no fledgling or creature may get stuck (tools/stuck.ts). Seeds 1..20, up to 60
+# and not crash, and (Hotfix 3.5) no fledgling or creature may get stuck (tools/stuck.ts). Seeds 1..20, up to 60
 # simulated minutes each. Summary: out/telemetry/release-matches.json.
 set -u
 cd "$(dirname "$0")/.."
