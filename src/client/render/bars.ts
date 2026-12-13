@@ -34,7 +34,7 @@ export interface Bar {
   nameColour: number;
 }
 
-const FLEDGLINGS: ReadonlySet<string> = new Set(['scrapper', 'slinger']);
+const FLEDGLINGS: ReadonlySet<string> = new Set(['scrapper', 'slinger', 'mender']);
 
 /** What sort of bar an entity gets, or null for none (structures have their HUD bars; summons and pickups none). */
 export function barKind(e: EntityView): BarKind | null {

@@ -204,7 +204,7 @@ export function createKit(
       seed,
       map: 'arena',
       roster: [],
-      options: { waves: false, neutrals: false, unlockAbilities: false, startSeeds: null, laneStart: false, prematchS: 0 },
+      options: { waves: false, neutrals: false, unlockAbilities: false, investment: true, startSeeds: null, laneStart: false, prematchS: 0 },
     },
     map: ARENA,
     heroes: { ...HEROES, ...FIXTURES, ...opts.heroes },

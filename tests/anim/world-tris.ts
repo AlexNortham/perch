@@ -1,4 +1,4 @@
-// Triangle counts of the world's models per level of detail (D-ART-015): `npx tsx tests/anim/world-tris.ts`.
+// Triangle counts of the world's models per level of detail (D-ART-016): `npx tsx tests/anim/world-tris.ts`.
 import { buildStructure } from '../../src/client/render/models/structures';
 import { TEAM_COLOURS } from '../../src/client/render/palette';
 

@@ -28,10 +28,15 @@ export interface AimState {
   flickUntil: Tick;
   /** Aim at the head this engagement. */
   head: boolean;
+  /** Last tick's look at the target before the error, and its tick (smooth pursuit). */
+  seenYaw: number;
+  seenPitch: number;
+  seenAt: Tick;
 }
 
 export function createAim(yaw: number): AimState {
-  return { yaw, pitch: 0, errYaw: 0, errPitch: 0, goalYaw: 0, goalPitch: 0, errAt: 0, target: null, fireFrom: 0, flickUntil: 0, head: false };
+  return { yaw, pitch: 0, errYaw: 0, errPitch: 0, goalYaw: 0, goalPitch: 0, errAt: 0, target: null, fireFrom: 0, flickUntil: 0, head: false,
+    seenYaw: 0, seenPitch: 0, seenAt: Number.NEGATIVE_INFINITY };
 }
 
 /** Wrap an angle to (−π, π]. */
@@ -67,6 +72,7 @@ export function acquire(a: AimState, target: EntityId, isHero: boolean, now: Tic
   a.fireFrom = now + Math.round(reaction / TICK_SECONDS);
   a.flickUntil = a.fireFrom;
   a.head = isHero && rng.chance(d.headRate);
+  a.seenAt = Number.NEGATIVE_INFINITY;
   const sigma = d.aimErrorDeg * RAD_PER_DEG * AIM.flickOvershoot;
   a.errYaw = normal(rng) * sigma;
   a.errPitch = normal(rng) * sigma * AIM.pitchShare;
@@ -91,6 +97,15 @@ export function track(
   a.errYaw += (a.goalYaw - a.errYaw) * ease;
   a.errPitch += (a.goalPitch - a.errPitch) * ease;
   const want = solveLook(h, body, point, a.yaw, a.pitch);
+  // Smooth pursuit: the look carries on at the target's angular speed (as people track), so a steadily moving target
+  // isn't trailed by the smoothing lag; only the wandering error and changes of direction are.
+  if (a.seenAt === now - 1) {
+    a.yaw = wrap(a.yaw + wrap(want.yaw - a.seenYaw) * AIM.pursuit);
+    a.pitch += (want.pitch - a.seenPitch) * AIM.pursuit;
+  }
+  a.seenYaw = want.yaw;
+  a.seenPitch = want.pitch;
+  a.seenAt = now;
   const wantYaw = want.yaw + a.errYaw;
   const wantPitch = want.pitch + a.errPitch;
   const tau = now < a.flickUntil ? d.trackingS / AIM.flickSpeed : d.trackingS;

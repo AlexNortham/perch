@@ -210,7 +210,7 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
       }
     }
     for (const u of ctx.store.list('unit')) {
-      if (u.team !== 'neutral' && (u.unit.type === 'scrapper' || u.unit.type === 'slinger')) {
+      if (u.team !== 'neutral' && (u.unit.type === 'scrapper' || u.unit.type === 'slinger' || u.unit.type === 'mender')) {
         prox(u.team, u.pos.x, u.pos.y, u.pos.z, VISION.fledgling);
       }
     }

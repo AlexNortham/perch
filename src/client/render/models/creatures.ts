@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-magic-numbers -- authored anatomy: the numbers are the sculpture */
 /**
- * Thicket creatures (GDD §7.8, style guide §8.8; D-ART-015): beetles, weasels, rats, toads, badgers and their cubs, on
+ * Thicket creatures (GDD §7.8, style guide §8.8; D-ART-016): beetles, weasels, rats, toads, badgers and their cubs, on
  * the implicit-body pipeline with the birds' finish (smooth forms, eyes with catchlights, painted gradients, fur and
  * scale surfaces), in neutral earthy palettes with no flock colour. Each family has one tell that glows while it
  * fights (a per-instance state glow): the beetle's wing-case seam, the weasel's and rat's eyes, the toad's throat,
@@ -300,16 +300,18 @@ export function emberGeometry(): BufferGeometry {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Pickups (GDD §7.9–§7.13): runes, the Golden Egg, Berries, seed sprigs and crumbs, keepsakes. Centred on the
+// Pickups (GDD §7.9–§7.13): runes, the Golden Egg, Berries, seed sprigs and crumbs, keepsakes, a Mender's Salve
+// (D-SYS-019). Centred on the
 // pickup's position (it is its radius above the ground), instanced per type and drawn to PICKUP_CULL.
 
-export type PickupKind = 'rune' | 'egg' | 'berry' | 'sprig' | 'crumb' | 'keepsake';
-export const PICKUP_KINDS: readonly PickupKind[] = ['rune', 'egg', 'berry', 'sprig', 'crumb', 'keepsake'];
-export const PICKUP_CULL: Readonly<Record<PickupKind, number>> = { rune: 90, egg: 120, berry: 45, sprig: 45, crumb: 35, keepsake: 45 };
+export type PickupKind = 'rune' | 'egg' | 'berry' | 'sprig' | 'crumb' | 'keepsake' | 'salve';
+export const PICKUP_KINDS: readonly PickupKind[] = ['rune', 'egg', 'berry', 'sprig', 'crumb', 'keepsake', 'salve'];
+export const PICKUP_CULL: Readonly<Record<PickupKind, number>> = { rune: 90, egg: 120, berry: 45, sprig: 45, crumb: 35, keepsake: 45, salve: 60 };
 /** Pickups that bob and turn, and which glow all the time. */
 export const PICKUP_MOTION: Readonly<Record<PickupKind, { bob: number; spin: number; glow: boolean }>> = {
   rune: { bob: 0.1, spin: 0.9, glow: true }, egg: { bob: 0, spin: 0.3, glow: false }, berry: { bob: 0, spin: 0, glow: false },
   sprig: { bob: 0.05, spin: 1.2, glow: false }, crumb: { bob: 0.04, spin: 1.5, glow: false }, keepsake: { bob: 0.08, spin: 1.1, glow: true },
+  salve: { bob: 0.08, spin: 1.0, glow: true },
 };
 
 export function pickupGeometry(kind: PickupKind): BufferGeometry {
@@ -343,6 +345,11 @@ export function pickupGeometry(kind: PickupKind): BufferGeometry {
     case 'crumb':
       // A crumb of seed cake.
       k.mesh(new DodecahedronGeometry(0.1, 0), { scale: [1.2, 0.7, 1], paint: (p) => (Math.sin(p.x * 90 + p.z * 70) > 0.7 ? 0xe8d4a0 : 0x9a7040), finish: { gloss: 0.2 } });
+      break;
+    case 'salve':
+      // A Salve (placeholder until the creature artist's model): a pale pouch tied with a leaf, glowing softly green.
+      k.mesh(new SphereGeometry(0.2, 8, 6), { scale: [1, 0.85, 1], paint: 0xd8c8a0, finish: { tile: TILE.leather, size: 0.06, glow: STATE(0.35) } });
+      for (const s of [1, -1]) k.card({ at: [0, 0.14, 0], dir: [s * 0.6, 1, 0.1], face: [0, 0, 1], len: 0.2, wid: 0.1, cell: CARD.contour, root: 0x5f9a3c, tip: 0x9cc858, curl: 0.2, segs: 2, finish: { glow: STATE(0.8) } });
       break;
     case 'keepsake':
       // A keepsake: a gold feather token in a small ring, glowing.

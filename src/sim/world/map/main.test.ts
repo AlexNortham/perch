@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Anchor, BlockoutPrim, LaneId, MapData, NavLinkKind, Vec3 } from '../../core/contracts';
 import { TEAM_SIZE } from '../../data/core';
 import { corners2d, pathLength, projectOnPath, pointOnPath, wrapAngle } from './build';
-import { NAV, REACH, STATION_SETBACK, UPDRAFT_HEIGHT } from './data/traversal';
-import { columnClear, indexPrims, inFootprint, primBottom, primTop, standAt } from './geometry';
+import { NAV, REACH, ROOST_HUB_BACK, ROOST_HUB_UP, ROOST_LIP, STATION_SETBACK, UPDRAFT_HEIGHT } from './data/traversal';
+import { columnClear, indexPrims, inFootprint, insideSolid, primBottom, primTop, standAt } from './geometry';
+import { HOLLOW_RAMP } from './data/main';
+import { RIVERBANK_HALF } from './data/lanes';
 import { ARENA, loadMap, mapSvg } from './index';
 
 const map = loadMap('main');
@@ -254,6 +256,50 @@ describe('GDD §6.3 anchors', () => {
     }
   });
 
+  it('the Old Mill Bridge is the lane: all 18 m of it holds a hero over the whole Hollow (D-LEVEL-015)', () => {
+    for (let z = -22; z <= 22; z += 0.5) {
+      // To within 5 cm of each edge (a point on the edge itself is neither on nor off); a cover crate on it is cover.
+      for (let x = -RIVERBANK_HALF + 0.05; x <= RIVERBANK_HALF; x += 0.5) {
+        if (columnClear(index, x, z, 0.05, 1)) expect(ground(x, z), `deck ${x},${z}`).toBe(0);
+      }
+    }
+  });
+
+  it('the Hollow is entered on foot only by its two ramps, HOLLOW_RAMP wide on z = 0 east and west (D-LEVEL-015)', () => {
+    // Walk the pit's whole boundary but the bridge's ends: the rim's diagonal and east-west edges just outside the pit
+    // (apothem 22.25), and both sides of the bridge just past its rails' inner face. Open is where a hero walks through.
+    const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
+    const lines: [Vec3, Vec3][] = [];
+    const R = 22.25;
+    const c = R * (Math.SQRT2 - 1);
+    for (const sx of [-1, 1]) {
+      lines.push([v(sx * R, 0, -c), v(sx * R, 0, c)]);
+      for (const sz of [-1, 1]) lines.push([v(sx * c, 0, sz * R), v(sx * R, 0, sz * c)]);
+      lines.push([v(sx * (RIVERBANK_HALF + 0.25), 0, -22), v(sx * (RIVERBANK_HALF + 0.25), 0, 22)]);
+    }
+    const step = 0.05;
+    const openings: { centre: Vec3; width: number }[] = [];
+    for (const [a, b] of lines) {
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      let run: Vec3[] = [];
+      const close = () => {
+        if (run.length * step >= REACH.heroRadius * 2) openings.push({ centre: run[Math.floor(run.length / 2)]!, width: run.length * step });
+        run = [];
+      };
+      for (let t = 0; t <= len; t += step) {
+        const p = v(a.x + ((b.x - a.x) * t) / len, 0.7, a.z + ((b.z - a.z) * t) / len);
+        if (insideSolid(index, p)) close();
+        else run.push(p);
+      }
+      close();
+    }
+    expect(openings.map((o) => [Math.sign(o.centre.x), Math.round(o.centre.z * 10) / 10])).toEqual([[-1, 0], [1, 0]]);
+    for (const o of openings) expect(o.width).toBeCloseTo(HOLLOW_RAMP, 0);
+    // Each opening is a ramp's head: a 3 m ramp from the rim to the floor.
+    const ramps = map.prims.filter((p) => p.shape === 'ramp' && Math.hypot(p.centre.x, p.centre.z) < 22 && primBottom(p) <= -10 + 0.01);
+    expect(ramps.map((p) => p.shape === 'box' || p.shape === 'ramp' ? Math.min(p.size.x, p.size.z) : 0)).toEqual([HOLLOW_RAMP, HOLLOW_RAMP]);
+  });
+
   it('counts per half (GDD §6.5)', () => {
     const dawn = <T extends { pos?: Vec3; bottom?: Vec3 }>(xs: readonly T[]) => xs.filter((x) => (x.pos ?? x.bottom ?? { z: 0 }).z < 0);
     expect(dawn(map.nests)).toHaveLength(50);
@@ -305,11 +351,27 @@ describe('traversal', () => {
     }
   });
 
-  it('Updrafts run 12 m over the lanes\' corners (level over causeways), clear of geometry, with stations on the line', () => {
+  it('Updrafts run 12 m over the lanes\' corners (level over causeways) and on to the Roost hubs, clear of geometry, with stations on the line', () => {
     expect(map.updrafts.map((u) => u.lane).sort()).toEqual([...LANE_IDS].sort());
+    const spawns = map.spawns.filter((s) => s.team === 'dawn');
+    const hub = {
+      x: spawns.reduce((a, s) => a + s.pos.x, 0) / spawns.length,
+      y: UPDRAFT_HEIGHT + ROOST_HUB_UP,
+      z: spawns.reduce((a, s) => a + s.pos.z, 0) / spawns.length - ROOST_HUB_BACK,
+    };
     for (const u of map.updrafts) {
       const lane = map.lanes.find((l) => l.id === u.lane);
-      expect(u.points).toEqual(corners2d(lane?.path ?? []).map((p) => ({ ...p, y: p.y + UPDRAFT_HEIGHT })));
+      // D-SYS-023: [hub, lip, …lane corners…, lip, hub]; the lip holds the hub's height ROOST_LIP out, over the Patron.
+      expect(u.points.slice(2, -2)).toEqual(corners2d(lane?.path ?? []).map((p) => ({ ...p, y: p.y + UPDRAFT_HEIGHT })));
+      expect(u.points[0]).toEqual(hub);
+      expect(u.points[1]?.y).toBe(hub.y);
+      expect(flat(u.points[0]!, u.points[1]!)).toBeCloseTo(ROOST_LIP, 6);
+      // Clear over the Patron (its collider, STRUCTURE_BODY: 11 m on its plinth, 8 m round) by a rider's height.
+      const patron = map.structures.find((s) => s.type === 'patron' && s.team === 'dawn')!.pos;
+      for (let s = 0; s <= pathLength(u.points.slice(0, 3)); s += 0.5) {
+        const p = pointOnPath(u.points, s);
+        if (flat(p, patron) < 8 + 1) expect(p.y, `${u.lane} over the Patron at ${s}`).toBeGreaterThan(patron.y + 11 + 1.5);
+      }
       const len = pathLength(u.points);
       for (let s = 0; s <= len; s += 0.5) {
         const p = pointOnPath(u.points, s);

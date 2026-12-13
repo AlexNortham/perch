@@ -5,8 +5,6 @@ import { lerpVec } from '../../sim/core/math';
 import { CAMERA, DEFAULT_AIM_ZOOM } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import { loadMap } from '../../sim/world/map';
-import { RECOIL } from '../vfx/constants';
-import { gunClass } from '../vfx/mapping';
 import type { CameraPose, CameraRig, Settings } from '../app/contracts';
 import { entityById, interpolate } from '../app/loop';
 import { freeDistance } from './collide';
@@ -55,11 +53,6 @@ export function createCamera(settings: Settings, mapOf: (id: MapId) => MapData =
   let lastPos: Vec3 | null = null;
   let lastPose: CameraPose | null = null;
   let blend = CUT_BLEND_S;
-  // Recoil (WP-I): 1 on a shot, back to 0 over RECOIL.recoverS; the ammo last seen tells a shot from a reload; the
-  // sway alternates side shot to shot.
-  let recoil = 0;
-  let lastAmmo: number | null = null;
-  let sway = 1;
 
   /** Cross-fades from the previous pose for CUT_BLEND_S after a cut (alive <-> dead). */
   function finish(pose: CameraPose, cut: boolean, dt: number): CameraPose {
@@ -94,8 +87,6 @@ export function createCamera(settings: Settings, mapOf: (id: MapId) => MapData =
         wasDead = dead;
 
         if (dead) {
-          recoil = 0;
-          lastAmmo = null;
           // Death camera: orbit the body and rise to an overhead view.
           deadFor += dt;
           const k = Math.min(1, deadFor / DEATH_RISE_S);
@@ -123,15 +114,6 @@ export function createCamera(settings: Settings, mapOf: (id: MapId) => MapData =
         crouch = approach(crouch, crouching ? 1 : 0, dt / CROUCH_EASE_S);
         const dashing = (flags & ViewFlag.Dashing) !== 0;
         kick = approach(kick, dashing ? DASH_KICK_DEG : 0, (DASH_KICK_DEG * dt) / (dashing ? DASH_KICK_UP_S : DASH_KICK_DOWN_S));
-        // A drop in ammo since the last frame is a shot (reloads and respawns only ever raise it).
-        recoil = approach(recoil, 0, dt / RECOIL.recoverS);
-        if (lastAmmo !== null && heroView.ammo < lastAmmo) {
-          recoil = 1;
-          sway = -sway;
-        }
-        lastAmmo = heroView.ammo;
-        const gun = RECOIL[gunClass(HEROES[heroId].def.weapon)];
-        const k = recoil * recoil;
 
         // The sim's own ray for the standing pose, then shift the eased parts: shoulder side along the right
         // vector, crouch height. At rest (side = ±1, crouch 0 or 1) the result is exactly aimRay's origin.
@@ -147,16 +129,8 @@ export function createCamera(settings: Settings, mapOf: (id: MapId) => MapData =
         const boom = Math.hypot(origin.x - pivot.x, origin.y - pivot.y, origin.z - pivot.z);
         const free = Math.max(freeDistance(map, pivot, origin), PULL_MIN_BOOM);
         pull = Math.max(boom - free, approach(pull, 0, PULL_RECOVER * dt));
-        // Recoil moves the camera along its own ray (push), up (lift) and sideways (sway), never turning it: the
-        // crosshair stays on the sim's aim ray, which the app sends as the shot's sight.
-        const along = pull + gun.push * k;
-        const lift = gun.lift * k;
-        const aside = gun.sway * k * sway;
-        const position = {
-          x: origin.x + ray.dir.x * along + right.x * aside,
-          y: origin.y + ray.dir.y * along + lift,
-          z: origin.z + ray.dir.z * along + right.z * aside,
-        };
+        // Firing never moves the camera (hotfix, as the reference): the feel comes from the gun, tracers and crosshair.
+        const position = { x: origin.x + ray.dir.x * pull, y: origin.y + ray.dir.y * pull, z: origin.z + ray.dir.z * pull };
         const target = {
           x: position.x + ray.dir.x * LOOK_AHEAD,
           y: position.y + ray.dir.y * LOOK_AHEAD,
@@ -165,7 +139,10 @@ export function createCamera(settings: Settings, mapOf: (id: MapId) => MapData =
         const aimZoom = heroView.aimZoom ?? DEFAULT_AIM_ZOOM;
         const aiming = (flags & ViewFlag.Aiming) !== 0;
         zoom = approach(zoom, aiming ? aimZoom : 1, (1 - aimZoom) * dt / CROUCH_EASE_S);
-        return finish({ position, target, fovDeg: (fovDeg + kick) * zoom * (1 - gun.fov * k) }, cut, dt);
+        // Back from the death camera is a hard cut (the reference does the same): a cross-fade would keep the view off the
+        // mouse for CUT_BLEND_S after every respawn.
+        if (cut) blend = CUT_BLEND_S;
+        return finish({ position, target, fovDeg: (fovDeg + kick) * zoom }, false, dt);
       }
 
       const { min, max } = map.bounds;

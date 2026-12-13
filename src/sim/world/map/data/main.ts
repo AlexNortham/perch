@@ -32,10 +32,24 @@ const PI = Math.PI;
  */
 const CHAMFER = { along: 18.2, deep: 9.12, centre: 18.78 } as const;
 
+/**
+ * The Hollow's ways in (D-LEVEL-015): the Old Mill Bridge spans it the Riverbank's full 18 m, and the only ways down
+ * on foot are two ramps HOLLOW_RAMP wide from the east and west rims (on z = 0, as near to either flock). Everywhere
+ * else the pit is walled: parapets HOLLOW_RAIL tall round the rim, open over each ramp's head, and whole rails along
+ * both sides of the bridge. A rail is vaulted (a mantle), not walked through: the ramps are the ways in on foot.
+ */
+export const HOLLOW_RAMP = 3;
+export const HOLLOW_RAIL = 1.4;
+/** Rim parapets: 0.5 m thick just outside the pit's edge. The diagonal ones (centred 22.25 m out along the diagonal)
+ * are long enough to meet the east and west parapets and the bridge rails at their ends. */
+const RIM = { thick: 0.5, diagonal: 15.733, along: 18.7, ew: 9.4 } as const;
+
 const groundHalf: BlockoutPrim[] = [
   ...GROUND_HALF,
   slab(-CHAMFER.centre, -CHAMFER.centre, CHAMFER.along, CHAMFER.deep, -10.5, 0, PI / 4, 'road'),
   slab(CHAMFER.centre, -CHAMFER.centre, CHAMFER.along, CHAMFER.deep, -10.5, 0, -PI / 4, 'road'),
+  slab(-RIM.diagonal, -RIM.diagonal, RIM.along, RIM.thick, 0, HOLLOW_RAIL, PI / 4, 'stone'),
+  slab(RIM.diagonal, -RIM.diagonal, RIM.along, RIM.thick, 0, HOLLOW_RAIL, -PI / 4, 'stone'),
   // Outer band: cliffs beyond the south edge, and the dead corners behind the side lanes.
   block(-150, 150, -170, -150, -10.5, 30, 'stone'),
   block(-130, -62, -150, -116, 0, 12, 'stone'),
@@ -54,11 +68,20 @@ const groundCentre: BlockoutPrim[] = [
   block(PAVED.x1, 130, -22, 22, -10.5, 0, 'grass'),
   block(-150, -130, -170, 170, -10.5, 30, 'stone'),
   block(130, 150, -170, 170, -10.5, 30, 'stone'),
-  // The Hollow: floor at −10, ramps up to the jungle east and west (4 m wide), the Old Mill Bridge across it.
+  // The Hollow: floor at −10, ramps up to the jungle east and west, the Old Mill Bridge across it (HOLLOW_RAMP).
   block(-22, 22, -22, 22, -11, -10, 'ground'),
-  ramp(6, 22, -2, 2, -10, 0, 'e', 'stone'),
-  ramp(-22, -6, -2, 2, -10, 0, 'w', 'stone'),
-  block(-5, 5, -22, 22, -1, 0, 'wood'),
+  ramp(6, 22, -HOLLOW_RAMP / 2, HOLLOW_RAMP / 2, -10, 0, 'e', 'stone'),
+  ramp(-22, -6, -HOLLOW_RAMP / 2, HOLLOW_RAMP / 2, -10, 0, 'w', 'stone'),
+  block(-RIVERBANK_HALF, RIVERBANK_HALF, -22, 22, -1, 0, 'wood'),
+  // The bridge's rails, whole from rim to rim just outside the lane's width (no slit a nav line could pass), and the
+  // east and west rim parapets, open over the ramp heads.
+  block(-RIVERBANK_HALF - RIM.thick, -RIVERBANK_HALF, -22, 22, 0, HOLLOW_RAIL, 'wood'),
+  block(RIVERBANK_HALF, RIVERBANK_HALF + RIM.thick, -22, 22, 0, HOLLOW_RAIL, 'wood'),
+  ...[-1, 1].flatMap((s) => [-1, 1].map((t) => block(
+    ...(s < 0 ? [-22 - RIM.thick, -22] : [22, 22 + RIM.thick]) as [number, number],
+    ...(t < 0 ? [-RIM.ew, -HOLLOW_RAMP / 2] : [HOLLOW_RAMP / 2, RIM.ew]) as [number, number],
+    0, HOLLOW_RAIL, 'stone',
+  ))),
 ];
 
 // ---------------------------------------------------------------------------------------------------------------

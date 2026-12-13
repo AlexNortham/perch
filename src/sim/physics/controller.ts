@@ -47,8 +47,6 @@ const ARC = 4;
 const WALKABLE_NY = dmath.cos(GROUND.maxSlope);
 const SLIDE_MIN_SLOPE_TAN = dmath.tan(SLIDE.minSlope);
 const JUMP_SPEED = Math.sqrt(2 * AIR.gravity * AIR.jumpApex);
-/** Flat-ground slide friction (m/s²): a slide from SLIDE.maxStartSpeed slows to crouch walk in SLIDE.decayS (D-PHYS-001). */
-const SLIDE_FRICTION = (SLIDE.maxStartSpeed - GROUND.crouchSpeed) / SLIDE.decayS;
 const TOBOGGAN_HOP_SPEED = Math.sqrt(2 * AIR.gravity * AIR.tobogganHopApex);
 /** Mantle probes start this far above the highest reachable ledge. */
 const PROBE_PAD = 0.05;
@@ -71,6 +69,7 @@ const T = {
   sprintDelay: ticks(GROUND.sprintDelayS),
   afterCombat: ticks(GROUND.sprintDelayS - COMBAT.combatStateS),
   slideBoost: ticks(SLIDE.boostCooldownS),
+  slidePenalty: ticks(SLIDE.penaltyS),
   mantle: ticks(MANTLE.durationS),
   latchHold: ticks(UPDRAFT.latchHoldS),
   attach: ticks(UPDRAFT.attachS),
@@ -186,8 +185,10 @@ export interface HeroState {
   carrying: boolean;
   /** Feet height where the hero last stood (mantle reach is measured from here). */
   groundY: number;
-  /** Drop per metre along the last grounded move (positive downhill); slides speed up on slopes. */
+  /** Drop per metre along the last two grounded moves, the lesser (positive downhill); slides speed up on slopes. */
   downhill: number;
+  /** Drop per metre along the last grounded move. */
+  lastDrop: number;
   airTicks: number;
   jumpBufferUntil: number;
   dashUntil: number;
@@ -217,6 +218,12 @@ export interface HeroState {
   slideZ: number;
   slideSpeed: number;
   slideBoostAt: number;
+  /** A slide started before this tick is the slide penalty's (D-PHYS-007); set by a ground dash. */
+  slidePenaltyUntil: number;
+  /** The current slide is penalised: a jump out of it keeps only run speed. */
+  slidePenalised: boolean;
+  /** Airborne from a slide hop or bunny hop: holding along the motion bleeds speed (AIR.hopDrag) until landing. */
+  hopDrag: boolean;
   mantle: Mantle | null;
   ride: Ride | null;
   boostReadyAt: number;
@@ -236,6 +243,8 @@ export interface HeroState {
   /** That displacement's wall slam, until it fires or the hero lands. */
   slam: Slam | null;
   knockUpUntil: number;
+  /** D-SYS-024: displacements are ignored until this tick (and while one is already under way). */
+  displaceImmuneUntil: number;
   dash: ScriptedDash | null;
   mode: Mode | null;
   attach: Attach | null;
@@ -248,6 +257,7 @@ function freshState(groundY: number): HeroState {
     carrying: false,
     groundY,
     downhill: 0,
+    lastDrop: 0,
     airTicks: 0,
     jumpBufferUntil: NEVER,
     dashUntil: NEVER,
@@ -274,6 +284,9 @@ function freshState(groundY: number): HeroState {
     slideZ: 1,
     slideSpeed: 0,
     slideBoostAt: NEVER,
+    slidePenaltyUntil: NEVER,
+    slidePenalised: false,
+    hopDrag: false,
     mantle: null,
     ride: null,
     boostReadyAt: NEVER,
@@ -287,6 +300,7 @@ function freshState(groundY: number): HeroState {
     displaced: false,
     slam: null,
     knockUpUntil: NEVER,
+    displaceImmuneUntil: NEVER,
     dash: null,
     mode: null,
     attach: null,
@@ -474,6 +488,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   const land = (h: HeroEntity, s: HeroState, fallSpeed: number): void => {
     if (s.airTicks >= T.land) emit(h, fallSpeed >= AIR.hardLandSpeed ? 'hardLand' : 'land', fallSpeed);
     s.landedAt = clock.tick;
+    s.hopDrag = false;
     s.airTicks = 0;
     s.airDashUsed = false;
     s.airJumpUsed = false;
@@ -489,6 +504,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       h.vel.x = 0;
       h.vel.z = 0;
     }
+    if (s.displaced || h.motor.knockedUp) s.displaceImmuneUntil = clock.tick + ticks(DISPLACE.immuneS);
     s.displaced = false;
     s.slam = null;
     h.motor.knockedUp = false;
@@ -537,7 +553,12 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     }
     if (m.grounded) {
       const along = dmath.hypot(r.moved.x, r.moved.z);
-      s.downhill = along > 0 ? -r.moved.y / along : 0;
+      // A slope shows on two grounded ticks running (D-PHYS-007). A touchdown's move is mostly the fall, and the
+      // controller settles by up to ~1 cm a tick on flat ground; counting either as a slope gave every slide-hop landing
+      // slope gravity (+0.4 m/s a hop, up to maxSlopeSpeed) and started slides at crouch-walk speed.
+      const drop = was && along > 0 ? -r.moved.y / along : 0;
+      s.downhill = Math.min(drop, s.lastDrop);
+      s.lastDrop = drop;
       const fallSpeed = Math.max(0, -v.y);
       v.y = 0;
       s.lastGroundTick = clock.tick;
@@ -656,7 +677,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const index = map.updrafts.findIndex((u) => u.lane === lane);
     const line = lines[index];
     const stations = map.updrafts[index]?.stations ?? [];
-    const station = nearestStation(stations, spawnPoint(h));
+    // From the station or cable end nearest the spawn: the Roost hub where the cable has one (D-SYS-023).
+    const station = nearestStation(line ? [...stations, line.points[0] as Vec3, line.points[line.points.length - 1] as Vec3] : stations, spawnPoint(h));
     if (!line || !station) return;
     const at = arcLengthAt(line, station);
     const dir = at <= line.length - at ? 1 : -1;
@@ -712,6 +734,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.dashX = input > 0 ? W.x : f.x;
     s.dashZ = input > 0 ? W.z : f.z;
     s.dashGround = m.grounded;
+    if (m.grounded) s.slidePenaltyUntil = clock.tick + T.slidePenalty;
     s.dashSpeed = m.grounded ? DASH.groundDistance / DASH.durationS : DASH.airDistance / DASH.airDurationS;
     s.dashStarted = clock.tick;
     s.dashUntil = clock.tick + (m.grounded ? T.dash : T.airDash);
@@ -740,6 +763,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   const startSlide = (h: HeroEntity, s: HeroState, speed: number): void => {
     const boost = clock.tick >= s.slideBoostAt ? SLIDE.boost : 0;
     s.slideSpeed = Math.min(SLIDE.maxSlopeSpeed, Math.max(speed, Math.min(speed + boost, SLIDE.maxStartSpeed)));
+    // The slide penalty (D-PHYS-007): only the first slide after a ground dash; a fresh one (double crouch) is free.
+    s.slidePenalised = clock.tick < s.slidePenaltyUntil;
+    s.slidePenaltyUntil = NEVER;
+    if (s.slidePenalised) s.slideSpeed = Math.min(s.slideSpeed, SLIDE.penaltySpeed);
     s.slideX = h.vel.x / speed;
     s.slideZ = h.vel.z / speed;
     s.dashUntil = NEVER;
@@ -750,7 +777,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     emit(h, 'slide');
   };
 
-  /** Slide speed and steering for one tick; ends the slide at crouch-walk speed. */
+  /** Slide speed and steering for one tick; on flat ground the slide ends below SLIDE.minSpeed. */
   const slideTick = (h: HeroEntity, s: HeroState, crouchSpeed: number): void => {
     // Steer toward the look direction at SLIDE.steerDegPerS.
     const fx = dmath.sin(h.yaw);
@@ -767,12 +794,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       const sin = s.downhill / dmath.hypot(1, s.downhill);
       s.slideSpeed = Math.min(SLIDE.maxSlopeSpeed, s.slideSpeed + AIR.gravity * sin * dt);
     } else {
-      s.slideSpeed -= SLIDE_FRICTION * dt;
+      s.slideSpeed -= SLIDE.friction * s.slideSpeed * dt;
     }
-    if (s.slideSpeed <= crouchSpeed) {
-      s.slideSpeed = crouchSpeed;
-      endSlide(h, s);
-    }
+    const end = s.downhill > SLIDE_MIN_SLOPE_TAN ? crouchSpeed : Math.max(crouchSpeed, SLIDE.minSpeed);
+    if (s.slideSpeed < end) endSlide(h, s);
     h.vel.x = s.slideX * s.slideSpeed;
     h.vel.z = s.slideZ * s.slideSpeed;
   };
@@ -811,13 +836,18 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     }
   };
 
-  /** AIR.dashDrag on horizontal speed above run speed (after an air dash that started in the air). */
-  const drag = (v: Vec3, run: number): void => {
+  /** Scale horizontal velocity down to at most `max`. */
+  const capFlat = (v: Vec3, max: number): void => {
     const sp = dmath.hypot(v.x, v.z);
-    if (sp <= run) return;
-    const next = Math.max(run, sp - AIR.dashDrag * dt);
-    v.x *= next / sp;
-    v.z *= next / sp;
+    if (sp > max) {
+      v.x *= max / sp;
+      v.z *= max / sp;
+    }
+  };
+
+  /** Air drag at `rate` (m/s²) on horizontal speed above run speed: an air dash begun in the air, or a held hop. */
+  const drag = (v: Vec3, run: number, rate = AIR.dashDrag): void => {
+    capFlat(v, Math.max(run, dmath.hypot(v.x, v.z) - rate * dt));
   };
 
   /**
@@ -1021,7 +1051,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const v = h.vel;
     const cond = h.stats.conditions;
     const tick = clock.tick;
-    if (m.knockedUp && tick >= s.knockUpUntil) m.knockedUp = false;
+    if (m.knockedUp && tick >= s.knockUpUntil) {
+      m.knockedUp = false;
+      s.displaceImmuneUntil = tick + ticks(DISPLACE.immuneS);
+    }
     const canAct = !cond.has('stunned') && !m.knockedUp;
     const canMove = canAct && !cond.has('rooted');
     const canLeave = canMove && !cond.has('grounded');
@@ -1112,6 +1145,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
         // speed), out of a slide, or a hop on landing that keeps speed.
         jump = tick - s.dashCancelAt <= T.shortHop ? 'shortHop' : m.sliding ? 'slideHop' :
           tick - s.landedAt <= T.hop && dmath.hypot(v.x, v.z) > run ? 'bunnyHop' : 'jump';
+        // A jump out of the penalised slide keeps only run speed (the reference: "I have no speed").
+        if (jump === 'slideHop' && s.slidePenalised) capFlat(v, run);
+        s.hopDrag = jump === 'slideHop' || jump === 'bunnyHop';
       } else if (tick <= s.wallAt + T.wallGrace && (s.wallJumps === 0 || m.stamina >= AIR.wall.repeatCost)) {
         const strength = clamp((tick - s.fatigueAt) / T.wallFatigue, 0, 1);
         const lift = AIR.wall.minimumLaunch / AIR.wall.launch + (1 - AIR.wall.minimumLaunch / AIR.wall.launch) * strength;
@@ -1177,6 +1213,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       const spring = s.spring ? (tick < s.spring.apexAt ? 0 : SPRING.airControl) : 1;
       airControl(v, input, run, m.knockedUp ? 0 : s.displaced ? DISPLACE.airControl : spring);
       if (s.airDrag) drag(v, run);
+      // Holding within 45° of the motion after a hop bleeds the speed above run (D-PHYS-007); strafing or no keys keep it.
+      else if (s.hopDrag && input > 0 && W.x * v.x + W.z * v.z > Math.SQRT1_2 * dmath.hypot(v.x, v.z)) drag(v, run, AIR.hopDrag);
     }
     if (!canMove && m.grounded) v.x = v.z = 0;
 
@@ -1531,7 +1569,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     m.dashJumpReady = false;
     s.jumpHeld = (h.command.held & Button.Jump) !== 0 ? s.jumpHeld + 1 : 0;
     // The HUD prompt and bots read the cable in reach; physics latches from it (D-EP-039). No Updrafts, nothing to say.
-    const inReach = hasUpdrafts && s.ride === null && s.attach === null && updrafts.reach(h.pos, REACH) &&
+    // In the Roost the hub comes first: the faced lane's cable, from the spawn (D-SYS-023).
+    const inReach = hasUpdrafts && s.ride === null && s.attach === null &&
+      (updrafts.hub(h.pos, h.yaw, REACH) || updrafts.reach(h.pos, REACH)) &&
       mayRide(ctx.objectives.updrafts?.[REACH.updraft], REACH.t, h.team);
     if (hasUpdrafts) m.updraftInReach = inReach ? REACH.updraft : null;
     s.tunnel = tunnels.some((v) => within(v, h.pos));

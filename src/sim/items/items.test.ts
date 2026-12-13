@@ -5,7 +5,7 @@ import { createSandbox, type Sandbox } from '../../../tests/helpers/sandbox';
 
 async function shop(hero: HeroId = 'shrike', regen = false) {
   const sb = await createSandbox({ map: 'main', heroes: [hero, 'kingfisher'], regen,
-    options: { structures: false, startSeeds: 24_000, unlockAbilities: false } });
+    options: { structures: false, startSeeds: 24_000, unlockAbilities: false, investment: false } });
   const [buyer, foe] = sb.heroes as [EntityId, EntityId];
   const h = sb.hero(buyer);
   const roost = sb.ctx.map.shops.find((s) => s.kind === 'roost' && s.team === 'dawn')!;

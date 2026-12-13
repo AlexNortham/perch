@@ -97,3 +97,22 @@ export interface BuildData {
   readonly scores: Readonly<Partial<Record<HeroId, ItemScores>>>;
   readonly builds: Readonly<Partial<Record<HeroId, RecommendedBuild>>>;
 }
+
+// ---- Category investment (D-SYS-022). Seeds spent on the items a hero owns, per category, earn lasting
+// ---- bonuses at spend thresholds (the reference's investment spikes). Derived, never stored: it is the sum of
+// ---- the list cost of the owned items in a category (an upgrade counts its full cost, a sale drops it).
+
+/** Seeds invested per category. Exposed on HeroView.investment. */
+export type InvestmentSpend = Record<ItemCategory, number>;
+
+/** One threshold: owning `spend` Seeds of a category grants `bonus` in total (cumulative, not per step). */
+export interface InvestmentTier {
+  readonly spend: number;
+  /**
+   * Cumulative bonus once reached. talon: fraction added to `gunDamage` (0.09 = +9%); plumage: fraction of max HP
+   * (`maxHealth` op 'pct'); song: flat Song power (`songPower` op 'add').
+   */
+  readonly bonus: number;
+}
+
+export type InvestmentTable = Readonly<Record<ItemCategory, readonly InvestmentTier[]>>;

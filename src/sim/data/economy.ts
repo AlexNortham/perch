@@ -29,10 +29,16 @@ export const ECONOMY = {
   objective: { hawk: 900, heron: 1800, warden: 750, shrine: 1500 },
   flexAwards: { hawk: 2, heron: 1, warden: 0, shrine: 1 },
   fledgling: {
-    /** GDD §8.2: base value by type; V = base × min(growthCap, 1 + growthPerMin × minutes). */
-    base: { scrapper: 120, slinger: 150 },
-    growthPerMin: 0.1,
-    growthCap: 3,
+    /**
+     * GDD §8.2: base value by type; V = base × min(growthCap, 1 + growthPerMin × minutes). D-SYS-021: one value for all
+     * three, as the reference pays every trooper alike, growing faster and further so the reference's smaller waves earn
+     * what the old ones did at the D-DIR-017 marks (was Scrapper 120, Slinger 150, +10% a minute to ×3).
+     */
+    base: { scrapper: 100, slinger: 100, mender: 100 },
+    growthPerMin: 0.4,
+    growthCap: 6.5,
+    /** A rallied fledgling (RALLY, D-SYS-021) is worth this fraction of V: the reference's 15% less. */
+    rallied: 0.85,
     /** Fraction of V paid at once to the last hitter (or split among enemy heroes in range). */
     instantShare: 0.5,
     /** Enemy heroes within this range share a kill no hero landed. */

@@ -1,8 +1,10 @@
 /**
  * Updraft ownership (D-SYS-018, docs/reference/zipline-reference.md): each lane's cable is owned in short stretches,
  * held in `ctx.objectives.updrafts`. At 0:00 each flock owns its end of the cable up to its Hawk's station (where the
- * start ride drops it, D-ARCH-036) and the middle is no one's. Every tick, fledglings on foot under a stretch claim it
- * for their flock, unless the other flock's are under it too, or it lies in the other flock's base hold.
+ * start ride drops it, D-ARCH-036) and the middle is no one's. That split holds through the lane phase: nothing claims on
+ * a cable until a tower in its lane falls (D-SYS-023, as the reference's lane lines stay put until a Guardian falls).
+ * From then, every tick, fledglings on foot under a stretch claim it for their flock, unless the other flock's are under
+ * it too, or it lies in the other flock's base hold (its Roost spur and UPDRAFT_CLAIM.baseHoldM past its gate).
  *
  * Fledglings also ride: a new fledgling boards its lane's cable at the gate and rides its flock's stretches to just
  * short of the front at the reference's zipline speed, then drops and marches on. Damage, a stun or a root drops it early, as a shot-down trooper does
@@ -56,12 +58,14 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
     const dawn: 1 | -1 = near(home('dawn'), first) <= near(home('dawn'), last) ? 1 : -1;
     return { dawn, dusk: -dawn as 1 | -1 };
   });
-  /** Per cable: segments nobody but the owner can claim, as [first, last] index ranges per flock. */
+  /** Per cable: segments nobody but the owner can claim, as [first, last] index ranges per flock (spur, gate and on). */
   const holds = lines.map((line, i) => {
     const n = segmentCount(line.length);
-    const k = Math.min(n, Math.ceil(UPDRAFT_CLAIM.baseHoldM / seg));
-    const fromStart = { lo: 0, hi: k - 1 };
-    const fromEnd = { lo: n - k, hi: n - 1 };
+    const path = map.lanes.find((l) => l.id === map.updrafts[i]?.lane)?.path ?? [];
+    const gate0 = path[0] ? arcLengthAt(line, path[0]) : 0;
+    const gate1 = path[path.length - 1] ? arcLengthAt(line, path[path.length - 1] as Vec3) : line.length;
+    const fromStart = { lo: 0, hi: Math.min(n, Math.ceil((gate0 + UPDRAFT_CLAIM.baseHoldM) / seg)) - 1 };
+    const fromEnd = { lo: Math.max(0, n - Math.ceil((line.length - gate1 + UPDRAFT_CLAIM.baseHoldM) / seg)), hi: n - 1 };
     const o = out[i] as { dawn: 1 | -1 };
     return o.dawn > 0 ? { dawn: fromStart, dusk: fromEnd } : { dawn: fromEnd, dusk: fromStart };
   });
@@ -85,6 +89,14 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
       }
       return owners;
     });
+    objectives.updraftsOpen = lines.map(() => false);
+    // The lane phase ends on a cable when a tower in its lane falls (still in the store: despawn is deferred).
+    ctx.bus.on('entity.died', (ev) => {
+      if (ev.victimKind !== 'structure' || (ev.victimType !== 'hawk' && ev.victimType !== 'heron')) return;
+      const lane = ctx.store.getKind(ev.victim, 'structure')?.structure.lane;
+      const i = lane == null ? undefined : lineOf.get(lane);
+      if (i !== undefined && objectives.updraftsOpen) objectives.updraftsOpen[i] = true;
+    });
   }
 
   // Claiming: which flocks have a fledgling on foot under each stretch this tick (BITS), and the stretches touched.
@@ -99,13 +111,14 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
     on,
     update() {
       const owned = objectives.updrafts;
-      if (!on || !owned) return;
+      const open = objectives.updraftsOpen;
+      if (!on || !owned || !open?.some(Boolean)) return;
       for (const u of ctx.store.list('unit')) {
         const lane = u.unit.lane;
         if (lane === null || u.unit.updraft != null || u.health.dead || u.team === 'neutral') continue;
         const i = lineOf.get(lane);
         const line = i === undefined ? undefined : lines[i];
-        if (i === undefined || !line) continue;
+        if (i === undefined || !line || !open[i]) continue;
         projectFlat(line, u.pos.x, u.pos.z, at);
         if (at.d2 > underSq) continue;
         const marks = under[i] as Uint8Array;

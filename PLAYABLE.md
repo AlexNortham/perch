@@ -10,9 +10,36 @@ at <http://localhost:4173> and opens your browser on the main menu. Stop it with
 
 ## Stage 4 (M3 — Release 3, the zipline update) · reached 13/12/2026
 
+**Hotfix 3.1:** firing no longer judders the camera. Each shot used to push, lift and sway the view and punch the field
+of view for a frame; now the view stays steady while you fire, as in the reference, and the gun model, tracers and
+crosshair carry the recoil.
+
+**Hotfix 3.2:** slides no longer run on and on or snowball into ever more speed. A slide now slows like the
+reference's (a share of its speed each second, so a fast entry still carries but fades), landing adds no speed, and a
+dash carries only about half its speed into a slide.
+
+**Hotfix 3.3:** area attacks can no longer juggle you. While a knockback, knock-up or pull is moving you, no new one
+can take hold, and for 1 s after it ends you can't be displaced again, so you always get a moment to act.
+
+**Hotfix 3.4:** the camera follows the mouse. A filter meant to stop the camera snapping was also throwing away real
+fast flicks; it is gone, and the game now reads the mouse raw (no Windows pointer acceleration), which avoids the
+browser glitch that caused the snap. After a respawn the view is yours at once instead of drifting for half a second,
+and the stalls on your first dash and your first mantle are gone.
+
+**Hotfix 3.5:** a rare crash is fixed. A line-of-sight check grazing a ramp into the Roc's pit could crash the physics
+engine and freeze the match.
+
+**Hotfix 3.6:** fledglings and creatures no longer get stuck. Fledglings knocked off a cable fall instead of hanging in
+the air, Scrappers no longer walk into the river bed, stall under raised targets or jitter along a bridge edge, and idle
+creatures stop moving.
+
+**Hotfix 3.7:** the Old Mill Bridge over the Roc's pit spans the whole lane, rail to rail, so everything that looks like
+floor is floor. The pit is now entered only by two narrow ramps, east and west; low walls close the rest of the rim, and
+you can still vault them.
+
 **How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
-the Updraft cables: who owns them now decides how fast each flock can push. The wiki is not regenerated for this
-release; it still describes Release 2.
+the Updraft cables: who owns them now decides how fast each flock can push. The wiki now describes this release:
+the Updraft ownership rules, the map key and the health bars each have a page section.
 
 **Claiming the Updrafts.**
 - Each lane cable is split into short **4 m stretches**. Fledglings walking under a stretch claim it for their flock.

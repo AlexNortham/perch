@@ -84,8 +84,8 @@ export function registerMechanics(ctx: Ctx): void {
       ['Dash-jump speed', `${num(DASH.jumpHorizontal)} m/s forward, ${num(DASH.jumpVertical)} m/s up`], ['Down-dash (tap crouch in air)', `${num(DASH.down.speed)} m/s, ${num(DASH.down.cost)} pip`],
     ]),
     'move-slide': () => move('Slide', [
-      ['Minimum speed to start', `${num(SLIDE.minSpeed)} m/s`], ['Start boost', `+${num(SLIDE.boost)} m/s (cap ${num(SLIDE.maxStartSpeed)} m/s)`], ['Boost cooldown', `${num(SLIDE.boostCooldownS)} s`],
-      ['Flat-ground decay to crouch speed', `${num(SLIDE.decayS)} s`], ['Downhill gain from slopes over', `${num(SLIDE.minSlope * DEG, 0)}°, up to ${num(SLIDE.maxSlopeSpeed)} m/s`], ['Steering', `${num(SLIDE.steerPerS * DEG, 0)}°/s`],
+      ['Minimum speed (flat ground: the slide also ends below it)', `${num(SLIDE.minSpeed)} m/s`], ['Start boost', `+${num(SLIDE.boost)} m/s (cap ${num(SLIDE.maxStartSpeed)} m/s)`], ['Boost cooldown', `${num(SLIDE.boostCooldownS)} s`],
+      ['Flat-ground friction', `${pct(SLIDE.friction, 0)} of the slide speed a second`], ['Slide penalty', `the first slide within ${num(SLIDE.penaltyS)} s of a ground dash: at most ${num(SLIDE.penaltySpeed)} m/s, and a jump out of it keeps only run speed`], ['Downhill gain from slopes over', `${num(SLIDE.minSlope * DEG, 0)}°, up to ${num(SLIDE.maxSlopeSpeed)} m/s`], ['Steering', `${num(SLIDE.steerPerS * DEG, 0)}°/s`],
     ]),
     'move-mantle': () => move('Mantle', [
       ['Ledge heights', `${num(MANTLE.minHeight)} to ${num(MANTLE.maxHeight)} m`], ['Duration', `${num(MANTLE.durationS)} s`], ['Reach', `${num(MANTLE.reach)} m`], ['Exit speed', `${pct(MANTLE.exitSpeedFraction, 0)} of entry speed`],
@@ -161,6 +161,7 @@ export function registerMechanics(ctx: Ctx): void {
       [['Sentinel Hawk', ECONOMY.objective.hawk, ECONOMY.flexAwards.hawk], ['Stilt Heron', ECONOMY.objective.heron, ECONOMY.flexAwards.heron], ['Nest Warden', ECONOMY.objective.warden, ECONOMY.flexAwards.warden], ['Roost Shrine', ECONOMY.objective.shrine, ECONOMY.flexAwards.shrine]], [1, 2]),
     'respawn-table': () => table(['Match time', 'Respawn'], [0, 5, 10, 20, 30, 40].map((m) => [`${m}:00`, `${num(Math.min(COMBAT.respawn.maxS, COMBAT.respawn.baseS + COMBAT.respawn.perMinuteS * m))} s`]), [1]),
     'respawn-rule': () => `<p>Respawn time is the smaller of ${num(COMBAT.respawn.maxS)} and ${num(COMBAT.respawn.baseS)} + ${num(COMBAT.respawn.perMinuteS)} × minutes, rounded to ${num(COMBAT.respawn.roundS)} s. The Phoenix Ember buff multiplies it by ${num(COMBAT.respawn.emberMult)}.</p>`,
+    'bars-shot': () => ctx.figure('map:bars', 'Two health bars on the Riverbank lane: the ally with its name in teal and the enemy bird in red, each with a level badge.'),
     'vision-table': () => table(['Source', 'Sees up to'], [['Hero', VISION.hero], ['Fledgling', VISION.fledgling], ['Structure', VISION.structure], ['Invisible enemies are spotted within', VISION.invisible], ['True sight (default)', VISION.trueSight]].map(([k, v]) => [String(k), `${num(Number(v))} m`])),
     'team-numbers': () => `<p>Each flock has ${TEAM_SIZE} heroes. A flock may concede after ${num(CONCEDE_AFTER_SECONDS / 60, 0)} minutes. A scrapper has ${FLEDGLINGS.scrapper.hp} HP and a slinger ${FLEDGLINGS.slinger.hp} at the start of the match.</p>`,
   };

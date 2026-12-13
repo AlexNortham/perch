@@ -12,7 +12,7 @@ import { createInput } from '../input';
 import { createRendererAsync } from '../render';
 import { createUi } from '../ui';
 import { createVfx } from '../vfx';
-import type { AppActions, CameraPose, CameraPreset, Frame, HudIntent, Renderer, Screen, Settings, UiAction, Vfx } from './contracts';
+import type { AppActions, CameraPose, CameraPreset, Frame, HudIntent, Look, Renderer, Screen, Settings, UiAction, Vfx } from './contracts';
 import { createFixedStep, entityById } from './loop';
 import { matchConfig, onFoot, practiceConfig, sceneConfig } from './router';
 import type { SceneName, SceneRequest } from './router';
@@ -30,7 +30,7 @@ declare global {
      * hero's position and how many shots it has fired (null with no hero). `state` is the read-only match state
      * (D-ARCH-020): the screen, the clock, the result and every structure's health.
      */
-    __perch?: { ready: boolean; stage: LoadStage; scene: SceneName; hero: { pos: Vec3; tick: number; flags: number; shotsFired: number; meleePose: NonNullable<WeaponState['meleePose']> | null; lastMelee: EventOf<'melee'> | null; lastParry: EventOf<'parry'> | null } | null; state: PerchState };
+    __perch?: { ready: boolean; stage: LoadStage; scene: SceneName; hero: { pos: Vec3; tick: number; flags: number; shotsFired: number; meleePose: NonNullable<WeaponState['meleePose']> | null; lastMelee: EventOf<'melee'> | null; lastParry: EventOf<'parry'> | null } | null; kill(): void; camera: { frame: number; screen: Screen; look: Look; pose: CameraPose | null; reseats: readonly { frame: number; why: string; yaw: number; pitch: number }[]; drops: { settle: number } | null }; state: PerchState };
   }
 }
 
@@ -127,7 +127,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       input.setEnabled(!release && playable());
     },
     project: (point) => pose && projectPoint(point, pose, root.clientWidth, root.clientHeight),
-    crosshairPing: () => resolvePing(),
+    crosshairPing: (entitiesOnly) => resolvePing(entitiesOnly),
     swapBird: () => {
       if (mode !== 'practice' || (screen !== 'match' && screen !== 'pause')) return;
       show('heroSelect', true);
@@ -179,7 +179,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   };
   const input = createInput(stage, settings, onUiAction);
   // A tap of the ping button pings the world point under the crosshair (GDD §12.5: the ground tap is "go here").
-  const resolvePing = (): Ping | null => {
+  const resolvePing = (entitiesOnly = false): Ping | null => {
     const s = session;
     const view = s.curr;
     const hero = view.heroes.find((h) => h.id === s.hero);
@@ -191,7 +191,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       (me.pos.y + pivotHeight(body, crouch) - sight.origin.y) * sight.dir.y + (me.pos.z - sight.origin.z) * sight.dir.z + CAMERA.aimStartPad) }
       : aimRay(me.pos, input.look.yaw, input.look.pitch, hero.shoulder, body, crouch);
     const range = HEROES[hero.heroId].def.weapon.aimRange ?? CAMERA.aimRange;
-    const pos = rayWorldPoint(loadMap(view.map), ray.origin, ray.dir, range, ray.start);
+    const pos = entitiesOnly ? null : rayWorldPoint(loadMap(view.map), ray.origin, ray.dir, range, ray.start);
     return targetPing(view, hero.team, ray.origin, ray.dir, ray.start, range, pos);
   };
   input.setPingResolver(resolvePing);
@@ -245,6 +245,16 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     show(next);
   }
 
+  /** Every deliberate change of the look (not mouse input), named, for the camera replay in e2e/camera-replay.spec.ts. */
+  const MAX_RESEATS_LOGGED = 500;
+  const KILL_DAMAGE = 1e6;
+  let frames = 0;
+  const reseats: { frame: number; why: string; yaw: number; pitch: number }[] = [];
+  function reseat(why: string, look: Look): void {
+    input.setLook(look);
+    if (reseats.length < MAX_RESEATS_LOGGED) reseats.push({ frame: frames, why, yaw: look.yaw, pitch: look.pitch });
+  }
+
   /** D-EP-040: a fresh practice session for the new bird (32 AP, dummies reset), put where the player stood. */
   async function swapHero(hero: HeroId): Promise<void> {
     const old = session.hero === null ? undefined : entityById(session.curr, session.hero);
@@ -255,7 +265,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     if (id !== sessionRequest) return;
     session = fresh;
     activateSession();
-    input.setLook(look);
+    reseat('swap-bird', look);
     show('match');
   }
 
@@ -271,7 +281,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     vfx?.reset?.();
     audio.reset?.();
     const me = session.hero === null ? undefined : entityById(session.curr, session.hero);
-    if (me) input.setLook({ yaw: me.yaw, pitch: me.pitch });
+    if (me) reseat('session-start', { yaw: me.yaw, pitch: me.pitch });
     const zoom = session.curr.heroes.find((h) => h.id === session.hero)?.aimZoom;
     if (zoom !== undefined) input.setAimZoom?.(zoom);
   }
@@ -308,7 +318,6 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   activateSession();
   show(req.scene === 'menu' ? 'menu' : 'match');
 
-  let frames = 0;
   let loadStage: LoadStage = 'boot';
   /** The frame count when the deferred queue emptied, or null while it runs. */
   let deferredDoneAt: number | null = null;
@@ -341,6 +350,16 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     get hero() {
       const local = session.hero === null ? undefined : entityById(session.curr, session.hero);
       return local ? { pos: local.pos, tick: session.curr.tick, flags: local.flags, shotsFired, meleePose: local.meleePose ?? null, lastMelee, lastParry } : null;
+    },
+    /** E2e only (camera replay): kill the local hero now, so the death camera and the respawn reseat can be checked. */
+    kill(): void {
+      const me = session.hero === null ? undefined : entityById(session.curr, session.hero);
+      if (!me) return;
+      const cause = { source: null, team: 'neutral' as const, via: 'objective' as const, ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...me.pos } };
+      session.sim.ctx.effects.apply({ kind: 'damage', amount: KILL_DAMAGE, type: 'talon' }, { entity: session.hero, point: { ...me.pos }, dir: { x: 0, y: 0, z: 1 } }, cause);
+    },
+    get camera() {
+      return { frame: frames, screen, look: { ...input.look }, pose, reseats, drops: input.drops ?? null };
     },
     get state(): PerchState {
       const { sim, curr: v } = session;
@@ -379,11 +398,11 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       const events = s.sim.drainEvents();
       for (const e of events) {
         // A teleport that turned the local hero: adopt the yaw, or the next command would turn it back.
-        if (e.type === 'movement' && e.hero === s.hero && e.yaw !== undefined) input.setLook({ ...input.look, yaw: e.yaw });
+        if (e.type === 'movement' && e.hero === s.hero && e.yaw !== undefined) reseat('teleport-face', { ...input.look, yaw: e.yaw });
         // A respawn puts the hero back at its spawn facing the way it spawned: the look follows.
         if (e.type === 'hero.respawned' && e.hero === s.hero) {
           const me = entityById(s.curr, e.hero);
-          if (me) input.setLook({ yaw: me.yaw, pitch: me.pitch });
+          if (me) reseat('respawn', { yaw: me.yaw, pitch: me.pitch });
         }
         if (e.type === 'melee' && e.attacker === s.hero) lastMelee = e;
         if (e.type === 'parry' && e.hero === s.hero) lastParry = e;

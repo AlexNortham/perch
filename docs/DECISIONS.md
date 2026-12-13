@@ -1879,7 +1879,7 @@ from there (`rigs/ride.ts`, one mesh and one draw call per rider, shown only whi
 **Why:** lowering the model under the line would split it from its hitboxes, muzzle point and camera, which all come
 from the sim position. Moving the rider down would change the sim, and hitboxes are frozen. Drawing the cable higher
 changes nothing the sim sees: the latch reach (cable 0.5–14 m over the feet) is measured to the line.
-### D-ART-015 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
+### D-ART-016 · 12/12/2026 — The world's models: implicit statues and creatures, static merges, instanced units at two levels
 **Decision:** structures, Patrons, fledglings, Thicket creatures, the Roc, Nests, Feeders and pickups are built on the
 bird pipeline without touching its shared files.
 - **Forms:** their bodies are signed-distance masses in `models/world-bodies.ts`, baked by `tests/anim/bake-world.ts`
@@ -3222,6 +3222,54 @@ These are fixes in the Technical Artist's and the Character Controller's code (D
 That is VISION (hero 40 m, fledgling 20 m, structure 30 m, with line of sight). The reference shows enemies and
 troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the EP to route.
 
+### D-AI-015 · 13/12/2026 — Bots fight like the reference's players (WP-H, gap audit 3 gap 2)
+**Decision:** in sim/ai:
+1. **Aim:** smooth pursuit. The look follows 0.6 of the target's angular speed on its own (`AIM.pursuit`), before the
+   smoothing, so a target moving steadily isn't trailed by the tracking lag. Difficulty still lives in the error terms.
+2. **Targets:** the current target keeps its switch bonus. The bonus never applied before: the target was cleared
+   before the new one was picked.
+3. **Line of sight:** a fighter with no line to its target tries up to two other heroes in range (one ray each), then
+   steps 3 m to the side with a clear shot (a peek), and only then walks at the target.
+4. **Kills and retreat:** a target in gun range with under half the bot's own HP fraction is finished before the bot
+   goes home (`FIGHT.finishRatio`). A retreating bot shoots back at a chaser in range, dashes away from an enemy hero
+   within 30 m whenever a dash is ready (normal and hard bots, `FIGHT.dashEveryS`), and rides its lane's Updraft home
+   when under it.
+5. **Skirmishes:** a bot with at least 70% HP joins an ally fighting an enemy hero within 60 m, and trades with an enemy
+   hero in its own lane with no more HP than its own (`joinable`).
+6. **Sieges:** a flock pushing a Warded base structure holds its siege stand and fights the defenders and their
+   fledglings while enemy heroes are in sight, instead of walking back down the lane to escort its wave (D-AI-014). The
+   walk back gave the base its respawns back and caused the long tail.
+7. **The combined build** (150 m sight D-ARCH-040, Menders and Salves D-SYS-019, range gate D-SYS-020, W11 movement):
+   - A Warded structure stops a siege only for an enemy hero within `FIGHT.engageM` (40 m, the old sight); the same
+     cap decides whether a bot with no enemy near may farm elsewhere. Counting every hero in 150 m sight would stop most sieges.
+   - A retreating bot takes a Salve within 20 m before walking home.
+   - A Mender is shot before the rest of its wave (`TARGET.mender`).
+   - The escape dash has its own interval (`FIGHT.escapeEveryS`): a ground dash is now 10 m.
+**Why:** bots made 0.83 hero kills a minute and 331 hero damage a hero a minute against the reference's 1.4 and 760.
+Probes showed why: 72% of fight ticks did not fire (52% aim lag or no line of sight), about 25% of bot time was spent
+walking home, and 94% of deaths came during a retreat. Pursuit is the strongest damage lever: 0.9 gave 2.2 kills a
+minute and 820 damage, 0.6 gives 1.8 and 690 (20 seeds). Kills then ran high because bots that ran were chased down:
+damage per death was 3.8k against the reference's about 6.5k. A higher retreat HP (0.45), a distance-weighted target
+choice and a tighter finish alone moved nothing outside the noise. The escape dash with the tighter finish did: 1.50
+kills a minute, 699 damage, 4.4k damage per death, matches 37.0 min (20 release seeds). The rest of the damage-per-death
+gap is sustain (regeneration, heals, recall), Balance's lever.
+On the combined build (integrate/w5 7332fd5, seeds 1–20, pooled), the tuning above gives 1.29 kills a minute, 516 damage,
+3.7k damage per death, and a median match of 30.4 min, all 20 decided. Over the same 20 seeds, 7c9678f gave 723 damage,
+and 626 after zipline ownership. Healing fell with it: 225, 192, then 156 a hero a minute. Eight more variants moved
+nothing outside the noise (about ±10% on 20 seeds): pursuit 0.8, escape every 2 s, retreat HP 0.25, healed HP 0.75,
+engage and retreat scores 0.7 and 0.45, and projectile aim through the muzzle line. They gave kills 1.16–1.45, damage
+436–522 and medians of 27.5–30.4 min. The gap is no longer in the bots. In most matches the first Hawk falls at about
+18 min. After the Roc (about 22 min) the winners take the Heron, a Shrine and the Patron within 3–8 min. Net worth runs
+below the old build at 16:00 and 24:00 (9.7k and 19.7k against 11.2k and 23.7k).
+
+### D-AI-016 · 13/12/2026 — Mirrored bots make mirrored choices (WP-H, gap audit 3 gap 6)
+**Decision:** the main map mirrors Dawn's half onto Dusk's across z = 0, which swaps left and right. A bot's lane side
+offset is now the same signed offset for both flocks, because the mirror maps the lane's right-of-Dawn offset onto
+itself. Every sideways choice is multiplied by the flock's hand (Dawn +1, Dusk −1): the siege stand fan, the first
+strafe direction, peeks, and sliding past a tower. `src/sim/ai/symmetry.test.ts` mirrors a world state (a lone Owl on
+each flock, same seed and lane) and checks that the lane stand and the Shrine siege stand mirror. Both checks fail
+on the old code.
+**Why:** Balance & Data's side-balance study (100 seeds, Dawn 47, Dusk 48) found these two inconsistencies.
 ### D-RENDER-023 · 12/12/2026 — World health bars: one instanced screen-space layer, fog-of-war filtered
 **Decision:** `render/bars.ts` draws health bars over other entities after the scene, before the ride overlay.
 - **Fledglings, both flocks:** compact (34 × 4 px at 1080 lines) in the flock colour; they fade out at 40–55 m.
@@ -3237,7 +3285,7 @@ troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the
 **Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
 compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
 at any distance; they fade out instead of shrinking.
-### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+### D-RENDER-025 · 13/12/2026 — Guns read by class; recoil never turns the aim
 **Decision:** for gap audit 3 #3 and D-DIR-018:
 - **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
   a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
@@ -3251,7 +3299,7 @@ at any distance; they fade out instead of shrinking.
 - **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
   the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
 - **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
-### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+### D-RENDER-026 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
 **Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
 - **A derived signature for every ability (`signatures.ts`).**
   - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
@@ -3272,7 +3320,7 @@ at any distance; they fade out instead of shrinking.
   improve on a working base.
 - **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
 - **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
-### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+### D-RENDER-027 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
 **Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
 - air moves draw pale streaks and rings;
 - ground and wall moves draw dust and chips;
@@ -3286,6 +3334,96 @@ dash kick.
 - **Every technique needs its effect.** The user wants one for each technique the reference shows.
 - **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
   (G16), as `move-slow.jpg` showed before the change.
+
+### D-SYS-019 · 13/12/2026 — Menders: a third fledgling type that drops a Salve for the flock that kills it
+**Decision:** (user request: "different types of minions like deadlock eg the ones that heal"; mechanics from
+`docs/reference/trooper-reference.md`.)
+- **Type:** `mender` joins `UnitType` and `FledglingType` (`FLEDGLING_TYPES` lists all three in a wave's front-to-back
+  order). It fights as a Slinger (same shot, range and damage) with 230 HP (the reference's medic has 350 to the
+  ranged trooper's 300); bounty as a Slinger. Every wave has one, in place of a Scrapper, so wave sizes (24, 30, 36)
+  stay as GDD §7.1 tuned them: 2+1+1, 2+2+1, 3+2+1. It walks at the back of the column.
+- **Salve:** the reference's medic no longer heals over time (Nov 2025); it drops a pack that only the other team
+  takes. A dying Mender drops a Salve (`PickupType` 'salve', `variant` the Mender's flock), handled by
+  `world/salves.ts` whenever fledglings run (not only with neutrals). A hero of the other flock within 12 m (flat, in
+  the pickups' height band) takes it in its 10 s; the taker's flock within 25 m heals over 4 s: each hero
+  (14% missing + 150 + 2 a minute) ÷ heroes there, each fledgling that × 1.3. Radii are the reference's 18 m and
+  35 m at PERCH's scale (about 0.7, as the lane ranges); the 10 s life is **assumed**.
+- **Bots:** a bot below 90% health walks to a Salve it may take within 20 m; otherwise it is taken in passing.
+- **Look:** placeholder Mender chick (leaf crest, sash, satchel) and Salve pouch until the creature artist's models
+  (requests in STATUS); both instanced like the others.
+
+**Not built:** the medic's extra damage against troopers and 3% a minute ramp, the shrine buff ("super troopers"),
+rift troopers, the late 25 s and 20 s wave intervals.
+
+### D-SYS-020 · 13/12/2026 — The range gate: heroes hurt Hawks and Herons only from within their range
+**Decision:** (user request: "you have to be close to guardians and walkers ... to be able to attack them".)
+- The reference's lane guardian "will not take any damage from the player if the player is outside the Guardian's
+  range", and its walker takes damage only within its circle. PERCH: damage credited to a hero (shots, abilities,
+  summons, projectiles, via `creditOf`) counts on a Hawk or a Heron only while that hero is within the tower's own
+  attack range (`STRUCTURE_GATE`: Hawk 22 m, Heron 30 m), measured as the tower targets (3D, to its base). One check
+  in `combat/damage.ts`, beside the neutral `damageFrom` region rule. Fledgling damage isn't gated.
+- **Not gated, as in the reference:** Wardens (base guardians) and the Patron. The reference's shrine platform rule
+  isn't carried over: PERCH's Shrines stand on open ground with no platform. The reference's "no enemy within 24 m"
+  immunity isn't either: fledglings always attack from inside it here.
+- **Cue:** the crosshair turns red with OUT OF RANGE above it while it is on an enemy Hawk or Heron the bird stands
+  outside the range of (`outOfGate` in `hud-model.ts`). It reads the entity under the crosshair each frame without
+  the march through the level (`crosshairPing(true)`; the march costs about 2.5 ms), so it also shows through a wall.
+- **Bots:** shoot a Hawk or Heron only from inside its range; a committed siege stands 4 m inside it
+  (`LANE.rangeGateM`); laning bots go in only while the tower is busy with their wave, as before. The siege-proof
+  agent stands 4 m inside each Hawk's and Heron's range.
+
+### D-SYS-021 · 13/12/2026 — The reference's waves: make-up, timing, rallied fledglings, and bounties retuned to hold the Seeds marks
+**Decision:** (EP, D-EP-054 closeness first; mechanics from `docs/reference/trooper-reference.md`.)
+- **Make-up:** 3 Slingers and a Mender per lane per flock to 4:59, then 2 Slingers, a Scrapper and a Mender: 24 a
+  wave all match (was 24, 30, 36). The Slinger is PERCH's ranged type; no new type was needed. Columns keep Scrappers
+  in front and Menders at the back.
+- **Timing:** first wave 0:30, then every 30 s, every 25 s from 20:00 and every 20 s from 35:00 (`WAVES.every`).
+  Fledglings spawned from 35:00 have +50% health (`WAVES.surge`).
+- **Rallied fledglings** (the reference's super troopers, `RALLY`): a flock that fells an enemy Shrine spawns its
+  fledglings in that Shrine's lanes rallied from then on: +60% damage, +40% health (a `mul` stat source), 15% less
+  bounty (`ECONOMY.fledgling.rallied`). West Shrine (x < 0): Hedgerow and Riverbank; east: Pinewood and Riverbank.
+  `UnitInfo.rallied` marks them (additive). New spawns only **(assumed)**. No client read yet (creature artist).
+- **Into the base:** a fledgling targeting a Shrine or the Patron walks its lane to the end, through the gate, before it
+  closes in or shoots. With mostly Slingers, waves otherwise stood in range at the gate and shot the base wall
+  (`world.test.ts` breach test).
+- **Bounties:** every type worth the same (the reference pays every trooper alike): 110 × min(4.75, 1 + 0.16 ×
+  minutes), was Scrapper 120 / Slinger 150 × min(3, 1 + 0.1 × minutes). Fitted so the wave value spawned by 3, 10, 16,
+  24 and 30 min is 95%, 105%, 97%, 99% and 101% of the old waves', which met the D-DIR-017 marks. To be measured with
+  `tools/pacing.ts` when the machine is free; the knobs are `ECONOMY.fledgling.base`, `growthPerMin`, `growthCap`.
+
+**Not built:** rift troopers (no rift event in PERCH, D-DIR-010), the medic's extra damage against troopers, the
+objective damage ramp (PERCH keeps its 35:00 lever), spirit resist growth.
+### D-SYS-023 · 13/12/2026 — Every lane boards from the Roost, and the lane phase holds the cable split until a tower falls
+**Decision:** (the user's corrections: "ziplines should all be reachable from spawn point no walking", and "ziplines
+cant be claimed in lane phase they are set until a tower in that lane is destroyed". Research is in
+`docs/reference/zipline-reference.md`.)
+- **Roost hub:** every lane's cable runs on from its gate into the Roost and ends at a hub 16 m up, 2 m behind the
+  spawn row, clear over the Patron (`ROOST_HUB_BACK`, `ROOST_HUB_UP`, `ROOST_LIP` in map traversal data).
+  - Within `UPDRAFT.hubReach` (10 m) of the hub and below it, holding Jump latches the faced lane's cable there: the
+    one whose way out is nearest the facing, within 90° (`physics/updrafts.ts` `hub`, checked before the normal reach).
+  - The 0:00 start ride starts from the hub.
+  - Bots in the Roost face their lane's way out and hold Jump (`bot.ts` `hubYaw`).
+  - The hub is no station: no mast in the spawn, and the start split and nav are unchanged.
+  - The reference's lane lines all start together at the base, and heroes start on them. **Assumed**: one hub,
+    boarded by facing, is how PERCH gives respawns the same reach without walking.
+- **Lane-phase lock:** `ObjectiveState.updraftsOpen` holds one flag per cable, false at 0:00 (an additive contract
+  field, copied into the view and hashed with the objectives).
+  - While a cable's flag is false, nothing claims on it, so the D-SYS-018 start split holds.
+  - When a Hawk or Heron in that lane dies, either flock's, the flag turns true. No stretch changes at that moment;
+    the claiming rules apply from then on.
+  - The base hold now covers each flock's Roost spur plus 12 m past its gate.
+  - The reference's map keeps each team's line at its own first Guardian through the lane phase (1:40 and 6:28) and
+    moves it only after a Guardian falls (10:00). **Assumed** from the user's words, since no source states it: the
+    first tower down in a lane, either team's, opens that lane.
+- **Shows:** no lock display. On the user's word ("you dont need to show when a lane is locked on the minimap"),
+  the maps show only the ownership colours, which hold the fixed split through the lane phase. The reference has no
+  announcer line for the unlock; the tower's fall is already announced.
+
+**Why:** the user's rules, matched to the reference where the frames show it.
+**Tests:**
+- `world/updrafts.test.ts`: the lock holds and opens per lane; boarding at the hub from every spawn point of both
+  flocks into each lane; a respawned bot boards its lane at the hub without walking off.
+- `map/main.test.ts`: the spur geometry, including clearance over the Patron.
 ### D-ARCH-039 · 12/12/2026 — Guns are held beside the bird: muzzle = capsule radius + 0.15 m (gap-audit-3 #10)
 **Decision:**
 - Every `BodyPlan.muzzle.right` is the body capsule radius + `MUZZLE_CLEARANCE_M` (0.15), and `forward` is 0.15 m
@@ -3370,3 +3508,182 @@ walking through, not falling. There is no clutter filter: a prop drawn on air is
   - stall awnings pitched so they can't be stood on.
 - The audit now finds 0.
 **Why:** the art and the colliders come from separate code, so the only lasting guard is a test that compares them.
+### D-SYS-022 · 13/12/2026 — Category investment bonuses (the reference's spend spikes)
+
+**Decision:** Seeds invested per category (Talon, Plumage, Song) earn cumulative bonuses at 11 thresholds
+(800 to 28,800), copied from the reference (`docs/reference/investment-reference.md`, D-EP-054). Investment is derived,
+not stored: the sum of the list cost of the items a hero owns in the category. Buying adds it, selling removes it, an
+upgrade counts its full list cost once (the component is consumed). Bonuses go through the stat system under the key
+`items:investment`: Talon is `gunDamage` add, Plumage `maxHealth` pct, Song `songPower` add (flat, as the reference's
+Spirit power). Because it is a pure function of the inventory there is no new state, nothing to hash and bots get it for
+free. `HeroView.investment` carries the spend; the table is `INVESTMENT` in `sim/data/investment.ts`.
+**UI:** a bar per category with a tick per threshold in the shop side column, the bonus and the next threshold as text,
+and a toast when a threshold is crossed (also in play, shop closed). Owned by the Items engineer in `shop.ts` and
+`investment.ts`, agreed with the UI agent.
+**Rejected:** a separate event for crossing (the UI diffs the view); counting Seeds ever spent (the reference loses it
+on sale).
+### D-RENDER-024 · 13/12/2026 — The soak plays two matches and gates the heap carried between end screens
+**Decision:** `npm run soak` plays a full Play match to its end screen, then "Play again" for the same match in the
+same page (`--matches`, at least 2). The gate is the end-screen heap of the last match against the first, per minute of
+play between them: at most 0.2 MB/min. Frame p95 of the last match against the first is also gated.
+**Why:** with zipline claiming, matches end before 30 minutes, and the old 30-minute soak's second half measured the
+late game's first-time growth (damage stages, ruins, effect pools filling up to their caps), not a leak: replaying the
+last minutes twice in one page added 17 MB, then 0.8 MB. A leak is growth that survives a match.
+**Measured (Release 3):** end-screen heap 257.4 → 262.0 MB, 0.16 MB/min, frame p95 ×1.03, 0 page errors.
+
+### D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast
+**Decision:** abilities whose blow lands later than any sim event (Fruit Lob, Seed Crack, Fruit Barrage, Ambush Pit)
+and the Shriek's pulses (no event) time their effects from the cast: a `converge` ring shuts as the blow lands, and
+`erupt` and `upheave` burst from the floor at about that moment. If a delay changes, the spec must change with it until
+the sim emits events for delayed bursts and channel pulses (interface request in STATUS). Full note in STATUS.
+### D-UI-009 · 13/12/2026 — Both flocks' lane fledglings always show on the maps
+**Decision:** the minimap and full map draw every lane fledgling of both flocks as a large flock-colour pip with a dark rim, whether or not the local flock can see it. Enemy heroes stay fog-limited (map-visibility bits, then ghosts); neutral creatures keep their small grey dot. Towers show their health, a damage flash, a Ward ring and, once destroyed, a grey broken icon that stays on the map.
+
+**Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
+
+**Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.
+
+### D-PHYS-007 · 13/12/2026 — Slides end where the reference's do: the slide penalty, hop drag and proportional friction (hotfix)
+**Context:** The user, on Release 3: "you can slide for way too long and you can gain too much speed from slides".
+Main carried `DASH.exitKeep` 1 from D-PHYS-002 with its old 27.5 m/s dash, so a slide out of a dash started at 27.5 m/s
+and lasted about 4.4 s (70 m). Every slide-hop landing also added a tick of slope gravity (+0.4 m/s, up to 16 m/s),
+because the fall was counted as a slope.
+**Measured** (guide video, speed meter, 3:58–4:25, with the earlier overlay readings):
+- Slides out of a dash run at 11.6–12.8 m/s and end at 8.5–8.6 m/s about 2 s later (16–18 m).
+- Slide friction is 1.9–2.3 m/s² at 10–12 m/s and 2.8–3.0 at 14–16, about 19% of the speed per second.
+- The wiki gives 8.9 m/s to start; a plain run (7) never slides.
+- A slide-hop chain after a dash goes 11.6 → 11.4 → 10.6 → 10.2 → 8.6 m/s, about three slides.
+- The video's rules: a jump out of a slide straight from a dash keeps no speed and can't slide again, and a double
+  crouch avoids that; holding forward in the air costs speed.
+**Decision:**
+- `SLIDE.minSpeed` 8.5 to start on flat, and a flat slide ends below it (downhill: any speed).
+- `SLIDE.friction` 0.19 of the speed a second replaces `decayS`. A sprint slide (10 m/s) lasts 0.86 s and 7.9 m.
+- **The slide penalty.** The first slide within `SLIDE.penaltyS` (1.5 s) of a ground dash starts at most at
+  `penaltySpeed` (12 m/s), and a jump out of it keeps only run speed. Releasing and pressing Crouch starts a fresh slide
+  without the penalty.
+- **Hop drag.** After a slide hop or bunny hop, holding a key within 45° of the motion bleeds speed above run at
+  `AIR.hopDrag` (2.8 m/s², the measured air drag) until landing. No keys, or a strafe, keep the speed.
+- **The slope reading.** A slope must show on two grounded ticks running, so landings and the controller's ~1 cm
+  settling no longer add slope gravity or start slides.
+- **Main only** (hotfix 1850614): `DASH.exitKeep` 0.53, so main's old 27.5 m/s dash leaves at 14.6 m/s. The W11 dash is already 14.7 m/s, so it keeps 1 here.
+**Why:**
+- **The reference works this way.** Its slides are short above sprint speed, and chains run out after about three
+  slides.
+- **Chains no longer grow.** The tests run 10 chained slide hops and 10 release-and-press slides on flat. Neither passes
+  12.8 m/s (the reference's peak), and the chains never speed up.
+
+### D-PHYS-008 · 13/12/2026 — Rays meet a ramp's triangle-mesh twin; a Rapier panic fails loudly once
+**Context:** Bot AI's seed 11 crash (60ec382, `PERCH_PU=0.8 PERCH_EE=2`, tick 66,531): `statics.castRayAndGetNormal`
+threw RuntimeError "unreachable", then every later Rapier call threw "memory access out of bounds". The vision ray
+(Roc hollow, mask 3) grazed the Hollow's east ramp, `ramp(6, 22, -2, 2, -10, 0, 'e')`. Cast alone in a bare world,
+Rapier 0.21's convex-hull ray cast panics on that ray every time; the world was not stale (every statics change had been
+stepped). Main's `rapier.ts` is the same file, so main has the same crash.
+**Decision:**
+- **Ramps answer rays through a twin.** Each ramp keeps its convex hull for moves, shape casts and overlaps, and gains a
+  triangle mesh of the same wedge for rays. Ray queries carry only membership bit `0x8000`; other queries carry every bit
+  but it. The hull's filter leaves the bit out and the twin's filter is only the bit, so each query meets one of them.
+  On 20,000 random rays at the ramp, 14,177 of 14,262 hits agree to 1 mm. The rest are edge hits, up to 5 cm apart, where
+  the hull's iterative cast blends the faces' normals; 3 grazing rays hit the hull and miss the mesh. Rays that start
+  inside the ramp get 0 from the hull and the far face from the mesh, so they are still blocked.
+- **The guard.** Every `PhysicsService` and `Space` call is wrapped. The first Rapier panic throws "physics: Rapier
+  panicked in <call> at tick <t> with <args>: <message>", and every later call throws "Rapier is unusable after its panic
+  in …" instead of an unrelated "memory access out of bounds".
+- A hero removal now marks the statics world for a step, like a structure removal.
+**Why:**
+- A panic leaves Rapier's WebAssembly memory unusable, so it can't be caught and retried; the shape that panics has to be
+  kept out of rays.
+- Triangle meshes don't use the convex ray cast. They make poor solids for the character controller, so the hull stays
+  for everything but rays.
+- The test replays the crash's exact ray against the exact ramp. It fails with "unreachable" before the fix. The seed
+  can't be replayed: any change to ray answers alters the match before tick 66,531.
+### D-SYS-025 · 13/12/2026 — Fledglings grow over the match: spirit resist, Mender damage, siege damage; bounty retuned
+**Decision:** on top of the 1.5% a minute and the +50% at 35:00, fledglings spawned later get the reference's growth
+(`WAVES.growth`): Song resist 0 at the start, 20% at 25:00, 70% at 50:00 (linear between); the Mender's damage +3% a
+minute; damage to structures 0% at 10:00 rising to +25% at 30:00. All fixed at spawn. To keep the D-DIR-017 marks
+against sturdier fledglings the bounty is 100 × min(6.5, 1 + 0.4 a minute) (was 110 × min(4.75, 1 + 0.16 a minute)).
+**Source:** deadlock.wiki Troopers page (resist, medic ramp, objective ramp, +50% at 35:00, bounty 100 + 2 a minute).
+**Measured** (`tools/pacing.ts`, 8 matches, medians): net worth 1.88k / 7.37k / 13.9k / 26.3k at 3 / 10 / 16 / 24 min,
+all inside ±15% of target. 30:00 had no sample: matches end at 24–29 min (a gap unchanged by this).
+### D-SYS-024 · 13/12/2026 — Displacement chains: no stacking in flight, 1 s immunity after (Hotfix 3.3)
+**Decision:** a hero ignores any new displace (knock-up, push, pull, along) while one is under way and for
+`DISPLACE.immuneS` (1 s) after it ends (landing or knock-up timeout). One choke point: the `displace` handler in
+`src/sim/physics/effects.ts`, so area pulses, zones, carrying walls, Roc flaps, thicket slams, melee heavy knockback,
+bots' chained abilities and landing re-triggers all obey it. Once-per-cast-per-target is implied (a cast's second hit
+lands in flight or in the immunity window).
+**Source:** deadlock.wiki (Knockdown page) states no immunity, once-per-cast or pulse rule, so this is the fallback
+rule. Reported by the user: area knockbacks were impossible to escape.
+**Test:** controller.test.ts, spamming three sources every tick leaves a hero displaced at most 60% of any 5 s window.
+### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.6)
+**Decision:**
+- **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
+  still applies gravity unless physics is moving it (`physics:displaced`). A creature knocked below killY goes home.
+- **They keep off drops.** `holdAtLedge` (`world/neutral.ts`) turns an on-foot step into a drop below the unit's floor
+  into a full step along the edge, on whichever axis keeps it on its ground, or stops it if neither does. A
+  fledgling's floor is its lane track's height at its place, less a step (0.45 m). A creature's is its camp's ground,
+  less a step. Dropping from a deck above that floor to the floor, and falling, are unaffected. Units still ignore
+  walls (D-CTRL-002).
+- **Scrappers don't hold targets on another level.** A melee fledgling rejects a unit or hero more than its reach above
+  or below it. Inside its slot ring but out of reach, it closes in on the target itself. A fledgling stopped dead at a
+  drop ignores that target for 3 s (`shun`, hashed) and walks on for a retarget (0.5 s) before it picks again.
+- **Idle camps stand still.** A camp going home → idle zeroes its creatures' horizontal velocity.
+- **The check stays.** `tools/stuck.ts` flags a fledgling or creature that has a goal but moves under 0.5 m in 3 s, or
+  that stays over 0.5 m above the ground for over 1 s without falling, riding, being displaced, or being knocked up.
+  Every `npm run sim` match runs it and reports `stuck` per match and in total. `release-matches` fails on any.
+  `tools/stuck.test.ts` runs 3 minutes of seed 1 (129 reports before the fix, 0 after).
+**Why:** the user saw minions "stuck on objects or in the air" on main (Release 3 + Hotfix 3.1). Over seeds 1–3, 15
+minutes each, the watch found 2,450 reports:
+- 1,300 in the air. A ride ends on HP loss, a stun or a root with the rider at cable height (~12.6 m) and vel zeroed,
+  which is correct. But a dropped rider with a target in reach called `stand`, which skipped gravity, so it hung there.
+  The Scrappers under it then stood at their slots forever, out of reach.
+- 143 Scrappers in the Riverbank bed (y −10). They had chased a hero off the bridge edge and could never step back up.
+- Scrappers deadlocked with targets 2.6–6 m up on balconies and bridges.
+- The first 20 release matches with the gate found two more cases. Each was a Scrapper stopped dead at a drop (the
+  Riverbank bank by the bridge end, the rim of a 2.5 m sunken stair in a base), switching each tick between two
+  targets across it. The slide and the 0.5 s re-pick delay fix both.
+- 53 creatures "running on the spot": steering only runs while a camp fights or goes home.
+No case came from dressing, props, steps or crowding: units ignore walls and step 0.45 m. After the fix: 0 stuck units in
+the 20 release matches (seeds 1–20, each to the end).
+**Amended (Hotfix 3.6, 13/12/2026):**
+- **A slide follows the edge.** A unit already sliding along one axis keeps sliding that way until a full step is safe,
+  or until both axes are blocked and it stops dead. It no longer re-aims at the target every tick.
+- **The watch reads the unit's ground cell.** Units stand on the ground under their 0.25 m cell's centre (the physics
+  cache), so "floating" counts the higher of the ground under the unit and under its cell's centre.
+**Why:** main with the first pass (cf64711) still had stuck units in `npm run sim -- --matches 10`:
+- **Seed 10, 12 Scrappers.** They stood on the Riverbank bridge's east edge, 5 m from a dawn fledgling on the
+  diagonal east bank. Each re-aimed slide along the edge passed the target's line and turned back, so they jittered
+  in place at 5 m/s for good, a fresh wave each time from 6:00 to 19:30. Now they follow the edge off the bridge end
+  and along the bank to it. The match ends at 32.4 min instead of 42.5.
+- **Seeds 6 and 8, one Slinger each.** It was shooting from an 8.5 m ledge by a base and stepped 7 cm past the edge,
+  still in the same ground cell. It stood there with its body over the ledge and fell as soon as it moved on. This
+  was the watch's false positive, not a stuck unit.
+Neither case came from the knockback immunity (D-SYS-024) or the hero slide changes (D-PHYS-007). Those only changed
+where the matches went. Release matches after the fix: 20 completed, all decided, 0 stuck.
+**Amended (merging main into integrate/w5, 13/12/2026):**
+- **A camp goes idle only once its creatures have landed** (`vel.y` is 0) as well as being home. Idle camps aren't
+  stepped, so a creature still falling stayed in the air.
+- **Below its floor, a unit keeps within a step of where it stands.** A unit already below its floor (in the bed, on
+  a stair down) was not guarded at all. Now it may not step off more than 0.45 m below the ground it stands on.
+**Why:** release matches on the merge e97967a had 1 stuck unit. In seed 19 a camp 22 toad going home walked off the
+side of a cellar stair, through the wall, toward the cellar floor 1.7 m below. Its camp passed the flat-distance home
+check mid-fall and went idle, so the toad hung 0.87 m up. After the fix: 20 completed, 0 crashed, all decided, 0 stuck
+(23.8–34.9 min).
+
+### D-LEVEL-015 · 13/12/2026 — The Old Mill Bridge is the lane's full 18 m; the Hollow is entered by two 3 m ramps (hotfix)
+**Context:** the user, on main c7d4fcf: "the floor above midboss has no collisions". Riverbank is 18 m wide, but the
+bridge was 10 m, so 4 m of paving on each side hung over the pit. Offered a paving trim (768ca54), the user chose:
+"wider bridge pls id rather have smaller entrances to midboss".
+**Decision:**
+- **Bridge:** the deck spans x −9..9 (`RIVERBANK_HALF`), z −22..22, at y 0, so all the paving over the Hollow is
+  walkable. Whole rails 1.4 m tall (`HOLLOW_RAIL`) run just outside it, rim to rim. The old rails had 4 m drop gaps.
+- **Entrances:** the east and west ramps, on z = 0, so the same distance from both flocks, are the only ways down on
+  foot. They narrow from 4 m to 3 m (`HOLLOW_RAMP`). Parapets 1.4 m tall wall the rest of the rim (the four diagonal
+  edges and the east and west edges beside each ramp head). Before, the whole rim was open.
+- **Vaults stay:** a rail or parapet is a mantle, not a wall. Mobile birds can still vault and drop in; the ramps are
+  the chokepoints for everyone else. Bots that may mantle use those links (nav ranks them after walking).
+- **Unchanged:** the Roc's home (0, −10, 0), its leash (radius + `ROC.hollowPadM`), `ROC.hollowMaxY`, the Hollow's
+  footprint, the camps, nests and pickups around it. Nav is built from the prims, so it follows. A cover barrel stands
+  on the bridge in place of the old rail stubs (the lane needs cover every 10 m).
+**Why:** the user's call. Two narrow ramps make the Roc fight a hold-the-door fight, closer to the reference's pit.
+**Tests:** `main.test.ts` checks every point of the deck holds a hero, and that walking the pit's boundary finds
+exactly two openings, 3 m wide, at the ramp heads. `ai.test.ts` checks that walk-and-drop routes from both Home Roosts
+reach the floor in both wells by a ramp, and that five bots called to the awake Roc reach the floor and hit it.

@@ -29,10 +29,10 @@ import type { StatusInstance } from './statuses';
 export type EntityKind = 'hero' | 'unit' | 'structure' | 'projectile' | 'pickup' | 'area';
 
 /**
- * Non-hero units (GDD §7): fledglings (Scrappers, Slingers) march the lanes; Thicket creatures (beetles, weasels,
+ * Non-hero units (GDD §7): fledglings (Scrappers, Slingers, Menders: D-SYS-019) march the lanes; Thicket creatures (beetles, weasels,
  * rats, toads, badgers and cubs) and the Roc are neutral; summons belong to a hero.
  */
-export type UnitType = 'scrapper' | 'slinger' | 'beetle' | 'weasel' | 'rat' | 'toad' | 'badger' | 'cub' | 'roc' | 'summon';
+export type UnitType = 'scrapper' | 'slinger' | 'mender' | 'beetle' | 'weasel' | 'rat' | 'toad' | 'badger' | 'cub' | 'roc' | 'summon';
 /** Thicket (neutral camp) tiers (GDD §7.8). */
 export type ThicketTier = 1 | 2 | 3;
 
@@ -46,9 +46,10 @@ export const SeenBy = { dawn: 0x1, dusk: 0x2, all: 0x3 } as const;
 export type StructureType = 'hawk' | 'heron' | 'warden' | 'shrine' | 'patron' | 'nest';
 /**
  * Seed pod (last-hit orb, also the Egg's golden pods), Feather rune, the Golden Egg, a Phoenix Ember; Stage 4: a
- * Nest's seed sprig, crumb or keepsake drop, and a Berry (GDD §§7.9, 7.13, 7.15).
+ * Nest's seed sprig, crumb or keepsake drop, and a Berry (GDD §§7.9, 7.13, 7.15); a dying Mender's Salve (D-SYS-019,
+ * its `variant` the Mender's flock, which can't take it).
  */
-export type PickupType = 'pod' | 'rune' | 'egg' | 'ember' | 'sprig' | 'crumb' | 'keepsake' | 'berry';
+export type PickupType = 'pod' | 'rune' | 'egg' | 'ember' | 'sprig' | 'crumb' | 'keepsake' | 'berry' | 'salve';
 
 /** Fields every entity has. */
 export interface EntityBase {
@@ -291,6 +292,8 @@ export interface UnitInfo {
   enraged?: boolean;
   /** Fledglings riding out on their lane's Updraft (D-SYS-018): its MapData.updrafts index; absent or null on foot. */
   updraft?: number | null;
+  /** Fledglings spawned rallied after their flock felled an enemy Shrine (D-SYS-021): more damage and health, less bounty. */
+  rallied?: boolean;
   /**
    * Neutral units: sim/combat drops damage whose credited hero stands outside this region (a sphere, cut off above
    * `maxY` when set). World sets it: the Hollow below y −2 for the Roc, 35 m around a dormant camp's anchor.
@@ -482,5 +485,10 @@ export interface ObjectiveState {
    * latch only on their own flock's. Absent when the match has no waves or no structures: every cable is open to all.
    */
   updrafts?: (PlayerTeam | null)[][];
+  /**
+   * Per MapData.updrafts index: true once a tower (Hawk or Heron, either flock's) in that cable's lane has fallen
+   * (D-SYS-023). Until then the lane phase holds the start split: nothing claims on that cable. Present with `updrafts`.
+   */
+  updraftsOpen?: boolean[];
   egg?: EggState;
 }

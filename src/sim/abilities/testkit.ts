@@ -189,7 +189,7 @@ export function createHarness(opts: HarnessOptions = {}): Harness {
       seed: 1,
       map: 'arena',
       roster,
-      options: { waves: false, neutrals: false, unlockAbilities: opts.unlockAbilities ?? false, startSeeds: null, laneStart: false, prematchS: 0 },
+      options: { waves: false, neutrals: false, unlockAbilities: opts.unlockAbilities ?? false, investment: true, startSeeds: null, laneStart: false, prematchS: 0 },
     },
     map: loadMap('arena'),
     heroes,

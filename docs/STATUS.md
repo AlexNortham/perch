@@ -3818,7 +3818,7 @@ The siege Roost-heal case now sums the Roost's heals, because passive income can
 ### W10 · Technical Artist (ART-W) · WP-F part 1: units and creatures (gap-audit-2 gap 10) · 12/12/2026
 Branch `worktree-agent-a65b479d5b1ddffce`, from `integrate/w5` 5ee09f7. I took the fledglings and creatures from
 `wip/structures` (ee314cb) and finished them, then added the Roc, the Embers, Nests, Bell Feeders, the small pickups
-and decoys, so nothing in a match falls through to the kit's placeholder box any more. Decision: D-ART-015 (it was
+and decoys, so nothing in a match falls through to the kit's placeholder box any more. Decision: D-ART-016 (it was
 cited as D-ART-014 in code, which clashed with the Lyrebird's lyre; renumbered).
 
 **Commits:** fledglings c503c14 · creatures, the Roc and Embers 5f4b674 · Nests, Feeders and pickups dab70ab · decoys
@@ -4196,6 +4196,14 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Interface requests:** Architect, only if WP-I needs it: a recoil field in the weapon data.
 **Next:** the EP routes the eight packages (§4 of the audit).
 
+### Hotfix · Level Designer · the Old Mill Bridge and the Hollow's entrances · 13/12/2026
+**Branch:** `hotfix/hollow-bridge` from `main` 2684fe7. D-LEVEL-015. Replaces 768ca54 (not shipped: the user chose a
+wider bridge over a paving trim).
+- **Cause:** the Riverbank lane is 18 m wide but the bridge was 10 m, so 4 m of paving each side hung over the pit.
+- **Fix:** the bridge is 18 m with whole rails; the pit is railed all round except two 3 m ramps, east and west.
+- **Tests:** deck holds a hero everywhere; exactly two 3 m openings; walking routes in by a ramp from both bases; bots
+  reach and hit the Roc.
+- **Wiki:** the map page text, SVG and shots are rebuilt.
 ### Hotfix · Technical Architect · no jungle camps in Play · 12/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 83474bf. D-ARCH-038.
 - **Cause (app layer):** `matchConfig` had `neutrals: false` since W3.5, so Play had no Thicket camps, Nests,
@@ -4354,7 +4362,6 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
   - Measured: enemy heroes seen 71 % at 20–40 m, 28 % at 40–60 m, about 0 % beyond 100 m.
   - The reference shows them down the whole lane. Routed to the EP.
 **Interface requests:** a sight-range decision (gameplay). **Blocked:** nothing.
-
 ### W11 · Rendering & VFX · world health bars · 12/12/2026
 **Branch:** `worktree-agent-a14678701512c6de5` from `integrate/w5` 8a9aff2. D-RENDER-023.
 - **Bars:** fledglings in the flock colour, Thicket creatures neutral, the Roc larger, and other heroes with a
@@ -4365,7 +4372,7 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
 - **Tests:** `render/bars.test.ts` (6) covers the kinds, colours, names, fog of war, culling, fade and the shield share.
 ### W11 · Rendering & VFX · WP-I gun, ability and movement feel · 13/12/2026
 **Branch:** `worktree-agent-a32ff0e6baae3a597` from `integrate/w5` 83474bf, with the movement events 41f5dbe
-cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-021, -022, -023. API: `docs/vfx-abilities.md`.
+cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`events.ts`) of its 008e3e1. D-RENDER-025, -026, -027. API: `docs/vfx-abilities.md`.
 **Done:**
 - **Gap 3, gun feel (D-DIR-018).** Tracers are a 3–6 px core at 10 m, a 3–6 m streak with a round head and a faint
   trail, on screen 0.12–0.15 s at any range. Gun classes come from `WeaponDef` (rifle, auto, shotgun, marksman), and
@@ -4380,7 +4387,7 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - **Gap 4, ability feel.** Every one of the 96 abilities has its own recipe:
   - A **derived signature** for each (kit element and motif per bird, form from its own effects, scale by slot, a
     shockwave on the ultimate) replaces the shared `castFlash`. No two birds share a kit.
-  - On top of it, a **per-ability spec framework** (D-RENDER-022): cast, release, end and impact emits from 17 shared
+  - On top of it, a **per-ability spec framework** (D-RENDER-026): cast, release, end and impact emits from 17 shared
     emitters, beams, projectile and summon models built from the effect layers' unit shapes (no new draw calls,
     nothing to load), and emitters inside areas.
   - **Batch 1 is written:** Shrike, Albatross, Kingfisher, Lyrebird, Owl, Pelican, Secretarybird and Starling, 32
@@ -4388,7 +4395,7 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
     construct, and live briar, thorn-ring, mob, chorus and black-sun areas.
   - Batches 2 and 3 are stubbed for the other artists.
   - Barriers show two pale bands while they hold, and summoned walls are rimmed panes, not slabs.
-- **Movement techniques (D-RENDER-023).** Every `MovementAction` has an effect:
+- **Movement techniques (D-RENDER-027).** Every `MovementAction` has an effect:
   - dashes: streaks with kicked dust and a soft dust streak; air dashes: streaks and a ring; a trail while dashing;
   - jumps: air-jump rings, bunny, slide and short hops;
   - walls and ledges: wall-jump puffs and chips; edge, corner and mantle boosts (thin speed streaks and grey dust);
@@ -4432,7 +4439,104 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
 **Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
 `tests/preview-aim.test.ts` still fits.
+### Hotfix 3.6 · Technical Architect · stuck minions · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` c7d4fcf (ships as a hotfix). D-ARCH-041. Edits in World's
+`fledglings.ts`, `thickets.ts` and `neutral.ts` (D-EP-018). Nothing in the zipline agent's `updrafts.ts`; it was told.
+- **Check:** `tools/stuck.ts` (stalled for 3 s with a goal, or floating over 1 s). It runs in every `npm run sim`
+  match, and `release-matches` fails on any stuck unit. `tools/stuck.test.ts`: 129 reports before, 0 after.
+- **Causes:** riders dropped mid-cable didn't fall; Scrappers walked off the Riverbank bridge into the bed; Scrappers held
+  targets on another level, or stood at a drop switching between targets across it; idle creatures kept their last
+  velocity.
+- **Result:** 2,450 reports over seeds 1–3 (15 min) before. Final build, release matches (seeds 1–20 to the end): 20
+  completed, 0 crashed, all decided (dawn 9, dusk 11), 0 stuck. The first run with the gate found 21 in seeds 4 and
+  17, which led to the edge slide.
 
+### W12 · Systems engineer · Menders, the Salve and the range gate (SYS) · 13/12/2026
+**Done (branch `worktree-agent-a0342759b4129fd5c`, after merging `integrate/w5` 165ab8a):** D-SYS-019, D-SYS-020,
+GDD §7.1–§7.3 rows, reference summary `docs/reference/trooper-reference.md` (troopers, waves, medic pack, objective
+damage range).
+- **Menders (user request: healer minions):** a third fledgling type (`UnitType`/`FledglingType` 'mender', 230 HP,
+  fights as a Slinger) in every wave in place of a Scrapper, so wave sizes are unchanged (2+1+1, 2+2+1, 3+2+1). A dying
+  Mender drops a **Salve** (`PickupType` 'salve', `world/salves.ts`) that only the other flock can take (12 m, 10 s);
+  it heals the taker's flock within 25 m over 4 s by the reference's formula (each hero (14% missing + 150 + 2/min) ÷
+  heroes there, fledglings × 1.3).
+- **Range gate (user request: be close to guardians and walkers):** a hero's damage (shots, abilities, summons) counts
+  on a Hawk only within 22 m of it and on a Heron only within 30 m (their own ranges, 3D), one check in
+  `combat/damage.ts`. Fledglings, Wardens, Shrines and the Patron are ungated, as in the reference.
+- **HUD:** the crosshair turns red with OUT OF RANGE above it while it is on an enemy Hawk or Heron the bird is too far
+  from (`outOfGate` in `ui/hud-model.ts`; `hud.ts`, `styles.ts`). The per-frame check reads entities only
+  (`AppActions.crosshairPing(entitiesOnly?)`, an additive optional parameter): the level march costs about 2.5 ms a
+  ray, so the cue also shows through a wall.
+- **Bots:** shoot a Hawk or Heron only from inside its range, a committed siege stands 4 m inside it, and a bot under
+  90% health walks to a Salve within 20 m (`bot.ts`, `LANE` in `data/ai.ts`). The siege-proof agent stands inside the
+  gate (Hawk stand z 22, Heron z 54).
+- **Client placeholders:** Mender chick (three-leaf crest, flock sash, pale satchel) and Salve pouch with two leaves,
+  instanced with the others; health bars and shot VFX include Menders.
+- **Tests:** `world/salve.test.ts` (drop, other-flock take, shared heal, expiry), `combat/gate.test.ts` (Hawk and Heron
+  outside and inside, summons, fledglings, ungated structures), `ai/gate-salve.test.ts` (holds fire walking in,
+  hurts the Hawk from inside with its wave tanking, takes a Salve; fails with 6 shots if the bot's gate check is
+  removed), `ui/hud-model.test.ts` (the cue). Existing tests that killed far towers stand the hero in the gate
+  (`standInGate` in `tests/helpers/sandbox.ts`); composition tests count Menders.
+**Verified:** `npx tsc -b` pass; eslint on every changed file pass; vitest on `src/sim/world`, `src/sim/combat`,
+`src/sim/ai/gate-salve`, `src/client/render/models`, `src/client/ui`, `tests/rules` (fledglings, market, siege, pods)
+and `tests/siege-proof.test.ts` pass.
+**Not run (EP: the machine is busy with the release perf step):** release matches, `tools/pacing.ts`,
+`npm run check -- --release`. **Checked on screen** later (bot-free `?scene=lane`, 3120e44): the crosshair turns red with
+OUT OF RANGE on the Dusk Riverbank Hawk from 34 m and is plain from 16 m; a Mender (leaf crest) walks in the Dusk wave
+(this worktree's `out/shots/gate-far.png`, `gate-near.png`, `wave-10.png`). Gating hero tower damage will slow sieges; the pacing numbers are owed when the EP frees
+the machine.
+**Requests for the creature artist (models to replace the placeholders):**
+- **Mender chick**, 0.85 m, the third fledgling beside the Scrapper and Slinger: must read as the healer at 40 m.
+  Brief: tall three-leaf crest, flock-coloured sash, a pale satchel of salve on the hip, a gentler stance. Same rig
+  and animation set as the Slinger (it throws as one).
+- **Salve pickup**, about 0.7 m across: a bound cloth pouch with a leaf sprig, soft green glow, bobbing and slowly
+  turning like the other pickups. Neutral colour: it belongs to whoever can take it.
+**Interface requests:** none open. Additive contract changes: `UnitType` 'mender', `PickupType` 'salve' (its
+`variant` is the Mender's flock), `AppActions.crosshairPing(entitiesOnly?)`.
+
+### W12 · Systems engineer · the reference's waves and rallied fledglings (SYS) · 13/12/2026
+**Done:** D-SYS-021 (EP: match the reference, D-EP-054). Waves are 3 Slingers + a Mender, from 5:00 2 Slingers + a
+Scrapper + a Mender, every 30 s, 25 s from 20:00, 20 s from 35:00, +50% health from 35:00. A flock that fells an enemy
+Shrine spawns rallied fledglings in that Shrine's lanes (+60% damage, +40% health, 15% less bounty). Fledglings
+going for a Shrine or the Patron now pass the base gate first (Slingers in range at the gate were shooting the wall).
+Bounties are one value for all types, growing faster (110 × min(4.75, 1 + 0.16/min)), fitted to the old waves' value
+at the D-DIR-017 marks (95–105%). GDD §7.1, §7.5, §8.2; reference summary; wiki page and tables.
+**Verified:** `npx tsc -b`, eslint on the changed files; vitest (two workers) on `tests/rules`, `src/sim/world`,
+`src/sim/economy`, `src/sim/ai`, `src/sim/combat/gate`, `tests/siege-proof`, `src/client/app`, `src/client/render`,
+`src/client/ui`, `src/sim/index`, `tests/determinism`, `tools/buildlab`, telemetry and Hero B bots: all pass. New
+`world/rally.test.ts`; the §7.1 slow test now runs to 35:20 and checks make-up, both interval changes and the surge.
+**Owed when the EP frees the machine:** release matches and `tools/pacing.ts` (net worth at 3, 10, 16, 24, 30 min
+against 1.7k, 8k, 15k, 25k, 33k; tower timings and length), then a bounty retune if they miss.
+**Logged, not built:** rift troopers (the reference spawns them from captured Unstable Rifts; PERCH has no rift event,
+D-DIR-010), the medic's extra damage against troopers, the objective damage ramp, spirit resist growth.
+**Request for the creature artist:** a rallied read for all three fledglings (the reference's super troopers look
+distinct): e.g. a gold-trimmed crest or sash and a faint glow, readable at 40 m. The view needs `UnitInfo.rallied`
+copied to `EntityView` for it (Systems can add it with the model).
+**Interface requests:** none. Additive: `UnitInfo.rallied`.
+### W12 · Systems engineer · every lane from the Roost, and the lane-phase lock (SYS) · 13/12/2026
+**Done:** D-SYS-023, from the user's corrections (da29d90).
+- Every lane's cable runs on into the Roost to a hub 16 m up behind the spawn row, clear over the Patron.
+- On the spawn platform, holding Jump latches the faced lane's cable. This covers 0:00, respawns and bots.
+- Ownership stays at the start split (each flock up to its Hawk) until a Hawk or Heron in that lane falls, either
+  flock's (`ObjectiveState.updraftsOpen`, additive).
+- The maps draw no lock (the user); their ownership colours show the fixed split through the lane phase.
+- Reference: the frames' minimap keeps each team's line at its own first Guardian at 1:40 and 6:28, and moves it only
+  after a Guardian falls (10:00). The unlock rule and respawn boarding are **assumed** from the user's words.
+- GDD §3.7, the zipline reference, the wiki pages.
+
+**Verified:**
+- `npm run typecheck` and `npm run lint` pass.
+- vitest on `src/sim`, `tests`, `src/client/{ui,render,app}` and `tools`: 122 files, 1563 tests. Two failures
+  came from the new geometry (the start-ride end and a sleeve colour test); both tests are fixed and pass.
+- New tests: the lock per lane; boarding at the hub from all 12 spawn points into each lane; a respawned bot boards at
+  the hub without walking off; spur geometry and Patron clearance.
+- Release matches (`PERCH_MATCH_WORKERS=5`): 20 completed, 0 crashed, all decided, 25.3–38.5 min. Telemetry medians:
+  27.9 min, first Hawk 17.2 min, first Heron 23.2 min. Dusk won 13, Dawn 7. Bot AI's 7332fd5 baseline is a 30.4 min
+  median.
+- No on-screen check: the machine was running matches.
+
+**Owed:** a look at the hub cables in the Roost on screen, and `tools/pacing.ts`.
+**Interface requests:** none. Additive: `ObjectiveState.updraftsOpen`, `UPDRAFT.hubReach`.
 ### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
 - **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
@@ -4575,11 +4679,11 @@ d7513ed; one commit per bird: d52c3b2 Cassowary, 4e34f74 Toucan, 340265b Woodpec
   flooding the screen yellow, rings that faced away from the caster, and erupt debris flying too high. Captures are in
   `out/vfx3/` (git-ignored).
 
-**D-RENDER-026 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
+**D-RENDER-028 · 13/12/2026 — Delayed blows are timed from the cast.** Fruit Lob, Seed Crack, Fruit Barrage and
 Ambush Pit land later than any event, and the Shriek's pulses have no event. Their specs time a `converge` ring to shut
 as the blow lands, and `erupt` and `upheave` burst out of the floor at about that moment, all fired at the cast. If a
-delay changes, the spec has to change too, until the interface request below lands. (The number skips 024–025 for the
-batch 1 and 2 artists; renumber at merge if it clashes.)
+delay changes, the spec has to change too, until the interface request below lands. (Renumbered from 026 at merge, which
+the docs pass had taken.)
 
 **Interface requests (WP-I, VFX engineer):**
 - **Events for delayed bursts and channel pulses** (above), so the specs can stop guessing the timing.
@@ -4620,3 +4724,126 @@ re-bake and the 3-minute sim step.
 Also: world, map and render tests (258) and ai and rules tests (304) pass. **Play:** on the Market Hall's north
 gallery, the hero stands at y 4 up to x −22.36. The slab ends at −22.5, and at −21.65 the hero drops into the open shaft,
 where the drawn deck now ends too. The chimney then lifts the hero to the roof.
+### W11 · Physics & Movement · slide hotfix (user: slides too long, too much speed) · 13/12/2026
+**Branches:**
+- `phys-slide-hotfix` 1850614, from main 690979e: for main.
+- `worktree-agent-aa305ac1032f53a00`: the same rules for integrate/w5 (merged first at 495c1d9).
+D-PHYS-007.
+**Cause:**
+- Main had `DASH.exitKeep` 1 with its old 27.5 m/s dash, so slides out of a dash started at 27.5 m/s and lasted about 4.4 s.
+- On both branches, each slide-hop landing counted the fall as a slope (+0.4 m/s a hop, up to 16).
+- On integrate/w5, slides ran down to crouch walk at about 2 m/s², so they lasted up to 4.6 s.
+**Measured** (speed meter 3:58–4:25, the overlay, the wiki):
+- Slides out of a dash run at 11.6–12.8 m/s and end at 8.5–8.6 m/s about 2 s later.
+- Friction is about 19% of the speed a second.
+- A slide needs 8.9 m/s to start (wiki).
+- A chain after a dash lasts about three slides.
+**Done:**
+- A slide needs 8.5 m/s on flat and ends below it; friction is 0.19 of the speed a second.
+- **The slide penalty:** the first slide within 1.5 s of a ground dash is held to 12 m/s, and its jump keeps only run speed.
+  A double crouch is free.
+- **Hop drag:** after a slide hop or bunny hop, holding forward bleeds 2.8 m/s² above run speed.
+- A slope must show on two ticks running.
+- Main only: `exitKeep` 0.53.
+Sprint slide: 10 → 8.5 m/s in 0.86 s (7.9 m). Dash slide: 12 → 8.5 m/s in 1.8 s (18 m).
+Tests:
+- 10 chained slide hops never pass 12.8 m/s and never speed up; holding forward ends the chain within 3 slides.
+- 10 release-and-press slides never pass the 10 m/s start cap.
+**Verified (hotfix):** typecheck, lint, 524 tests (physics, ai, rules, wiki, world, determinism), 20/20 release matches
+decided with no crashes.
+**Interface notes:**
+- Acting for Docs & Wiki: `tools/wiki/mechanics.ts` reads `SLIDE.friction` and the penalty instead of `decayS`.
+- A plain run (7 m/s) no longer slides, as in the reference. Bots never crouch, so they are unaffected.
+**Blocked:** nothing.
+
+### W11 · Physics & Movement · seed 11 Rapier crash · 13/12/2026
+**Branch:** `worktree-agent-aa305ac1032f53a00` (integrate/w5 with the slide hotfix). D-PHYS-008.
+**Cause:** Rapier 0.21's ray cast against a convex hull panics ("unreachable") on some grazing rays. Seed 11's vision ray
+over the Hollow's east ramp was one. Everything after it failed with "memory access out of bounds". Main's `rapier.ts` is
+the same file, so main can crash the same way.
+**Done:**
+- Each ramp has a triangle-mesh twin that only rays meet. The hull stays for moves, shape casts and overlaps.
+- A guard on every physics call: the first panic names the call, its arguments and the tick; later calls name that panic.
+- A hero removal now steps the statics world before the next query.
+**Tests:** the crash's exact ray on the exact ramp (fails with "unreachable" before the fix), the twin's ray and ground
+answers, a hero on the ramp, and the guard's messages.
+**Blocked:** nothing.
+## Category investment (Items & Economy, branch feature/investment-bonuses)
+
+**Done:** reference note, `sim/data/investment.ts` thresholds, stat modifiers from `sim/items`, `HeroView.investment`,
+shop bars and crossing toast, tests (sim, UI model, e2e). Decision D-SYS-022. Match-length effect: see the
+release-matches note in the commit message.
+
+**Investment verification:** typecheck, lint and `npx vitest run` (130 files, 1664 tests) pass. Release matches 20/20
+decided, 0 crashed, Dawn 8 / Dusk 12, 24.7 to 32.2 min, mean 28.0 (the previous release's median was 31.2): the bonuses
+shorten matches by about 10%. Balance may want to retune. Item tests that assert exact passives run with
+`options.investment: false`. e2e `investment.spec.ts` passes.
+### W11 · Bot AI · WP-H bots and fights (gap-audit-3 gaps 2 and 6, every match ends) · 13/12/2026
+**Branch:** `worktree-agent-ab0a222c15d139b2e`, reset to `integrate/w5` 83474bf. `integrate/w5` merged in at 35eaec6
+(0fe0d47), 165ab8a (131c96b, zipline ownership) and 7332fd5 (b2ecc58, the combined build). Edits only `src/sim/ai/**` and
+`src/sim/data/ai.ts`. D-AI-015, D-AI-016. Head afc5a53. 60ec382 is a WIP repro point for Physics, not for merging.
+**Done:**
+1. **Gap 2, fights** (44db841, aa48fb7, 7c9678f):
+   - smooth-pursuit aim (0.6) and sticky targets (the switch bonus never applied before);
+   - peek, or switch target, when the line is blocked;
+   - finish a kill under half our HP fraction before going home;
+   - shoot back and dash away from a chaser in a retreat, and ride home;
+   - join an ally's fight within 60 m with 70% HP, and trade in lane.
+2. **Every match ends** (82c47a4): a flock pushing a Warded base structure holds its siege stand and fights the
+   defenders.
+3. **Gap 6, mirror** (9c3989a): `src/sim/ai/symmetry.test.ts` checks that the lane stand and the Shrine siege stand
+   mirror. Both checks fail on the old code.
+4. **Combined build** (cae5b2c), for 150 m sight, Menders and Salves, the range gate and W11 movement:
+   - a Warded structure stops a siege only for an enemy hero within 40 m;
+   - a retreating bot takes a Salve within 20 m before going home;
+   - Menders are shot first in the wave;
+   - the escape dash has its own interval;
+   - the fight dash is the instant air dash (93c7cb6).
+**Acceptance on 7c9678f (before the combined build), 20 release seeds and 100 seeds:**
+- Kills a minute 1.50 and 1.54.
+- Damage a hero a minute 699 and 694.
+- All decided.
+- Median length 37.0 and 36.6 min.
+**Combined build** (b2ecc58 + cae5b2c, seeds 1–20, `tools/pacing.ts` and `npm run sim`):
+
+| Measure | Target | Result |
+|---|---|---|
+| Hero kills a minute (median / pooled) | 1.2–1.6, reference 1.4 | 1.28 / 1.29 ok |
+| Hero damage a hero a minute (median / pooled) | ≥ 600, reference 760 | 478 / 516 **miss** |
+| Decided by the Patron | all | 20 of 20 ok |
+| Length, median | 33–40 min | 30.4 **miss** |
+| Net worth 10:00 / 16:00 / 24:00 / 30:00 | 8k / 15k / 25k / 33k | 6,030 / 10,390 / 19,628 / 30,135 (**miss** to 24:00) |
+| Level at the same marks | 13 / 19 / 27 / 32 | 9 / 14 / 23 / 30 (**miss** to 24:00) |
+
+- Pooled damage over the same 20 seeds fell from 723 (7c9678f) to 626 (zipline ownership) to 516. Healing fell with it:
+  225, 192, then 156 a hero a minute.
+- Eight variants moved nothing outside the 20-seed noise (about ±10%): pursuit 0.8, escape every 2 s, retreat HP 0.25,
+  healed HP 0.75, engage and retreat scores 0.7 and 0.45, and projectile aim through the muzzle line. They gave kills
+  1.16–1.45, damage 436–522 and medians of 27.5–30.4 min.
+- What sets the length now is pacing:
+  - The first Hawk falls at 18.8 min (median), and no objective Seeds are earned by 10:00.
+  - After the Roc (about 22 min), the winners take the Heron, a Shrine and the Patron within 3–8 min.
+  - Routed to the EP.
+- **Crash:** the seed 11 Rapier panic ("unreachable" in `castRayAndGetNormal`, from `vision.ts` `clear()`) reproduces from
+  60ec382. Sent to Physics.
+- AI perf: 0.41 ms a tick against 0.25, but under load (51 node processes, whole step 1.93 ms). That is 21% of the step
+  against the AI's 25% share. It needs an idle machine. Release matches, the 100-seed run and `check --release` on the
+  combined build were not run: the pacing above already misses.
+- Systems' da29d90 (Roost hub, lane-phase cable lock) conflicts in `ride()`. I sent Systems the resolution.
+### Hotfix 3.6 · Technical Architect · stuck minions, second pass · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` cf64711 (first pass merged). D-ARCH-041 amended.
+- **Seed 10 (12 stuck):** Scrappers jittered at the Riverbank bridge's east edge toward a fledgling on the diagonal
+  bank. A slide now follows the edge (`holdAtLedge`, `world/neutral.ts`).
+- **Seeds 6 and 8 (1 each):** a Slinger standing 7 cm past an 8.5 m ledge's edge, inside the same 0.25 m ground cell.
+  This was a watch false positive: `tools/stuck.ts` now reads the ground under the unit's cell too.
+- **Result:** seeds 6, 8 and 10 have 0 stuck. Release matches: 20 completed, 0 crashed, all decided (dusk 12, dawn 8),
+  0 stuck.
+### W11 · Technical Architect · main 4199a6a merged into integrate/w5 · 13/12/2026
+**Branch:** `merge/main-into-w5` from `integrate/w5` bbcbe37. Merge e97967a. D-ARCH-041 amended.
+- **Conflicts, both sides kept:** `fledglings.ts` (w5's base gate first, then the stuck fixes), `thickets.ts` (w5's
+  DISPLACE gravity), `map/main.test.ts` (Roost hub and Old Mill Bridge imports). D-PHYS-008 had merged in twice; one
+  copy dropped.
+- **One stuck unit on the merge:** a camp 22 toad (seed 19) left hanging in the air. Its camp went idle mid-fall
+  after it walked off a cellar stair. Camps now wait for their creatures to land, and a unit below its floor keeps
+  within a step of its ground.
+- **Result:** release matches 20 completed, 0 crashed, all decided (dusk 12, dawn 8), 0 stuck, 23.8–34.9 min.
