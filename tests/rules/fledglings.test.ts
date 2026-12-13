@@ -324,16 +324,19 @@ describe('fledgling targeting and attacks (GDD §7.1)', () => {
 describe('wave composition over a match (GDD §7.1; slow: 35 sim minutes)', () => {
   it('§7.1: 3 Slingers + a Mender until 4:59, then 2 Slingers, a Scrapper and a Mender; every 25 s from 20:00, 20 s from 35:00, +50% health from 35:00', async () => {
     const sb = await match();
-    const waves: { wave: number; tick: number; scrapper: number; slinger: number; mender: number; hp: number[] }[] = [];
+    const waves: { wave: number; tick: number; scrapper: number; slinger: number; mender: number; hp: number[]; resist: number[] }[] = [];
     while (sb.sim.tick < ticks(EVERY_20_FROM_S + 22)) {
       sb.clearEvents();
       sb.step();
-      for (const e of sb.eventsOf('wave.spawned')) waves.push({ wave: e.wave, tick: sb.sim.tick, scrapper: 0, slinger: 0, mender: 0, hp: [] });
+      for (const e of sb.eventsOf('wave.spawned')) waves.push({ wave: e.wave, tick: sb.sim.tick, scrapper: 0, slinger: 0, mender: 0, hp: [], resist: [] });
       const current = waves.at(-1);
       if (!current || sb.sim.tick - current.tick >= TICK_RATE) continue;
       for (const u of spawnedUnits(sb)) {
         current[u.unit.type as FledglingType]++;
-        if (u.unit.type === 'mender') current.hp.push(u.stats.final.maxHealth);
+        if (u.unit.type === 'mender') {
+          current.hp.push(u.stats.final.maxHealth);
+          current.resist.push(u.stats.final.songResist);
+        }
       }
     }
     const at = (n: number) => {
@@ -354,5 +357,7 @@ describe('wave composition over a match (GDD §7.1; slow: 35 sim minutes)', () =
     expect(at(77).tick - at(76).tick).toBe(ticks(20));
     for (const n of [10, 75]) for (const hp of at(n).hp) expect(hp, `wave ${n} Mender HP`).toBeCloseTo(HP.mender * scaling(at(n).tick), 6);
     for (const hp of at(76).hp) expect(hp, 'wave 76 Mender HP').toBeCloseTo(HP.mender * scaling(at(76).tick) * SURGE_HP, 6);
+    // D-SYS-025: Song resist 0 at the start, 20% at 25:00, 70% at 50:00 (linear between): 4% at 5:00, 16% at 20:00, 40% at 35:00.
+    for (const [n, want] of [[10, 0.04], [40, 0.16], [76, 0.4]] as const) for (const x of at(n).resist) expect(x, `wave ${n} resist`).toBeCloseTo(want, 2);
   }, LONG_TIMEOUT_MS);
 });
