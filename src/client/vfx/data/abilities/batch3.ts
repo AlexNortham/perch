@@ -229,4 +229,54 @@ export const BATCH3: SpecTable = {
       { fx: 'flash', at: 'caster', size: 0.8 },
     ],
   },
+
+  // ── Nightjar (shadow, spirals): a flat wedge with big eyes and a huge gape; dusk, moths and white wing spots.
+
+  /** Gape: the mouth opens as a ring round the bird and the 6 m lunge leaves speed lines streaking past it. */
+  'nightjar.gape': {
+    cast: [{ fx: 'implode', at: 'caster', axis: 'aim', size: 0.5 }],
+    release: [
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 1.3, life: 1 },
+      { fx: 'ring', at: 'caster', axis: 'back', size: 0.9, life: 0.8, ink: INK.wingSpot },
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 2.5, count: 7, life: 2.6, ink: 'core' },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 1.2, count: 6 },
+      { fx: 'flash', at: 'caster', axis: 'aim', size: 0.5, ink: INK.wingSpot },
+    ],
+  },
+  /** Nightfall: a puff of dusk swallows the bird, a spiral rises and white wing spots drift down. */
+  'nightjar.nightfall': {
+    cast: [{ fx: 'bloom', at: 'caster', size: 1.4 }],
+    release: [
+      { fx: 'puff', at: 'caster', size: 2.4, count: 8, life: 2, ink: INK.moth },
+      { fx: 'vortex', at: 'feet', size: 1.1, life: 1.4 },
+      { fx: 'feathers', at: 'caster', size: 0.7, count: 6, ink: INK.wingSpot },
+      { fx: 'ring', at: 'feet', size: 1.6, life: 1.2 },
+      { fx: 'implode', at: 'caster', size: 1.2, ink: 'core' },
+    ],
+  },
+  /** Churring Call: rings of sound roll out across the cone, carrying motes. */
+  'nightjar.churringCall': {
+    cast: [{ fx: 'ring', at: 'caster', axis: 'aim', size: 0.5, ink: 'core' }],
+    release: [
+      { fx: 'fan', at: 'caster', axis: 'aim', size: 2, life: 3, count: 4 },
+      { fx: 'motes', at: 'caster', axis: 'aim', size: 1.2, count: 6 },
+      { fx: 'ring', at: 'caster', axis: 'back', size: 0.9, ink: 'core' },
+    ],
+  },
+  /** Night Swallow: a ring shuts on the prey, the swoop streaks to it and a dark maw gulps it in a spiral. */
+  'nightjar.nightSwallow': {
+    palette: { glow: 0x8a30ff, core: 0xf0e0ff },
+    cast: [
+      { fx: 'implode', at: 'target', size: 1.2 },
+      { fx: 'flash', at: 'caster', size: 0.8 },
+    ],
+    release: [
+      { fx: 'streaks', at: 'caster', axis: 'aim', size: 2.2, count: 8, life: 1.4 },
+      { fx: 'shell', at: 'target', size: 1.3, life: 1.4 },
+      { fx: 'ring', at: 'target', size: 3, life: 1.2 },
+      { fx: 'vortex', at: 'target', size: 1.4 },
+      { fx: 'feathers', at: 'target', size: 1, count: 8, ink: INK.wingSpot },
+    ],
+    beam: { width: 0.05, life: 0.2 },
+  },
 };
