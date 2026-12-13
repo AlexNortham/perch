@@ -71,6 +71,7 @@ export class RideOverlay {
   private boost = 0;
   private carrying = false;
   private seed: number = RIDE.seed;
+  private warmed = false;
 
   constructor() {
     // A unit streak along +x from 0 to 1, bright in the middle and fading at both ends.
@@ -83,6 +84,7 @@ export class RideOverlay {
     this.mesh = new InstancedMesh(g, mat, RIDE.max);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
+    this.mesh.setColorAt(0, new Color()); // the instance-colour program variant exists before its first draw
     this.scene.add(this.mesh);
     for (let i = 0; i < RIDE.max; i++) this.streaks.push(this.spawn({ angle: 0, r: 0, speed: 0, length: 0, phase: 0 }, true));
   }
@@ -109,6 +111,14 @@ export class RideOverlay {
     const toward = (v: number, goal: number): number => (v < goal ? Math.min(goal, v + dt / RIDE.fadeIn) : Math.max(goal, v - dt / RIDE.fadeOut));
     this.ride = toward(this.ride, riding ? 1 : this.carrying ? CARRY.level : 0);
     this.boost = toward(this.boost, riding && boosting ? 1 : 0);
+    // Link the lines' program off the main thread now, not in the first dash's frame (a 150 ms hitch there).
+    if (!this.warmed) {
+      this.warmed = true;
+      this.camera.right = width;
+      this.camera.top = height;
+      this.camera.updateProjectionMatrix();
+      void gl.compileAsync(this.scene, this.camera);
+    }
     if (this.ride <= 0) return;
     const n = Math.round(RIDE.count + (RIDE.max - RIDE.count) * this.boost);
     const [cx, cy] = [width / 2, height / 2];

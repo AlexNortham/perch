@@ -4196,6 +4196,14 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Interface requests:** Architect, only if WP-I needs it: a recoil field in the weapon data.
 **Next:** the EP routes the eight packages (§4 of the audit).
 
+### Hotfix · Level Designer · the Old Mill Bridge and the Hollow's entrances · 13/12/2026
+**Branch:** `hotfix/hollow-bridge` from `main` 2684fe7. D-LEVEL-015. Replaces 768ca54 (not shipped: the user chose a
+wider bridge over a paving trim).
+- **Cause:** the Riverbank lane is 18 m wide but the bridge was 10 m, so 4 m of paving each side hung over the pit.
+- **Fix:** the bridge is 18 m with whole rails; the pit is railed all round except two 3 m ramps, east and west.
+- **Tests:** deck holds a hero everywhere; exactly two 3 m openings; walking routes in by a ramp from both bases; bots
+  reach and hit the Roc.
+- **Wiki:** the map page text, SVG and shots are rebuilt.
 ### Hotfix · Technical Architect · no jungle camps in Play · 12/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 83474bf. D-ARCH-038.
 - **Cause (app layer):** `matchConfig` had `neutrals: false` since W3.5, so Play had no Thicket camps, Nests,
@@ -4431,6 +4439,17 @@ cherry-picked from `worktree-agent-aa305ac1032f53a00` and only the contract (`ev
 - The kick is visual only. Real aim punch would change TTK, so it is a call for Balance.
 **Interface requests:** none. Contracts are unchanged. `FxSink`/`Lookup` gained optional members so
 `tests/preview-aim.test.ts` still fits.
+### Hotfix 3.6 · Technical Architect · stuck minions · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` c7d4fcf (ships as a hotfix). D-ARCH-041. Edits in World's
+`fledglings.ts`, `thickets.ts` and `neutral.ts` (D-EP-018). Nothing in the zipline agent's `updrafts.ts`; it was told.
+- **Check:** `tools/stuck.ts` (stalled for 3 s with a goal, or floating over 1 s). It runs in every `npm run sim`
+  match, and `release-matches` fails on any stuck unit. `tools/stuck.test.ts`: 129 reports before, 0 after.
+- **Causes:** riders dropped mid-cable didn't fall; Scrappers walked off the Riverbank bridge into the bed; Scrappers held
+  targets on another level, or stood at a drop switching between targets across it; idle creatures kept their last
+  velocity.
+- **Result:** 2,450 reports over seeds 1–3 (15 min) before. Final build, release matches (seeds 1–20 to the end): 20
+  completed, 0 crashed, all decided (dawn 9, dusk 11), 0 stuck. The first run with the gate found 21 in seeds 4 and
+  17, which led to the edge slide.
 
 ### W12 · Systems engineer · Menders, the Salve and the range gate (SYS) · 13/12/2026
 **Done (branch `worktree-agent-a0342759b4129fd5c`, after merging `integrate/w5` 165ab8a):** D-SYS-019, D-SYS-020,
@@ -4791,3 +4810,11 @@ shorten matches by about 10%. Balance may want to retune. Item tests that assert
   against the AI's 25% share. It needs an idle machine. Release matches, the 100-seed run and `check --release` on the
   combined build were not run: the pacing above already misses.
 - Systems' da29d90 (Roost hub, lane-phase cable lock) conflicts in `ride()`. I sent Systems the resolution.
+### Hotfix 3.6 · Technical Architect · stuck minions, second pass · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854` from `main` cf64711 (first pass merged). D-ARCH-041 amended.
+- **Seed 10 (12 stuck):** Scrappers jittered at the Riverbank bridge's east edge toward a fledgling on the diagonal
+  bank. A slide now follows the edge (`holdAtLedge`, `world/neutral.ts`).
+- **Seeds 6 and 8 (1 each):** a Slinger standing 7 cm past an 8.5 m ledge's edge, inside the same 0.25 m ground cell.
+  This was a watch false positive: `tools/stuck.ts` now reads the ground under the unit's cell too.
+- **Result:** seeds 6, 8 and 10 have 0 stuck. Release matches: 20 completed, 0 crashed, all decided (dusk 12, dawn 8),
+  0 stuck.

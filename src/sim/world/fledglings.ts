@@ -40,6 +40,7 @@ import { DISPLACE, GROUND } from '../data/movement';
 import type { HeroThreat } from './structures';
 import { DEFENCE, EMBERS, FLEDGLING_AI as AI, FLEDGLING_TYPES, FLEDGLINGS, RALLY, STRUCTURE_RADIUS, WAVES } from '../data/world';
 import type { FledglingDef, FledglingType } from '../data/world';
+import { holdAtLedge } from './neutral';
 import { aimHeight } from './vision';
 import type { UnitRide, UpdraftClaims } from './updrafts';
 import * as dmath from '../core/dmath';
@@ -58,6 +59,10 @@ const RULE = { fledgling: 1, hurtHero: 2, structure: 3, hero: 4 } as const;
 const UNIT_RADIUS = Math.max(...FLEDGLING_TYPES.map((t) => FLEDGLINGS[t].radius));
 /** A melee attacker this close to its slot stands still. */
 const SLOT_EPS = 0.01;
+/** The stat source physics roots a unit under while it moves it (physics/units.ts, D-ARCH-014). */
+const DISPLACED = 'physics:displaced';
+/** How long a fledgling ignores a target it couldn't reach across a drop. */
+const UNREACHABLE_S = 3;
 
 export const isFledgling = (u: UnitEntity): boolean => (FLEDGLING_TYPES as readonly string[]).includes(u.unit.type);
 
@@ -206,6 +211,9 @@ interface Fledgling {
   projectedZ: number;
   /** Riding out on the lane's Updraft (D-SYS-018), or null on foot. */
   ride: UnitRide | null;
+  /** A target it couldn't reach across a drop, ignored until shunUntil (Hotfix 3.5). */
+  shun: EntityId | null;
+  shunUntil: Tick;
 }
 
 export interface Fledglings {
@@ -226,7 +234,9 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   const dest = { x: 0, y: 0, z: 0 };
   const delta = { x: 0, y: 0, z: 0 };
   const movement: CharacterMove = { pos: { x: 0, y: 0, z: 0 }, grounded: false, wall: null };
+  const ledge: Vec3 = { x: 0, y: 0, z: 0 };
   const retarget = ticks(AI.retargetS);
+  const shunFor = ticks(UNREACHABLE_S);
   const hurtWindow = ticks(AI.hurtWindowS);
   const everyAt = (at: Tick) => ticks(WAVES.every.reduce((b, x) => (at >= ticks(x.fromS) ? x : b)).s);
   let wave = 0;
@@ -367,6 +377,8 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       projectedX: pos.x,
       projectedZ: pos.z,
       ride: claims.board(e, file),
+      shun: null,
+      shunUntil: 0,
     });
   };
 
@@ -385,7 +397,11 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     !t.health.dead &&
     (t.kind === 'structure' && f.assault || canSee(f.e.team as PlayerTeam, t)) &&
     !t.stats.conditions.has('intangible') &&
-    (t.kind === 'structure' ? !t.stats.conditions.has('invulnerable') && (f.assault || inReach(f, t, AI.leash)) : distSq(f.e.pos, t.pos) <= AI.leash ** 2);
+    (t.kind === 'structure' ? !t.stats.conditions.has('invulnerable') && (f.assault || inReach(f, t, AI.leash)) : distSq(f.e.pos, t.pos) <= AI.leash ** 2) &&
+    // A Scrapper can't strike a unit or hero on another level (a bridge or balcony over it, or the bed below one):
+    // holding it, both stood at their slots out of reach for good (Hotfix 3.5).
+    (t.kind === 'structure' || f.def.projectileSpeed > 0 || Math.abs(t.pos.y - f.e.pos.y) <= f.def.range + t.radius) &&
+    (t.id !== f.shun || ctx.clock.tick >= f.shunUntil);
 
   /** GDD §7.1 target rules; keeps the current target unless a higher-priority one appears. */
   const pick = (f: Fledgling): void => {
@@ -467,12 +483,14 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     if (Math.abs(x) + Math.abs(z) > EPS) e.yaw = dmath.atan2(x, z);
   };
 
-  const stand = (e: UnitEntity): void => {
-    e.vel.x = 0;
-    e.vel.z = 0;
+  /** Stands where it is, but still falls: a fledgling dropped off a cable or a ledge lands (Hotfix 3.5). */
+  const stand = (f: Fledgling): void => {
+    moveBy(f, 0, 0, 0);
   };
 
-  const moveBy = (e: UnitEntity, mx: number, mz: number, max: number): void => {
+  /** Moves on foot (with gravity); true when a ledge stopped it dead (holdAtLedge). */
+  const moveBy = (f: Fledgling, mx: number, mz: number, max: number): boolean => {
+    const e = f.e;
     const l = dmath.hypot(mx, mz);
     if (l > max) {
       mx *= max / l;
@@ -483,6 +501,13 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;
     const r = ctx.physics.moveCharacter(e.id, delta, movement);
+    // Never off an edge into a drop below its lane's floor (the Riverbank bed under the bridge, Hotfix 3.5).
+    let held = false;
+    if (holdAtLedge(ctx, e, r, pointAt(f.track, f.at.s, 0, ledge).y - GROUND.stepUp)) {
+      mx = r.pos.x - e.pos.x;
+      mz = r.pos.z - e.pos.z;
+      held = mx === 0 && mz === 0;
+    }
     // A displaced fledgling that ends up under a floor finds no ground below and falls forever, keeping its target and
     // hold slot (D-AI-010). Below the map's killY it is put back on the ground under it.
     if (r.pos.y < ctx.map.killY) {
@@ -499,6 +524,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     e.vel.x = mx / TICK_SECONDS;
     e.vel.z = mz / TICK_SECONDS;
     face(e, mx, mz);
+    return held;
   };
 
   /** March along the track: arc at the march speed, sideways toward the file, round footprints, up to the hold line. */
@@ -512,9 +538,9 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     const want = avoid(t, ns, f.file);
     const lateral = AI.lateralSpeed * TICK_SECONDS;
     const nl = lat + Math.max(-lateral, Math.min(lateral, want - lat));
-    if (Math.abs(ns - s) < EPS && Math.abs(nl - lat) < EPS) return stand(e);
+    if (Math.abs(ns - s) < EPS && Math.abs(nl - lat) < EPS) return stand(f);
     pointAt(t, ns, nl, dest);
-    moveBy(e, dest.x - e.pos.x, dest.z - e.pos.z, step * AI.catchUp);
+    moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step * AI.catchUp);
   };
 
   /**
@@ -562,26 +588,44 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
         if (f.ride && claims.ride(e, f.ride)) continue;
         f.ride = null;
         const cond = e.stats.conditions;
-        if (cond.has('stunned') || cond.has('rooted')) continue;
+        // Stunned or rooted it still falls; a displaced one (physics roots it) is physics's to move (D-ARCH-014).
+        if (cond.has('stunned') || cond.has('rooted')) {
+          if (!e.stats.sources.has(DISPLACED)) stand(f);
+          continue;
+        }
         const st = e.stats.final;
         const step = Math.max(GROUND.minSlowedSpeed, st.moveSpeed * (1 - Math.min(1, st.slow))) * TICK_SECONDS;
         const t = f.target;
         if (t && !t.removed && !t.health.dead) {
           if (outsideGate(f, t)) {
             pointAt(f.track, Math.min(f.track.length, f.at.s + AI.returnLookahead), f.file, dest);
-            moveBy(e, dest.x - e.pos.x, dest.z - e.pos.z, step);
+            moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step);
           } else if (inReach(f, t)) {
-            stand(e);
-          } else if (f.def.projectileSpeed > 0) {
-            moveBy(e, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step);
+            stand(f);
           } else {
-            slot(f, t);
-            if (dmath.hypot(dest.x - e.pos.x, dest.z - e.pos.z) < SLOT_EPS) stand(e);
-            else moveBy(e, dest.x - e.pos.x, dest.z - e.pos.z, step);
+            let held: boolean;
+            if (f.def.projectileSpeed > 0) held = moveBy(f, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step);
+            else {
+              slot(f, t);
+              // Inside its slot ring but still out of reach (the target stands higher or lower), it closes in on the
+              // target itself rather than stepping back out to the slot.
+              const ring = t.radius + AI.meleeStandoff + SLOT_EPS;
+              held = dmath.hypot(t.pos.x - e.pos.x, t.pos.z - e.pos.z) <= ring
+                ? moveBy(f, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step)
+                : moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step);
+            }
+            // Stopped dead at a drop, the target is out of its reach: it lets it go for a while, and walks on for a retarget
+            // before it picks again, so two targets across the drop can't hold it there by turns (Hotfix 3.5).
+            if (held) {
+              f.shun = t.id;
+              f.shunUntil = ctx.clock.tick + shunFor;
+              setTarget(f, null, NONE);
+              f.nextPick = ctx.clock.tick + retarget;
+            }
           }
         } else if (f.returning || f.at.off > f.track.lane.halfWidth) {
           pointAt(f.track, f.at.s + AI.returnLookahead, f.file, dest);
-          moveBy(e, dest.x - e.pos.x, dest.z - e.pos.z, step);
+          moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step);
         } else {
           march(f, step);
         }
@@ -647,6 +691,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
         h.num(f.hold);
         h.num(f.assault ? 1 : 0);
         h.num(f.ride ? f.ride.s : -1);
+        h.num(f.shunUntil);
       }
       for (const t of tracks) h.value(t.holding);
       h.value(hurtAt);

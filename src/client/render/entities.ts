@@ -32,6 +32,17 @@ export interface EntityLayer {
 
 const ORIGINAL = 'perchOriginalMaterials';
 
+/**
+ * A fading copy of a material. Material.clone() drops onBeforeCompile and customProgramCacheKey, so a clone of a patched
+ * material (the bird shading) would link a new, different program on its first draw (a 220 ms stall) and look unpatched.
+ */
+function fadeCopy(m: Material): Material {
+  const c = m.clone();
+  c.onBeforeCompile = m.onBeforeCompile;
+  c.customProgramCacheKey = m.customProgramCacheKey;
+  return c;
+}
+
 /** Fade a model by swapping in per-mesh clones of its materials (the kit shares originals), restoring at opacity 1. */
 export function setOpacity(model: Object3D, opacity: number): void {
   model.traverse((o) => {
@@ -46,7 +57,7 @@ export function setOpacity(model: Object3D, opacity: number): void {
     }
     if (!original) {
       o.userData[ORIGINAL] = o.material;
-      o.material = Array.isArray(o.material) ? o.material.map((m: Material) => m.clone()) : o.material.clone();
+      o.material = Array.isArray(o.material) ? o.material.map(fadeCopy) : fadeCopy(o.material);
     }
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       m.transparent = true;
