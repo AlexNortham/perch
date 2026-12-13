@@ -3441,3 +3441,28 @@ because the fall was counted as a slope.
   slides.
 - **Chains no longer grow.** The tests run 10 chained slide hops and 10 release-and-press slides on flat. Neither passes
   12.8 m/s (the reference's peak), and the chains never speed up.
+
+### D-PHYS-008 · 13/12/2026 — Rays meet a ramp's triangle-mesh twin; a Rapier panic fails loudly once
+**Context:** Bot AI's seed 11 crash (60ec382, `PERCH_PU=0.8 PERCH_EE=2`, tick 66,531): `statics.castRayAndGetNormal`
+threw RuntimeError "unreachable", then every later Rapier call threw "memory access out of bounds". The vision ray
+(Roc hollow, mask 3) grazed the Hollow's east ramp, `ramp(6, 22, -2, 2, -10, 0, 'e')`. Cast alone in a bare world,
+Rapier 0.21's convex-hull ray cast panics on that ray every time; the world was not stale (every statics change had been
+stepped). Main's `rapier.ts` is the same file, so main has the same crash.
+**Decision:**
+- **Ramps answer rays through a twin.** Each ramp keeps its convex hull for moves, shape casts and overlaps, and gains a
+  triangle mesh of the same wedge for rays. Ray queries carry only membership bit `0x8000`; other queries carry every bit
+  but it. The hull's filter leaves the bit out and the twin's filter is only the bit, so each query meets one of them.
+  On 20,000 random rays at the ramp, 14,177 of 14,262 hits agree to 1 mm. The rest are edge hits, up to 5 cm apart, where
+  the hull's iterative cast blends the faces' normals; 3 grazing rays hit the hull and miss the mesh. Rays that start
+  inside the ramp get 0 from the hull and the far face from the mesh, so they are still blocked.
+- **The guard.** Every `PhysicsService` and `Space` call is wrapped. The first Rapier panic throws "physics: Rapier
+  panicked in <call> at tick <t> with <args>: <message>", and every later call throws "Rapier is unusable after its panic
+  in …" instead of an unrelated "memory access out of bounds".
+- A hero removal now marks the statics world for a step, like a structure removal.
+**Why:**
+- A panic leaves Rapier's WebAssembly memory unusable, so it can't be caught and retried; the shape that panics has to be
+  kept out of rays.
+- Triangle meshes don't use the convex ray cast. They make poor solids for the character controller, so the hull stays
+  for everything but rays.
+- The test replays the crash's exact ray against the exact ramp. It fails with "unreachable" before the fix. The seed
+  can't be replayed: any change to ray answers alters the match before tick 66,531.

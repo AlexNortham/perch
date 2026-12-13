@@ -4693,3 +4693,16 @@ decided with no crashes.
 - Acting for Docs & Wiki: `tools/wiki/mechanics.ts` reads `SLIDE.friction` and the penalty instead of `decayS`.
 - A plain run (7 m/s) no longer slides, as in the reference. Bots never crouch, so they are unaffected.
 **Blocked:** nothing.
+
+### W11 · Physics & Movement · seed 11 Rapier crash · 13/12/2026
+**Branch:** `worktree-agent-aa305ac1032f53a00` (integrate/w5 with the slide hotfix). D-PHYS-008.
+**Cause:** Rapier 0.21's ray cast against a convex hull panics ("unreachable") on some grazing rays. Seed 11's vision ray
+over the Hollow's east ramp was one. Everything after it failed with "memory access out of bounds". Main's `rapier.ts` is
+the same file, so main can crash the same way.
+**Done:**
+- Each ramp has a triangle-mesh twin that only rays meet. The hull stays for moves, shape casts and overlaps.
+- A guard on every physics call: the first panic names the call, its arguments and the tick; later calls name that panic.
+- A hero removal now steps the statics world before the next query.
+**Tests:** the crash's exact ray on the exact ramp (fails with "unreachable" before the fix), the twin's ray and ground
+answers, a hero on the ramp, and the guard's messages.
+**Blocked:** nothing.
