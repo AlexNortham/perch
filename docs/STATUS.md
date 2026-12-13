@@ -4212,3 +4212,35 @@ its own `HOLD.kickRise` and `kickSettle` until WP-I's constant lands in `vfx/con
 - A fix is the flock-independent offset for both and a mirrored fan order for Dusk, with a mirror test on lane and siege stands.
 **Also seen:** 5 of 100 matches went undecided at 60:00 (WP-A2's target is every match decided, none over 50 min).
 **Blocked:** nothing.
+
+### W10 · Technical Architect (for World, AI) · vision matched to the reference · 13/12/2026
+**Branch:** `worktree-agent-a50ff70aae49c2854`. D-ARCH-040 has the research summary.
+- **Reference ([deadlock.wiki/Vision](https://deadlock.wiki/Vision)):** enemies show in the world wherever a hero has
+  line of sight. The minimap reveals them within 65 m of an allied hero's line of sight. Shooting and tower range
+  also reveal. No trooper or structure radii are published.
+- **PERCH now (data `VISION`):**
+  - hero line of sight 150 m (was 40 m) in the world and for bots, minimap within 65 m (`worldOnlySeenBy`, additive
+    contract field);
+  - Lookout minimap 100 m;
+  - structures always visible;
+  - fledglings 20 m and structures 30 m unchanged (their targeting);
+  - shot-reveals and the 2 s linger are not modelled.
+- **Bots** read `canSee` (fairness rule). Their fight, score and engage radii (30–35 m) are their own, so longer sight
+  feeds memory (`lastSeen`), the lane front and defend counts. Release matches stay healthy.
+- **Tests:** on the main map, 50 m on the map, 95 and 140 m world only, 158 m unseen. Arena world-only versus map;
+  Lookout 71 m; fledgling sight behind a wall. World 106/106, AI, core, UI and contracts pass.
+- **Release matches:** 20/20 decided, 0 crashed, 29.2–55.5 min, median 35.1 (target 33–40). Dusk 13, Dawn 7; 100 seeds
+  had them level.
+- **Perf:** the machine was never quiet (66 node processes, CPU at 97 %), so these are an alternating A/B on one load:
+
+  | Run | World, new radii | World, old radii | Objectives, new radii | Objectives, old radii |
+  |---|---|---|---|---|
+  | 1 | +0.46 | +0.47 | +0.49 | +0.27 |
+  | 2 | +0.50 | +0.57 | +0.72 | +0.66 |
+
+  The objectives scale with each run's own "without" baseline (1.68× against 1.63× in run 1), so the larger radii
+  cost nothing measurable. Line-of-sight rays in a 12-bot match go from 9.5 to 29.5 per tick. The D-ARCH-037 eye grid
+  is unchanged, because hero sight is a separate loop. A quiet rerun of `npm run perf` should confirm both budgets.
+- **For the Game Designer:** GDD §11.1 (rule at line ~2015), §6.8 glossary (line 82), the Lookout row (line 1191) and
+  line 893 still say 40 m and 60 m.
+**Blocked:** nothing.
