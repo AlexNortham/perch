@@ -73,7 +73,7 @@ export const AIM = {
   /** A flick overshoots by this many aim-error deviations, then settles at the tracking rate. */
   flickOvershoot: 1.5,
   /** Share of the target's angular speed the look follows on its own (smooth pursuit), before the smoothing. */
-  pursuit: 0.6,
+  pursuit: Number(process.env.PERCH_PU ?? 0.6),
   /** Flicks move this many times faster than tracking. */
   flickSpeed: 2.5,
   /** Look pitch climbs this much per shot (the hand riding the gun's kick); tracking pulls it back. */
@@ -149,7 +149,7 @@ export const FIGHT = {
   dashEveryS: 4,
   dashStamina: 2,
   /** In a retreat, dashes away from an enemy hero within RIDE.dangerM at most this often (a ground dash, 10 m). */
-  escapeEveryS: 4,
+  escapeEveryS: Number(process.env.PERCH_EE ?? 4),
   /** Backs off inside this fraction of the gun's falloff start; closes in beyond it. */
   tooCloseFraction: 0.35,
   /** With no falloff data a gun is treated as effective to here. */
@@ -163,7 +163,7 @@ export const FIGHT = {
   meleeEveryS: 0.7,
   /** Joins an ally fighting an enemy hero (or trades with its lane opponent) within this distance, with at least joinHp. */
   joinM: 60,
-  joinHp: 0.7,
+  joinHp: Number(process.env.PERCH_JH ?? 0.7),
   /** Below its retreat HP, a bot still finishes a target in gun range whose HP fraction is under this share of its own. */
   finishRatio: 0.5,
   /** With no line to its target, tries this many other heroes in range (one ray each), nearest first. */
@@ -221,7 +221,7 @@ export const RETREAT = {
   /** Below this HP fraction it goes all the way to the Home Roost. */
   roostHp: 0.3,
   /** Stays at the Roost until this healthy. */
-  healedHp: 0.9,
+  healedHp: Number(process.env.PERCH_HH ?? 0.9),
   /** Committed to an open enemy base, a bot goes home only below this HP fraction (D-AI-009). */
   committedHp: 0.15,
   /** Uses an escape ability when an enemy hero is this close. */
