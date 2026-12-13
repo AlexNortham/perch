@@ -1,4 +1,4 @@
-// World model frames (D-ART-015): `npx tsx tests/anim/world-shots.ts --frame "name=hawk&items=structure:hawk:dawn" … [--out dir]`.
+// World model frames (D-ART-016): `npx tsx tests/anim/world-shots.ts --frame "name=hawk&items=structure:hawk:dawn" … [--out dir]`.
 // Serves the app with Vite, opens tests/anim/world.html per frame and saves <out>/<name>.png (default out/world),
 // printing the frame's draw calls and triangles. See world.ts for the query.
 import { mkdirSync } from 'node:fs';

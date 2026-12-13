@@ -24,7 +24,7 @@ const unit = (id: number, type: string, flags: number = ViewFlag.Grounded, kind:
 const view = (tick: number, entities: readonly EntityView[]): SimView => ({ tick, seconds: tick / 60, entities, heroes: [], localHero: null }) as unknown as SimView;
 const frame = (tick: number, entities: readonly EntityView[]): Frame => ({ prev: view(tick, entities), curr: view(tick, entities), alpha: 1, dt: 1 / 60 });
 
-describe('Thicket creatures, the Roc and the Embers (style guide §8.8, D-ART-015)', () => {
+describe('Thicket creatures, the Roc and the Embers (style guide §8.8, D-ART-016)', () => {
   it('keeps every creature family within 1,200 triangles near and 400 far', () => {
     for (const type of CREATURE_TYPES) creatureLevels(type).forEach((g, i) => expect(tris(g), `${type} level ${i}`).toBeLessThanOrEqual(CREATURE_TRIANGLES[i] ?? 0));
   });
