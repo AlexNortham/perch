@@ -12,6 +12,7 @@ import { hash2 } from '../world';
 import type { World } from '../world';
 import { hangingFeeder, inPrim, inVolume } from './buildings';
 import { clump, distToPath } from './nature';
+import { awningBack } from './props';
 import { MOSS, ROPE, TWIG } from './styles';
 import { indexPrims, surfacesAt } from '../../../../sim/world/map/geometry';
 
@@ -57,7 +58,7 @@ function addPropPerches(w: World): void {
         break;
       case 'seed-stall':
       case 'stall':
-        w.perch(f, 0, sy + 0.02, -Math.min(sx, sz) / 2, 0);
+        w.perch(f, 0, awningBack(sy, Math.min(sx, sz)) + 0.02, -Math.min(sx, sz) / 2, 0);
         break;
       default:
         break;

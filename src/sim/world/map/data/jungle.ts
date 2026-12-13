@@ -150,7 +150,8 @@ function warehouse(): SpecPart {
   })), props('warehouse', [
     // The mantle chain to the north catwalk: 1.5 m, 3.0 m, then the 4 m deck.
     crate(-30, -84.5, 1.5, 2, 2), crate(-30, -82.5, 3.0, 2, 2),
-    deco('shelf', -47, -84, 0.8, 4, 2.4, 0), deco('sacks', -33, -90.5, 3, 1.5, 1.0, deckY),
+    // Shelving under a hero's height (1.7 m): furniture you brush past, not a ledge with no collider to land on.
+    deco('shelf', -47, -84, 0.8, 4, 1.7, 0), deco('sacks', -33, -90.5, 3, 1.5, 1.0, deckY),
     deco('nest-pile', -45.5, -79.8, 2, 1.5, 0.8, deckY), deco('rope-walkway', -54, -72.5, 2, 19.1, 0.3, 10, dmath.atan2(-14, 13)),
   ]));
 }
