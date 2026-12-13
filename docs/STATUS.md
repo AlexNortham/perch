@@ -4599,3 +4599,23 @@ clean. `npm run check -- --release`: typecheck, lint and test PASS; perf FAILED 
 changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e2e`: 119 passed, 1 failed (the audio
 spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
 re-bake and the 3-minute sim step.
+
+### W11 · Level Designer · the collision audit (LEVEL) · 13/12/2026
+**Branch:** `worktree-agent-acf352408673877f6` from `integrate/w5` (72fee43 merged in). D-LEVEL-014.
+- **Audit:** `src/client/render/collision-audit.ts`, `npm run collision-audit` (→ `out/collision-audit.json`), and
+  `collision-audit.test.ts`, which expects 0 floors you fall through on the main map. A run takes about 20 s.
+- **Found:**
+  - 22 real gaps, all fixed where each surface is made:
+    - lane paving over the Hollow;
+    - hollow-tree crown boards;
+    - market-hall gallery decks;
+    - floating Pinewood nest rings;
+    - warehouse shelves.
+  - Decoration tidied so it doesn't read as a floor:
+    - chimney crowns and dished nests;
+    - furniture and lane life only on floors;
+    - pitched stall awnings.
+- **With the bridge:** the audit still finds 0 with D-LEVEL-015's 18 m bridge merged in.
+**Verified:** typecheck and lint clean; `collision-audit.test.ts` passes (0 hits), with and without the bridge port.
+**Not yet run:** the full world, map and render suites, and a Play check on the fixed floors. Both were held while the
+EP tested Hotfix 3.7 on a quiet machine.

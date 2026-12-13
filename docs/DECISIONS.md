@@ -3332,3 +3332,41 @@ The mid-range falloff contract tolerance now covers the 0.5 m muzzle.
 
 **Cost:** line-of-sight rays per tick in a 12-bot match rose from 9.5 to 29.5 at 150 m. They were 57.9 before
 staggering the far checks and taking structures out.
+
+### D-LEVEL-014 · 13/12/2026 — Every floor the renderer draws has a collider: the collision audit is a test
+**Context:** players found floors they fell through, such as the Old Mill Bridge's paving over the Hollow (D-LEVEL-015).
+The art layers draw from the prims, but they add their own decks, boards and props, and nothing checked that a hero
+could stand where the art says.
+**Decision:** `src/client/render/collision-audit.ts` (and `npm run collision-audit`, which writes
+`out/collision-audit.json`) goes through every up-facing triangle the renderer draws that is level enough to stand
+on (normal y ≥ 0.94). Its sources are the Environment meshes for each stage (tagged with their generator), the blockout
+meshes for prims the Environment leaves alone, and the dressing's balcony decks and landing boards. Each triangle is
+rasterised at 0.25 m and every sample is ray-cast down onto the colliders. A sample is supported when a collider top
+lies within 0.2 m under it. A sample is flagged when it is:
+- **unsupported**, with a fall of at least a hero's height (1.8 m);
+- **uncapped**: no drawn matter from 0.1 m to crouch height above it, since anything nearer is detail on the surface
+  and anything in that band means no one stands there;
+- **part of a standing square** of at least 0.75 m × 0.75 m, a little under the hero's footprint;
+- **part of a surface of at least 1 m²**.
+Eaves, sills, copings and kerb lips fall under these limits. Lower surfaces are met side-on, so a gap there shows as
+walking through, not falling. There is no clutter filter: a prop drawn on air is fixed where it is placed.
+`collision-audit.test.ts` expects no hits on the main map.
+**Found:**
+- Candidates: about 2,100 on the first loose pass, 141 at the final square before capping, and 22 real gaps:
+  - the Hollow's lane paving: 2;
+  - hollow-tree crown boards: 8;
+  - market-hall gallery decks: 4;
+  - Pinewood nest rings floating off their trees: 4;
+  - warehouse shelves: 4.
+- Fixed where each surface is made:
+  - lane paving only on ground;
+  - Pinewood nests on their decks;
+  - galleries carved where they have floors;
+  - crown boards only over solid;
+  - shelving at 1.7 m.
+- Also tidied so they don't read as floors:
+  - mortar crowns on chimneys and dished nest bowls;
+  - interior furniture and lane life only on a floor;
+  - stall awnings pitched so they can't be stood on.
+- The audit now finds 0.
+**Why:** the art and the colliders come from separate code, so the only lasting guard is a test that compares them.
