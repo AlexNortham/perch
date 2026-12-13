@@ -248,6 +248,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   /** Every deliberate change of the look (not mouse input), named, for the camera replay in e2e/camera-replay.spec.ts. */
   const MAX_RESEATS_LOGGED = 500;
   const KILL_DAMAGE = 1e6;
+  let frames = 0;
   const reseats: { frame: number; why: string; yaw: number; pitch: number }[] = [];
   function reseat(why: string, look: Look): void {
     input.setLook(look);
@@ -317,7 +318,6 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   activateSession();
   show(req.scene === 'menu' ? 'menu' : 'match');
 
-  let frames = 0;
   let loadStage: LoadStage = 'boot';
   /** The frame count when the deferred queue emptied, or null while it runs. */
   let deferredDoneAt: number | null = null;
