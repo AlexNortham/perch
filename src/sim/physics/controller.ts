@@ -31,7 +31,7 @@ import { lookDir } from '../core/aim';
 import { clamp, copy, ticks } from '../core/math';
 import { COMBAT, SLOW } from '../data/combat';
 import { TICK_SECONDS } from '../data/core';
-import { AIR, CHIMNEY, CONTROLLER, DASH, DISPLACE, GROUND, MANTLE, MOVE_FX, SLIDE, SPRING, TUNNEL, UPDRAFT, VINE } from '../data/movement';
+import { AIR, BOOST, CHIMNEY, CONTROLLER, DASH, DISPLACE, GROUND, MANTLE, MOVE_FX, SLIDE, SPRING, TUNNEL, UPDRAFT, VINE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
 import type { MoveResult, Space } from './rapier';
 import { mayRide, ownedTo } from '../core/updrafts';
@@ -65,6 +65,7 @@ const T = {
   dashJumpClose: ticks(DASH.jumpWindowCloseS),
   crouchTap: ticks(DASH.down.tapWindowS),
   hop: ticks(AIR.hopWindowS),
+  shortHop: ticks(DASH.shortHopWindowS),
   wallGrace: ticks(AIR.wall.graceS),
   wallFatigue: ticks(AIR.wall.fatigueS),
   sprintDelay: ticks(GROUND.sprintDelayS),
@@ -172,6 +173,8 @@ interface Mantle {
   readonly to: Vec3;
   readonly exitX: number;
   readonly exitZ: number;
+  /** Jump pressed afresh with Crouch held during the mantle: it ends in a mantle boost (D-PHYS-005). */
+  boost: boolean;
 }
 
 /** Private per-hero state (plain data, folded into the hash). Tick fields are absolute ticks. */
@@ -201,6 +204,10 @@ export interface HeroState {
   wallAt: number;
   wallX: number;
   wallZ: number;
+  /** Air drag (AIR.dashDrag) until landing: set by an air dash that started in the air. */
+  airDrag: boolean;
+  /** Tick a Crouch press cancelled a dash (short hop window). */
+  dashCancelAt: number;
   wallJumps: number;
   fatigueAt: number;
   aimReadyAt: number;
@@ -257,6 +264,8 @@ function freshState(groundY: number): HeroState {
     wallAt: NEVER,
     wallX: 0,
     wallZ: 0,
+    airDrag: false,
+    dashCancelAt: NEVER,
     wallJumps: 0,
     fatigueAt: NEVER,
     aimReadyAt: NEVER,
@@ -455,7 +464,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       return 0;
     }
     const before = v.y;
-    v.y = Math.max(v.y - AIR.gravity * dt, -limit);
+    // A displaced or knocked-up hero flies its arc under DISPLACE.gravity, the gravity its launch was computed for.
+    const g = h.motor.knockedUp || states.get(h.id)?.displaced === true ? DISPLACE.gravity : AIR.gravity;
+    v.y = Math.max(v.y - g * dt, -limit);
     return (before + v.y) * HALF * dt;
   };
 
@@ -472,6 +483,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.wallAt = NEVER;
     s.fatigueAt = NEVER;
     s.spring = null;
+    s.airDrag = false;
     // A displacement ends where it lands: its distance is the flat-ground distance (GDD §3.9), with no skid after.
     if (s.displaced) {
       h.vel.x = 0;
@@ -689,7 +701,12 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
 
   // ---- Ordinary locomotion. ----
 
-  const startDash = (h: HeroEntity, s: HeroState, input: number): void => {
+  /**
+   * A stamina dash (D-PHYS-004). On the ground it sets the velocity to the dash speed, whatever it was. In the air it
+   * adds the dash push to the velocity (at most DASH.airMaxSpeed) and holds the height for airDurationS; started from
+   * the ground with Jump in the same tick (`instant`), it has no air drag.
+   */
+  const startDash = (h: HeroEntity, s: HeroState, input: number, instant = false): void => {
     const m = h.motor;
     const f = lookDir(h.yaw, 0);
     s.dashX = input > 0 ? W.x : f.x;
@@ -700,20 +717,29 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.dashUntil = clock.tick + (m.grounded ? T.dash : T.airDash);
     s.nextDashAt = clock.tick + T.lockout;
     m.stamina -= DASH.cost;
-    if (!m.grounded) {
-      s.airDashUsed = true;
-      h.vel.y = 0;
-    }
     endSlide(h, s);
     m.dashing = true;
-    h.vel.x = s.dashX * s.dashSpeed;
-    h.vel.z = s.dashZ * s.dashSpeed;
-    emit(h, m.grounded ? 'dash' : 'airDash');
+    if (m.grounded) {
+      h.vel.x = s.dashX * s.dashSpeed;
+      h.vel.z = s.dashZ * s.dashSpeed;
+    } else {
+      s.airDashUsed = true;
+      s.airDrag = !instant;
+      h.vel.y = 0;
+      h.vel.x += s.dashX * s.dashSpeed;
+      h.vel.z += s.dashZ * s.dashSpeed;
+      const sp = dmath.hypot(h.vel.x, h.vel.z);
+      if (sp > DASH.airMaxSpeed) {
+        h.vel.x *= DASH.airMaxSpeed / sp;
+        h.vel.z *= DASH.airMaxSpeed / sp;
+      }
+    }
+    emit(h, m.grounded ? 'dash' : instant ? 'instantAirDash' : 'airDash');
   };
 
   const startSlide = (h: HeroEntity, s: HeroState, speed: number): void => {
     const boost = clock.tick >= s.slideBoostAt ? SLIDE.boost : 0;
-    s.slideSpeed = Math.max(speed, Math.min(speed + boost, SLIDE.maxStartSpeed));
+    s.slideSpeed = Math.min(SLIDE.maxSlopeSpeed, Math.max(speed, Math.min(speed + boost, SLIDE.maxStartSpeed)));
     s.slideX = h.vel.x / speed;
     s.slideZ = h.vel.z / speed;
     s.dashUntil = NEVER;
@@ -759,8 +785,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const dx = W.x * speed * input - v.x;
     const dz = W.z * speed * input - v.z;
     const diff = dmath.hypot(dx, dz);
-    const carry = input > 0 && v.x * W.x + v.z * W.z > speed * input;
-    const stepSize = (input === 0 ? GROUND.decel : carry ? GROUND.overspeedDecel : GROUND.accel) * dt;
+    const over = input > 0 && v.x * W.x + v.z * W.z > speed * input;
+    const stepSize = (input === 0 ? GROUND.decel : over ? GROUND.overspeedDecel : GROUND.accel) * dt;
     if (diff <= stepSize) {
       v.x += dx;
       v.z += dz;
@@ -783,6 +809,49 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       v.x *= cap / after;
       v.z *= cap / after;
     }
+  };
+
+  /** AIR.dashDrag on horizontal speed above run speed (after an air dash that started in the air). */
+  const drag = (v: Vec3, run: number): void => {
+    const sp = dmath.hypot(v.x, v.z);
+    if (sp <= run) return;
+    const next = Math.max(run, sp - AIR.dashDrag * dt);
+    v.x *= next / sp;
+    v.z *= next / sp;
+  };
+
+  /**
+   * Height of the remembered wall's top above the feet when it is at most BOOST.edgeTopAbove (a ledge lip, a fence),
+   * else null (D-PHYS-005).
+   */
+  const wallTop = (h: HeroEntity, s: HeroState): number | null => {
+    const reach = h.radius + MANTLE.probeIn;
+    const from = { x: h.pos.x - s.wallX * reach, y: h.pos.y + BOOST.edgeTopAbove + PROBE_PAD, z: h.pos.z - s.wallZ * reach };
+    const hit = service.raycast(from, DOWN, BOOST.edgeTopAbove + PROBE_PAD + MANTLE.minHeight, MOVE_MASK);
+    return hit !== null && hit.normal.y >= WALKABLE_NY ? hit.point.y - h.pos.y : null;
+  };
+
+  /**
+   * An edge or mantle boost: horizontal at least BOOST.forward along the input (else the current motion), never back
+   * into the wall (s.wallX/Z, the outward normal; for a mantle, over the ledge), `up` vertical.
+   */
+  const boost = (h: HeroEntity, s: HeroState, input: number, up: number): void => {
+    const v = h.vel;
+    const sp = dmath.hypot(v.x, v.z);
+    let dx = input > 0 ? W.x : sp > 0 ? v.x / sp : s.wallX;
+    let dz = input > 0 ? W.z : sp > 0 ? v.z / sp : s.wallZ;
+    const into = dx * s.wallX + dz * s.wallZ;
+    if (into < 0) {
+      dx -= into * s.wallX;
+      dz -= into * s.wallZ;
+    }
+    const dl = dmath.hypot(dx, dz);
+    dx = dl > CONTROLLER.restBand ? dx / dl : s.wallX;
+    dz = dl > CONTROLLER.restBand ? dz / dl : s.wallZ;
+    const out = Math.max(sp, BOOST.forward);
+    v.x = dx * out;
+    v.z = dz * out;
+    v.y = up;
   };
 
   const tryMantle = (h: HeroEntity, s: HeroState, normal: Vec3, input: number, vx: number, vz: number, gap = h.radius): boolean => {
@@ -810,7 +879,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     if (rise < MANTLE.minHeight || rise > MANTLE.maxHeight) return false;
     const to = { x: h.pos.x + dx * (gap + h.radius + MANTLE.probeIn), y: hit.point.y, z: h.pos.z + dz * (gap + h.radius + MANTLE.probeIn) };
     if (!space.fits(h.id, to, false, isEgg(h))) return false;
-    s.mantle = { t: 0, from: copy(h.pos), to, exitX: vx, exitZ: vz };
+    s.mantle = { t: 0, from: copy(h.pos), to, exitX: vx, exitZ: vz, boost: false };
     endSlide(h, s);
     s.dashUntil = NEVER;
     h.motor.dashing = false;
@@ -987,23 +1056,38 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     // GDD §3.3 jump priority: a held-Jump latch comes after a ledge pull-up.
     if (canLeave && !egg && !s.displaced && tryLatch(h, s, inReach)) return;
     if (jumpPressed) s.jumpBufferUntil = tick + T.buffer;
-    if (
-      (pressed & Button.Dash) !== 0 && canLeave && m.stamina >= DASH.cost && tick >= s.nextDashAt &&
-      (m.grounded || !s.airDashUsed)
-    ) {
+    const dashPressed = (pressed & Button.Dash) !== 0 && canLeave && m.stamina >= DASH.cost && tick >= s.nextDashAt;
+    if (dashPressed && jumpPressed && !m.dashing && groundedOrCoyote(h, s) && !s.airDashUsed) {
+      // Instant air dash (D-PHYS-004): Dash and Jump in the same tick leave the ground and air-dash at ground height,
+      // adding to the speed already carried, with no air drag. The jump itself is spent on leaving the ground.
+      m.grounded = false;
+      s.lastGroundTick = NEVER;
+      s.jumpBufferUntil = NEVER;
+      startDash(h, s, input, true);
+    } else if (dashPressed && (m.grounded || !s.airDashUsed)) {
       startDash(h, s, input);
     }
     if (m.dashing && !canLeave) {
       m.dashing = false;
       s.dashStarted = NEVER;
     }
-    if (m.dashing && tick >= s.dashUntil) {
-      // Dash over: the hero carries DASH.exitKeep (air: airExitKeep) of the dash speed, at least run speed + exitBonus;
-      // on the ground the excess bleeds off at GROUND.overspeedDecel (D-PHYS-002).
+    if (m.dashing && (pressed & Button.Crouch) !== 0 && s.dashStarted < tick) {
+      // Crouch cancels a dash, keeping its velocity; a jump right after is a short hop (D-PHYS-004).
       m.dashing = false;
-      const exit = Math.max(run + DASH.exitBonus, s.dashSpeed * (s.dashGround ? DASH.exitKeep : DASH.airExitKeep));
-      v.x = s.dashX * exit;
-      v.z = s.dashZ * exit;
+      s.dashUntil = NEVER;
+      s.dashStarted = NEVER;
+      s.dashCancelAt = tick;
+      emit(h, 'dashCancel');
+    }
+    if (m.dashing && tick >= s.dashUntil) {
+      // Dash over. A ground dash carries DASH.exitKeep of its speed (at least run + exitBonus), which then bleeds off
+      // at GROUND.overspeedDecel (D-PHYS-002); an air dash keeps the velocity it has and falls again.
+      m.dashing = false;
+      if (s.dashGround) {
+        const exit = Math.max(run + DASH.exitBonus, s.dashSpeed * DASH.exitKeep);
+        v.x = s.dashX * exit;
+        v.z = s.dashZ * exit;
+      }
       emit(h, 'dashEnd');
     }
 
@@ -1019,23 +1103,34 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
         m.stamina -= DASH.jumpCost;
         jump = 'dashJump';
       } else if (groundedOrCoyote(h, s)) {
-        if (m.dashing) {
+        if (m.dashing && s.dashGround) {
           v.x = s.dashX * (run + DASH.exitBonus);
           v.z = s.dashZ * (run + DASH.exitBonus);
         }
         v.y = JUMP_SPEED;
-        // The same jump, named for the technique (D-PHYS-003): out of a slide, or a hop on landing that keeps speed.
-        jump = m.sliding ? 'slideHop' : tick - s.landedAt <= T.hop && dmath.hypot(v.x, v.z) > run ? 'bunnyHop' : 'jump';
+        // The same jump, named for the technique (D-PHYS-003, -004): right after a dash cancel (keeping the dash's
+        // speed), out of a slide, or a hop on landing that keeps speed.
+        jump = tick - s.dashCancelAt <= T.shortHop ? 'shortHop' : m.sliding ? 'slideHop' :
+          tick - s.landedAt <= T.hop && dmath.hypot(v.x, v.z) > run ? 'bunnyHop' : 'jump';
       } else if (tick <= s.wallAt + T.wallGrace && (s.wallJumps === 0 || m.stamina >= AIR.wall.repeatCost)) {
-        const together = v.x * s.wallX + v.z * s.wallZ;
-        v.x += (AIR.wall.push - together) * s.wallX;
-        v.z += (AIR.wall.push - together) * s.wallZ;
         const strength = clamp((tick - s.fatigueAt) / T.wallFatigue, 0, 1);
-        v.y = AIR.wall.minimumLaunch + (AIR.wall.launch - AIR.wall.minimumLaunch) * strength;
+        const lift = AIR.wall.minimumLaunch / AIR.wall.launch + (1 - AIR.wall.minimumLaunch / AIR.wall.launch) * strength;
+        // Off a wall short enough to be a ledge (D-PHYS-005): with its top at the hero's lower body, a corner boost
+        // (up); higher, an edge boost (forward and up at fixed speeds); a tall wall is an ordinary wall jump.
+        const top = wallTop(h, s);
+        if (top !== null && top > BOOST.cornerTopAbove) {
+          boost(h, s, input, BOOST.up * lift);
+          jump = 'edgeBoost';
+        } else {
+          const together = v.x * s.wallX + v.z * s.wallZ;
+          v.x += (AIR.wall.push - together) * s.wallX;
+          v.z += (AIR.wall.push - together) * s.wallZ;
+          v.y = (top === null ? AIR.wall.launch : BOOST.cornerUp) * lift;
+          jump = top === null ? 'wallJump' : 'cornerBoost';
+        }
         if (s.wallJumps++ > 0) m.stamina -= AIR.wall.repeatCost;
         s.fatigueAt = tick;
         s.wallAt = NEVER;
-        jump = 'wallJump';
       } else if (jumpPressed && !s.airJumpUsed && m.stamina >= AIR.jumpCost) {
         v.y = JUMP_SPEED;
         s.airJumpUsed = true;
@@ -1068,10 +1163,12 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     }
 
     const airDash = m.dashing && !s.dashGround;
-    if (m.dashing) {
+    if (airDash) {
+      v.y = 0;
+      if (s.airDrag) drag(v, run);
+    } else if (m.dashing) {
       v.x = s.dashX * s.dashSpeed;
       v.z = s.dashZ * s.dashSpeed;
-      if (airDash) v.y = 0;
     } else if (m.sliding) {
       slideTick(h, s, crouchSpeed);
     } else if (m.grounded) {
@@ -1079,6 +1176,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     } else if (jump === null && !downDash) {
       const spring = s.spring ? (tick < s.spring.apexAt ? 0 : SPRING.airControl) : 1;
       airControl(v, input, run, m.knockedUp ? 0 : s.displaced ? DISPLACE.airControl : spring);
+      if (s.airDrag) drag(v, run);
     }
     if (!canMove && m.grounded) v.x = v.z = 0;
 
@@ -1116,6 +1214,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
 
   const mantleTick = (h: HeroEntity, s: HeroState, mt: Mantle): void => {
     mt.t++;
+    // Jump pressed again with Crouch held: the mantle ends in a boost off the ledge (D-PHYS-005).
+    const cmd = h.command;
+    if ((cmd.pressed & Button.Jump) !== 0 && (cmd.held & Button.Crouch) !== 0) mt.boost = true;
     const f = mt.t / T.mantle;
     const fy = Math.min(1, f / MANTLE.riseEnd);
     const fh = clamp((f - MANTLE.moveStart) / (1 - MANTLE.moveStart), 0, 1);
@@ -1127,6 +1228,25 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     if (mt.t < T.mantle) return;
     s.mantle = null;
     h.motor.mantling = false;
+    if (mt.boost && (cmd.held & Button.Crouch) !== 0 && (s.wallJumps === 0 || h.motor.stamina >= AIR.wall.repeatCost)) {
+      const strength = clamp((clock.tick - s.fatigueAt) / T.wallFatigue, 0, 1);
+      const lift = AIR.wall.minimumLaunch / AIR.wall.launch + (1 - AIR.wall.minimumLaunch / AIR.wall.launch) * strength;
+      const input = wish(h);
+      h.vel = { x: mt.exitX, y: 0, z: mt.exitZ };
+      s.wallX = mt.to.x - mt.from.x;
+      s.wallZ = mt.to.z - mt.from.z;
+      const l = dmath.hypot(s.wallX, s.wallZ) || 1;
+      s.wallX /= l;
+      s.wallZ /= l;
+      boost(h, s, input, BOOST.up * lift);
+      if (s.wallJumps++ > 0) h.motor.stamina -= AIR.wall.repeatCost;
+      s.fatigueAt = clock.tick;
+      s.groundY = mt.to.y;
+      h.motor.grounded = false;
+      h.motor.crouching = (cmd.held & Button.Crouch) !== 0;
+      emit(h, 'mantleBoost');
+      return;
+    }
     h.motor.grounded = true;
     const speed = dmath.hypot(mt.exitX, mt.exitZ);
     const crouching = (h.command.held & Button.Crouch) !== 0;
@@ -1422,6 +1542,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     else if (m.climb !== null) climbTick(h, s, m.climb);
     else if (s.mode) modeTick(h, s, s.mode);
     else locomotion(h, s, inReach);
+    // The reference stops the gun during a ground dash and lets it fire during an air dash (D-PHYS-004). Outside a
+    // movement mode physics publishes that on modeAllowsGun.
+    if (s.mode === null) m.modeAllowsGun = !(m.dashing && s.dashGround && s.dash === null);
     // Speed lines (D-PHYS-003): moving freely well above run speed; a ride, climb, mantle or displacement isn't.
     const free = s.ride === null && m.climb === null && s.mantle === null && !s.displaced && !m.knockedUp;
     const over = (s.carrying ? MOVE_FX.carryEndFactor : MOVE_FX.carryStartFactor) * runSpeed(h, s);

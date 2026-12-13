@@ -3120,6 +3120,65 @@ and `speed`, its vertical `vy` and, on touchdowns, `fallSpeed` on every hero mov
 **Why:** the user wants an effect and a sound for every technique the reference shows. One event per technique lets
 the client switch on the action alone, and the speed and direction size and point the effect. Additive only, at the
 EP's request (acting for the Architect, D-EP-018).
+
+### D-PHYS-001 · 13/12/2026 — Movement numbers come from the reference's own read-outs
+**Decision:** the movement guide video (`FsN1rnj_VQ0`) shows a speed meter and a position/velocity overlay in hammer
+units (1 hu = 0.0254 m), so the numbers in `data/movement.ts` are measured, not estimated from body heights
+(`docs/reference/movement-reference.md`):
+- hero gravity 20 m/s² (measured 20.1 ± 1.5; the engine's 800 hu/s²), with the jump apex kept at 1.6 m;
+- ground dash 14.7 m/s for 0.68 s (10 m);
+- air dash +14.7 m/s for a 0.47 s height hold;
+- dash-jump 12.5 forward and 7.4 up, window 0.1–0.6 s, lockout 0.5 s;
+- crouch walk 4.8 m/s;
+- slide friction constant at 2.2 m/s² (`SLIDE.decayS` 2.4 s from 10 m/s), so a faster entry slides further;
+- a slide never exceeds 16 m/s.
+Displacements, knock-ups and units keep 25 m/s² (`DISPLACE.gravity`), so every kit's designed air time and knockback
+distance is unchanged. Edits in Objectives' `fledglings.ts` and `thickets.ts` were one word each (acting, D-EP-018).
+**Why:** the user said the reference's birds feel lighter and travel further. The read-outs say why: the dash lasts
+3.4× as long, gravity is 20% lower, slides lose a third as much speed, and nothing cuts speed at the end of a move.
+
+### D-PHYS-002 · 13/12/2026 — Momentum carries: no speed cut at a dash's end, an overspeed bleed on the ground
+**Decision:** a ground dash ends at its own speed (`DASH.exitKeep` 1), and an air dash keeps its velocity. On the
+ground, a bird faster than its target speed with the keys held along its motion sheds the excess at
+`GROUND.overspeedDecel` (25 m/s², the reference's post-dash rate) instead of the 50 m/s² acceleration. Ground
+acceleration from rest stays 50 m/s², although the reference measures about 25: the brief asked for snappier
+starts, and halving it would feel heavier.
+**Why:** a jump, slide or hop just after a dash or a landing keeps most of the speed, as in the reference. A
+released key still stops at 40 m/s² (the reference: about 39 at dash speed).
+
+### D-PHYS-004 · 13/12/2026 — The reference's dash techniques: cancel, short hop, instant air dash, gun stop
+**Decision:**
+- A fresh Crouch press during any dash cancels it and keeps its velocity (`dashCancel`).
+- A ground jump within `DASH.shortHopWindowS` (0.1 s) after a cancel is a short hop (`shortHop`). It is a normal
+  jump at the dash's speed, so it costs only the dash's pip.
+- Dash and Jump pressed in the same tick on the ground (or in coyote time) leave the ground and air-dash at once
+  (`instantAirDash`). The air dash adds 14.7 m/s to the carried velocity (capped at `DASH.airMaxSpeed`, 28 m/s) and
+  is exempt from air drag.
+- An air dash begun in the air sets air drag (`AIR.dashDrag`, 2.8 m/s² above run speed) until landing.
+- A ground dash publishes `modeAllowsGun` false, so the gun stops; an air dash doesn't.
+**Why:** these are the techniques the video teaches (chapters 1:17–15:53), with the same inputs. Air drag only after
+an air-started air dash matches all the read-outs: a dash-jump flight at 12.8 m/s shows none, while an air dash
+from rest bleeds 110 hu/s².
+
+### D-PHYS-005 · 13/12/2026 — Ledge boosts: edge boost, corner boost, mantle boost
+**Decision:** a wall jump checks the wall's top under the contact.
+- **Edge boost** (`edgeBoost`): the top is 0.9–2.4 m above the feet. The bird launches at least 16 m/s along its
+  keys (else along its motion, never back into the wall) and 12.5 m/s up.
+- **Corner boost** (`cornerBoost`): the top is within 0.9 m. The bird gets the wall jump's push and 12.7 m/s up.
+- **Mantle boost** (`mantleBoost`): Jump pressed afresh with Crouch held during a mantle launches the edge-boost
+  numbers along the keys as the mantle ends.
+All three count as wall jumps: the first in an airtime is free, later ones cost 0.5 pip, with fatigue. A mantle
+still takes priority when the bird faces the ledge and holds Jump into it. Air control still never adds speed above
+max(current, run), so there is no air-strafe gain.
+**Why:** the reference's measured launches are 15–18 m/s forward and 12–16 up off any low wall, fence or ledge, with
+the keys choosing the direction. The engine's contact normals at box edges proved unreliable, so the wall's height
+decides corner or edge instead.
+
+### D-PHYS-006 · 13/12/2026 — Fighting bots instant-air-dash (acting for Bot AI, D-EP-018)
+**Decision:** a bot's sideways fight dash presses Dash and Jump together, an instant air dash.
+**Why:** with the gun stopped during a ground dash, bots lost 0.68 s of fire per dash, and the first Pinewood trade
+slipped from 56 s to 75 s (the G22 test). The reference's own advice is to instant-air-dash in fights, to keep
+shooting. Measured after the change: first trades at 50, 56 and 56 s in the three lanes.
 ### D-ARCH-038 · 12/12/2026 — Play has the neutral objectives (hotfix)
 **Decision:** `matchConfig` (Play, and through it the zipline-start matches) sets `neutrals: true`, so Thicket camps,
 Nests, Feeders, Berries, runes, the Egg and the Roc spawn in Play. `onFoot` (`?scene=lane`, the replay, `?zipline=0`)

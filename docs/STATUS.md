@@ -4096,6 +4096,83 @@ pre-match and the new economy.
 - It carries gap audit 2's wave 1 and wave 2, the loading-freeze fixes and the docs.
 - It passed three green `--release` runs, 20/20 decided release matches with 0 crashes, and a stable 30-minute soak.
 
+### W11 · Physics & Movement · movement feel and the reference's techniques · 13/12/2026
+**Branch:** `worktree-agent-aa305ac1032f53a00` from `integrate/w5` c425c48. D-PHYS-001 to D-PHYS-006.
+`docs/reference/movement-reference.md` has the measured table, the 22-row technique catalogue with video times and
+effects, the before/after table and the chain note.
+**Done:**
+1. **Measured the reference** from the new guide video. It shows a speed meter and a position/velocity overlay in
+   hammer units, and its transcript gave the technique names and inputs. Frames were captured in Edge from
+   timestamped links; nothing was downloaded.
+   - Ground dash: 14.7 m/s for 0.68 s (10 m).
+   - Air dash: adds 14.7 m/s.
+   - Gravity: 20 ± 1.5 m/s².
+   - Dash-jump: 12.5 forward and 7.4 up.
+   - Slide friction: about 2 m/s².
+   - Edge and mantle boosts: 15–18 forward and 12–16 up.
+2. **Tuned (data first):**
+   - Hero gravity 20, ground dash 10 m in 0.68 s, crouch walk 4.8.
+   - Constant slide friction: 9 m/s slides 13.4 m (was 6.2 m).
+   - Dashes and landings keep their speed (25 m/s² overspeed bleed).
+   - Displacements and units keep 25 m/s², so every kit's knock-up time and knockback distance is unchanged.
+3. **Techniques, with the reference's inputs:**
+   - Crouch cancels a dash; a jump after the cancel is a short hop.
+   - Dash and Jump in the same tick is an instant air dash.
+   - An air dash adds to the carried speed, with air drag.
+   - The gun stops during a ground dash.
+   - Edge, corner and mantle boosts.
+   - Bunny hops and slide hops.
+   Each technique has a controller test that performs its input sequence.
+4. **Events for VFX and Audio** (INTERFACES §19, sent to the EP at 41f5dbe and 008e3e1):
+   - every movement event carries `dir`, `speed`, `vy` and `fallSpeed`;
+   - 14 new actions.
+5. **Bots** (acting for Bot AI): fight dashes are instant air dashes, so they keep firing.
+
+The full results, PERCH before → after:
+
+| Measure | Before | After | Reference |
+|---|---|---|---|
+| Gravity | 25 | 20 | 20.1 ± 1.5 |
+| Dash | 5.5 m in 0.2 s | 10 m in 0.68 s | 10 m in 0.68 s |
+| Dash-jump launch, take-off to landing | 13 / 7, 7.15 m | 12.5 / 7.4, 8.96 m | 12–12.8 / 7.4–8, about 9 m |
+| Slide from a run | 6.2 m | 13.4 m | about 2 m/s² friction |
+| Dash → dash-jump → slide, 2 s | 20.9 m | 24.3 m | — |
+| Run-jump + air dash | 9.8 m | 20.1 m | about 18–20 m |
+| Short hop, instant air dash | none | 11.5 m, 21.7 m/s | about 11 m, 7 + 14.7 m/s |
+
+**Verified:**
+- `npm run check -- --release` (machine shared with other agents):
+  - typecheck PASS 100 s, lint PASS 94 s, test PASS 314 s (1,569 tests).
+  - perf FAIL on the world and objectives budgets only: world +0.57/+0.66 ms (bound 0.5), objectives
+    +0.71/+0.38 ms (bound 0.3).
+  - c425c48 fails the same two on the same load (+0.60, +0.67), with identical fledgling hits and deaths
+    (1,449/86), so this is load, not the change. Physics perf passes (0.41–0.56 ms/tick).
+  - The remaining steps were run one by one: skins PASS; sim PASS (hash b9809919c675caa5); e2e 80 passed, 3 failed under load (Riverbank Updraft boost, practice dummy reset, scene replay timeout). All 3 pass when rerun alone (9/9).
+- `npm run release-matches` (2 workers): 20 completed, 0 crashed, 0 without a winner. Wins 10/10, length
+  28.4–52.3 min (median 36.0).
+- G22 lane test: first bot trades at 50.1, 56.1 and 56.2 s. Before D-PHYS-006, Pinewood was at 75 s.
+- `src/sim/physics` 82 tests; `src/sim/ai`, `tests/rules`, map/nav, `tests/determinism` and `src/sim/index.test.ts`
+  all pass.
+- PERCH numbers come from `out/measure-perch.ts` (the sim on the flat arena, the reference's input sequences).
+**Not replicated, and why:**
+- The reference's slide penalty after a dash, which the double crouch works round: PERCH has no penalty, so the same
+  inputs simply slide again.
+- Holding forward in the air costing speed: it would make PERCH heavier.
+- Air-strafe speed gain.
+- Console macros.
+- Hero-specific chains.
+**Interface requests:**
+- Director: update GDD §3.2–3.6 to `data/movement.ts` and movement-reference.md (dash, gravity, slide, the new
+  techniques).
+- Balance: stamina regeneration of 4.5 s a pip for most heroes, as in the reference (5.0 today, per-hero data).
+- Technical Artist: a ground dash now lasts 0.68 s with tucked legs, so it needs a planted skate pose (D-EP-035).
+  The boosts need a launch pose.
+- UI: tint the stamina arc cyan while `HeroView.dashJumpReady` (already exposed, no change needed).
+- VFX and Audio: hook the 14 new actions; the effects seen are in the catalogue.
+- Level Designer: an edge boost, an air jump and a mantle reach ledges 9–10 m above the launch. Check which roofs
+  that opens.
+- Camera & Input: an optional single "dash-jump" bind (Dash and Jump in one tick) for the instant air dash.
+**Blocked:** nothing.
 ### W11 · Game Director · gap audit 3 · 13/12/2026
 **Done:** `docs/reference/gap-audit-3.md` on `worktree-agent-a5d7eaed6ced3d9b7` from `integrate/w5` 28a9f19. The build captured is Release 2
 (21137d1); the later merges are the movement brief and Roc and Pinewood art. D-DIR-018. Every gap-audit-2 item is marked: of the top 20, 15 done and 5 partial,
