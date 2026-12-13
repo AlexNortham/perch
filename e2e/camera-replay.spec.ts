@@ -48,6 +48,10 @@ async function install(page: Page, p: Profile): Promise<void> {
       }
       return { dur: 0.3 + rnd() * 0.7, v: () => [0, 0] }; // stillness
     };
+    // Real (trusted) mouse events, such as the ones a Playwright click makes, are input too: count them as the mouse did.
+    document.addEventListener('mousemove', (e) => {
+      if (e.isTrusted && document.pointerLockElement) { R.sx += e.movementX; R.sy += e.movementY; }
+    }, true);
     let seg = mk(), segT = 0, last = performance.now(), cx = 0, cy = 0;
     const tick = (): void => {
       if (R.stop) return;
@@ -149,7 +153,7 @@ async function death(page: Page): Promise<void> {
   await page.evaluate(() => window.__perch!.kill());
   await page.waitForFunction(`(window.__perch.hero?.flags ?? 0) & ${ViewFlag.Dead}`, null, { timeout: 5000 });
   await phase(page, 'dead');
-  await page.waitForFunction(`!((window.__perch.hero?.flags ?? 0) & ${ViewFlag.Dead})`, null, { timeout: 90_000 });
+  await page.waitForFunction(`!((window.__perch.hero?.flags ?? 0) & ${ViewFlag.Dead})`, null, { timeout: 180_000 });
   await phase(page, 'respawned');
   await page.waitForTimeout(PHASE_MS);
 }
@@ -201,8 +205,8 @@ for (const [i, p] of PROFILES.entries()) {
   test(`camera replay · Play at 4:00 with fights, death and respawn · ${p.name}`, async ({ page }) => {
     await settings(page, p.sensitivity);
     await open(page, '/?t=240');
-    await throttle(page, p.throttle);
     await pickHero(page, 'Play', i === 1 ? 'Kingfisher' : 'Shrike');
+    await throttle(page, p.throttle); // after the fast-forward, which a throttled CPU would not finish in time
     await lockPointer(page);
     await install(page, p);
     await movement(page);

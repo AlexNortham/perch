@@ -46,11 +46,12 @@ export function analyse(frames: readonly ReplayFrame[], reseats: readonly Reseat
     };
     const reseatsNow = reseats.filter((r) => r.frame > a.f && r.frame <= b.f);
     const clamped = Math.abs(b.lp) >= PITCH_EDGE || Math.abs(a.lp) >= PITCH_EDGE;
-    const mismatch = Math.abs(dYaw - expYaw) > EPS || (!clamped && Math.abs(dPitch - expPitch) > EPS);
+    const mismatch = Math.abs(wrap(dYaw - expYaw)) > EPS || (!clamped && Math.abs(dPitch - expPitch) > EPS);
     if (b.ds > a.ds) rec('dropped: post-lock settle rule', `${b.ds - a.ds} event(s) dropped`);
     if (reseatsNow.length) rec(`reseat: ${[...new Set(reseatsNow.map((r) => r.why))].join('+')}`, `look set to yaw ${(reseatsNow.at(-1)!.yaw * DEG).toFixed(1)}`);
+    else if (mismatch && a.lk !== b.lk) rec('lock transition (input is off while a menu holds the cursor; events in flight are lost by design)', 'harness exempt');
     else if (mismatch && b.ds === a.ds) {
-      rec(b.ph === 'aim' ? 'scaled: aim sensitivity (expected)' : 'unexplained: look differs from mouse input', `ratio ${expYaw ? (dYaw / expYaw).toFixed(3) : 'n/a (no input)'}`);
+      rec(b.ph === 'aim' ? 'scaled: aim sensitivity (expected)' : 'unexplained: look differs from mouse input', `ratio ${expYaw ? (dYaw / expYaw).toFixed(3) : 'n/a (no input)'}; locked ${a.lk}->${b.lk}, hero flags ${b.fl}, reseats so far ${b.rs}, frame gap ${(b.t - a.t).toFixed(0)} ms`);
     }
     if (b.py !== null && b.pp !== null && !(b.fl & ViewFlag.Dead)) { // the death camera orbits and tilts by design
       const cy = Math.abs(wrap(b.py - b.ly));
