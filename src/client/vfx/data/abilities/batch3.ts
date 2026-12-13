@@ -475,4 +475,59 @@ export const BATCH3: SpecTable = {
       { fx: 'motes', at: 'feet', count: 8, life: 4, ink: 'accent' },
     ],
   },
+
+  // ── Kiwi (bloom, spirals): a furry ball with a long curved bill; it lives underground and hunts by night.
+
+  /** Burrow: dives head first in a spray of clods; resurfacing bursts the ground open in a ring. */
+  'kiwi.burrow': {
+    palette: { accent: INK.clod },
+    cast: [{ fx: 'implode', at: 'feet', size: 1.2, ink: 'accent' }],
+    release: [
+      { fx: 'puff', at: 'feet', size: 1.4, count: 6, life: 1.4, ink: INK.soil },
+      { fx: 'shards', at: 'feet', size: 0.8, count: 10, ink: 'accent' },
+      { fx: 'ring', at: 'feet', size: 1.2 },
+    ],
+    end: [
+      { fx: 'shockwave', at: 'feet', size: 1, reach: true },
+      { fx: 'shards', at: 'feet', size: 0.7, count: 12, ink: 'accent' },
+      { fx: 'puff', at: 'feet', size: 1.6, count: 6, ink: INK.soil },
+      { fx: 'flash', at: 'feet', size: 1 },
+      { fx: 'streaks', at: 'feet', size: 1.2, count: 6 },
+    ],
+  },
+  /** Probe: the bill stabs out as a spear of light, sparks at its tip. */
+  'kiwi.probe': {
+    palette: { glow: 0x7aff8a, core: 0xeaffea, accent: 0xc89050 },
+    cast: [{ fx: 'flash', at: 'caster', axis: 'aim', size: 0.4 }],
+    release: [
+      { fx: 'pillar', at: 'caster', axis: 'aim', size: 0.6 },
+      { fx: 'sparks', at: 'caster', axis: 'aim', size: 1.2, count: 8 },
+      { fx: 'ring', at: 'caster', axis: 'aim', size: 0.7, ink: 'accent' },
+    ],
+  },
+  /** Night Sense: a sonar ping across the ground, a slower second one behind it, and fireflies about the bird. */
+  'kiwi.nightSense': {
+    palette: { glow: 0x8aff9a, core: 0xffffff, accent: INK.moon },
+    cast: [{ fx: 'implode', at: 'caster', size: 1.2, ink: 'accent' }],
+    release: [
+      { fx: 'shockwave', at: 'feet', size: 1.2, life: 2 },
+      { fx: 'ring', at: 'feet', size: 4, life: 6, ink: 'accent' },
+      { fx: 'vortex', at: 'caster', size: 0.6, ink: 'core' },
+      { fx: 'motes', at: 'feet', size: 0.7, count: 10, life: 2 },
+    ],
+  },
+  /** Ambush Pit: dives in; at the spot a 6 m ring shuts over 1 s, then the ground erupts in clods and a ring. */
+  'kiwi.ambushPit': {
+    palette: { accent: INK.clod },
+    cast: [
+      { fx: 'implode', at: 'feet', size: 1.4, ink: 'accent' },
+      { fx: 'puff', at: 'feet', size: 1.4, count: 5, ink: INK.soil },
+    ],
+    release: [
+      { fx: 'converge', at: 'point', size: 6, life: 1 },
+      { fx: 'erupt', at: 'point', size: 1, count: 10, ink: 'accent' },
+      { fx: 'erupt', at: 'point', size: 1.05, count: 6 },
+      { fx: 'upheave', at: 'point', size: 1, count: 2 },
+    ],
+  },
 };
