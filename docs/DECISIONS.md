@@ -3412,3 +3412,32 @@ the sim emits events for delayed bursts and channel pulses (interface request in
 **Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
 
 **Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.
+
+### D-PHYS-007 · 13/12/2026 — Slides end where the reference's do: the slide penalty, hop drag and proportional friction (hotfix)
+**Context:** The user, on Release 3: "you can slide for way too long and you can gain too much speed from slides".
+Main carried `DASH.exitKeep` 1 from D-PHYS-002 with its old 27.5 m/s dash, so a slide out of a dash started at 27.5 m/s
+and lasted about 4.4 s (70 m). Every slide-hop landing also added a tick of slope gravity (+0.4 m/s, up to 16 m/s),
+because the fall was counted as a slope.
+**Measured** (guide video, speed meter, 3:58–4:25, with the earlier overlay readings):
+- Slides out of a dash run at 11.6–12.8 m/s and end at 8.5–8.6 m/s about 2 s later (16–18 m).
+- Slide friction is 1.9–2.3 m/s² at 10–12 m/s and 2.8–3.0 at 14–16, about 19% of the speed per second.
+- The wiki gives 8.9 m/s to start; a plain run (7) never slides.
+- A slide-hop chain after a dash goes 11.6 → 11.4 → 10.6 → 10.2 → 8.6 m/s, about three slides.
+- The video's rules: a jump out of a slide straight from a dash keeps no speed and can't slide again, and a double
+  crouch avoids that; holding forward in the air costs speed.
+**Decision:**
+- `SLIDE.minSpeed` 8.5 to start on flat, and a flat slide ends below it (downhill: any speed).
+- `SLIDE.friction` 0.19 of the speed a second replaces `decayS`. A sprint slide (10 m/s) lasts 0.86 s and 7.9 m.
+- **The slide penalty.** The first slide within `SLIDE.penaltyS` (1.5 s) of a ground dash starts at most at
+  `penaltySpeed` (12 m/s), and a jump out of it keeps only run speed. Releasing and pressing Crouch starts a fresh slide
+  without the penalty.
+- **Hop drag.** After a slide hop or bunny hop, holding a key within 45° of the motion bleeds speed above run at
+  `AIR.hopDrag` (2.8 m/s², the measured air drag) until landing. No keys, or a strafe, keep the speed.
+- **The slope reading.** A slope must show on two grounded ticks running, so landings and the controller's ~1 cm
+  settling no longer add slope gravity or start slides.
+- **Main only** (hotfix 1850614): `DASH.exitKeep` 0.53, so main's old 27.5 m/s dash leaves at 14.6 m/s. The W11 dash is already 14.7 m/s, so it keeps 1 here.
+**Why:**
+- **The reference works this way.** Its slides are short above sprint speed, and chains run out after about three
+  slides.
+- **Chains no longer grow.** The tests run 10 chained slide hops and 10 release-and-press slides on flat. Neither passes
+  12.8 m/s (the reference's peak), and the chains never speed up.

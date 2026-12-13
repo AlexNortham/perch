@@ -51,6 +51,11 @@ export const AIR = {
   /** A ground jump this soon after landing, faster than run speed, is a 'bunnyHop' (the jump buffer makes it easy). */
   hopWindowS: 0.1,
   /**
+   * After a slide hop or a bunny hop, holding a key along the motion in the air bleeds horizontal speed above run speed
+   * at this rate (m/s²): the reference's brake on hop chains ("not holding W in the air"), at its measured air drag.
+   */
+  hopDrag: 2.8,
+  /**
    * Air drag (m/s²) on horizontal speed above run speed, airborne after an air dash that started in the air: the
    * reference's air dash bleeds about 110 hu/s². An instant air dash (from the ground) and every other flight have none.
    */
@@ -99,19 +104,31 @@ export const DASH = {
 
 /** GDD §3.5. */
 export const SLIDE = {
-  minSpeed: 5,
+  /**
+   * A slide needs this speed on flat ground and ends below it (downhill: any speed). The reference needs 8.9 m/s and its
+   * slides end at 8.5–8.6, so a slide comes from a sprint, a dash or a landing, never from a plain run.
+   */
+  minSpeed: 8.5,
   boost: 2,
   maxStartSpeed: 10,
   /**
-   * A slide started at maxStartSpeed slows to crouch-walk speed in this long on flat ground. The friction is constant
-   * (D-PHYS-001), so a faster entry (a dash-jump landing, a mantle-glide) carries further.
+   * Flat-ground friction, the fraction of the slide's speed lost per second: the reference loses 1.9–2.3 m/s² at
+   * 10–12 m/s and 2.8–3.0 at 14–16 (D-PHYS-007). A sprint slide (10 m/s) lasts 0.86 s and 7.9 m.
    */
-  decayS: 2.4,
+  friction: 0.19,
   /** Downhill slopes steeper than this add gravity along the slope. */
   minSlope: 8 * DEG,
   maxSlopeSpeed: 16,
   steerPerS: 45 * DEG,
   boostCooldownS: 1,
+  /**
+   * The slide penalty (D-PHYS-007): the first slide this soon after a ground dash starts (out of the dash, or on landing
+   * from its dash-jump) is held to penaltySpeed, and a jump out of it keeps only run speed. Releasing Crouch and pressing
+   * it again (the reference's double crouch) starts a fresh slide without the penalty.
+   */
+  penaltyS: 1.5,
+  /** The reference's slides out of a dash run at 11.6–12.8 m/s. */
+  penaltySpeed: 12,
 } as const;
 
 /**
