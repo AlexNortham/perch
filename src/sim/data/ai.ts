@@ -145,9 +145,11 @@ export const FIGHT = {
   /** Strafe changes direction every min..max seconds. */
   strafeMinS: 0.45,
   strafeMaxS: 1.2,
-  /** Dashes (sideways in a fight, away from a chaser in a retreat) at most this often, with at least dashStamina pips left. */
+  /** Dashes sideways at most this often in a fight, with at least dashStamina pips left. */
   dashEveryS: 4,
   dashStamina: 2,
+  /** In a retreat, dashes away from an enemy hero within RIDE.dangerM at most this often (a ground dash, 10 m). */
+  escapeEveryS: 4,
   /** Backs off inside this fraction of the gun's falloff start; closes in beyond it. */
   tooCloseFraction: 0.35,
   /** With no falloff data a gun is treated as effective to here. */
@@ -199,6 +201,8 @@ export const TARGET = {
   poke: 4,
   structure: 3,
   wave: 2,
+  /** Added for a Mender (it heals its wave and drops a Salve, D-SYS-019): shot before the rest of the wave. */
+  mender: 1.5,
   nest: 1,
   /** A ray that stops this close to the target still counts as clear. */
   losSlackM: 0.6,

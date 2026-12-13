@@ -154,6 +154,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   /** The Brood Ward is up and still cuts damage (GDD §7.6; the 35:00 lever's multiplier may lift it, §15.2). */
   const warded = (s: StructureEntity): boolean =>
     !!s.structure.broodWard && (clock.seconds < DEFENCE.ward.lateAtS ? DEFENCE.ward.early : DEFENCE.ward.late) < 1;
+  /** An enemy hero close enough to fight: with 150 m sight (D-ARCH-040) a hero far off would otherwise stop a siege. */
+  const close = (foes: readonly HeroEntity[]): boolean => foes.some((e) => flat(e.pos, h.pos) <= FIGHT.engageM);
 
   const aim = createAim(h.yaw);
   const cmd: Mutable<PlayerCommand> = { ...IDLE_COMMAND, yaw: h.yaw };
@@ -345,7 +347,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       if (u.team === team || u.team === 'neutral' || !alive(u) || !canSee(team, u) || reach(u) > gunRange) continue;
       const near = reach(u) / gunRange;
       if (u.health.hp <= lastHit && draw(u.id) < d.lastHitRate) offer(u, TARGET.lastHit - near);
-      else offer(u, TARGET.wave - near - fraction(u));
+      else offer(u, TARGET.wave - near - fraction(u) + (u.unit.type === 'mender' ? TARGET.mender : 0));
     }
     const exposed = towerThreat(h.pos) !== null;
     if (poke && !exposed) {
@@ -360,7 +362,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         continue;
       }
       if (s.stats.conditions.has('invulnerable') && !s.structure.weakPoint) continue;
-      if (warded(s) && foes.length > 0) continue;
+      if (warded(s) && close(foes)) continue;
       if (!inGate(s)) continue;
       const t = s.structure.target === null ? undefined : ctx.store.get(s.structure.target);
       const onWave = !!t && t.kind === 'unit' && t.team === team;
@@ -506,8 +508,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if (!finishing && ((homeRetreat && hp < RETREAT.healedHp) || hp < (atBase ? RETREAT.committedHp : d.retreatHp))) {
       homeRetreat = true;
       mode = 'retreat';
-      goal = { ...home };
-      // Home by the lane's Updraft when under it; shoots back at a chaser in range on the way.
+      // A Salve in reach first (D-SYS-019), else home, by the lane's Updraft when under it; shoots back at a chaser in
+      // range on the way.
+      goal = salve() ?? { ...home };
       rideOk = true;
       if (prey && reach(prey) <= gunRange) target = prey.id;
       return;
@@ -629,7 +632,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     // Push and siege after 20:00, with Rekindle, or with enemies dead (GDD §11.3).
     const deadEnemies = ctx.store.list('hero').filter((e) => e.team !== team && e.health.dead).length;
     const push = group || deadEnemies >= OBJECTIVE.pushDeadEnemies;
-    if (!push && foes.length === 0 && farm()) return;
+    if (!push && !close(foes) && farm()) return;
     mode = push ? 'push' : 'lane';
     if (push && sg.target && sg.target.structure.lane === null) {
       siegeOn(sg.target, foes);
@@ -642,14 +645,14 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
 
   /**
    * Push on a siege target (GDD §11.3 Sieging, §7.6 Brood Ward): go to its stand and shoot it. A Warded base structure
-   * isn't shot while enemy heroes are in sight (§11.3); the flock holds the stand and fights the defenders and their
+   * isn't shot while an enemy hero is within FIGHT.engageM (§11.3); the flock holds the stand and fights the defenders and their
    * fledglings until its wave arrives or none are left (D-AI-014). Walking back to escort the wave gave the base its
    * respawns back and stalled matches (WP-H).
    */
   function siegeOn(t: StructureEntity, foes: readonly HeroEntity[]): void {
     rideOk = true;
     goal = siegeStand(t);
-    const shootable = reach(t) <= gunRange && inGate(t) && !(warded(t) && foes.length > 0);
+    const shootable = reach(t) <= gunRange && inGate(t) && !(warded(t) && close(foes));
     // Otherwise an enemy hero in gun range, else what the lane offers (fledglings and pods; never a stop on the way).
     const prey = shootable ? null : fightTarget(foes);
     target = shootable ? t.id : prey && reach(prey) <= gunRange ? prey.id : (laneTarget(foes, true)?.id ?? null);
@@ -1329,7 +1332,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       }
     }
     // Running from a fight with an enemy hero close: dash away (the reference's escape; a ground dash goes where we walk).
-    if (d.strafe && !riding && mode === 'retreat' && danger && walk && h.motor.grounded && now - dashAt > ticks(FIGHT.dashEveryS) && h.motor.stamina >= FIGHT.dashStamina) {
+    if (d.strafe && !riding && mode === 'retreat' && danger && walk && h.motor.grounded && now - dashAt > ticks(FIGHT.escapeEveryS) && h.motor.stamina >= FIGHT.dashStamina) {
       cmd.pressed |= Button.Dash;
       cmd.held |= Button.Dash;
       dashAt = now;
