@@ -4685,6 +4685,50 @@ changes only client VFX data. `npm run perf` alone then passed 15/15. `npm run e
 spec's indoor room-tone test timed out at 30 s under load; alone it passes in 3 s), 2 did not run. Not run: the skins
 re-bake and the 3-minute sim step.
 
+### W11 · Physics & Movement · slide hotfix (user: slides too long, too much speed) · 13/12/2026
+**Branches:**
+- `phys-slide-hotfix` 1850614, from main 690979e: for main.
+- `worktree-agent-aa305ac1032f53a00`: the same rules for integrate/w5 (merged first at 495c1d9).
+D-PHYS-007.
+**Cause:**
+- Main had `DASH.exitKeep` 1 with its old 27.5 m/s dash, so slides out of a dash started at 27.5 m/s and lasted about 4.4 s.
+- On both branches, each slide-hop landing counted the fall as a slope (+0.4 m/s a hop, up to 16).
+- On integrate/w5, slides ran down to crouch walk at about 2 m/s², so they lasted up to 4.6 s.
+**Measured** (speed meter 3:58–4:25, the overlay, the wiki):
+- Slides out of a dash run at 11.6–12.8 m/s and end at 8.5–8.6 m/s about 2 s later.
+- Friction is about 19% of the speed a second.
+- A slide needs 8.9 m/s to start (wiki).
+- A chain after a dash lasts about three slides.
+**Done:**
+- A slide needs 8.5 m/s on flat and ends below it; friction is 0.19 of the speed a second.
+- **The slide penalty:** the first slide within 1.5 s of a ground dash is held to 12 m/s, and its jump keeps only run speed.
+  A double crouch is free.
+- **Hop drag:** after a slide hop or bunny hop, holding forward bleeds 2.8 m/s² above run speed.
+- A slope must show on two ticks running.
+- Main only: `exitKeep` 0.53.
+Sprint slide: 10 → 8.5 m/s in 0.86 s (7.9 m). Dash slide: 12 → 8.5 m/s in 1.8 s (18 m).
+Tests:
+- 10 chained slide hops never pass 12.8 m/s and never speed up; holding forward ends the chain within 3 slides.
+- 10 release-and-press slides never pass the 10 m/s start cap.
+**Verified (hotfix):** typecheck, lint, 524 tests (physics, ai, rules, wiki, world, determinism), 20/20 release matches
+decided with no crashes.
+**Interface notes:**
+- Acting for Docs & Wiki: `tools/wiki/mechanics.ts` reads `SLIDE.friction` and the penalty instead of `decayS`.
+- A plain run (7 m/s) no longer slides, as in the reference. Bots never crouch, so they are unaffected.
+**Blocked:** nothing.
+
+### W11 · Physics & Movement · seed 11 Rapier crash · 13/12/2026
+**Branch:** `worktree-agent-aa305ac1032f53a00` (integrate/w5 with the slide hotfix). D-PHYS-008.
+**Cause:** Rapier 0.21's ray cast against a convex hull panics ("unreachable") on some grazing rays. Seed 11's vision ray
+over the Hollow's east ramp was one. Everything after it failed with "memory access out of bounds". Main's `rapier.ts` is
+the same file, so main can crash the same way.
+**Done:**
+- Each ramp has a triangle-mesh twin that only rays meet. The hull stays for moves, shape casts and overlaps.
+- A guard on every physics call: the first panic names the call, its arguments and the tick; later calls name that panic.
+- A hero removal now steps the statics world before the next query.
+**Tests:** the crash's exact ray on the exact ramp (fails with "unreachable" before the fix), the twin's ray and ground
+answers, a hero on the ramp, and the guard's messages.
+**Blocked:** nothing.
 ## Category investment (Items & Economy, branch feature/investment-bonuses)
 
 **Done:** reference note, `sim/data/investment.ts` thresholds, stat modifiers from `sim/items`, `HeroView.investment`,

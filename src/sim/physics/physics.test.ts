@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import RAPIER from '@dimforge/rapier3d-compat';
 import { Layer, LAYERS_SOLID } from '../core/contracts';
 import type { EntityId, MapData, MapId, PlayerTeam, SimContext, Vec3 } from '../core/contracts';
 import { createSim } from '../index';
 import { HEROES } from '../heroes/registry';
+import { ARENA } from '../world/map';
+import { ramp } from '../world/map/data/kit';
 
 const fixture = vi.hoisted(() => ({ map: null as MapData | null }));
 vi.mock('../world/map', async (importOriginal) => {
@@ -134,5 +137,59 @@ describe('PhysicsService on the arena', () => {
     expect(unit.pos.z).toBeCloseTo(0, 6);
     expect(unit.pos.y).toBeCloseTo(1, 1);
     expect(ctx.physics.moveCharacter(id, { x: 0, y: 0, z: 0 }).wall).toBeNull();
+  });
+});
+
+describe('Rapier safety (D-PHYS-008)', () => {
+  // The seed 11 crash (Bot AI's 60ec382, tick 66,531): a vision ray grazing the Hollow's east ramp panicked inside
+  // Rapier 0.21's convex-hull ray cast ("unreachable"), and every later call threw "memory access out of bounds".
+  const hollowRamp = ramp(6, 22, -2, 2, -10, 0, 'e', 'stone');
+  /** The Hollow's floor and east ramp alone. */
+  const hollow: MapData = {
+    ...ARENA,
+    bounds: { min: { x: -40, y: -20, z: -40 }, max: { x: 40, y: 40, z: 40 } },
+    killY: -20,
+    prims: [{ shape: 'box', centre: { x: 0, y: -10.5, z: 0 }, size: { x: 44, y: 1, z: 44 }, yaw: 0, material: 'ground', solid: true }, hollowRamp],
+  };
+  const origin = { x: -2.688225817948073, y: -7.8499677912650085, z: -9.552520992958392 };
+  const dir = { x: 0.6644915298364593, y: -0.04554623928583825, z: 0.745906526893631 };
+
+  it("the crash's ray over the Hollow ramp is answered by the ramp's mesh twin: no panic, no hit", async () => {
+    const { ctx } = await arena(hollow);
+    expect(ctx.physics.raycast(origin, dir, 30.187650784935006, LAYERS_SOLID | Layer.Sight)).toBeNull();
+    // The twin answers rays as the wedge: straight down onto the slope's middle (x 14: 5 m up the 10 m rise).
+    const hit = ctx.physics.raycast({ x: 14, y: 5, z: 0 }, DOWN, 20, LAYERS_SOLID);
+    expect(hit?.point.y).toBeCloseTo(-5, 4);
+    expect(hit?.normal.y).toBeCloseTo(16 / Math.hypot(16, 10), 4);
+    expect(ctx.physics.groundHeight(14, 0, 5)).toBeCloseTo(-5, 4);
+  });
+
+  it('heroes still move on the ramp itself (the hull), and units on its cached ground (the twin)', async () => {
+    const { ctx } = await arena(hollow);
+    const id = spawnUnit(ctx, { x: 14, y: -4, z: 0 });
+    // Unit ground is cast at the 0.25 m cell's centre (x 14.125: 4.92 m up).
+    expect(ctx.physics.moveCharacter(id, { x: 0, y: -2, z: 0 }).pos.y).toBeCloseTo(-10 + (10 * 8.125) / 16, 3);
+    const hero = ctx.store.list('hero')[0]!;
+    hero.pos = { x: 18, y: -2, z: 0 };
+    const r = ctx.physics.moveCharacter(hero.id, { x: 0, y: -1, z: 0 });
+    expect(r.grounded).toBe(true);
+    // On the 32° slope the capsule's round foot rests a few cm above the surface below its centre.
+    expect(Math.abs(r.pos.y + 2.5)).toBeLessThan(0.1);
+  });
+
+  it('a Rapier panic fails loudly once, with the call, its arguments and the tick; every later call names it', async () => {
+    const { ctx } = await arena(hollow);
+    const panic = Object.assign(new Error('unreachable'), { name: 'RuntimeError' });
+    const cast = vi.spyOn(RAPIER.World.prototype, 'castRayAndGetNormal').mockImplementationOnce(() => {
+      throw panic;
+    });
+    try {
+      expect(() => ctx.physics.raycast(origin, dir, 30, LAYERS_SOLID)).toThrow(
+        /^physics: Rapier panicked in raycast at tick -?\d+ with \[\{"x":-2\.68.*: unreachable$/,
+      );
+      expect(() => ctx.physics.groundHeight(14, 0, 5)).toThrow(/^physics: Rapier is unusable after its panic in raycast at tick/);
+    } finally {
+      cast.mockRestore();
+    }
   });
 });
