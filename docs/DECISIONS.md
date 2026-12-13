@@ -3239,6 +3239,12 @@ troopers down a whole lane, well over 100 m. Widening sight is gameplay, for the
 6. **Sieges:** a flock pushing a Warded base structure holds its siege stand and fights the defenders and their
    fledglings while enemy heroes are in sight, instead of walking back down the lane to escort its wave (D-AI-014). The
    walk back gave the base its respawns back and caused the long tail.
+7. **The combined build** (150 m sight D-ARCH-040, Menders and Salves D-SYS-019, range gate D-SYS-020, W11 movement):
+   - A Warded structure stops a siege only for an enemy hero within `FIGHT.engageM` (40 m, the old sight); the same
+     cap decides whether a bot with no enemy near may farm elsewhere. Counting every hero in 150 m sight would stop most sieges.
+   - A retreating bot takes a Salve within 20 m before walking home.
+   - A Mender is shot before the rest of its wave (`TARGET.mender`).
+   - The escape dash has its own interval (`FIGHT.escapeEveryS`): a ground dash is now 10 m.
 **Why:** bots made 0.83 hero kills a minute and 331 hero damage a hero a minute against the reference's 1.4 and 760.
 Probes showed why: 72% of fight ticks did not fire (52% aim lag or no line of sight), about 25% of bot time was spent
 walking home, and 94% of deaths came during a retreat. Pursuit is the strongest damage lever: 0.9 gave 2.2 kills a
@@ -3247,6 +3253,14 @@ damage per death was 3.8k against the reference's about 6.5k. A higher retreat H
 choice and a tighter finish alone moved nothing outside the noise. The escape dash with the tighter finish did: 1.50
 kills a minute, 699 damage, 4.4k damage per death, matches 37.0 min (20 release seeds). The rest of the damage-per-death
 gap is sustain (regeneration, heals, recall), Balance's lever.
+On the combined build (integrate/w5 7332fd5, seeds 1–20, pooled), the tuning above gives 1.29 kills a minute, 516 damage,
+3.7k damage per death, and a median match of 30.4 min, all 20 decided. Over the same 20 seeds, 7c9678f gave 723 damage,
+and 626 after zipline ownership. Healing fell with it: 225, 192, then 156 a hero a minute. Eight more variants moved
+nothing outside the noise (about ±10% on 20 seeds): pursuit 0.8, escape every 2 s, retreat HP 0.25, healed HP 0.75,
+engage and retreat scores 0.7 and 0.45, and projectile aim through the muzzle line. They gave kills 1.16–1.45, damage
+436–522 and medians of 27.5–30.4 min. The gap is no longer in the bots. In most matches the first Hawk falls at about
+18 min. After the Roc (about 22 min) the winners take the Heron, a Shrine and the Patron within 3–8 min. Net worth runs
+below the old build at 16:00 and 24:00 (9.7k and 19.7k against 11.2k and 23.7k).
 
 ### D-AI-016 · 13/12/2026 — Mirrored bots make mirrored choices (WP-H, gap audit 3 gap 6)
 **Decision:** the main map mirrors Dawn's half onto Dusk's across z = 0, which swaps left and right. A bot's lane side
