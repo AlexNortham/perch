@@ -64,5 +64,7 @@ export type EmitterName = keyof typeof EMITTERS;
 
 /** Area specs emit inside their areas this often (seconds). */
 export const AREA_EMIT_EVERY = 0.25;
+/** Areas wider than this (vision and aura spheres of 30 m and more) emit nothing. */
+export const AREA_EMIT_MAX_RADIUS = 15;
 /** Model pieces pulse at this rate (Hz). */
 export const MODEL_PULSE_HZ = 2;

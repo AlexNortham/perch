@@ -9,6 +9,7 @@ import { createRoc } from './roc';
 import { createRunes } from './runes';
 import { createStructures } from './structures';
 import { createThickets } from './thickets';
+import { createUpdraftClaims } from './updrafts';
 import { createVision } from './vision';
 
 /** The Stage 4 neutral objectives (GDD §§7.8–7.15), on with `options.neutrals`. */
@@ -34,7 +35,8 @@ function createNeutrals(ctx: SimContext) {
 export const createWorldSystem: SystemFactory = (ctx) => {
   const hides = createHides(ctx);
   const vision = createVision(ctx, hides);
-  const fledglings = createFledglings(ctx);
+  const claims = createUpdraftClaims(ctx);
+  const fledglings = createFledglings(ctx, claims);
   const structures = ctx.config.options.structures ? createStructures(ctx, fledglings.hurtAt) : null;
   const neutrals = ctx.config.options.neutrals ? createNeutrals(ctx) : null;
   return {
@@ -48,6 +50,7 @@ export const createWorldSystem: SystemFactory = (ctx) => {
         hides.update();
         vision.update();
         fledglings.update();
+        claims.update();
         structures?.update();
         neutrals?.update();
       },

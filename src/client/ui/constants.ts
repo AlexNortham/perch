@@ -55,6 +55,16 @@ export const MAP_STYLE = {
   laneAlpha: 0.55,
   laneGlow: 5,
   laneGlowAlpha: 0.85,
+  /**
+   * Cable ownership (D-SYS-018): each flock's stretches down the lane at this share of its width (at least cableMin),
+   * over a dark edge, and a white bar frontWidth wide across the lane at each front.
+   */
+  cableShare: 0.7,
+  cableMin: 2.5,
+  cableEdge: '#0b0e14',
+  cableEdgeWidth: 1,
+  front: '#ffffff',
+  frontWidth: 2,
   street: '#3a4150',
   block: '#151a22',
   camp: 2.4,

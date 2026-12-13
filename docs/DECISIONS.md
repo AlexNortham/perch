@@ -3070,6 +3070,44 @@ After the change: objectives +0.106 and +0.085 ms against 0.3 ("without" 0.21–
 **Why:** after Release 2 the economy, towers, light and map match the reference closely; what still differs most in
 play is how often birds fight and kill, and how shooting feels.
 
+### D-SYS-018 · 13/12/2026 — Updraft ownership: 4 m stretches, fledglings claim and ride them, heroes ride only their own
+**Decision:** (user request; mechanics from `docs/reference/zipline-reference.md`.)
+- **State (additive contract change, Architect-style):** `ObjectiveState.updrafts?: (PlayerTeam | null)[][]`, per
+  `MapData.updrafts` index the owner of each `UPDRAFT_CLAIM.segmentM` (4 m) stretch from the cable's first point,
+  written by world, copied into the view, hashed with `ctx.objectives`. `UnitInfo.updraft?: number | null` marks a
+  fledgling riding out; `ViewFlag.OnUpdraft` now also means that for units. Pure helpers (`makeLine`, `pointOnLine`,
+  `arcLengthAt` moved from physics, plus `segmentAt`, `ownedTo`, `mayRide`, `projectFlat`) live in
+  `core/updrafts.ts`, for physics, world, ai and the client (ARCHITECTURE §5). On only with waves and structures; off,
+  the field is absent and every cable is open to everyone, as before.
+- **Start:** each flock owns its end up to its Hawk's station (the start ride's drop, D-ARCH-036); the middle is no
+  one's. The start ride is unchanged.
+- **Claiming:** every tick (world phase, after the fledglings) each fledgling on foot within 6 m of its lane's cable
+  line claims the stretch over it at once; a stretch with both flocks under it stays as it is; the 12 m at each
+  flock's end is its base hold. Heroes don't claim.
+- **Heroes:** latching needs the stretch in reach to be the hero's flock's (the HUD prompt and bots follow, since
+  `Motor.updraftInReach` is null elsewhere); a ride stops where the flock's run of stretches ends and sets the bird
+  down as the line's end does (`controller.ts`, two small edits).
+- **Fledglings ride:** a new fledgling boards at its spawn on the gate end, rides its flock's stretches at the
+  reference's zipline speed (18 m/s Riverbank, 21 m/s outer lanes) to 6 m short of the front, then drops and marches;
+  it walks when the ride would be under 12 m. Damage, a stun or a root drops it early. Riding, it doesn't pick targets
+  and doesn't claim; it can be shot. It hangs 0.6 m over the ride line, a strap's length under the drawn cable.
+- **Bots:** latch only with at least `RIDE.minM` of their own cable ahead toward the goal; the lane stand ignores
+  fledglings still riding.
+- **Show:** an instanced sleeve per stretch and lamp per pulley in the owner's colour (rope where no one's) and an
+  instanced strap per riding fledgling: three draw calls in all. Both maps draw each flock's stretches bold over a dark
+  edge with a white bar at each front.
+
+**Assumed (the reference doesn't say):** a stretch changes hands at once; the start split; a rider is set down at the
+boundary and can't latch on another flock's stretch. **Not built:** the Express Line after base guardians fall,
+boosted trooper waves, nearby riders dismounting together, per-lane hero ride speeds.
+
+**Cost:** the claim pass is about 13 µs a tick with 150 lane units on a loaded machine; a rider's step scans at most a
+cable's 73 stretches.
+
+**Why:** the user: "minions can claim the zipline of the other team by walking under a zipline part claimed by the
+other team, and minions can travel down the zipline up to the point where you dont own it any more", then "the ziplines
+sections should be small and there should be lots", and that minions riding "allows teams who have control of the map
+to apply pressure". The reference splits each lane's line by trooper push, in nodes, and its troopers ride the lines.
 ### D-AUDIO-006 · 12/12/2026 — Movement sound set
 **Decision:** `data/movement.ts` gives each technique its own cue (jump, airJump, wallJump, dash, dashJump, airDash, downDash, slide start, slideHop, mantle, mantleGlide, climb grip and release). Landing weight comes from the hero's downward speed on the previous frame (events carry none), 0 to 1 between 4 and 20 m/s. The wind of speed is a band-passed noise bed on the local hero's speed, from 10 to 32 m/s. Unknown actions (airDash, slideHop) are wired already and play when the Movement engineer emits them.
 
@@ -3159,3 +3197,67 @@ strafe direction, peeks, and sliding past a tower. `src/sim/ai/symmetry.test.ts`
 each flock, same seed and lane) and checks that the lane stand and the Shrine siege stand mirror. Both checks fail
 on the old code.
 **Why:** Balance & Data's side-balance study (100 seeds, Dawn 47, Dusk 48) found these two inconsistencies.
+### D-RENDER-023 · 12/12/2026 — World health bars: one instanced screen-space layer, fog-of-war filtered
+**Decision:** `render/bars.ts` draws health bars over other entities after the scene, before the ride overlay.
+- **Fledglings, both flocks:** compact (34 × 4 px at 1080 lines) in the flock colour; they fade out at 40–55 m.
+- **Thicket creatures:** 42 × 5 px, neutral colour.
+- **The Roc:** 140 × 9 px, to 120 m. Its HUD boss bar was already there.
+- **Every other hero:** 76 × 7 px in the flock colour, with a pale shield segment after the health, a level badge
+  and the bird's name in the friend-or-foe colour; to 100 m.
+- **When they show:** always, for what the local flock sees (the same fog of war as the models), never the local bird
+  (the HUD has it). Nothing is drawn behind the camera or off screen. Identity rims and outlines are unchanged.
+- **Cost:** every quad samples one canvas atlas (a white cell, digits, the 24 names), so the whole layer is one
+  instanced draw call, and none when no bar shows.
+- **Dev:** `?renderReveal` shows every entity and its bar whatever the fog of war, for captures.
+**Why:** the user asked for bars over creeps, enemies and minions to make them easier to see. The reference shows a
+compact bar with a small badge and the name over heroes. Bars are screen-space, so they stay crisp and the same size
+at any distance; they fade out instead of shrinking.
+### D-RENDER-021 · 13/12/2026 — Guns read by class; recoil never turns the aim
+**Decision:** for gap audit 3 #3 and D-DIR-018:
+- **Gun classes.** A bird's gun class comes from its `WeaponDef`: three or more pellets is a shotgun, 8 or more shots
+  a second an automatic, 2.2 or fewer a marksman's rifle, and anything else a rifle or pistol.
+- **What each class sets.** The class picks the muzzle flash, scales the tracer within D-DIR-018's band (core 3–6 px
+  at 10 m, streak 3–6 m, a round head) and picks the recoil.
+- **Tracer timing.** A tracer's flight is stretched or squeezed so it is on screen 0.12–0.15 s at any range.
+- **Recoil.** The camera sees a shot as a drop in ammo. The kick moves the camera along its own ray, up and sideways,
+  and narrows the FOV. It never rotates the camera, and it is back at rest within `RECOIL.recoverS` (0.25 s, which
+  WP-L's recoil pose reads).
+**Why:**
+- **Recoil stays visual.** The app sends the camera's ray to the sim as the shot's sight. A rotating kick would move
+  the human's shots and change TTK for the human only, which is Balance's call, not presentation's.
+- **No contract change.** Ammo in the view is enough to see a shot, so the weapon data needs no recoil field.
+### D-RENDER-022 · 13/12/2026 — Ability VFX: a derived signature for every ability, a spec to override it
+**Decision:** for gap audit 3 #4 and the user's "unique models and vfx for all abilities":
+- **A derived signature for every ability (`signatures.ts`).**
+  - The bird's kit gives the colours (12 elements) and the motes (6 motifs); no two birds share a kit.
+  - The ability's own effects give the form (dash, bolt, cone, shield, heal, link, summon, blast, nova, mode or buff),
+    and its area gives the size.
+  - The slot gives the scale, and the ultimate adds a shockwave.
+- **An artist's `AbilitySpec` overrides it, stage by stage** (`abilities.ts`, `docs/vfx-abilities.md`):
+  - cast, release, end and impact emits from shared emitters;
+  - a beam;
+  - projectile and summon models made of the effect layers' unit shapes;
+  - emitters inside its areas.
+- **Specs live in three batch files, one per artist.**
+- **How the client finds the ability.**
+  - An impact finds its ability from the projectile that was nearest it before the step.
+  - A summon finds it from its kind, while each kind belongs to one bird.
+**Why:**
+- **Every ability reads today.** The defaults cover all 96 from data, so a batch can land in any order and still
+  improve on a working base.
+- **No budget or load cost.** Models built from the existing instanced shapes add no draw calls and load nothing.
+- **No contract change.** Impacts and summons carry no ability id, and the client works it out instead.
+### D-RENDER-023 · 13/12/2026 — An effect for every movement technique; the local bird's in screen space
+**Decision:** every `MovementAction` from D-PHYS-003 and the W11 additions has an effect in the VFX mapping:
+- air moves draw pale streaks and rings;
+- ground and wall moves draw dust and chips;
+- landings scale with `fallSpeed`, and `hardLand` adds a shockwave;
+- dashes leave a trail while `Dashing`;
+- carried momentum (`carryStart`/`carryEnd`) streams speed lines past other birds.
+For the local bird, `render/ride.ts` draws the same screen-space lines as the Updraft ride at 0.6 of their strength,
+with the sim's 1.25/1.1 × run-speed hysteresis. The local bird gets no world-space dash streaks; it keeps the camera's
+dash kick.
+**Why:**
+- **Every technique needs its effect.** The user wants one for each technique the reference shows.
+- **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
+  (G16), as `move-slow.jpg` showed before the change.

@@ -376,7 +376,15 @@ export const BURSTS = {
    * off the ground and walls; all short so a chain of moves never clutters the street.
    */
   /** Axis = backwards from the dash: dust kicked up behind a ground dash. */
-  dashKick: [{ shape: 'sphere', count: 4, speed: 3, spread: 0.5, s0: 0.2, s1: 0.55, life: 0.35, colour: 0x6e6858 }],
+  dashKick: [
+    { shape: 'sphere', count: 4, speed: 3, spread: 0.5, s0: 0.2, s1: 0.55, life: 0.35, colour: 0x6e6858 },
+    { shape: 'box', count: 2, speed: 1, spread: 0.1, s0: 0.12, s1: 0.04, len: 1.4, life: 0.3, colour: 0x4a4436, scatter: 0.25 },
+  ],
+  /** Edge, corner and mantle boosts (axis = the launch): thin white speed streaks flung out and a grey dust puff. */
+  boost: [
+    { shape: 'box', count: 8, speed: 10, spread: 0.25, s0: 0.03, s1: 0.008, len: 1.1, life: 0.22, colour: 0xf0f6ff, scatter: 0.3 },
+    { shape: 'sphere', count: 4, speed: 1.5, spread: 1, s0: 0.15, s1: 0.45, life: 0.4, colour: 0x5e5a52 },
+  ],
   /** Axis = the dash direction (up or down included): streaks behind, a ring it bursts through, a flash. */
   airDash: [
     { shape: 'box', count: 7, speed: 0, spread: 0.12, s0: 0.08, s1: 0.02, len: 3, life: 0.28, colour: 0xe8f6ff, scatter: 0.5, back: true },

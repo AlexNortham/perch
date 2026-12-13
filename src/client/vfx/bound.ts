@@ -20,7 +20,7 @@ import { drawnByVfx } from '../app/drawn';
 import { faceZ, identity, rgb } from './fx';
 import type { Draw, Transients } from './fx';
 import type { Model } from './abilities';
-import { AREA_EMIT_EVERY, MODEL_PULSE_HZ } from './data/emitters';
+import { AREA_EMIT_EVERY, AREA_EMIT_MAX_RADIUS, MODEL_PULSE_HZ } from './data/emitters';
 import { kitOfAbility, signatureOf, summonerOf } from './signatures';
 
 const TAU = Math.PI * 2;
@@ -263,7 +263,7 @@ export class Bound {
 
   /**
    * Draw a spec model (abilities.ts) at (x, y, z) facing (fx, fy, fz): each piece in the model's frame (x right, y
-   * up, z forward), turned by its spin and swelled by its pulse, brightness times k.
+   * up, z forward), spun about the model's z (its offset orbits too: a swarm), swelled by its pulse, brightness × k.
    */
   private model(m: Model, x: number, y: number, z: number, fx: number, fy: number, fz: number, k: number): void {
     const { fwd, right, up } = this;
@@ -274,9 +274,12 @@ export class Bound {
     up.crossVectors(fwd, right);
     this.q.setFromRotationMatrix(this.basis.makeBasis(right, up, fwd));
     for (const p of m.pieces) {
-      const [ax, ay, az] = p.at ?? ORIGIN;
+      const [ox, oy, az] = p.at ?? ORIGIN;
+      const turn = (p.spin ?? 0) * this.clock;
+      const ax = ox * Math.cos(turn) - oy * Math.sin(turn);
+      const ay = ox * Math.sin(turn) + oy * Math.cos(turn);
       const q = this.mq.copy(this.q);
-      if (p.spin) q.multiply(this.spinQ.setFromAxisAngle(Z_AXIS, p.spin * this.clock));
+      if (p.spin) q.multiply(this.spinQ.setFromAxisAngle(Z_AXIS, turn));
       if (p.flip) q.multiply(FLIP);
       if (p.face === 'forward') q.multiply(FACE_FORWARD);
       const swell = p.pulse ? 1 + p.pulse * Math.sin(this.clock * MODEL_PULSE_HZ * TAU) : 1;
@@ -340,10 +343,11 @@ export class Bound {
     const cy = Math.cos(e.yaw);
     const d = e.area?.dimensions;
     // The ability's own life inside it (its spec), at random points over the footprint; never in street-sized auras.
-    const emits = this.areaEmit && r <= AREA.fillMaxRadius ? signatureOf(e.area?.ability ?? '')?.area : undefined;
+    const emits = this.areaEmit && r <= AREA_EMIT_MAX_RADIUS ? signatureOf(e.area?.ability ?? '')?.area : undefined;
     for (const s of emits ?? []) {
       const a = this.fx.rand() * TAU;
-      const at = Math.sqrt(this.fx.rand()) * r;
+      // A ring area lives on its ring; any other over its footprint.
+      const at = e.type === 'ring' ? r : Math.sqrt(this.fx.rand()) * r;
       this.fx.parts(s.parts, { x: x + Math.cos(a) * at, y: ground, z: z + Math.sin(a) * at }, UP, WHITE);
     }
     switch (e.type) {

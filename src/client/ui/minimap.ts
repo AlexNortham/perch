@@ -3,12 +3,15 @@
  * bottom. Enemies follow the map-visibility bits (mapSeenBy), last-seen enemy heroes fade as ghosts, pings pulse.
  */
 import { ViewFlag } from '../../sim/core/contracts';
-import type { LaneId, MapData, PickupType, PlayerTeam, SimView } from '../../sim/core/contracts';
+import type { LaneId, MapData, PickupType, PlayerTeam, SimView, Vec3 } from '../../sim/core/contracts';
+import { makeLine, pointOnLine, segmentCount } from '../../sim/core/updrafts';
+import type { Line } from '../../sim/core/updrafts';
 import { TICK_RATE } from '../../sim/data/core';
+import { UPDRAFT_CLAIM } from '../../sim/data/world';
 import { loadMap } from '../../sim/world/map';
 import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
-import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S } from './constants';
+import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
 import { el } from './dom';
 import { drawGlyph, pickupGlyph, shopGlyph } from './mapglyphs';
 import { createGhosts, laneName, mapPoint, mapVisible, mapWorld, startLane } from './model';
@@ -44,6 +47,61 @@ export const timerFraction = (remainingTicks: number, totalTicks: number): numbe
 /** Entities worth a mark on the map: Nests are neutral clutter and stay off it (gap audit 2 #9). */
 export const mapMarks = (entities: SimView['entities']): SimView['entities'] => entities.filter((e) => !(e.kind === 'structure' && e.structure?.type === 'nest'));
 
+/** Each flock's runs of a cable's stretches (D-SYS-018) as arc ranges, for the map to draw how far each lane is pushed. */
+export function ownedRuns(owners: readonly (PlayerTeam | null)[], length: number): { team: PlayerTeam; from: number; to: number }[] {
+  const runs: { team: PlayerTeam; from: number; to: number }[] = [];
+  for (let k = 0; k < owners.length;) {
+    const team = owners[k] ?? null;
+    let j = k;
+    while (j + 1 < owners.length && owners[j + 1] === team) j++;
+    if (team) runs.push({ team, from: k * UPDRAFT_CLAIM.segmentM, to: Math.min(length, (j + 1) * UPDRAFT_CLAIM.segmentM) });
+    k = j + 1;
+  }
+  return runs;
+}
+
+/** Where a flock's run of stretches ends at another's or no one's (not at the cable's ends): the lane's fronts, once each. */
+export function ownedFronts(runs: readonly { from: number; to: number }[], length: number): number[] {
+  const out: number[] = [];
+  for (const r of runs) {
+    if (r.from > 0 && !out.includes(r.from)) out.push(r.from);
+    if (r.to < length && !out.includes(r.to)) out.push(r.to);
+  }
+  return out;
+}
+
+interface MapXY {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * What a map draws for one cable's ownership (D-SYS-018): each flock's runs as map-space polylines in its colour, and
+ * the fronts where they end. `project` maps world to map pixels (mapPoint).
+ */
+export function cableMarks(owners: readonly (PlayerTeam | null)[], line: Line, project: (p: Vec3) => MapXY): { runs: { css: string; pts: MapXY[] }[]; fronts: (MapXY & { readonly across: MapXY })[] } {
+  const p = { x: 0, y: 0, z: 0 };
+  const t = { x: 0, y: 0, z: 0 };
+  const at = (s: number): MapXY => {
+    pointOnLine(line, s, p, t);
+    return project(p);
+  };
+  const runs = ownedRuns(owners, line.length);
+  return {
+    runs: runs.map((r) => ({
+      css: TEAM_CSS[r.team],
+      pts: [at(r.from), ...line.points.filter((_, j) => (line.cum[j] ?? 0) > r.from && (line.cum[j] ?? 0) < r.to).map(project), at(r.to)],
+    })),
+    fronts: ownedFronts(runs, line.length).map((s) => {
+      // The unit direction across the lane on the map, for the front's bar.
+      const a = at(s - 1);
+      const b = at(s + 1);
+      const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      return { ...at(s), across: { x: -(b.y - a.y) / l, y: (b.x - a.x) / l } };
+    }),
+  };
+}
+
 /** A camp is up when its respawn tick is unset or passed (`campAt`: next spawn tick, null while up). */
 export const campUp = (at: number | null | undefined, tick: number): boolean => at === null || at === undefined || at <= tick;
 
@@ -58,6 +116,12 @@ const mapOf = (id: SimView['map']): MapData => {
   let m = maps.get(id);
   if (!m) maps.set(id, (m = loadMap(id)));
   return m;
+};
+const cables = new Map<string, Line[]>();
+const cablesOf = (m: MapData): Line[] => {
+  let c = cables.get(m.id);
+  if (!c) cables.set(m.id, (c = m.updrafts.map((u) => makeLine(u.points))));
+  return c;
 };
 
 /** `size` returns the current pixel size, so the big map can follow the window. */
@@ -134,6 +198,41 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
         stroke(hex(LANE_COLOURS[lane.id]), lane.id === glow ? 1 : MAP_STYLE.laneAlpha, width0);
       }
       ctx.globalAlpha = 1;
+      // Who owns each lane's cable (D-SYS-018): each flock's stretches down the lane in its colour over a dark edge, and a
+      // white marker at each front, so how far each lane is pushed reads at a glance, as on the reference's map.
+      const lines = cablesOf(map);
+      ctx.lineCap = 'butt';
+      view.objectives.updrafts?.forEach((owners, i) => {
+        const line = lines[i];
+        const lane = map.lanes.find((l) => l.id === map.updrafts[i]?.lane);
+        if (!line || !lane || owners.length !== segmentCount(line.length)) return;
+        const w = Math.max(MAP_STYLE.cableMin * k, lane.halfWidth * 2 * (width / (b.max.x - b.min.x)) * MAP_STYLE.cableShare);
+        const marks = cableMarks(owners, line, P);
+        for (const run of marks.runs) {
+          ctx.beginPath();
+          run.pts.forEach((q, j) => (j === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y)));
+          ctx.strokeStyle = MAP_STYLE.cableEdge;
+          ctx.lineWidth = w + MAP_STYLE.cableEdgeWidth * k * 2;
+          ctx.stroke();
+          ctx.strokeStyle = run.css;
+          ctx.lineWidth = w;
+          ctx.stroke();
+        }
+        // Each front: a white bar across the lane over a dark edge.
+        const half = w / 2 + MAP_STYLE.cableEdgeWidth * k * 2;
+        for (const q of marks.fronts) {
+          ctx.beginPath();
+          ctx.moveTo(q.x - q.across.x * half, q.y - q.across.y * half);
+          ctx.lineTo(q.x + q.across.x * half, q.y + q.across.y * half);
+          ctx.strokeStyle = MAP_STYLE.cableEdge;
+          ctx.lineWidth = (MAP_STYLE.frontWidth + MAP_STYLE.cableEdgeWidth * 2) * k;
+          ctx.stroke();
+          ctx.strokeStyle = MAP_STYLE.front;
+          ctx.lineWidth = MAP_STYLE.frontWidth * k;
+          ctx.stroke();
+        }
+      });
+      ctx.lineCap = 'round';
       const dot = (p: { x: number; y: number; z: number }, r: number, fill: string, ring?: string, alpha = 1): void => {
         const q = P(p);
         ctx.globalAlpha = alpha;

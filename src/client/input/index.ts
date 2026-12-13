@@ -247,7 +247,7 @@ export function createInput(
       settling--;
       if (raw > LOCK_SETTLE_MAX_COUNTS) return; // the browser's re-centre jump, not the player's hand
     }
-    const median = recent.length ? [...recent].sort((a, b) => a - b)[recent.length >> 1] : 0;
+    const median = [...recent].sort((a, b) => a - b)[recent.length >> 1] ?? 0;
     if (raw > OUTLIER_MIN_COUNTS && raw > OUTLIER_FACTOR * median) return; // a lone spike, not a flick: a flick builds up
     recent.push(raw);
     if (recent.length > OUTLIER_WINDOW) recent.shift();
