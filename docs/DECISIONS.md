@@ -3227,3 +3227,40 @@ dash kick.
 - **Every technique needs its effect.** The user wants one for each technique the reference shows.
 - **The local bird's streaks would be slabs.** Streaks behind the local bird trail toward the camera and read as slabs
   (G16), as `move-slow.jpg` showed before the change.
+
+### D-SYS-019 · 13/12/2026 — Menders: a third fledgling type that drops a Salve for the flock that kills it
+**Decision:** (user request: "different types of minions like deadlock eg the ones that heal"; mechanics from
+`docs/reference/trooper-reference.md`.)
+- **Type:** `mender` joins `UnitType` and `FledglingType` (`FLEDGLING_TYPES` lists all three in a wave's front-to-back
+  order). It fights as a Slinger (same shot, range and damage) with 230 HP (the reference's medic has 350 to the
+  ranged trooper's 300); bounty as a Slinger. Every wave has one, in place of a Scrapper, so wave sizes (24, 30, 36)
+  stay as GDD §7.1 tuned them: 2+1+1, 2+2+1, 3+2+1. It walks at the back of the column.
+- **Salve:** the reference's medic no longer heals over time (Nov 2025); it drops a pack that only the other team
+  takes. A dying Mender drops a Salve (`PickupType` 'salve', `variant` the Mender's flock), handled by
+  `world/salves.ts` whenever fledglings run (not only with neutrals). A hero of the other flock within 12 m (flat, in
+  the pickups' height band) takes it in its 10 s; the taker's flock within 25 m heals over 4 s: each hero
+  (14% missing + 150 + 2 a minute) ÷ heroes there, each fledgling that × 1.3. Radii are the reference's 18 m and
+  35 m at PERCH's scale (about 0.7, as the lane ranges); the 10 s life is **assumed**.
+- **Bots:** a bot below 90% health walks to a Salve it may take within 20 m; otherwise it is taken in passing.
+- **Look:** placeholder Mender chick (leaf crest, sash, satchel) and Salve pouch until the creature artist's models
+  (requests in STATUS); both instanced like the others.
+
+**Not built:** the medic's extra damage against troopers and 3% a minute ramp, the shrine buff ("super troopers"),
+rift troopers, the late 25 s and 20 s wave intervals.
+
+### D-SYS-020 · 13/12/2026 — The range gate: heroes hurt Hawks and Herons only from within their range
+**Decision:** (user request: "you have to be close to guardians and walkers ... to be able to attack them".)
+- The reference's lane guardian "will not take any damage from the player if the player is outside the Guardian's
+  range", and its walker takes damage only within its circle. PERCH: damage credited to a hero (shots, abilities,
+  summons, projectiles, via `creditOf`) counts on a Hawk or a Heron only while that hero is within the tower's own
+  attack range (`STRUCTURE_GATE`: Hawk 22 m, Heron 30 m), measured as the tower targets (3D, to its base). One check
+  in `combat/damage.ts`, beside the neutral `damageFrom` region rule. Fledgling damage isn't gated.
+- **Not gated, as in the reference:** Wardens (base guardians) and the Patron. The reference's shrine platform rule
+  isn't carried over: PERCH's Shrines stand on open ground with no platform. The reference's "no enemy within 24 m"
+  immunity isn't either: fledglings always attack from inside it here.
+- **Cue:** the crosshair turns red with OUT OF RANGE above it while it is on an enemy Hawk or Heron the bird stands
+  outside the range of (`outOfGate` in `hud-model.ts`). It reads the entity under the crosshair each frame without
+  the march through the level (`crosshairPing(true)`; the march costs about 2.5 ms), so it also shows through a wall.
+- **Bots:** shoot a Hawk or Heron only from inside its range; a committed siege stands 4 m inside it
+  (`LANE.rangeGateM`); laning bots go in only while the tower is busy with their wave, as before. The siege-proof
+  agent stands 4 m inside each Hawk's and Heron's range.

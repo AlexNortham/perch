@@ -936,25 +936,30 @@ General rules for all non-hero units and structures:
 
 ### 7.1 Fledglings
 
-| | Scrapper (melee) | Slinger (ranged) |
-|---|---|---|
-| Model | 0.9 m round chick with stubby wings, team-coloured head down | 0.8 m chick with a sling, team-coloured cap |
-| HP | 260 | 200 |
-| Attack | 20 Talon per hit, every 1.0 s, 2.5 m reach | 14 Talon per shot, every 1.2 s, 18 m range, projectile 30 m/s |
-| Vs structures | ×1.5 damage | ×1.5 damage |
-| March speed | 5.0 m/s | 5.0 m/s |
-| Scaling | HP and damage +1.5% per minute of match time, fixed at spawn | same |
-| Seed value | 40 at 0:00 (§8.2) | 50 at 0:00 |
+| | Scrapper (melee) | Slinger (ranged) | Mender (healer, D-SYS-019) |
+|---|---|---|---|
+| Model | 0.9 m round chick with stubby wings, team-coloured head down | 0.8 m chick with a sling, team-coloured cap | 0.85 m chick with a tall three-leaf crest, team-coloured sash and a pale salve satchel |
+| HP | 260 | 200 | 230 |
+| Attack | 20 Talon per hit, every 1.0 s, 2.5 m reach | 14 Talon per shot, every 1.2 s, 18 m range, projectile 30 m/s | as the Slinger |
+| Vs structures | ×1.5 damage | ×1.5 damage | ×1.5 damage |
+| March speed | 5.0 m/s | 5.0 m/s | 5.0 m/s |
+| Scaling | HP and damage +1.5% per minute of match time, fixed at spawn | same | same |
+| Seed value | 40 at 0:00 (§8.2) | 50 at 0:00 | 50 at 0:00 |
+| On death | — | — | Drops a **Salve** (below) |
+
+**Salve (D-SYS-019).** A dying Mender drops a Salve where it fell. Only a hero of the *other* flock can take it, by
+coming within 12 m in the 10 s it lasts. Taking it heals the taker's flock within 25 m over 4 s: each hero
+(14% of its missing HP + 150 + 2 per minute of match time) ÷ the number of those heroes, each fledgling that × 1.3.
 
 **Waves:** first wave at 0:30, then every 30 s, from each gate of both bases, down every lane.
 
 | Match time | Per lane per flock | Map-wide per wave |
 |---|---|---|
-| 0:30–9:59 | 3 Scrappers + 1 Slinger | 24 |
-| 10:00–19:59 | 3 Scrappers + 2 Slingers | 30 |
-| 20:00+ | 4 Scrappers + 2 Slingers | 36 |
+| 0:30–9:59 | 2 Scrappers + 1 Slinger + 1 Mender | 24 |
+| 10:00–19:59 | 2 Scrappers + 2 Slingers + 1 Mender | 30 |
+| 20:00+ | 3 Scrappers + 2 Slingers + 1 Mender | 36 |
 
-Waves march in a column two wide, 1.5 m apart, Scrappers in front. They reach the map centre line ~22 s
+Waves march in a column two wide, 1.5 m apart, Scrappers in front and the Mender at the back. They reach the map centre line ~22 s
 (Riverbank) or ~29 s (side lanes) after spawning, so waves meet near z = 0 when lanes are even.
 
 **Targeting (rule).** Every 0.5 s a fledgling picks, in order:
@@ -976,6 +981,7 @@ Nests, the Roc and the Egg.
 | Attack | Homing bolt (60 m/s, can't be dodged), 1 per second, 22 m range. 70 Talon to heroes, +15% for each consecutive shot on the same hero (max +75%); 50 Talon to fledglings |
 | Targeting | 1) an enemy hero who damaged an allied hero within 22 m in the last 2 s; 2) the nearest enemy fledgling; 3) the nearest enemy hero. Sticky until the target dies, leaves range, or a rule-1 target appears |
 | Gate | None: vulnerable from the start |
+| Range gate | A hero's damage (shots, abilities, summons) counts only while the hero stands within the Hawk's 22 m range, measured 3D to its base (D-SYS-020). The crosshair turns red and says OUT OF RANGE on a Hawk the bird is too far from. Fledgling damage counts from anywhere |
 | Bounty | 300 seeds per player to the destroying flock |
 | Unlocks | The flock's first Hawk kill unlocks flex slot 1; its second unlocks flex slot 2 (§8.7) |
 | Look | A hawk statue on an 8 m stone column, wings half-open, with the whole tower at most 10 m tall; eyes glow in team colour while it has a target |
@@ -986,6 +992,7 @@ Nests, the Roc and the Egg.
 |---|---|
 | HP | 9000 |
 | Gate | Vulnerable only after its lane's Hawk has fallen **(assumed)** |
+| Range gate | As the Hawk's, within the Heron's 30 m beam range (D-SYS-020). Wardens, Shrines and the Patron have none |
 | Beam | 30 m range, locked on one target: 100 Talon per second to heroes (ticks every 0.25 s), +10% per second on the same hero (max +50%); 50 per second to fledglings. Same targeting rules as the Hawk |
 | Stomp | Every 4 s while any enemy is within 7 m: 0.5 s telegraph (leg raised, ground ring), then 120 Song damage and 5 m knockback in a 7 m radius |
 | Bounty | 600 seeds per player |
