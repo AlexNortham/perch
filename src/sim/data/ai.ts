@@ -72,6 +72,8 @@ export const AIM = {
   errorEveryS: 0.45,
   /** A flick overshoots by this many aim-error deviations, then settles at the tracking rate. */
   flickOvershoot: 1.5,
+  /** Share of the target's angular speed the look follows on its own (smooth pursuit), before the smoothing. */
+  pursuit: 0.6,
   /** Flicks move this many times faster than tracking. */
   flickSpeed: 2.5,
   /** Look pitch climbs this much per shot (the hand riding the gun's kick); tracking pulls it back. */
@@ -124,7 +126,7 @@ export const LANE = {
 /** Targets and fights (GDD §11.3). */
 export const FIGHT = {
   /** Fight state: an enemy hero visible within this … */
-  engageM: 35,
+  engageM: 40,
   /** … and the local fight score (radius below) at least this. */
   scoreRadiusM: 30,
   engageScore: 0.9,
@@ -146,6 +148,8 @@ export const FIGHT = {
   /** Dashes sideways at most this often in a fight, with at least dashStamina pips left. */
   dashEveryS: 4,
   dashStamina: 2,
+  /** In a retreat, dashes away from an enemy hero within RIDE.dangerM at most this often (a ground dash, 10 m). */
+  escapeEveryS: 4,
   /** Backs off inside this fraction of the gun's falloff start; closes in beyond it. */
   tooCloseFraction: 0.35,
   /** With no falloff data a gun is treated as effective to here. */
@@ -157,6 +161,15 @@ export const FIGHT = {
   /** Parries a heavy wind-up from this close (the heavy lunge plus melee reach). */
   parryM: 6.5,
   meleeEveryS: 0.7,
+  /** Joins an ally fighting an enemy hero (or trades with its lane opponent) within this distance, with at least joinHp. */
+  joinM: 60,
+  joinHp: 0.7,
+  /** Below its retreat HP, a bot still finishes a target in gun range whose HP fraction is under this share of its own. */
+  finishRatio: 0.5,
+  /** With no line to its target, tries this many other heroes in range (one ray each), nearest first. */
+  losTries: 2,
+  /** … then looks for a clear shot this far to either side and steps there (a peek). */
+  peekM: 3,
   /** Back to fighting after a tactical retreat once the fight score recovers to this. */
   regroupScore: 1.1,
   /** Chases a lost target to its last-seen point for this long. */
@@ -188,6 +201,8 @@ export const TARGET = {
   poke: 4,
   structure: 3,
   wave: 2,
+  /** Added for a Mender (it heals its wave and drops a Salve, D-SYS-019): shot before the rest of the wave. */
+  mender: 1.5,
   nest: 1,
   /** A ray that stops this close to the target still counts as clear. */
   losSlackM: 0.6,
