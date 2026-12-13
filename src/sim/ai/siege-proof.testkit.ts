@@ -3,8 +3,9 @@
  * structures, no neutrals, no bots). Shared by the headless proof (tests/siege-proof.test.ts) and the browser
  * replay (`?scene=replay`, D-ARCH-020). It reads state to choose where to walk and where to look, as a player reads
  * the screen, and returns one ordinary PlayerCommand per tick. It never writes state and uses no win helper. It walks
- * out of the base onto Riverbank, keeps behind its own wave, shoots enemy fledglings and each open Dusk structure from
- * outside that structure's reach, and the Patron's phase-two heart.
+ * out of the base onto Riverbank, keeps behind its own wave, shoots enemy fledglings and each open Dusk structure (a
+ * Hawk or Heron from inside its range, which its range gate needs, D-SYS-020; the rest from outside their reach), and
+ * the Patron's phase-two heart.
  */
 import { Button, IDLE_COMMAND, LAYERS_SOLID } from '../core/contracts';
 import type { Entity, EntityId, HeroId, PlayerCommand, Sim, StructureEntity, Vec3 } from '../core/contracts';
@@ -24,11 +25,14 @@ const BANK_Z = 84;
 /** Stay this far behind the own wave's front fledgling. */
 const BEHIND_WAVE_M = 4;
 
-/** Where to stand for each Dusk structure: outside its reach (Hawk 22 m, Heron beam 30 m, Warden 24 m, Patron 35 m). */
+/**
+ * Where to stand for each Dusk structure: 4 m inside a Hawk's 22 m or a Heron's 30 m range, the range gate (D-SYS-020),
+ * behind the wave that draws its fire; outside the reach of the rest (Warden 24 m, Patron 35 m).
+ */
 function standFor(s: StructureEntity): { x: number; z: number } {
   switch (s.structure.type) {
-    case 'hawk': return { x: 0, z: 14 };
-    case 'heron': return { x: 0, z: 46 };
+    case 'hawk': return { x: 0, z: 22 };
+    case 'heron': return { x: 0, z: 54 };
     case 'warden': return { x: 0, z: 81 };
     // A Shrine sits behind the base wall: look through the far side of the 12 m gate, 37.6 m from Shrine and Patron.
     case 'shrine': return { x: -Math.sign(s.pos.x) * 11.6, z: 100.4 };
