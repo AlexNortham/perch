@@ -4119,6 +4119,14 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
 **Interface requests:** Architect, only if WP-I needs it: a recoil field in the weapon data.
 **Next:** the EP routes the eight packages (§4 of the audit).
 
+### Hotfix · Level Designer · the Old Mill Bridge and the Hollow's entrances · 13/12/2026
+**Branch:** `hotfix/hollow-bridge` from `main` 2684fe7. D-LEVEL-015. Replaces 768ca54 (not shipped: the user chose a
+wider bridge over a paving trim).
+- **Cause:** the Riverbank lane is 18 m wide but the bridge was 10 m, so 4 m of paving each side hung over the pit.
+- **Fix:** the bridge is 18 m with whole rails; the pit is railed all round except two 3 m ramps, east and west.
+- **Tests:** deck holds a hero everywhere; exactly two 3 m openings; walking routes in by a ramp from both bases; bots
+  reach and hit the Roc.
+- **Wiki:** the map page text, SVG and shots are rebuilt.
 ### Hotfix · Technical Architect · no jungle camps in Play · 12/12/2026
 **Branch:** `worktree-agent-a50ff70aae49c2854` from `integrate/w5` 83474bf. D-ARCH-038.
 - **Cause (app layer):** `matchConfig` had `neutrals: false` since W3.5, so Play had no Thicket camps, Nests,
