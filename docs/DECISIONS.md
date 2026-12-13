@@ -3265,3 +3265,33 @@ lands in flight or in the immunity window).
 **Source:** deadlock.wiki (Knockdown page) states no immunity, once-per-cast or pulse rule, so this is the fallback
 rule. Reported by the user: area knockbacks were impossible to escape.
 **Test:** controller.test.ts, spamming three sources every tick leaves a hero displaced at most 60% of any 5 s window.
+### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.2)
+**Decision:**
+- **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
+  still applies gravity unless physics is moving it (`physics:displaced`). A creature knocked below killY goes home.
+- **They keep off drops.** `holdAtLedge` (`world/neutral.ts`) turns an on-foot step into a drop below the unit's floor
+  into a full step along the edge, on whichever axis keeps it on its ground, or stops it if neither does. A
+  fledgling's floor is its lane track's height at its place, less a step (0.45 m). A creature's is its camp's ground,
+  less a step. Dropping from a deck above that floor to the floor, and falling, are unaffected. Units still ignore
+  walls (D-CTRL-002).
+- **Scrappers don't hold targets on another level.** A melee fledgling rejects a unit or hero more than its reach above
+  or below it. Inside its slot ring but out of reach, it closes in on the target itself. A fledgling stopped dead at a
+  drop ignores that target for 3 s (`shun`, hashed) and walks on for a retarget (0.5 s) before it picks again.
+- **Idle camps stand still.** A camp going home → idle zeroes its creatures' horizontal velocity.
+- **The check stays.** `tools/stuck.ts` flags a fledgling or creature that has a goal but moves under 0.5 m in 3 s, or
+  that stays over 0.5 m above the ground for over 1 s without falling, riding, being displaced, or being knocked up.
+  Every `npm run sim` match runs it and reports `stuck` per match and in total. `release-matches` fails on any.
+  `tools/stuck.test.ts` runs 3 minutes of seed 1 (129 reports before the fix, 0 after).
+**Why:** the user saw minions "stuck on objects or in the air" on main (Release 3 + Hotfix 3.1). Over seeds 1–3, 15
+minutes each, the watch found 2,450 reports:
+- 1,300 in the air. A ride ends on HP loss, a stun or a root with the rider at cable height (~12.6 m) and vel zeroed,
+  which is correct. But a dropped rider with a target in reach called `stand`, which skipped gravity, so it hung there.
+  The Scrappers under it then stood at their slots forever, out of reach.
+- 143 Scrappers in the Riverbank bed (y −10). They had chased a hero off the bridge edge and could never step back up.
+- Scrappers deadlocked with targets 2.6–6 m up on balconies and bridges.
+- The first 20 release matches with the gate found two more cases. Each was a Scrapper stopped dead at a drop (the
+  Riverbank bank by the bridge end, the rim of a 2.5 m sunken stair in a base), switching each tick between two
+  targets across it. The slide and the 0.5 s re-pick delay fix both.
+- 53 creatures "running on the spot": steering only runs while a camp fights or goes home.
+No case came from dressing, props, steps or crowding: units ignore walls and step 0.45 m. After the fix: 0 stuck units in
+the 20 release matches (seeds 1–20, each to the end).
