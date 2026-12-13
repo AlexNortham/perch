@@ -8,6 +8,54 @@ at <http://localhost:4173> and opens your browser on the main menu. Stop it with
 
 ---
 
+## Stage 4 (M3 — Release 4, the gameplay update) · reached 14/12/2026
+
+**How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release brings the
+match's rules, movement and pacing closer to the reference, and everything from Hotfixes 3.1 to 3.7 is in it.
+
+**Getting to the lanes.**
+- Every lane's Updraft now runs to a hub over your Roost's spawn platform. Face the lane you want and **hold Jump** to
+  latch its cable, at the 0:00 start or after a respawn. The bots do the same.
+- In the lane phase the cable split is **locked**: fledglings claim no stretch of a lane's cable until a tower in that
+  lane falls, on either side. After that, claiming works as in Release 3.
+
+**Movement.** Built from the reference's own numbers:
+- momentum carries out of a dash, and bleeds off on the ground only above running speed;
+- the reference's dash techniques: dash cancel, short hop, instant air dash and gun stop;
+- ledge boosts: edge boost, corner boost and mantle boost;
+- slides follow the reference's rules (Hotfix 3.2), and every technique has its own effect.
+
+**Fledglings.**
+- Waves have the reference's make-up and timing: two **Slingers**, a **Scrapper** and a **Mender**, which drops a
+  **Salve** for the flock that kills it.
+- Fledglings grow over the match: more spirit resist from 25:00, Menders hit harder each minute, and they do up to 25%
+  more damage to structures between 10:00 and 30:00. Their bounty grows with the clock.
+- Destroying an enemy **Shrine** rallies your fledglings: +60% damage and +40% health.
+- Both flocks' fledglings always show on the minimap and the full map.
+
+**Investment bonuses.** Seeds you put into each item category (Talon, Plumage, Song) earn a growing bonus at 11
+thresholds, from 800 to 28,800 Seeds, as in the reference: weapon damage up to +115% (with a jump at 4,800), spirit power
+up to +100, and health up to +66%. The shop shows a bar for each category with a tick at every threshold, your current
+bonus and the next one, and a message when you cross one. Selling an item takes its share back.
+
+**Structures and pacing.**
+- Hawks and Herons can only be hurt from within their own range (22 m and 30 m), as in the reference.
+- Tower icons on both maps show each tower's health, and a destroyed tower is unmistakable.
+- Structure health is raised: a match now runs about 37 minutes (29 to 46 over 20 test matches), the first Hawk falls at
+  about 10:30 and the first Heron at about 21:00.
+
+**Seeing the match.**
+- Vision follows the reference: you see as far as your line of sight reaches in the world, and 65 m round each ally on
+  the minimap.
+- Guns are held beside the bird, so shots leave from the gun, not your chest.
+- Every ability has its own effect, and delayed blows land in time with the cast.
+
+**Fixes.** 22 floors that were drawn without anything to stand on now hold you: paving over the Hollow, the hollow-tree
+crowns, the market-hall galleries, the pine-wood nest rings and the warehouse shelves. A collision check now fails the
+build if any drawn floor has nothing under it.
+
+---
+
 ## Stage 4 (M3 — Release 3, the zipline update) · reached 13/12/2026
 
 **Hotfix 3.1:** firing no longer judders the camera. Each shot used to push, lift and sway the view and punch the field
