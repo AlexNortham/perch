@@ -18,6 +18,9 @@ crosshair carry the recoil.
 reference's (a share of its speed each second, so a fast entry still carries but fades), landing adds no speed, and a
 dash carries only about half its speed into a slide.
 
+**Hotfix 3.3:** area attacks can no longer juggle you. While a knockback, knock-up or pull is moving you, no new one
+can take hold, and for 1 s after it ends you can't be displaced again, so you always get a moment to act.
+
 **How to get in:** run `npm start` as before. **Play** is still the full 6v6 with eleven bots. This release is about
 the Updraft cables: who owns them now decides how fast each flock can push. The wiki now describes this release:
 the Updraft ownership rules, the map key and the health bars each have a page section.
