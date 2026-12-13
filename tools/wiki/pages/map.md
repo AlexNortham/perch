@@ -31,7 +31,7 @@ Each base is a walled square. Inside are three gates, the Nest Wardens just outs
 - **Shops:** the Home Roost and a Magpie stall on each lane, for your own flock, and a neutral Magpie Den in each Cellar Run that both flocks use. See [[items/index|The Magpie's Hoard]].
 - **The Jungle:** the blocks and woods between lanes, with Thicket camps, Nests, Bell Feeders and the rest: see [[units/objectives|Objectives and the jungle]].
 - **Buildings:** about half of the map's buildings can be entered, with stairs, upper floors and roofs, and a tunnel called the Cellar Run runs under the middle: see [[map/buildings|Buildings and the Cellar Run]].
-- **The Hollow:** the pit under the Old Mill Bridge in the middle of the map, where the Roc sleeps until 20:00. The two Egg Perches and the two rune bridges are on the centre line either side of it.
+- **The Hollow:** the pit under the Old Mill Bridge in the middle of the map, where the Roc sleeps until 20:00. The bridge is as wide as the lane, and the pit is railed all round: on foot you go down by one of its two narrow ramps, from the east and west rims, or vault a rail and drop. The two Egg Perches and the two rune bridges are on the centre line either side of it.
 
 
 ## Who owns the Updraft {#updraft-ownership}
