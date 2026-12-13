@@ -897,10 +897,36 @@ describe('physics-owned effects', () => {
     }
     expect(apex).toBeCloseTo(3, 1);
     expect(b.h.pos.z).toBeCloseTo(-30, 6);
+    b.step({}, 61); // D-SYS-024 immunity
     b.apply({ kind: 'displace', mode: 'push', distance: 30 }, {}, b.cause({ x: -20, y: 0, z: -32 }));
     b.step({}, 40);
     expect(b.h.pos.z).toBeLessThan(-27.1);
     expect(b.h.vel.z).toBe(0);
+  });
+
+  it('D-SYS-024: no mix of pulses, knock-ups and pushes keeps a hero displaced for more than 60% of any 5 s window', async () => {
+    const b = await bench(null, { x: -20, y: 0, z: -30 });
+    const ups: Effect = { kind: 'displace', mode: 'up', distance: 3 };
+    const push: Effect = { kind: 'displace', mode: 'push', distance: 6 };
+    const pull: Effect = { kind: 'displace', mode: 'pull', distance: 6 };
+    const flags: boolean[] = [];
+    for (let i = 0; i < 900; i++) {
+      // Every tick, three sources at once: an area pulse, a wall and a bot's chained ability.
+      b.apply(ups);
+      b.apply(push, {}, b.cause({ x: -20, y: 0, z: -32 }));
+      b.apply(pull, {}, b.cause({ x: -20, y: 0, z: -26 }));
+      b.step();
+      flags.push(b.h.motor.knockedUp || !b.h.motor.grounded);
+    }
+    const win = 300;
+    let on = flags.slice(0, win).filter(Boolean).length;
+    let worst = on;
+    for (let i = win; i < flags.length; i++) {
+      on += Number(flags[i]) - Number(flags[i - win]);
+      worst = Math.max(worst, on);
+    }
+    expect(worst / win).toBeLessThan(0.6);
+    expect(worst).toBeGreaterThan(0);
   });
 
   it('dash effect: distance over duration, arc, onHit and stopOnHit against an enemy, onArrive', async () => {

@@ -3256,3 +3256,12 @@ because the fall was counted as a slope.
   slides.
 - **Chains no longer grow.** The tests run 10 chained slide hops and 10 release-and-press slides on flat. Neither passes
   12.8 m/s (the reference's peak), and the chains never speed up.
+### D-SYS-024 · 13/12/2026 — Displacement chains: no stacking in flight, 1 s immunity after (Hotfix 3.3)
+**Decision:** a hero ignores any new displace (knock-up, push, pull, along) while one is under way and for
+`DISPLACE.immuneS` (1 s) after it ends (landing or knock-up timeout). One choke point: the `displace` handler in
+`src/sim/physics/effects.ts`, so area pulses, zones, carrying walls, Roc flaps, thicket slams, melee heavy knockback,
+bots' chained abilities and landing re-triggers all obey it. Once-per-cast-per-target is implied (a cast's second hit
+lands in flight or in the immunity window).
+**Source:** deadlock.wiki (Knockdown page) states no immunity, once-per-cast or pulse rule, so this is the fallback
+rule. Reported by the user: area knockbacks were impossible to escape.
+**Test:** controller.test.ts, spamming three sources every tick leaves a hero displaced at most 60% of any 5 s window.

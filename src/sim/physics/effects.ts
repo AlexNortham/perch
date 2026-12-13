@@ -74,6 +74,8 @@ export function registerEffects(ctx: CoreContext, ctrl: Controller, service: Phy
     const h = livingHero(target.entity);
     const s = h && ctrl.state(h.id);
     if (!h || !s || h.stats.conditions.has('unstoppable')) return;
+    // D-SYS-024: no new displacement while one is under way or for DISPLACE.immuneS after it ends.
+    if (s.displaced || h.motor.knockedUp || clock.tick < s.displaceImmuneUntil) return;
     const v0 = launch(e, distance, h.pos, target, cause);
     if (!v0) return;
     ctrl.interrupt(h);
