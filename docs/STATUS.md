@@ -4183,6 +4183,10 @@ machine sat at 100 % CPU, so captures were kept to one browser at a time).
   0.332 against 0.348 ms, so it's load. I ran the remaining steps by hand: sim pass, skins 30/30, e2e 114/115 with the
   serial suites (`--no-deps`) all passing; the one failure, the walk-and-dash ratio at the spawn (13.8 against 15.6
   m/s), passed three of three on rerun.
+- **Merged `integrate/w5` (0f6fcc0, 298223b):** ownership runs and front bars kept with the UI agent's glyphs, stations
+  and key and Rendering's health bars; the station chevron now has the other glyphs' dark edge so it reads on a cable.
+  Typecheck, lint, ui, render and sim tests pass; release matches 20 completed, all decided, Dawn 10, Dusk 10, 25.2–38.3
+  min. The 31.2-minute median is accepted for this release (EP); Balance tunes `UPDRAFT_CLAIM` after it.
 **Interface change (additive, D-SYS-018):** `ObjectiveState.updrafts`, `UnitInfo.updraft`, `ViewFlag.OnUpdraft` on
 riding units; `core/updrafts.ts` is a pure helper the client may import (ARCHITECTURE §5).
 **Queued for me after this merge (EP, user):** fledgling types with a healer, and the range gate on lane structures.
