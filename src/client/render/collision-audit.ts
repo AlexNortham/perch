@@ -26,6 +26,16 @@ export const SUPPORT = 0.2;
  * mantled onto, so a missing collider there shows as walking through it, not falling.
  */
 export const WALKABLE = { area: 1, side: 0.75, drop: REACH.heroHeight } as const;
+/**
+ * The strict pass (D-LEVEL-016): the green grass and moss ground you would walk on. Any 0.75 m square of it (a hero's
+ * body nearly fits) that falls 0.35 m or more is a hole, with no capping filter (a deck over it is no excuse).
+ */
+export const GROUND = { area: 1, side: 0.75, drop: 0.35 } as const;
+/** The rules in force for the current audit run. */
+let rules: { readonly area: number; readonly side: number; readonly drop: number } = WALKABLE;
+/** The map's footprint: triangles are rastered only inside it (a 6 km backdrop plane overlaps it from outside). */
+let clip = { minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity };
+const GROUND_MATERIALS = new Set(['grass', 'moss']);
 /** Level enough to stand on: the surface normal's y component. */
 const LEVEL = 0.94;
 /** Raster cell (m): each level triangle is sampled at the cell centres it covers. */
@@ -39,7 +49,7 @@ const DETAIL = 0.1;
 /** Columns per side of a patch in the capping pass. */
 const PATCH = 16;
 /** The standing square in cells (a block of BLOCK × BLOCK covered cells). */
-const BLOCK = Math.round(WALKABLE.side / CELL);
+const block = () => Math.round(rules.side / CELL);
 
 /** A visual surface with nothing under it to stand on. */
 export interface Unsupported {
@@ -104,7 +114,7 @@ const KEY = 65_536;
 
 type Verdict = { readonly kind: 'held' | 'buried' } | { readonly kind: 'falls'; readonly drop: number };
 /** A fall worth reporting. */
-const far = (v: Verdict): boolean => v.kind === 'falls' && v.drop >= WALKABLE.drop;
+const far = (v: Verdict): boolean => v.kind === 'falls' && v.drop >= rules.drop;
 
 /** Headroom (m) a hero needs to stand on a surface at all: crouched height. */
 const ROOM = REACH.heroHeight * CROUCH_SCALE;
@@ -145,8 +155,10 @@ function triangleSamples(near: Near, killY: number, a: Vector3, b: Vector3, c: V
   // Barycentric raster over the cell centres inside the triangle's footprint.
   const det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
   const eps = 1e-6;
-  for (let i = Math.floor(Math.min(a.x, b.x, c.x) / CELL); i <= Math.floor(Math.max(a.x, b.x, c.x) / CELL); i++) {
-    for (let k = Math.floor(Math.min(a.z, b.z, c.z) / CELL); k <= Math.floor(Math.max(a.z, b.z, c.z) / CELL); k++) {
+  const [i0, i1] = [Math.floor(Math.max(clip.minX, Math.min(a.x, b.x, c.x)) / CELL), Math.floor(Math.min(clip.maxX, Math.max(a.x, b.x, c.x)) / CELL)];
+  const [k0, k1] = [Math.floor(Math.max(clip.minZ, Math.min(a.z, b.z, c.z)) / CELL), Math.floor(Math.min(clip.maxZ, Math.max(a.z, b.z, c.z)) / CELL)];
+  for (let i = i0; i <= i1; i++) {
+    for (let k = k0; k <= k1; k++) {
       const x = (i + HALF) * CELL;
       const z = (k + HALF) * CELL;
       const u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / det;
@@ -256,7 +268,7 @@ function surfaces(samples: readonly Sample[]): Unsupported[] {
   const key = (i: number, j: number, k: number) => `${i},${j},${k}`;
   const cells = new Map<string, Sample[]>();
   for (const s of samples) {
-    if (s.drop < WALKABLE.drop) continue;
+    if (s.drop < rules.drop) continue;
     const k = key(Math.floor(s.x / CELL), Math.floor(s.y / Y_CELL), Math.floor(s.z / CELL));
     const list = cells.get(k) ?? [];
     list.push(s);
@@ -291,11 +303,11 @@ function surfaces(samples: readonly Sample[]): Unsupported[] {
     for (const c of columns) {
       const [i, k] = c.split(',').map(Number) as [number, number];
       const square: string[] = [];
-      for (let di = 0; di < BLOCK; di++) for (let dk = 0; dk < BLOCK; dk++) square.push(`${i + di},${k + dk}`);
+      for (let di = 0; di < block(); di++) for (let dk = 0; dk < block(); dk++) square.push(`${i + di},${k + dk}`);
       if (square.every((s) => columns.has(s))) for (const s of square) core.add(s);
     }
     const area = core.size * CELL * CELL;
-    if (area < WALKABLE.area) continue;
+    if (area < rules.area) continue;
     const pts = group.flatMap((g) => cells.get(g) ?? []).filter((p) => core.has(`${Math.floor(p.x / CELL)},${Math.floor(p.z / CELL)}`));
     const min: [number, number] = [Infinity, Infinity];
     const max: [number, number] = [-Infinity, -Infinity];
@@ -319,12 +331,23 @@ function surfaces(samples: readonly Sample[]): Unsupported[] {
 }
 
 /** Every walkable-looking surface the renderer draws with no collision under it. */
-export function auditCollisions(map: MapData): Unsupported[] {
+export function auditCollisions(map: MapData, strict = false): Unsupported[] {
+  rules = strict ? GROUND : WALKABLE;
+  clip = { minX: map.bounds.min.x, maxX: map.bounds.max.x, minZ: map.bounds.min.z, maxZ: map.bounds.max.z };
+  try {
+    return audit(map, strict);
+  } finally {
+    rules = WALKABLE;
+    clip = { minX: -Infinity, maxX: Infinity, minZ: -Infinity, maxZ: Infinity };
+  }
+}
+
+function audit(map: MapData, strict: boolean): Unsupported[] {
   const near = colliders(map);
   const samples: Sample[] = [];
-  const inside = (p: Vector3) => p.x >= map.bounds.min.x && p.x <= map.bounds.max.x && p.z >= map.bounds.min.z && p.z <= map.bounds.max.z;
+  const overlaps = (a: Vector3, b: Vector3, c: Vector3) => Math.max(a.x, b.x, c.x) >= clip.minX && Math.min(a.x, b.x, c.x) <= clip.maxX && Math.max(a.z, b.z, c.z) >= clip.minZ && Math.min(a.z, b.z, c.z) <= clip.maxZ;
   const add = (a: Vector3, b: Vector3, c: Vector3, facing: number, source: string, material: string) => {
-    if (inside(a) || inside(b) || inside(c)) triangleSamples(near, map.killY, a, b, c, facing, source, material, samples);
+    if (overlaps(a, b, c)) triangleSamples(near, map.killY, a, b, c, facing, source, material, samples);
   };
 
   // The Environment layer: which generator drew each triangle, from the bucket sizes after each one.
@@ -368,7 +391,8 @@ export function auditCollisions(map: MapData): Unsupported[] {
     for (const v of d.landings) for (const [a, b, c] of topOf(v, v.centre.y + v.size.y / 2)) add(a, b, c, 1, 'dressing/landing', 'board');
   }
 
-  const hits = surfaces(uncapped(samples, drawn()));
+  // Strict: only the ground materials; a deck over them doesn't excuse a hole (nothing is capped away).
+  const hits = surfaces(strict ? samples.filter((s) => GROUND_MATERIALS.has(s.material)) : uncapped(samples, drawn()));
   blockout.dispose();
   return hits;
 }

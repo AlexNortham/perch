@@ -3699,3 +3699,14 @@ bridge was 10 m, so 4 m of paving on each side hung over the pit. Offered a pavi
 **Tests:** `main.test.ts` checks every point of the deck holds a hero, and that walking the pit's boundary finds
 exactly two openings, 3 m wide, at the ramp heads. `ai.test.ts` checks that walk-and-drop routes from both Home Roosts
 reach the floor in both wells by a ramp, and that five bots called to the awake Roc reach the floor and hit it.
+
+### D-LEVEL-016 · 14/12/2026 — The backdrop floor leaves the playfield (hotfix: green ground you fall through)
+**Context:** players still fell through green ground after D-LEVEL-014's audit.
+**Found:** the forest backdrop's grass plane (6 km, at y -0.3, "never collides") lay under the whole map. It hid every
+sunken floor (the Hollow at -10, the lane basins, the Thicket pits and ramps) under a green sheet nobody could stand on.
+The audit missed it because it kept only triangles with a vertex inside the bounds, and this plane's corners are 3 km out.
+About 20 surfaces over 1,000 m² in all.
+**Decision:** the floor is a ring with the map's footprint cut out. The audit keeps any triangle that overlaps the bounds
+and rasters only inside them. A strict pass (`auditCollisions(map, true)`, `npm run collision-audit -- --strict`) takes
+grass and moss alone, with no capping filter and a 0.75 m square at 0.35 m; `collision-audit.test.ts` expects 0 from both.
+**Left:** earth sett mounds and roof-ridge caps (brown, domed or 0.5 m wide) and moss strips 0.33 m over a ledge; none read as ground.
