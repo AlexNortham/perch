@@ -245,19 +245,22 @@ const wall: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
 
 /**
  * The corners between the wall and the square bounds (the backdrop floor's hole is the bounds): a grass skirt outside
- * each wall segment out to the bounds, just under the backdrop floor so the two never fight where they overlap.
+ * each wall segment out to the bounds, just under the backdrop floor so the two never fight where they overlap. Each
+ * box covers its segment's whole wedge out to where the wedge's farther edge meets the bounds (the corners, at 45°, fall
+ * on segment edges since the segment count is a multiple of 8), so the skirts leave no gap.
  */
-const SKIRT_TOP = -0.35;
+const SKIRT = { top: -0.35, margin: 1 } as const;
 const skirts: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
-  const a = ((i + 0.5) * 2 * PI) / WALL.segments;
-  const [s, c] = [dmath.sin(a), dmath.cos(a)];
+  const h = PI / WALL.segments;
+  const a = (2 * i + 1) * h;
+  const reach = (t: number) => (RING_R + WALL.thick) / Math.max(Math.abs(dmath.sin(t)), Math.abs(dmath.cos(t)));
   const r0 = RING_R + WALL.thick / 2;
-  const r1 = (RING_R + WALL.thick) / Math.max(Math.abs(s), Math.abs(c));
-  const len = 2 * (RING_R + WALL.thick) * dmath.tan(PI / WALL.segments) + 1;
+  const r1 = Math.max(reach(a - h), reach(a + h)) + SKIRT.margin;
   const r = (r0 + r1) / 2;
   return {
     shape: 'box' as const, material: 'grass' as const, solid: true, yaw: a,
-    centre: v(r * s, (DEEP + SKIRT_TOP) / 2, r * c), size: v(len * r1 / r0, SKIRT_TOP - DEEP, r1 - r0),
+    centre: v(r * dmath.sin(a), (DEEP + SKIRT.top) / 2, r * dmath.cos(a)),
+    size: v(2 * r1 * dmath.tan(h) + SKIRT.margin, SKIRT.top - DEEP, r1 - r0),
   };
 });
 
