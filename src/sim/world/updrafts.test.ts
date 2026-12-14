@@ -93,11 +93,12 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
     const k = segmentAt(own, arcAt(sim, i, 0, 0));
     const side = sim.ctx.map.updrafts.findIndex((u) => u.lane === 'pinewood');
     const sideOwn = sim.ctx.objectives.updrafts![side]!;
-    const sideK = segmentAt(sideOwn, arcAt(sim, side, 95, 0));
+    // Pinewood crosses the band at x 185 on the rework (D-LEVEL-016).
+    const sideK = segmentAt(sideOwn, arcAt(sim, side, 185, 0));
     expect(sim.ctx.objectives.updraftsOpen, 'every cable locked at 0:00').toEqual([false, false, false]);
     stand(sim, 'dawn', { x: 1, y: 0, z: 0 });
     stand(sim, 'dusk', { x: 0, y: 0, z: -60 });
-    stand(sim, 'dawn', { x: 95, y: 0, z: 1 }, 'pinewood');
+    stand(sim, 'dawn', { x: 185, y: 0, z: 1 }, 'pinewood');
     const start = own.slice();
     for (let t = 0; t < TICK_RATE; t++) sim.step();
     expect(own, 'locked: fledglings on foot claim nothing, even under the other flock\'s stretch').toEqual(start);
@@ -122,16 +123,17 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
     stand(sim, 'dawn', { x: 1, y: 0, z: 0 });
     stand(sim, 'dawn', { x: -3, y: 0, z: 30 });
     stand(sim, 'dusk', { x: 0, y: 0, z: 30 });
-    stand(sim, 'dawn', { x: 0, y: 0, z: 108 });
+    // The base holds: the rework's gates are at z ±180 (D-LEVEL-016).
+    stand(sim, 'dawn', { x: 0, y: 0, z: 174 });
     stand(sim, 'dusk', { x: 20, y: 0, z: -20 });
-    stand(sim, 'dusk', { x: 0, y: 0, z: -110 });
+    stand(sim, 'dusk', { x: 0, y: 0, z: -176 });
     sim.step();
     expect(own[kAt(0)], 'claimed').toBe('dawn');
     expect(own[kAt(30)], 'contested: unchanged').toBeNull();
-    expect(own[kAt(108)], 'the Dusk base hold').toBe('dusk');
+    expect(own[kAt(174)], 'the Dusk base hold').toBe('dusk');
     expect(own[kAt(-20)], 'too far from the cable to be under it').toBeNull();
-    expect(own[kAt(-100)], 'the Dawn hold is Dawn\'s').toBe('dawn');
-    expect(own[kAt(-110)], 'from its Roost spur to 12 m past its gate').toBe('dawn');
+    expect(own[kAt(-166)], 'the Dawn hold is Dawn\'s').toBe('dawn');
+    expect(own[kAt(-176)], 'from its Roost spur to 12 m past its gate').toBe('dawn');
   });
 
   it('a rider is set down where its flock\'s stretches end, and can\'t latch on another\'s', async () => {
