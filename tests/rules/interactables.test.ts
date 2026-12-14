@@ -1,15 +1,16 @@
-// The Stage 4 interactables (GDD §§7.13–7.15, §6.8, §8.8): Keepsakes, Bell Feeders, Berries, Hides, Bough Springs,
-// Lookouts, ivy curtains, the Cellar Run and the Magpie Den. Written test-first (D-EP-006, W4.5 QA): gated until
+// The Stage 4 interactables (GDD §§7.13–7.15, §8.8) on the reworked map (D-LEVEL-016): Keepsakes, Bell Feeders, Berries,
+// Lookouts and the Magpie Den. The rework has no Hides, Bough Springs, ivy curtains or Cellar Run, so their tests went
+// with it. Written test-first (D-EP-006, W4.5 QA): gated until
 // sim/world, physics, combat and items land them in wave 5.
 // Run with PERCH_PENDING=1 npx vitest run tests/rules/interactables.test.ts
 import { describe, expect, it } from 'vitest';
-import { canSee, canSeeOnMap } from '../../src/sim/core/vision';
-import { type EntityId, type BoxPrim, type InteractableAnchor, type RampPrim, type PickupEntity, type StatId, type StructureEntity, type Vec3 } from '../../src/sim/core/contracts';
+import { canSee } from '../../src/sim/core/vision';
+import { type EntityId, type InteractableAnchor, type PickupEntity, type StatId, type StructureEntity } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { COMBAT } from '../../src/sim/data/combat';
 import { ECONOMY } from '../../src/sim/data/economy';
 import type { Sandbox } from '../helpers/sandbox';
-import { advanceTo, dist, earned, flat, heavyMelee, lightMelee, minutes, mmss, pickupsOf, seconds, standBeside, world } from '../helpers/world';
+import { advanceTo, earned, flat, heavyMelee, lightMelee, minutes, mmss, pickupsOf, seconds, standBeside, world } from '../helpers/world';
 
 const TIMEOUT_MS = 300_000;
 const BIG_HP = { stats: [{ stat: 'maxHealth', op: 'add', value: 1_000_000 }] } as const;
@@ -113,7 +114,8 @@ describe('W5 Keepsakes (§7.13)', { timeout: TIMEOUT_MS }, () => {
 const feederAnchors = (sb: Sandbox): InteractableAnchor[] => (sb.ctx.map.interactables ?? []).filter((i) => i.kind === 'feeder');
 const feeders = (sb: Sandbox): StructureEntity[] =>
   sb.ctx.store.list('structure').filter((s) => s.structure.variant === 'feeder' && !s.removed);
-const FEEDER_QUARTER = [[58, 13.5, 38], [21, 5.2, 101]] as const;
+/** The rework's Feeders in Dawn's half (D-LEVEL-016); Dusk's mirror them in z. */
+const FEEDERS_DAWN = [[-92, 0, -58], [48, 0, -112]] as const;
 
 async function feederWorld() {
   const sb = await world({ heroes: ['shrike', { hero: 'kingfisher', team: 'dawn' }, 'lyrebird'] });
@@ -127,16 +129,16 @@ async function feederWorld() {
 }
 
 describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.14 where: 8 on the map, at each Bell Tower belfry and Granary loft (mirrored), the Granary ones tied to the Rat camp', async () => {
+  it('§7.14 where: 4 on the map, two per half, mirrored in z; none is tied to a camp on this map (D-LEVEL-016)', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const anchors = feederAnchors(sb);
-    expect(anchors).toHaveLength(8);
-    for (const [x, y, z] of FEEDER_QUARTER) {
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        expect(anchors.some((a) => Math.abs(a.pos.x - sx * x) < 1.5 && Math.abs(a.pos.y - y) < 1 && Math.abs(a.pos.z - sz * z) < 1.5), `(${sx * x}, ${y}, ${sz * z})`).toBe(true);
+    expect(anchors).toHaveLength(4);
+    for (const [x, y, z] of FEEDERS_DAWN) {
+      for (const sz of [-1, 1]) {
+        expect(anchors.some((a) => Math.abs(a.pos.x - x) < 1.5 && Math.abs(a.pos.y - y) < 1 && Math.abs(a.pos.z - sz * z) < 1.5), `(${x}, ${y}, ${sz * z})`).toBe(true);
       }
     }
-    expect(anchors.filter((a) => a.camp !== undefined), 'Granary hybrids').toHaveLength(4);
+    expect(anchors.filter((a) => a.camp !== undefined), 'no camp hybrids').toHaveLength(0);
   });
 
   it('§7.14 spawn at 8:00 with 480 HP; only melee damages it (a light hit 60, a heavy hit 120); bullets and abilities do nothing', async () => {
@@ -144,7 +146,7 @@ describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
     advanceTo(sb, mmss(7, 59));
     expect(feeders(sb)).toHaveLength(0);
     advanceTo(sb, mmss(8, 1));
-    expect(feeders(sb)).toHaveLength(8);
+    expect(feeders(sb)).toHaveLength(4);
     const [hero] = sb.heroes as [EntityId];
     const f = feeders(sb)[0]!;
     expect(f.stats.final.maxHealth).toBe(480);
@@ -251,18 +253,15 @@ describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
 // ---- Berries, Hides, Springs, Lookouts, ivy, Cellar Run, Magpie Den (§7.15) -----------------------------------------
 
 const berries = (sb: Sandbox): PickupEntity[] => pickupsOf(sb, 'berry');
-const hides = (sb: Sandbox) => (sb.ctx.map.rooms ?? []).filter((r) => r.tag === 'hide');
-const tunnels = (sb: Sandbox) => (sb.ctx.map.rooms ?? []).filter((r) => r.tag === 'tunnel');
-const floorOf = (r: { volume: { centre: Vec3; size: Vec3 } }): Vec3 => ({ x: r.volume.centre.x, y: r.volume.centre.y - r.volume.size.y / 2, z: r.volume.centre.z });
 
 describe('W5 Berries (§7.15)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.15 Berries: 22 on the map, first at 2:30; eating (within 1.2 m) heals 15% of max HP over 4 s; respawns 3:00 after eaten', async () => {
+  it('§7.15 Berries: 12 on the map, first at 2:30; eating (within 1.2 m) heals 15% of max HP over 4 s; respawns 3:00 after eaten', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const [hero, foe] = sb.heroes as [EntityId, EntityId];
     advanceTo(sb, mmss(2, 29));
     expect(berries(sb)).toHaveLength(0);
     advanceTo(sb, mmss(2, 31));
-    expect(berries(sb)).toHaveLength(22);
+    expect(berries(sb)).toHaveLength(12);
     const b = berries(sb)[0]!;
     const max = sb.hero(hero).stats.final.maxHealth;
     sb.apply({ kind: 'damage', amount: max * 0.6, type: 'talon' }, hero, sb.cause(foe, { via: 'weapon' }));
@@ -281,135 +280,16 @@ describe('W5 Berries (§7.15)', { timeout: TIMEOUT_MS }, () => {
     const eaten = seconds(sb);
     sb.place(hero, { x: b.pos.x - 10, y: b.pos.y, z: b.pos.z }); // away, or it eats the Berry again as it returns
     advanceTo(sb, eaten + mmss(3) - 6);
-    expect(berries(sb)).toHaveLength(21);
+    expect(berries(sb)).toHaveLength(11);
     advanceTo(sb, eaten + mmss(3) + 6);
-    expect(berries(sb)).toHaveLength(22);
-  });
-});
-
-describe('W5 Hides (§7.15)', { timeout: TIMEOUT_MS }, () => {
-  async function hide() {
-    const sb = await world({ heroes: ['shrike', { hero: 'kingfisher', team: 'dawn' }, 'lyrebird'] });
-    const [hero, ally, foe] = sb.heroes as [EntityId, EntityId, EntityId];
-    const room = hides(sb)[0]!;
-    const inside = floorOf(room);
-    sb.place(foe, { x: 0, y: 0, z: 0 });
-    sb.place(ally, { x: inside.x + 40, y: 0, z: inside.z });
-    sb.place(hero, inside);
-    sb.step(3);
-    return { sb, hero, ally, foe, room, inside };
-  }
-
-  it('§7.15 map: 8 Hides', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    expect(hides(sb)).toHaveLength(8);
-  });
-
-  it('§7.15 hidden: a hero wholly inside has the hidden condition, enemies outside cannot see it and it leaves their minimap; allies see it', async () => {
-    const { sb, hero, ally, foe } = await hide();
-    expect(sb.hero(hero).stats.conditions.has('hidden')).toBe(true);
-    expect(canSee('dusk', sb.hero(hero)), 'enemy outside').toBe(false);
-    expect(canSeeOnMap('dusk', sb.hero(hero)), 'enemy minimap').toBe(false);
-    expect(canSee('dawn', sb.hero(hero)), 'allies see each other').toBe(true);
-    expect(sb.hero(ally).stats.conditions.has('hidden')).toBe(false);
-    expect(foe).toBeDefined();
-  });
-
-  it('§7.15 inside a Hide: regenerates 3 HP/s + 0.25% of max HP per second and stamina 100% faster', async () => {
-    const { sb, hero, foe } = await hide();
-    sb.apply({ kind: 'damage', amount: 400, type: 'talon' }, hero, sb.cause(foe, { via: 'weapon' }));
-    sb.step();
-    const hp = sb.health(hero).hp;
-    sb.step(10 * TICK_RATE);
-    const max = sb.hero(hero).stats.final.maxHealth;
-    expect(sb.health(hero).hp - hp, '10 s').toBeCloseTo(10 * (3 + 0.0025 * max), 0);
-    expect(sb.hero(hero).stats.final.staminaRecharge, '+100% stamina regeneration').toBeGreaterThan(0);
-  });
-
-  it('§7.15 it shows for 2 s after it deals damage or applies a status to an enemy; true sight reveals it; an enemy in the same Hide sees it', async () => {
-    const { sb, hero, foe, inside } = await hide();
-    // The Hide's door is on a short end (GDD §6.9) and faces west for the first one: stand the enemy 2 m outside it, within 3 m of its ivy curtain (which otherwise blocks sight, §6.8), in the
-    // doorway's line, so a sight line into the shed exists once the Hide is lifted (the map origin has none).
-    sb.place(foe, { x: inside.x - 5, y: inside.y, z: inside.z });
-    sb.step(2);
-    sb.apply({ kind: 'damage', amount: 10, type: 'talon' }, foe, sb.cause(hero, { via: 'weapon' }));
-    sb.step(2); // vision runs before the damage phase, so the exposure shows from the next tick
-    expect(canSee('dusk', sb.hero(hero)), 'seen right after dealing damage').toBe(true);
-    sb.step(Math.ceil(2.2 * TICK_RATE));
-    expect(canSee('dusk', sb.hero(hero)), 'hidden again after 2 s').toBe(false);
-    sb.modify(foe, 'qa-sight', { conditions: ['trueSight'], stats: [{ stat: 'trueSightRadius', op: 'add', value: 60 }] });
-    sb.place(foe, { x: inside.x + 20, y: 0, z: inside.z });
-    sb.step(2);
-    expect(canSee('dusk', sb.hero(hero)), 'true sight reveals').toBe(true);
-    sb.modify(foe, 'qa-sight', null);
-    sb.place(foe, { x: inside.x + 0.5, y: inside.y, z: inside.z + 0.5 });
-    sb.step(2);
-    expect(canSee('dusk', sb.hero(hero)), 'an enemy in the same Hide sees it').toBe(true);
-  });
-});
-
-describe('W5 Bough Springs (§7.15)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.15 map: 8 Springs; the first pad (−68, 0, −44) lands at (−63, 9, −38) with apex 11 m', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    const springs = sb.ctx.map.springs ?? [];
-    expect(springs).toHaveLength(8);
-    const s = springs.find((p) => Math.abs(Math.abs(p.pad.x) - 68) < 1 && Math.abs(Math.abs(p.pad.z) - 44) < 1)!;
-    expect(s.radius).toBeCloseTo(1.2, 1);
-    expect(s.apexY).toBeCloseTo(11, 0);
-    expect(Math.abs(s.land.x)).toBeCloseTo(63, 0);
-    expect(s.land.y).toBeCloseTo(9, 0);
-  });
-
-  it('§7.15 launch: stepping onto the pad flies the hero to its landing point over the authored apex', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    const [hero] = sb.heroes as [EntityId];
-    const s = sb.ctx.map.springs![0]!;
-    sb.place(hero, { x: s.pad.x - 3, y: s.pad.y, z: s.pad.z }, Math.PI / 2); // facing the pad (+x)
-    sb.step(2);
-    sb.move(hero, 1);
-    let top = -Infinity;
-    let near = Infinity; // closest to the landing point: forward is still held after the landing, so it walks on
-    for (let i = 0; i < 4 * TICK_RATE; i++) {
-      sb.step();
-      top = Math.max(top, sb.hero(hero).pos.y);
-      near = Math.min(near, dist(sb.hero(hero).pos, s.land));
-    }
-    expect(top, 'the arc peaks near its apex').toBeGreaterThan(s.apexY - 1.5);
-    expect(near, 'lands within a few metres of the landing point').toBeLessThan(4);
-  });
-
-  it('§7.15 once per hero per 1.0 s; grounded heroes and the Egg carrier cannot use it', async () => {
-    const sb = await world({ heroes: ['shrike', { hero: 'kingfisher', team: 'dawn' }, 'lyrebird'] });
-    const [a, b] = sb.heroes as [EntityId, EntityId];
-    const s = sb.ctx.map.springs![0]!;
-    sb.modify(a, 'qa-grounded', { conditions: ['grounded'] });
-    sb.modify(b, 'qa-egg', { conditions: ['eggCarrier'] });
-    for (const h of [a, b]) sb.place(h, s.pad);
-    sb.step(TICK_RATE);
-    expect(sb.hero(a).pos.y, 'grounded: no launch').toBeLessThan(s.pad.y + 1);
-    expect(sb.hero(b).pos.y, 'Egg carrier: no launch').toBeLessThan(s.pad.y + 1);
-  });
-
-  it('§7.15 clipped launch: an enemy hero\'s damage in the first 0.6 s zeroes vertical speed and slows the rider 30% for 1.5 s', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    const [hero, foe] = sb.heroes as [EntityId, EntityId];
-    const s = sb.ctx.map.springs![0]!;
-    sb.modify(hero, 'qa-hp', BIG_HP);
-    sb.place(hero, s.pad);
-    sb.step(Math.ceil(0.3 * TICK_RATE));
-    sb.apply({ kind: 'damage', amount: 20, type: 'talon' }, hero, sb.cause(foe, { via: 'weapon' }));
-    sb.step();
-    expect(sb.hero(hero).vel.y, 'vertical speed dropped to 0 or below').toBeLessThanOrEqual(0.5);
-    expect(sb.hero(hero).stats.final.slow, '30% slow').toBeCloseTo(0.3, 2);
-    sb.step(Math.ceil(1.7 * TICK_RATE));
-    expect(sb.hero(hero).stats.final.slow, 'over after 1.5 s').toBeCloseTo(0, 2);
+    expect(berries(sb)).toHaveLength(12);
   });
 });
 
 describe('W5 Lookouts (§7.15)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.15 map: 14 Lookouts', async () => {
+  it('§7.15 map: 4 Lookouts', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    expect((sb.ctx.map.interactables ?? []).filter((i) => i.kind === 'lookout')).toHaveLength(14);
+    expect((sb.ctx.map.interactables ?? []).filter((i) => i.kind === 'lookout')).toHaveLength(4);
   });
 
   it('§7.15 within 3 m of a Lookout the sight radius is 60 m instead of 40 m: an enemy 50 m away is seen only from the Lookout', async () => {
@@ -435,107 +315,12 @@ describe('W5 Lookouts (§7.15)', { timeout: TIMEOUT_MS }, () => {
   });
 });
 
-describe('W5 ivy curtains (§6.8, §7.15)', { timeout: TIMEOUT_MS }, () => {
-  async function curtain() {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    const [hero, foe] = sb.heroes as [EntityId, EntityId];
-    const opening = (sb.ctx.map.openings ?? []).find((o) => o.curtain)!;
-    const prim = (sb.ctx.map.prims.filter((p) => p.shape !== 'cylinder' && p.blocks === 'sight') as (BoxPrim | RampPrim)[]).sort((x, y) => dist(x.centre, opening.centre) - dist(y.centre, opening.centre))[0]!;
-    const alongX = prim.size.x < prim.size.z;
-    const at = (d: number): Vec3 => ({ x: opening.centre.x + (alongX ? d : 0), y: opening.centre.y - opening.height / 2, z: opening.centre.z + (alongX ? 0 : d) });
-    return { sb, hero, foe, opening, at, alongX };
-  }
-
-  it('§6.8 map: 32 ivy curtains, each a curtain Opening with a sight-blocking prim', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    expect((sb.ctx.map.openings ?? []).filter((o) => o.curtain)).toHaveLength(32);
-    expect(sb.ctx.map.prims.filter((p) => p.blocks === 'sight').length).toBeGreaterThanOrEqual(32);
-  });
-
-  it('§6.8 a curtain blocks sight both ways beyond 3 m, and not within 3 m', async () => {
-    const { sb, hero, foe, at } = await curtain();
-    sb.place(hero, at(-6));
-    sb.place(foe, at(6));
-    sb.step(3);
-    expect(canSee('dusk', sb.hero(hero)), 'foe cannot see through').toBe(false);
-    expect(canSee('dawn', sb.hero(foe)), 'hero cannot see through').toBe(false);
-    sb.place(hero, at(-2.5));
-    sb.place(foe, at(2.5));
-    sb.step(3);
-    expect(canSee('dawn', sb.hero(foe)), 'within 3 m sees through').toBe(true);
-  });
-
-  it('§6.8 a curtain never blocks movement or shots', async () => {
-    const { sb, hero, foe, at, alongX, opening } = await curtain();
-    sb.place(foe, at(4));
-    sb.place(hero, at(-4));
-    sb.step(3);
-    const hp = sb.health(foe).hp;
-    sb.aimAt(hero, sb.pointOf(foe));
-    sb.fire(hero);
-    sb.step(TICK_RATE);
-    sb.fire(hero, false);
-    expect(sb.health(foe).hp, 'bullets pass').toBeLessThan(hp);
-    sb.place(hero, at(-3));
-    sb.aimAt(hero, { ...at(4), y: at(4).y + 1.5 });
-    sb.move(hero, 1);
-    sb.step(TICK_RATE);
-    const crossed = alongX ? sb.hero(hero).pos.x - opening.centre.x : sb.hero(hero).pos.z - opening.centre.z;
-    expect(crossed, 'walked through the curtain').toBeGreaterThan(0.5);
-  });
-});
-
-describe('W5 the Cellar Run and the Magpie Den (§7.15, §8.8)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.15 map: 2 Cellar Run tunnels', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    expect(tunnels(sb)).toHaveLength(2);
-  });
-
-  it('§7.15 inside the tunnel a hero runs 30% faster than outside (the sprint bonus is unchanged, D-SYS-008)', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    const hero = sb.heroes[0]!;
-    const room = tunnels(sb)[0]!;
-    const home = { ...sb.hero(hero).pos }; // the spawn: flat ground
-    // Speed over the second second of a run, once the sprint ramp (0.5 s) is done. Both runs sprint alike, so the gap
-    // between them is the 30% of the run speed alone.
-    const run = (from: Vec3): number => {
-      sb.place(hero, from);
-      sb.look(hero, Math.PI / 2);
-      sb.step(10);
-      sb.move(hero, 1);
-      sb.step(TICK_RATE);
-      const x0 = sb.hero(hero).pos.x;
-      sb.step(TICK_RATE);
-      sb.move(hero, 0);
-      return Math.abs(sb.hero(hero).pos.x - x0);
-    };
-    const f = floorOf(room);
-    const inside = run({ x: f.x - 17, y: f.y, z: f.z });
-    const outside = run(home);
-    expect((inside - outside) / (0.3 * sb.hero(hero).stats.final.moveSpeed)).toBeCloseTo(1, 1);
-  });
-
-  it('§7.15 the Egg carrier cannot enter: the stair heads block the carrier only', async () => {
-    const sb = await world({ heroes: ['shrike', { hero: 'kingfisher', team: 'dawn' }, 'lyrebird'] });
-    const [carrier, other] = sb.heroes as [EntityId, EntityId];
-    const stair = (sb.ctx.map.openings ?? []).find((o) => o.blocksEggCarrier)!;
-    expect(stair, 'a stair-head opening blocks the Egg carrier').toBeDefined();
-    sb.modify(carrier, 'qa-egg', { conditions: ['eggCarrier'] });
-    for (const h of [carrier, other]) {
-      sb.place(h, { x: stair.centre.x, y: stair.centre.y - stair.height / 2 + 0.05, z: stair.centre.z - 3 });
-      sb.look(h, 0);
-      sb.move(h, 1);
-    }
-    sb.step(3 * TICK_RATE);
-    expect(sb.hero(other).pos.y, 'an ordinary hero goes down the stairs').toBeLessThan(stair.centre.y - stair.height / 2 - 1);
-    expect(sb.hero(carrier).pos.y, 'the carrier stays above').toBeGreaterThan(stair.centre.y - stair.height / 2 - 1);
-  });
-
-  it('§7.15 Magpie Den: 2 neutral shops with a 5 m zone; either flock can buy there (§8.8), and not from outside the zone', async () => {
+describe('W5 the Magpie Den (§7.15, §8.8)', { timeout: TIMEOUT_MS }, () => {
+  it('§7.15 Magpie Den: 4 neutral shops with a 5 m zone (two per half, D-LEVEL-016); either flock can buy there (§8.8), and not from outside the zone', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'], startSeeds: 5_000 });
     const [dawn, dusk] = sb.heroes as [EntityId, EntityId];
     const dens = sb.ctx.map.shops.filter((s) => s.neutral);
-    expect(dens).toHaveLength(2);
+    expect(dens).toHaveLength(4);
     for (const d of dens) expect(d.radius).toBeCloseTo(5, 1);
     const den = dens[0]!;
     sb.place(dawn, { x: den.pos.x + 7, y: den.pos.y, z: den.pos.z });
