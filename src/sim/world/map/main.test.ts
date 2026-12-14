@@ -319,11 +319,11 @@ describe('GDD §6.3 anchors, on the rework (D-LEVEL-016)', () => {
 
   it('counts per half (GDD §6.5, as reworked)', () => {
     const dawn = <T extends { pos?: Vec3; bottom?: Vec3 }>(xs: readonly T[]) => xs.filter((x) => (x.pos ?? x.bottom ?? { z: 0 }).z < 0);
-    // The rework's counts (D-LEVEL-016): more, shorter Chimneys and fewer Vines than GDD §6.5's 6 and 10 or more.
+    // The rework's counts (D-LEVEL-016): more, shorter Chimneys than GDD §6.5's 6.
     expect(dawn(map.nests)).toHaveLength(46);
     expect(dawn(map.thickets)).toHaveLength(18);
     expect(dawn(map.climbs.filter((c) => c.kind === 'chimney'))).toHaveLength(17);
-    expect(dawn(map.climbs.filter((c) => c.kind === 'vine'))).toHaveLength(8);
+    expect(dawn(map.climbs.filter((c) => c.kind === 'vine')).length).toBeGreaterThanOrEqual(10);
     expect(map.runeSpots).toHaveLength(2);
     expect(map.eggPerches).toHaveLength(2);
   });

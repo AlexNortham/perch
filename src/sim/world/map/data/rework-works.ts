@@ -80,12 +80,14 @@ const interactables: InteractableAnchor[] = [
   { ...at(-17, FRONT.roof, -100), kind: 'berry' },
 ];
 
-/** Climbs: Vines up a kiln, the loft and a drop roof; Chimneys on the sheds beside every tier-2/3 camp (GDD §6.3). */
+/** Climbs: Vines up a kiln, the loft and the drop roofs; Chimneys on the sheds beside every tier-2/3 camp (GDD §6.3). */
 const climbs: ClimbSpec[] = [
   vine(-90, -86 - KILN.r, KILN.h, 0, 1),
   vine(-60, -94, FRONT.roof, 1, 0),
-  // Up the mid frontage's middle drop roof, from its north alley.
+  // Up each of the mid frontage's drop roofs, from its north alley (the outer two had no way up).
+  vine(-17, -138, FRONT.drop, 0, -1),
   vine(-17, -72, FRONT.drop, 0, -1),
+  vine(-17, -32, FRONT.drop, 0, -1),
   chimney(-70, -53, SHED, 1, 0),
   chimney(-135, -51, SHED, 1, 0),
   chimney(-121, -56, SHED, 0, 1),
