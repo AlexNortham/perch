@@ -1,6 +1,7 @@
 // Tracers versus the crosshair (INTEG-WEB 4). VFX draws Combat's weapon.traces; this freezes the render loop two
 // frames after a shot so the tracer is on screen, then saves the frame for inspection under out/web.
 import { expect, test, type Page } from '@playwright/test';
+import { HEALTH_CSS } from '../src/client/ui/constants';
 import { aimAtDummy, lockPointer, open, pickHero, shot, VIEWPORT, READY_TIMEOUT_MS } from './game';
 
 test.use({ viewport: VIEWPORT });
@@ -78,6 +79,31 @@ test('kingfisher: tracer ends on the enemy dummy under the reticle', async ({ pa
   await aimAtDummy(page, 'enemy');
   await holdFireOneShot(page);
   await shot(page, 'tracer-kingfisher-dummy');
+});
+
+test('kingfisher: shooting the enemy dummy shows a damage number', async ({ page }) => {
+  await open(page);
+  await pickHero(page, 'Practice Hub', 'Kingfisher');
+  await lockPointer(page);
+  await aimAtDummy(page, 'enemy');
+  // Record any damage number the moment it is added (they fade); heal numbers are green, damage is any other colour.
+  await page.evaluate((heal) => {
+    const probe = document.createElement('div');
+    probe.style.color = heal;
+    new MutationObserver((records) => {
+      for (const r of records) {
+        for (const n of r.addedNodes) {
+          if (n instanceof HTMLElement && n.classList.contains('pu-num') && n.style.color !== probe.style.color) (window as { sawDamage?: boolean }).sawDamage = true;
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }, HEALTH_CSS);
+  await page.mouse.down();
+  try {
+    await page.waitForFunction('window.sawDamage === true', null, { timeout: 15_000 });
+  } finally {
+    await page.mouse.up();
+  }
 });
 
 const heroes = ['albatross', 'kingfisher'] as const;

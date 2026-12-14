@@ -28,9 +28,9 @@ export const COMBAT = {
   ampCap: 0.5,
   /** GDD §5.9: status resist cap. */
   statusResistCap: 0.6,
-  /** GDD §7: structures take 50% melee, 50% Song, nothing from areas or damage over time; weak point ×1.5. */
+  /** GDD §7, D-SYS-028: structures take 50% melee and full Song (areas and damage over time included); weak point ×1.5. */
   structureMeleeMult: 0.5,
-  structureSongMult: 0.5,
+  structureSongMult: 1,
   weakPointMult: 1.5,
   /** GDD §5.2 step 9: lifesteal from non-hero targets is 50% effective. */
   lifestealNonHeroMult: 0.5,

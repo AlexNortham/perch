@@ -3625,6 +3625,13 @@ a minute)) so net worth at 16:00 stays inside ±15%.
 about 8–10 min and the first Walker at 20–25 min from the reference footage notes (gap-audit-3) and a 33–40 min match.
 **Measured** (`tools/pacing.ts`, 20 seeds, medians, on integrate/w5 b8ecab0): net worth 2.07k, 8.4k, 14.3k, 26.3k, 35.8k at 3, 10, 16, 24, 30 min (3:00 is +22%, the rest inside 15%); match 37.3 min (29.2-45.8), 20/20 decided; first Hawk 10.5, Heron 21.0, Warden 24.3, Shrine 29.4 min.
 **Open:** max HP multiple at 24:00 and 30:00 is 5.1 and 6.8 against 3.8 and 4.8, from the investment bonuses, not this change.
+### D-SYS-027 · 14/12/2026 — An unshot seed pod goes to whoever killed the minion
+**Decision:** the pod's share (`POD.shareOfValue`) is no longer lost when it withers unhit: it pays out to the heroes who
+got the instant share (the last hitter as `lastHit`, or the in-range enemy heroes split evenly as `share`). Secure and
+deny are unchanged; golden Egg pods keep the courier rule; a kill with no credited hero still loses the pod.
+**Source:** the user: "the souls appear above for a chance to be denied but if left they go to the person who killed the minion".
+**Note:** no `pod.resolved` is emitted on expiry (its `outcome` is `'secured' | 'denied'` and the client maps both); `seeds.gained` carries the payout.
+
 ### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.6)
 **Decision:**
 - **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
@@ -3817,3 +3824,47 @@ on the rework with `PERCH_MAP=rework`.
   (B.x ± 45, B.z + 15). No camps, nests, thickets or climbs yet (phase 2).
 **Consequences:** collision audit 0 on the ring; ring.test.ts covers symmetry, heights, widths, slopes, travel and nav
 reach. Phase 2 (districts A to D), then phase 3 (hardening, e2e, the 20-seed sweep), then the swap.
+### D-CAM-004 · 14/12/2026 — Indoor camera: the boom shrinks to fit, slides to the pivot and eases in (hotfix)
+**Context:** the user: "the camera is buggy when you enter a building probably to do with proximity". Reference frames
+(Twitch 2923707869 t07620 and t07500): indoors the camera keeps the same over-the-shoulder offset and almost the full
+boom, the hero stays whole in frame at about 3 m with walls, floor and the door frame visible around them; close walls
+are cropped by the frame rather than the camera diving into the hero's back; at the door (t07500) the jamb is simply
+beside the hero and the view changes steadily. No frame shows the camera inside geometry or snapping to the hero's head.
+**Cause (reproduced by walking a hero through every ground door of the main map, `indoor.test.ts`):**
+1. The sphere cast started at the pivot with a fixed 0.25 m radius. A hero within 0.25 m of a wall, lintel or low ceiling
+   read as blocked at distance 0 and the boom collapsed to the 0.6 m floor in a single frame (a 2.3 m pop).
+2. The pull was applied along the aim direction, but the cast checks the pivot-to-shoulder line, so the shoulder point
+   stayed inside a wall beside the hero (0.2 m or more inside the solid, every frame, in doorways).
+3. The 0.6 m floor could itself sit inside a wall; snap-in was one frame.
+**Decision:** the cast sphere shrinks (down to 0.06 m) to fit a pivot that is already near a surface; the pulled camera
+slides along the pivot-to-shoulder segment that was cast (so the shoulder offset shrinks with the boom, as in the
+reference); pull-in moves at 40 m/s (a jamb crossing the boom takes about 3 frames, not 1; a cold start still snaps);
+the minimum boom is 0.3 m. Recovery stays 6 m/s. This supersedes D-CAM-001's "along the aim ray": the look direction is
+unchanged, only the camera's position differs (it is nearer the hero's centre line while pulled in).
+**Tests:** `indoor.test.ts` walks a hero in and out of up to 12 doors both ways at 4 m/s and fails on a boom change
+over 1 m in a frame, a settled camera closer than 0.04 m to a solid (near plane 0.05), or more than 4 frames inside one.
+Before the fix it failed on 20 of 24 walks (pops of 2.3 m, camera 0.2 m inside walls).
+### D-SYS-028 · 14/12/2026 — Song damage works on structures: areas and damage over time count, no Song halving
+**Decision:** the user reported "song power doesnt work on towers". GDD §7 zeroed area and damage-over-time damage to
+structures and halved other Song damage; that came from our GDD, not the reference. Now structures take full Song damage by
+every route (direct, area, status); `COMBAT.structureSongMult` is 1. Melee stays at 0.5 (the wiki is silent on melee against
+objectives; unchanged). The weak-point ×1.5 on weapon hits stays (the wiki says brazier-head hits on a Guardian count as
+headshots; Base Guardians take none, which we don't model). Structure spirit resist stays 0%, as in the reference.
+**Source:** deadlock.wiki/Lane_Guardian (Spirit Resist 0%; spirit damage scales only with match time; a "Damage to
+Objectives" table cuts only named abilities, mostly to 50%), /Walker (Spirit Resist 0%; Stomp and fire ground are Spirit
+Damage), /Base_Guardian, /Shrine, /Patron (same table; no area or DoT exemption). No source exempts area or DoT damage.
+**Not done:** the per-ability objective cuts (Bebop Hyper Beam, Infernus Flame Dash, Seven Storm Cloud, Victor Aura of
+Suffering and others 50%, Graves 75%, Haze 20%) are on named reference abilities we don't have. A per-Song-ability
+`objectiveMult` is the route if one of ours proves too strong against towers. Sources disagree on exact numbers across
+patches (objective spirit resist 50% to 40% in one patch), so none was copied.
+**Tests:** `damage.test.ts` (area, status and direct Song hurt structures; melee halved; weak point).
+### D-LEVEL-018 · 14/12/2026 — The backdrop floor leaves the playfield (hotfix: green ground you fall through)
+**Context:** players still fell through green ground after D-LEVEL-014's audit.
+**Found:** the forest backdrop's grass plane (6 km, at y -0.3, "never collides") lay under the whole map. It hid every
+sunken floor (the Hollow at -10, the lane basins, the Thicket pits and ramps) under a green sheet nobody could stand on.
+The audit missed it because it kept only triangles with a vertex inside the bounds, and this plane's corners are 3 km out.
+About 20 surfaces over 1,000 m² in all.
+**Decision:** the floor is a ring with the map's footprint cut out. The audit keeps any triangle that overlaps the bounds
+and rasters only inside them. A strict pass (`auditCollisions(map, true)`, `npm run collision-audit -- --strict`) takes
+grass and moss alone, with no capping filter and a 0.75 m square at 0.35 m; `collision-audit.test.ts` expects 0 from both.
+**Left:** earth sett mounds and roof-ridge caps (brown, domed or 0.5 m wide) and moss strips 0.33 m over a ledge; none read as ground.

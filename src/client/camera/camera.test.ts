@@ -121,14 +121,14 @@ describe('collision pull-in', () => {
     const a = toggled.update(frame(), 'shrike', look, 'player').position.z;
     walls = false;
     const b = toggled.update({ ...frame(), dt: 0.05 }, 'shrike', look, 'player').position.z;
-    expect(b - a).toBeCloseTo(-0.3, 3);
+    expect(b - a).toBeCloseTo(-0.3, 1); // 0.3 m along the boom, which is slightly off the z axis by the shoulder
   });
 
-  it('never goes closer than the 0.6 m minimum boom', async () => {
+  it('never goes closer than the 0.3 m minimum boom', async () => {
     const { frame } = await setup();
     const cam = createCamera(settings, () => fixture([wall(0, -20.6, 20, 0.2)]));
     const pose = cam.update(frame(), 'shrike', { yaw: 0, pitch: 0 }, 'player');
-    expect(Math.hypot(pose.position.x, pose.position.z + 20)).toBeGreaterThan(0.5);
+    expect(Math.hypot(pose.position.x, pose.position.z + 20)).toBeGreaterThan(0.25);
   });
 
   it('freeDistance: clear, blocked, and ramps', () => {

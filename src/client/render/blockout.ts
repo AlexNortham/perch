@@ -16,7 +16,10 @@ import {
   Group,
   Matrix4,
   Mesh,
+  Path,
   PlaneGeometry,
+  Shape,
+  ShapeGeometry,
   Quaternion,
   ShaderMaterial,
   TorusGeometry,
@@ -596,8 +599,14 @@ function chimneys(map: MapData): Mesh | null {
  */
 function backdrop(map: MapData, lib: MaterialLibrary, toSun: Vector3, low: boolean): { objects: (Mesh | Group)[]; instances: LodInstances[] } {
   const { min, max } = map.bounds;
-  const floorG = new PlaneGeometry(BACKDROP.floorSize, BACKDROP.floorSize).rotateX(-Math.PI / 2).toNonIndexed();
-  floorG.translate((min.x + max.x) / 2, BACKDROP.floorY, (min.z + max.z) / 2);
+  // A ring with the map's footprint cut out: inside it the floor would hide every sunken floor (the Hollow, the
+  // basins) under a green plane at floorY that nobody stands on (D-LEVEL-018). Shape y is -z once laid flat.
+  const half = BACKDROP.floorSize / 2;
+  const [cx, cz] = [(min.x + max.x) / 2, (min.z + max.z) / 2];
+  const ring = new Shape().moveTo(cx - half, -cz - half).lineTo(cx + half, -cz - half).lineTo(cx + half, -cz + half).lineTo(cx - half, -cz + half).closePath();
+  ring.holes.push(new Path().moveTo(min.x, -min.z).lineTo(min.x, -max.z).lineTo(max.x, -max.z).lineTo(max.x, -min.z).closePath());
+  const floorG = new ShapeGeometry(ring).rotateX(-Math.PI / 2).toNonIndexed();
+  floorG.translate(0, BACKDROP.floorY, 0);
   const floor = new Mesh(paint(floorG, 'grass', { tint: BACKDROP.floorTint }), lib.opaque);
   floor.name = 'backdrop-floor';
   floor.receiveShadow = true;

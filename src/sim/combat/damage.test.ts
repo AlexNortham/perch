@@ -165,14 +165,14 @@ describe('damage pipeline (GDD §5.2)', () => {
     expect(last(k)).toMatchObject({ amount: 45, absorbed: 45 });
   });
 
-  it('step 7: structure rules — Brood Ward, invulnerable, melee and Song halved, no areas or DoTs, weak point', () => {
+  it('step 7: structure rules — Brood Ward, invulnerable, melee halved, Song full by direct, area and status (D-SYS-028)', () => {
     const k = createKit();
     const a = k.hero('kingfisher', 'dawn', { x: 0, y: 0, z: 0 });
     const s = k.structure('dusk', 'hawk', { x: 0, y: 0, z: 20 }, 4500, 2, 10);
     for (const via of ['ability', 'melee', 'area', 'status'] as const) hit(k, s, 100, 'talon', cause(a, via));
-    hit(k, s, 100, 'song', cause(a));
+    for (const via of ['ability', 'area', 'status'] as const) hit(k, s, 100, 'song', cause(a, via));
     k.step();
-    expect(k.of('damage.applied').map((e) => [e.via, e.amount])).toEqual([['ability', 100], ['melee', 50], ['ability', 50]]);
+    expect(k.of('damage.applied').map((e) => [e.via, e.amount])).toEqual([['ability', 100], ['melee', 50], ['area', 100], ['status', 100], ['ability', 100], ['area', 100], ['status', 100]]);
     k.clear();
     k.mod(s, 'world:broodWard', [['damageTaken', 'mul', 0.35]]);
     hit(k, s, 100, 'talon', cause(a));
@@ -183,7 +183,7 @@ describe('damage pipeline (GDD §5.2)', () => {
     hit(k, s, 100, 'talon', cause(a));
     k.step();
     expect(k.of('damage.applied')).toHaveLength(0);
-    expect(s.health.hp).toBeCloseTo(4500 - 100 - 50 - 50 - 35);
+    expect(s.health.hp).toBeCloseTo(4500 - 650 - 35);
   });
 
   it('a gun hit on the Patron weak point deals ×1.5 and is flagged, never a beak shot', () => {
