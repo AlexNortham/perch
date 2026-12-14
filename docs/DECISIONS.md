@@ -3788,3 +3788,29 @@ quarters are one layout, so the map reads as derivative. The user left the scale
 **Tests:** `rework.test.ts` checks the scale, that every lane is open ground its full width with headroom, foot routes
 from both spawns to every tower, shop, rune, Egg Perch and the Hollow floor, and the bounds. The collision audit runs
 on the rework with `PERCH_MAP=rework`.
+
+### D-LEVEL-017 · 14/12/2026 — The map restructure, phase 1: the ring skeleton (point symmetry, offset bases, terraces, trench)
+**Context:** the user ordered a restructure after the reference study (`docs/reference/map-study.md` on docs/map-study,
+11a approved by the user; widths range-sphere checked in e783eb6). Phase 1 is the skeleton only: no district contents.
+**Decision:**
+- **Opt-in until the districts land:** `src/sim/world/map/data/ring.ts`, built when PERCH_MAP / VITE_PERCH_MAP is
+  `ring` (`loadRing()` for its own tests). The rework stays the default, so its tests, Bot AI's sweeps and the game keep
+  working while phase 2 fills the districts; the ring becomes the default then.
+- **Symmetry:** `MapSpec.symmetry: 'turn'` makes Dusk's half by half a turn about the centre ((x, z) → (−x, −z)), not
+  the z-mirror. Each side lane's Dusk half is the other side lane's Dawn half, turned (pinewood is the +x lane,
+  Dawn's left; hedgerow the −x lane). The mirror stays the default for the rework and the classic map.
+- **Footprint and bases:** a play circle of 245 m radius inside a ring wall; bases at (±35, ±220) on +17 terraces
+  (62 m radius) with a 7° slope ring (24 wedges) down to the +10 plateau.
+- **Lanes:** mid 19 m, sides 13 m (study §4). The mid lane is an S (x = 35 to the Heron, bending to x = 0 at the Hawk
+  and over the pit). The side lanes follow the study's arcs: Dawn's left Hawk at (222, −50), its right at (−195, −55);
+  the left one is its lane's widest point. Gate to gate: mid 416 m, sides 631 m (1.52x; patron to patron about 466 and
+  685 m against the reference's polylines 460 and 683 m at 440 m scale; its walked paths are 3 to 8% longer).
+- **Terraces:** plateau +10; lowlands +6 round the outer Hawks (26 m slopes at 8.7°); the trench band (|z| < 24) at +3
+  at its ends falling 6° to −5; the pit (44 x 48 m round the Hollow's 22 m circle) at −18 with two 30° stairs; the mid
+  lane dips to +6.5 and crosses the pit on an 11 m bridge. Lanes stay within 9° and 0.45 m steps (ring.test.ts).
+- **Trench:** two skybridges at x ±108, deck +23, stairs from the plateau at both ends, the rune spots on them; a neutral
+  Magpie Den each side ((∓60, −5, ∓16)); four teleporter pads at (±70, ±12) as stubs (prims only, no sim).
+- **Phase 1 keeps:** a roost, one stall per lane behind its Hawk, warden pairs 6 m either side of the lane, shrines at
+  (B.x ± 45, B.z + 15). No camps, nests, thickets or climbs yet (phase 2).
+**Consequences:** collision audit 0 on the ring; ring.test.ts covers symmetry, heights, widths, slopes, travel and nav
+reach. Phase 2 (districts A to D), then phase 3 (hardening, e2e, the 20-seed sweep), then the swap.
