@@ -142,13 +142,29 @@ describe('economy (GDD §8.2)', () => {
     expect(sb.ctx.store.get(pod.id)).toBeDefined();
   });
 
-  it('a pod nobody shoots withers after 0.6 s rising and 1.4 s ripe', async () => {
-    const { sb, pod } = await setup('hero');
+  it('a pod nobody shoots withers after 0.6 s rising and 1.4 s ripe, and pays the killer its full value (D-SYS-027)', async () => {
+    const { sb, pod, duskNear, gained } = await setup('hero');
+    const value = pod.pickup.value;
     sb.step(118);
     expect(sb.ctx.store.get(pod.id)).toBeDefined();
+    expect(gained(duskNear)).toEqual([['lastHit', Math.floor(HALF)]]);
     sb.step(3);
     expect(sb.ctx.store.get(pod.id)).toBeUndefined();
     expect(sb.eventsOf('pod.resolved')).toHaveLength(0);
+    const g = gained(duskNear);
+    expect(g).toHaveLength(2);
+    expect(g[1]![0]).toBe('lastHit');
+    expect(g[1]![1]).toBeCloseTo(value, 0);
+  });
+
+  it('an unshot pod from a heroless kill splits among the heroes who shared the instant payout', async () => {
+    const s = await setup('unit');
+    s.sb.step(121);
+    expect(s.sb.ctx.store.get(s.pod.id)).toBeUndefined();
+    expect(s.gained(s.duskNear)).toHaveLength(2);
+    expect(s.gained(s.duskNear)[1]![0]).toBe('share');
+    expect(s.gained(s.duskFar)).toEqual([]);
+    expect(s.gained(s.dawn)).toEqual([]);
   });
 
   it('passive income pays every hero passivePerSecond Seeds a second from passiveFromS', async () => {

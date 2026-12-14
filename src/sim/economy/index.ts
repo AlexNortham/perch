@@ -20,6 +20,8 @@ interface PodState {
   readonly value: number;
   readonly team: Team;
   readonly y0: number;
+  /** Who got the instant share; an unshot pod pays its value to them (D-SYS-027). */
+  readonly credit?: { readonly heroes: readonly EntityId[]; readonly reason: 'lastHit' | 'share' };
 }
 interface Hit {
   readonly by: EntityId;
@@ -122,9 +124,13 @@ export const createEconomySystem: SystemFactory = (ctx) => {
     const v = base * Math.min(FLEDGLING.growthCap, 1 + FLEDGLING.growthPerMin * clock.seconds / ECONOMY.secondsPerMinute) * (body.unit.rallied ? FLEDGLING.rallied : 1);
     const instant = v * FLEDGLING.instantShare;
 
+    let credit: PodState['credit'];
     if (e.creditHero !== null) {
       // A hero of the fledgling's own side landing it earns nothing.
-      if (store.getKind(e.creditHero, 'hero')?.team !== e.victimTeam) pay(e.creditHero, instant, 'lastHit');
+      if (store.getKind(e.creditHero, 'hero')?.team !== e.victimTeam) {
+        pay(e.creditHero, instant, 'lastHit');
+        credit = { heroes: [e.creditHero], reason: 'lastHit' };
+      }
     } else {
       // No hero landed it: split among enemy heroes in range (lost if none).
       const inRange = (h: HeroEntity): boolean => {
@@ -134,6 +140,7 @@ export const createEconomySystem: SystemFactory = (ctx) => {
       let n = 0;
       for (const h of heroes) if (inRange(h)) n++;
       for (const h of heroes) if (inRange(h)) pay(h.id, instant / n, 'share');
+      if (n) credit = { heroes: heroes.filter(inRange).map((h) => h.id), reason: 'share' };
     }
 
     const y0 = body.pos.y + body.unit.height * POD.chestFraction;
@@ -147,7 +154,7 @@ export const createEconomySystem: SystemFactory = (ctx) => {
       radius: POD.radius,
       pickup: { type: 'pod', variant: '', value, expiresAt: clock.tick + LIFE_TICKS, carrier: null },
     });
-    pods.set(pod.id, { spawn: clock.tick, value, team: e.victimTeam, y0 });
+    pods.set(pod.id, { spawn: clock.tick, value, team: e.victimTeam, y0, credit });
   });
 
   const note = (victim: EntityId, hero: EntityId): void => {
@@ -285,8 +292,9 @@ export const createEconomySystem: SystemFactory = (ctx) => {
       const pod = store.getKind(id, 'pickup');
       const age = clock.tick - p.spawn;
       if (!pod || age >= LIFE_TICKS) {
-        if (pod) store.despawn(id); // withered: lost, except a golden pod nobody hit, which goes to the courier
+        if (pod) store.despawn(id); // withered: a golden pod goes to the courier, another to whoever got the instant share, else lost
         if (pod && p.golden) pay(p.golden.courier, p.value, 'egg');
+        else if (pod && p.credit) for (const id of p.credit.heroes) pay(id, p.value / p.credit.heroes.length, p.credit.reason); // unshot: the killer keeps it (D-SYS-027)
         pods.delete(id);
         continue;
       }

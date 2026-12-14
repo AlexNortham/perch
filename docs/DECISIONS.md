@@ -3625,6 +3625,13 @@ a minute)) so net worth at 16:00 stays inside ±15%.
 about 8–10 min and the first Walker at 20–25 min from the reference footage notes (gap-audit-3) and a 33–40 min match.
 **Measured** (`tools/pacing.ts`, 20 seeds, medians, on integrate/w5 b8ecab0): net worth 2.07k, 8.4k, 14.3k, 26.3k, 35.8k at 3, 10, 16, 24, 30 min (3:00 is +22%, the rest inside 15%); match 37.3 min (29.2-45.8), 20/20 decided; first Hawk 10.5, Heron 21.0, Warden 24.3, Shrine 29.4 min.
 **Open:** max HP multiple at 24:00 and 30:00 is 5.1 and 6.8 against 3.8 and 4.8, from the investment bonuses, not this change.
+### D-SYS-027 · 14/12/2026 — An unshot seed pod goes to whoever killed the minion
+**Decision:** the pod's share (`POD.shareOfValue`) is no longer lost when it withers unhit: it pays out to the heroes who
+got the instant share (the last hitter as `lastHit`, or the in-range enemy heroes split evenly as `share`). Secure and
+deny are unchanged; golden Egg pods keep the courier rule; a kill with no credited hero still loses the pod.
+**Source:** the user: "the souls appear above for a chance to be denied but if left they go to the person who killed the minion".
+**Note:** no `pod.resolved` is emitted on expiry (its `outcome` is `'secured' | 'denied'` and the client maps both); `seeds.gained` carries the payout.
+
 ### D-ARCH-041 · 13/12/2026 — No stuck minions: falling, ledges, levels and idle velocity (Hotfix 3.6)
 **Decision:**
 - **They always fall.** A fledgling standing still (`stand`), and a stunned or rooted fledgling or Thicket creature,
