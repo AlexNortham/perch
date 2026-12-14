@@ -933,8 +933,8 @@ The game must stay at 60 FPS with 12 birds and about 150 fledglings (§16, M3 an
 
 General rules for all non-hero units and structures:
 - None of them can be beak-shot (§5.4).
-- Structures take full Talon damage (melee 50%), 50% Song damage from direct ability hits, and no damage from
-  areas or damage over time.
+- Structures take full Talon damage (melee 50%) and full Song damage, including areas and damage over time (D-SYS-027).
+  Weapon hits on a weak point do ×1.5.
 - Structures don't regenerate and don't respawn. Damage "per player" bounties go to every hero of the flock.
 
 ### 7.1 Fledglings

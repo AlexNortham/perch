@@ -3727,3 +3727,17 @@ unchanged, only the camera's position differs (it is nearer the hero's centre li
 **Tests:** `indoor.test.ts` walks a hero in and out of up to 12 doors both ways at 4 m/s and fails on a boom change
 over 1 m in a frame, a settled camera closer than 0.04 m to a solid (near plane 0.05), or more than 4 frames inside one.
 Before the fix it failed on 20 of 24 walks (pops of 2.3 m, camera 0.2 m inside walls).
+### D-SYS-027 · 14/12/2026 — Song damage works on structures: areas and damage over time count, no Song halving
+**Decision:** the user reported "song power doesnt work on towers". GDD §7 zeroed area and damage-over-time damage to
+structures and halved other Song damage; that came from our GDD, not the reference. Now structures take full Song damage by
+every route (direct, area, status); `COMBAT.structureSongMult` is 1. Melee stays at 0.5 (the wiki is silent on melee against
+objectives; unchanged). The weak-point ×1.5 on weapon hits stays (the wiki says brazier-head hits on a Guardian count as
+headshots; Base Guardians take none, which we don't model). Structure spirit resist stays 0%, as in the reference.
+**Source:** deadlock.wiki/Lane_Guardian (Spirit Resist 0%; spirit damage scales only with match time; a "Damage to
+Objectives" table cuts only named abilities, mostly to 50%), /Walker (Spirit Resist 0%; Stomp and fire ground are Spirit
+Damage), /Base_Guardian, /Shrine, /Patron (same table; no area or DoT exemption). No source exempts area or DoT damage.
+**Not done:** the per-ability objective cuts (Bebop Hyper Beam, Infernus Flame Dash, Seven Storm Cloud, Victor Aura of
+Suffering and others 50%, Graves 75%, Haze 20%) are on named reference abilities we don't have. A per-Song-ability
+`objectiveMult` is the route if one of ours proves too strong against towers. Sources disagree on exact numbers across
+patches (objective spirit resist 50% to 40% in one patch), so none was copied.
+**Tests:** `damage.test.ts` (area, status and direct Song hurt structures; melee halved; weak point).

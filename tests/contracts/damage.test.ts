@@ -230,13 +230,13 @@ describe('structure rules and special states (GDD §5.2 step 7, §5.9, §7)', ()
     return { ...cast, tower };
   }
 
-  it('§7: structures take full gun Talon, 50% melee, 50% Song from direct ability hits, nothing from areas or DoTs', async () => {
+  it('§7: structures take full gun Talon, 50% melee, full Song by direct, area and status (D-SYS-027)', async () => {
     const { sb, attacker, tower } = await withTower();
     expect(hit(sb, attacker, tower, 100, 'talon', { via: 'weapon' }).lost).toBeCloseTo(100, 6);
     expect(hit(sb, attacker, tower, 100, 'talon', { via: 'melee' }).lost).toBeCloseTo(50, 6);
-    expect(hit(sb, attacker, tower, 100, 'song', { via: 'ability' }).lost).toBeCloseTo(50, 6);
-    expect(hit(sb, attacker, tower, 100, 'song', { via: 'area' }).lost).toBe(0);
-    expect(hit(sb, attacker, tower, 100, 'talon', { via: 'status' }).lost).toBe(0);
+    expect(hit(sb, attacker, tower, 100, 'song', { via: 'ability' }).lost).toBeCloseTo(100, 6);
+    expect(hit(sb, attacker, tower, 100, 'song', { via: 'area' }).lost).toBeCloseTo(100, 6);
+    expect(hit(sb, attacker, tower, 100, 'song', { via: 'status' }).lost).toBeCloseTo(100, 6);
   }, TIMEOUT_MS);
 
   it('§7.6: Brood Ward (damageTaken ×0.35) applies after resists', async () => {
