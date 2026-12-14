@@ -205,3 +205,6 @@ export const BOOST_UNLOCK_S = 360;
 export const BOOST_BINDING = 'dash' as const;
 /** A full turn of the reload ring. */
 export const RING_DEGREES = 360;
+/** The pip row's flash when a pip is spent, and the grey-out when a stun starts (ms). */
+export const SPEND_FLASH_MS = 150;
+export const STUN_GREY_MS = 700;

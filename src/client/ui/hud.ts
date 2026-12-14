@@ -11,7 +11,7 @@ import { COMBAT } from '../../sim/data/combat';
 import { TICK_RATE } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import type { AppActions, Bindings, Frame } from '../app/contracts';
-import { ABILITY_SLOTS, ALLY_CSS, BOOST_BINDING, BOOST_UNLOCK_S, RING_DEGREES, BASE_ITEM_SLOTS, EDGE_PULSE, RECAP_KEEP, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
+import { ABILITY_SLOTS, ALLY_CSS, BOOST_BINDING, SPEND_FLASH_MS, STUN_GREY_MS, BOOST_UNLOCK_S, RING_DEGREES, BASE_ITEM_SLOTS, EDGE_PULSE, RECAP_KEEP, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
 import { abilityDisplay, ammoText, boostDisplay, reloadFill, type BoostFields, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
 import { attr, cell, display, el, flag, pct, text } from './dom';
 import type { RecapHit } from './hud-model';
@@ -70,6 +70,10 @@ export function createHud(actions: AppActions): Hud {
   // Stamina pips just under the crosshair, always visible; the reload ring fills around it while reloading.
   const pipsBox = el('pu-pips', 'div', cross);
   const reloadRing = el('pu-reload', 'div', cross);
+  const setReloadOn = cell((on: boolean) => {
+    reloadRing.classList.toggle('on', on);
+    cross.classList.toggle('rl', on);
+  });
   const ammoBox = el('pu-ammo', 'div', cross);
   const ammoMain = el('', 'span', ammoBox);
   const ammoSub = el('', 'small', ammoBox);
@@ -215,6 +219,11 @@ export function createHud(actions: AppActions): Hud {
     return { s, key: text(key), name: text(name), cd: text(cd), set: flag(s, 'on'), rdy: flag(s, 'rdy') };
   });
   const upHint = el('pu-uphint', 'div', root);
+  const setRiding = flag(root, 'riding');
+  const stunBox = el('pu-stun', 'div', root, 'STUNNED');
+  const setStunShown = display(stunBox);
+  const setStunFill = style(el('', 'i', stunBox), 'transform');
+  const greyOut = el('pu-grey', 'div', root);
   // Updraft boost state while riding: ACTIVE, READY, a cooldown or the 6:00 unlock, with the key to press.
   const boostBox = el('pu-boost', 'div', root);
   const boostKey = el('key', 'kbd', boostBox);
@@ -283,7 +292,9 @@ export function createHud(actions: AppActions): Hud {
   const setUpHint = text(upHint);
   const setAmmo = text(ammoMain);
 
-  let pips: { fill: HTMLElement; set: (v: string) => void }[] = [];
+  let pips: { set: (v: string) => void; charging: (v: boolean) => void }[] = [];
+  let lastFullPips = Infinity;
+  let stunTotal = 0;
   const scale = (f: number): string => `scale(${Math.round(f * PERCENT_ROUND) / PERCENT_ROUND}, 1)`;
   let keys: Bindings | null = null;
   let heroKey = '';
@@ -427,10 +438,16 @@ export function createHud(actions: AppActions): Hud {
         pips = staminaPips(h.staminaMax, h.staminaMax).map(() => {
           const pip = el('pu-pip', 'div', pipsBox);
           const fill = el('', 'b', pip);
-          return { fill, set: style(fill, 'transform') };
+          return { set: style(fill, 'transform'), charging: flag(pip, 'fill') };
         });
       }
-      staminaPips(h.stamina, h.staminaMax).forEach((f, i) => pips[i]?.set(scale(f)));
+      staminaPips(h.stamina, h.staminaMax).forEach((f, i) => {
+        pips[i]?.set(scale(f));
+        pips[i]?.charging(f > 0 && f < 1);
+      });
+      const fullPips = Math.floor(h.stamina);
+      if (fullPips < lastFullPips) pipsBox.animate([{ filter: 'brightness(2.4)' }, { filter: 'brightness(1)' }], SPEND_FLASH_MS);
+      lastFullPips = fullPips;
 
       setLevel(`Lv ${h.level}`);
       const keepCount = h.keepsakes?.count ?? 0;
@@ -512,6 +529,15 @@ export function createHud(actions: AppActions): Hud {
       const jumpKey = keys ? keyLabel(keys.jump) : 'JUMP';
       setJumpCue(h.updraftInReach === true || h.dashJumpReady === true);
       setJumpText(h.updraftInReach === true ? `HOLD ${jumpKey}: ride the updraft` : `DASH-JUMP: press ${jumpKey}`);
+
+      setRiding((ent.flags & ViewFlag.OnUpdraft) !== 0);
+
+      // Stun: a label that drains over the stun, and a brief grey-out when it starts (any stun, knock-offs included).
+      const stunLeft = (ent.flags & ViewFlag.Stunned) !== 0 ? Math.max(0, ...h.statuses.filter((x) => x.id.toLowerCase().includes('stun')).map((x) => (x.expiresAt - curr.tick) / TICK_RATE)) : 0;
+      if (stunLeft > 0 && stunTotal === 0) greyOut.animate([{ opacity: 1 }, { opacity: 0 }], STUN_GREY_MS);
+      stunTotal = stunLeft > 0 ? Math.max(stunTotal, stunLeft) : 0;
+      setStunShown(stunLeft > 0);
+      if (stunLeft > 0) setStunFill(`scale(${Math.min(1, stunLeft / stunTotal)}, 1)`);
 
       // Shown while riding, and while the boost buff runs on after leaving the cable.
       const bf = h as BoostFields;
@@ -596,7 +622,7 @@ export function createHud(actions: AppActions): Hud {
       const reloading = (ent.flags & ViewFlag.Reloading) !== 0;
       setAmmo(ammoText(h));
       ammoBox.classList.toggle('rl', reloading);
-      reloadRing.classList.toggle('on', reloading);
+      setReloadOn(reloading);
       if (reloading) reloadRing.style.setProperty('--p', `${Math.round(reloadFill(h.reloadProgress) * RING_DEGREES)}deg`);
       ammoBox.classList.toggle('low', h.ammo <= Math.ceil(h.magazine * LOW_AMMO_FRACTION));
       const sub = reloading ? 'RELOADING' : h.ammo === 0 ? `PRESS ${keys ? keyLabel(keys.reload) : 'RELOAD'}` : 'rounds';

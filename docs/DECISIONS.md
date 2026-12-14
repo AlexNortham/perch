@@ -3550,6 +3550,11 @@ the sim emits events for delayed bursts and channel pulses (interface request in
 **Sim:** `WeaponState.reloadProgress` is written by combat each reload tick (magazine: elapsed/total; per-round: elapsed over the whole remaining reload) and only read while `reloading`.
 
 
+### D-UI-011 · 14/12/2026 — Reload ring drains; pip tint and flash; riders' abilities dim; boost pill beside the crosshair; stun label
+**Decision:** supersedes parts of D-UI-010 to follow the reference more closely, in PERCH's own palette. The reload ring replaces the crosshair centre while reloading and drains clockwise from 12 o'clock. The pips sit below the ring's edge, spend from the right with a 150 ms flash, and tint the recharging pip. While `OnUpdraft`, all four ability icons dim and grey. The boost pill sits right of the crosshair (ready, Active with time left, cooldown seconds, "unlocks in" before 6:00, with the Dash key). While stunned a label drains over the stun and the view greys briefly; it shows for any stun (a knock-off stun is a normal Stunned status).
+
+**Why:** the coordinator's follow-up after reading the Fable spec. Combat also advances `reloadFrom` with `reloadAt` during a mantle so the ring does not jump.
+
 ### D-PHYS-007 · 13/12/2026 — Slides end where the reference's do: the slide penalty, hop drag and proportional friction (hotfix)
 **Context:** The user, on Release 3: "you can slide for way too long and you can gain too much speed from slides".
 Main carried `DASH.exitKeep` 1 from D-PHYS-002 with its old 27.5 m/s dash, so a slide out of a dash started at 27.5 m/s

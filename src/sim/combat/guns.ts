@@ -573,7 +573,10 @@ export function createGuns(
         return;
       }
       if (h.motor.mantling) {
-        if (w.reloading) s.reloadAt++;
+        if (w.reloading) {
+          s.reloadAt++;
+          s.reloadFrom++;
+        }
         return;
       }
       if (w.reloading) progressReload(s);
