@@ -349,6 +349,7 @@ export const RING_SPEC: MapSpec = {
   id: 'main',
   name: 'Old Mossmarket (ring)',
   symmetry: 'turn',
+  navWhole: true,
   bounds: { min: v(-RING_R - WALL.thick, DEEP, -RING_R - WALL.thick), max: v(RING_R + WALL.thick, WALL.top + 20, RING_R + WALL.thick) },
   killY: DEEP,
   half: {

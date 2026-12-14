@@ -325,6 +325,8 @@ function classifyProfile(profile: Profile, from: number, to: number): NavLinkKin
 interface NavInput {
   readonly index: PrimIndex;
   readonly sym: Symmetry;
+  /** Build the graph over both halves, with no images (the map's centre holds content that is not symmetric). */
+  readonly whole: boolean;
   /** Prims that seed generated nodes (building shells are left out: their nodes are authored). */
   readonly prims: readonly BlockoutPrim[];
   readonly lanes: readonly Lane[];
@@ -438,7 +440,7 @@ export function buildNav(input: NavInput): NavGraph {
   for (const [i, c] of [...placed, ...candidates(input)].entries()) {
     // Trig leaves points meant for z = 0 a hair off it.
     const z = Math.abs(c.z) < LEVEL_EPS ? 0 : c.z;
-    if (z > 0) continue;
+    if (z > 0 && !input.whole) continue;
     // Placed points (anchors, climbs) are trusted where they are; generated ones need room around them.
     const y = standAt(index, c.x, z, c.y + REACH.step, i < placed.length ? 0 : NAV.nodeClearance);
     if (y === null) continue;
@@ -459,10 +461,10 @@ export function buildNav(input: NavInput): NavGraph {
   /** Index of each node's Dusk image (centre nodes are their own when mirrored; turned, each other's). */
   const mirrorOf = nodes.map((_, i) => i);
   nodes.forEach((n, i) => {
-    if (n.z < 0) mirrorOf[i] = nodes.push(input.sym.v(n)) - 1;
+    if (n.z < 0 && !input.whole) mirrorOf[i] = nodes.push(input.sym.v(n)) - 1;
   });
   for (let i = dawn; i < nodes.length; i++) mirrorOf[i] = mirrorOf.indexOf(i);
-  if (input.sym !== MIRROR) {
+  if (input.sym !== MIRROR && !input.whole) {
     const at = new Map(nodes.slice(0, dawn).map((n, i) => [`${n.x},${n.y},${n.z}`, i] as const));
     nodes.forEach((n, i) => {
       if (n.z !== 0) return;
@@ -478,7 +480,7 @@ export function buildNav(input: NavInput): NavGraph {
   /** Links among Dawn and centre nodes also give their Dusk images. */
   const linkBoth = (from: number, to: number, kind: NavLinkKind) => {
     link(from, to, kind);
-    if (from >= dawn || to >= dawn) return;
+    if (input.whole || from >= dawn || to >= dawn) return;
     // Turned, a pair on z = 0 has an image pair on z = 0 that is linked in its own right.
     if (nodes[from]?.z === 0 && nodes[to]?.z === 0) return;
     const mf = mirrorOf[from] ?? -1;
@@ -505,7 +507,7 @@ export function buildNav(input: NavInput): NavGraph {
       const b = nodes[j];
       if (j <= i || !b) continue;
       // Pairs with no Dawn node are the mirror of a Dawn pair, linked by linkBoth.
-      if (a.z >= 0 && b.z >= 0 && (a.z > 0 || b.z > 0)) continue;
+      if (!input.whole && a.z >= 0 && b.z >= 0 && (a.z > 0 || b.z > 0)) continue;
       // Skip a link when another node sits on the way: the two shorter links cover it.
       const d = dist(a, b);
       const limit = d * NAV.detour;
@@ -616,7 +618,7 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
   ];
   const root = spawns[0]?.pos ?? v(0, 0, 0);
   const navInput: NavInput = {
-    index, sym, prims: all.prims, lanes, climbs: climbSpecs, updrafts, root, rooms,
+    index, sym, whole: spec.navWhole ?? false, prims: all.prims, lanes, climbs: climbSpecs, updrafts, root, rooms,
     links: [...(all.links ?? []), ...springs.map((s, i) => ({ from: s.pad, to: s.land, kind: 'walk' as const, spring: i }))],
     points: [
       ...all.nav,

@@ -189,6 +189,11 @@ export interface MapSpec {
    * centre must be its own half-turn image, and each side lane's Dusk half is the other side lane's Dawn half, turned.
    */
   readonly symmetry?: 'mirror' | 'turn';
+  /**
+   * Build the nav graph over the whole map rather than Dawn's half and its image: for maps whose `centre` holds
+   * content that is not its own image (the ring's four unique districts, D-LEVEL-019).
+   */
+  readonly navWhole?: boolean;
 }
 
 export type Side = 'n' | 's' | 'e' | 'w';
