@@ -91,8 +91,10 @@ export function registerMechanics(ctx: Ctx): void {
       ['Ledge heights', `${num(MANTLE.minHeight)} to ${num(MANTLE.maxHeight)} m`], ['Duration', `${num(MANTLE.durationS)} s`], ['Reach', `${num(MANTLE.reach)} m`], ['Exit speed', `${pct(MANTLE.exitSpeedFraction, 0)} of entry speed`],
     ]),
     'move-world': () => move('Updrafts, Chimneys and Vines', [
-      ['Updraft ride speed', `${num(UPDRAFT.rideSpeed)} m/s`], ['Updraft boost', `${num(UPDRAFT.boostSpeed)} m/s for ${num(UPDRAFT.boostS)} s, ${num(UPDRAFT.boostCooldownS)} s cooldown`],
-      ['Latch by holding Jump for', `${num(UPDRAFT.latchHoldS)} s within ${num(UPDRAFT.reach)} m of the cable (a tap never latches)`], ['Latch in mid-air within', `${num(UPDRAFT.airReach)} m`], ['No latch for', `${num(UPDRAFT.damageLockoutS)} s after taking hero damage, or ${num(UPDRAFT.leaveLockoutS)} s after leaving`], ['No boost for', `${num(UPDRAFT.boostDamageLockS)} s after taking hero damage`],
+      ['Updraft ride speed', `${num(UPDRAFT.rideSpeed)} m/s`], ['Updraft boost (Dash while riding)', `×${num(UPDRAFT.boostMult)} speed (over ${num(UPDRAFT.boostRampS)} s) for ${num(UPDRAFT.boostS)} s, ${num(UPDRAFT.boostCooldownS)} s cooldown, first ready at ${num(UPDRAFT.boostUnlockS / 60)}:00`],
+      ['Latch by holding Jump for', `${num(UPDRAFT.latchHoldS)} s within ${num(UPDRAFT.reach)} m of the cable (a tap never latches)`], ['Latch in mid-air within', `${num(UPDRAFT.airReach)} m`], ['No latch for', `${num(UPDRAFT.damageLockoutS)} s after taking hero damage, or ${num(UPDRAFT.leaveLockoutS)} s after leaving`],
+      ['Knocked off by enemy hero damage', `any time but on the ride out of the Roost: straight down, ${pct(UPDRAFT.knockHealthFrac, 0)} of max health, stunned until ${num(UPDRAFT.knockStunS)} s after landing`],
+      ['While riding', 'no gun and no abilities (reloading, melee and item actives go on); no latch while casting'],
       ['Dismount hop', `${num(UPDRAFT.dismountUp)} m/s up, keeps ${pct(UPDRAFT.dismountKeep, 0)} of speed`], ['Chimney lift speed', `${num(CHIMNEY.liftSpeed)} m/s (shaft radius ${num(CHIMNEY.radius)} m)`],
       ['Vine climb / shimmy speed', `${num(VINE.climbSpeed)} / ${num(VINE.shimmySpeed)} m/s`], ['Vine jump-off speed', `${num(VINE.jumpOffSpeed)} m/s`],
     ]),

@@ -304,6 +304,8 @@ export type MovementAction =
   | 'updraftOn'
   | 'updraftOff'
   | 'updraftBoost'
+  /** Enemy hero damage knocked the rider off (D-SYS-030): it falls straight down, stunned until after landing. */
+  | 'updraftKnock'
   | 'climbOn'
   | 'climbOff'
   /** A displacement (push, pull, knock-up, along) started; sim/abilities ends the hero's channel (GDD §3.9). */

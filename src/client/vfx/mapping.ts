@@ -166,6 +166,9 @@ function movement(e: MovementEvent, h: EntityView, local: boolean, sink: FxSink)
     case 'updraftBoost':
       if (!local) sink.burst('updraftBoost', feet, UP, WHITE);
       break;
+    case 'updraftKnock':
+      sink.burst('wallSlam', chest, UP, WHITE);
+      break;
     case 'climbOn':
       sink.burst('climbOn', { x: chest.x + dir.x * h.radius, y: chest.y, z: chest.z + dir.z * h.radius }, back, WHITE);
       break;

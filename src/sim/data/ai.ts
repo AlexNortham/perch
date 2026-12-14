@@ -311,6 +311,8 @@ export const RIDE = {
   /** Gives up latching after this long, and tries again after retryS. */
   giveUpS: 1.5,
   retryS: 6,
+  /** Boosts (Dash, once ready after 6:00) with at least this far left to ride: a ride worth a 6-minute cooldown (D-AI-021). */
+  boostMinM: 60,
 } as const;
 
 /** Objectives (GDD §11.3, §11.7). */

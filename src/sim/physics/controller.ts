@@ -8,7 +8,9 @@
  * Updrafts (GDD §3.7, D-EP-039): no key. Jump held for UPDRAFT.latchHoldS within reach (updrafts.ts) latches: an
  * airborne hero within airReach attaches in attachS, anyone else is pulled up at pullSpeed. A fresh Jump press
  * (released since latching) jumps off; Crouch drops off. With Updraft ownership (D-SYS-018) a hero latches and rides
- * only on its own flock's stretches of cable, and is set down where they end.
+ * only on its own flock's stretches of cable, and is set down where they end. No latch while casting; a rider can't
+ * shoot or cast (combat and abilities check Motor.updraft, D-SYS-029). Enemy hero damage knocks a rider off unless the
+ * ride left the Roost (D-SYS-030). Dash while riding is the long boost, kept on Motor (D-SYS-031).
  */
 import { Button } from '../core/contracts';
 import type {
@@ -29,7 +31,7 @@ import type {
 } from '../core/contracts';
 import { lookDir } from '../core/aim';
 import { clamp, copy, ticks } from '../core/math';
-import { COMBAT, SLOW } from '../data/combat';
+import { COMBAT, SLOW, STUN } from '../data/combat';
 import { TICK_SECONDS } from '../data/core';
 import { AIR, BOOST, CHIMNEY, CONTROLLER, DASH, DISPLACE, GROUND, MANTLE, MOVE_FX, SLIDE, SPRING, TUNNEL, UPDRAFT, VINE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
@@ -76,8 +78,10 @@ const T = {
   damageLock: ticks(UPDRAFT.damageLockoutS),
   leaveLock: ticks(UPDRAFT.leaveLockoutS),
   boost: ticks(UPDRAFT.boostS),
+  boostRamp: ticks(UPDRAFT.boostRampS),
   boostCooldown: ticks(UPDRAFT.boostCooldownS),
-  boostLock: ticks(UPDRAFT.boostDamageLockS),
+  boostUnlock: ticks(UPDRAFT.boostUnlockS),
+  knockWindow: ticks(UPDRAFT.knockWindowS),
   springCooldown: ticks(SPRING.cooldownS),
   springClip: ticks(SPRING.clipS),
   knockUp: ticks(DISPLACE.knockUpMaxS),
@@ -144,7 +148,10 @@ interface Ride {
   mount: number;
   readonly mountTicks: number;
   readonly from: Vec3;
-  boostUntil: number;
+  /** Boarded at a Roost hub, or the 0:00 start ride: never knocked off (D-SYS-030). */
+  readonly spawn: boolean;
+  /** No knock-off from this tick (UPDRAFT.knockWindowS on the cable; never, as PERCH has it). */
+  readonly safeAt: number;
   /** Jump has been released since latching, so the next press jumps off. */
   released: boolean;
   /** The start ride's drop point (arc length, D-ARCH-036): the rider leaves the cable on reaching it. */
@@ -226,8 +233,9 @@ export interface HeroState {
   hopDrag: boolean;
   mantle: Mantle | null;
   ride: Ride | null;
-  boostReadyAt: number;
-  /** Last tick an enemy hero damaged this hero (latch lockout, boost lock, Spring clip). */
+  /** Knocked off an Updraft: stunned on landing, credited to this cause (D-SYS-030). */
+  knockStun: EffectCause | null;
+  /** Last tick an enemy hero damaged this hero (latch lockout, Spring clip). */
   heroDamagedAt: number;
   /** No latch before this tick (UPDRAFT.leaveLockoutS after leaving a line). */
   remountAt: number;
@@ -289,7 +297,7 @@ function freshState(groundY: number): HeroState {
     hopDrag: false,
     mantle: null,
     ride: null,
-    boostReadyAt: NEVER,
+    knockStun: null,
     heroDamagedAt: NEVER,
     remountAt: NEVER,
     jumpHeld: 0,
@@ -375,6 +383,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   const P = { x: 0, y: 0, z: 0 };
   const TAN = { x: 0, y: 0, z: 0 };
   const REACH: Reach = { updraft: -1, point: { x: 0, y: 0, z: 0 }, t: 0, d: 0 };
+  /** REACH came from a Roost hub this tick: a latch from it is a spawn ride (D-SYS-030). */
+  let reachHub = false;
   const near: EntityId[] = [];
 
   /**
@@ -393,8 +403,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   const isEgg = (h: HeroEntity): boolean => h.stats.conditions.has('eggCarrier');
 
   /**
-   * Enemy hero damage: locks Updraft latching and boosts for a while (GDD §3.7) and clips a Bough Spring launch in its
-   * first SPRING.clipS: no more rise, and a slow (GDD §7.15).
+   * Enemy hero damage: locks Updraft latching for a while (GDD §3.7), knocks a new rider off (D-SYS-030) and clips a
+   * Bough Spring launch in its first SPRING.clipS: no more rise, and a slow (GDD §7.15).
    */
   bus.on('damage.applied', (e) => {
     const s = states.get(e.target);
@@ -402,8 +412,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     if (!s || !h || e.source === null || e.sourceTeam === h.team || !store.getKind(e.source, 'hero')) return;
     s.heroDamagedAt = clock.tick;
     if (s.spring && clock.tick < s.spring.clipUntil) clipSpring(h, s, e);
+    const ride = s.ride;
+    if (ride && !ride.spawn && clock.tick < ride.safeAt && e.amount > 0 && !e.lethal) knockOff(h, s, e);
   });
-  /** Casting an ability dismounts an Updraft (GDD §3.7). */
   bus.on('ability', (e) => {
     const h = store.getKind(e.caster, 'hero');
     const s = states.get(e.caster);
@@ -414,7 +425,6 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       return;
     }
     if (e.stage !== 'start') return;
-    if (s.ride) leaveRide(h, s, false);
     s.dashStarted = NEVER;
     h.motor.dashJumpReady = false;
   });
@@ -499,6 +509,11 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.fatigueAt = NEVER;
     s.spring = null;
     s.airDrag = false;
+    // Knocked off an Updraft: the stun runs on to knockStunS after landing (D-SYS-030), unless it was cleansed.
+    if (s.knockStun) {
+      if (h.stats.conditions.has('stunned')) stun(h, s.knockStun);
+      s.knockStun = null;
+    }
     // A displacement ends where it lands: its distance is the flat-ground distance (GDD §3.9), with no skid after.
     if (s.displaced) {
       h.vel.x = 0;
@@ -589,6 +604,25 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     h.motor.updraft = null;
     h.motor.grounded = false;
     emit(h, 'updraftOff');
+  };
+
+  const stun = (h: HeroEntity, cause: EffectCause): void =>
+    ctx.effects.apply({ kind: 'applyStatus', status: STUN, durationS: UPDRAFT.knockStunS }, { entity: h.id, point: copy(h.pos), dir: DOWN }, cause);
+
+  /**
+   * Enemy hero damage knocks a rider off (D-SYS-030): straight down, knockHealthFrac of max health as Song damage, and
+   * stunned from now until knockStunS after landing. Leaving first means the knock's own damage can't knock again.
+   */
+  const knockOff = (h: HeroEntity, s: HeroState, e: DamageAppliedEvent): void => {
+    leaveRide(h, s, false);
+    h.vel = { x: 0, y: 0, z: 0 };
+    emit(h, 'updraftKnock');
+    const cause: EffectCause = {
+      source: e.source, team: e.sourceTeam, via: 'objective', ability: null, item: null, values: null, songPower: 0, proc: true, origin: copy(h.pos),
+    };
+    ctx.effects.apply({ kind: 'damage', amount: 0, maxHpPct: UPDRAFT.knockHealthFrac, type: 'song' }, { entity: h.id, point: copy(h.pos), dir: DOWN }, cause);
+    stun(h, cause);
+    s.knockStun = cause;
   };
 
   /** 'carryStart' / 'carryEnd' when the speed-lines state changes. */
@@ -690,7 +724,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     pointOnLine(line, at, P, TAN);
     h.pos = { x: P.x, y: P.y, z: P.z };
     h.vel = { x: 0, y: 0, z: 0 };
-    s.ride = { line: index, s: at, dir, mount: 0, mountTicks: 1, from: copy(h.pos), boostUntil: NEVER, released: false, stopAt };
+    s.ride = { line: index, s: at, dir, mount: 0, mountTicks: 1, from: copy(h.pos), spawn: true, safeAt: clock.tick + T.knockWindow, released: false, stopAt };
     h.motor.grounded = false;
     h.motor.updraft = index;
     h.motor.updraftInReach = null;
@@ -930,7 +964,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const f = lookDir(h.yaw, h.pitch);
     const dir = f.x * TAN.x + f.y * TAN.y + f.z * TAN.z >= 0 ? 1 : -1;
     const n = !h.motor.grounded && r.d <= UPDRAFT.airReach ? T.attach : Math.max(1, Math.ceil(r.d / (UPDRAFT.pullSpeed * dt)));
-    s.ride = { line: r.updraft, s: r.t, dir, mount: n, mountTicks: n, from: copy(h.pos), boostUntil: NEVER, released: false };
+    s.ride = { line: r.updraft, s: r.t, dir, mount: n, mountTicks: n, from: copy(h.pos), spawn: reachHub,
+      safeAt: clock.tick + n + T.knockWindow, released: false };
     endSlide(h, s);
     s.dashUntil = NEVER;
     s.spring = null;
@@ -945,7 +980,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
   /** Jump held for latchHoldS within reach, outside both lockouts, latches (a tap never does). */
   const tryLatch = (h: HeroEntity, s: HeroState, inReach: boolean): boolean => {
     const tick = clock.tick;
-    if (!inReach || s.jumpHeld < T.latchHold || tick < s.remountAt || tick < s.heroDamagedAt + T.damageLock) return false;
+    // Nor while casting (D-SYS-029): a cast or channel can't be carried onto the cable.
+    if (!inReach || s.jumpHeld < T.latchHold || tick < s.remountAt || tick < s.heroDamagedAt + T.damageLock || h.abilities.casting !== null) return false;
     latch(h, s, REACH);
     return true;
   };
@@ -1370,12 +1406,16 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       return;
     }
     const tick = clock.tick;
-    if ((pressed & Button.Dash) !== 0 && tick >= s.boostReadyAt && tick >= s.heroDamagedAt + T.boostLock) {
-      ride.boostUntil = tick + T.boost;
-      s.boostReadyAt = tick + T.boostCooldown;
+    // The boost (D-SYS-031): a timed buff on the hero, ramping in, ready again a cooldown after the press.
+    const m = h.motor;
+    if ((pressed & Button.Dash) !== 0 && tick >= (m.updraftBoostReadyAt ?? T.boostUnlock)) {
+      m.updraftBoostUntil = tick + T.boost;
+      m.updraftBoostReadyAt = tick + T.boostCooldown;
       emit(h, 'updraftBoost');
     }
-    const speed = tick < ride.boostUntil ? UPDRAFT.boostSpeed : UPDRAFT.rideSpeed;
+    const until = m.updraftBoostUntil ?? NEVER;
+    const ramp = tick < until ? Math.min(1, (tick + T.boost + 1 - until) / T.boostRamp) : 0;
+    const speed = UPDRAFT.rideSpeed * (1 + (UPDRAFT.boostMult - 1) * ramp);
     // Only as far as its flock owns the cable (D-SYS-018): set down where its stretches end.
     const owners = ctx.objectives.updrafts?.[ride.line];
     const owned = owners ? ownedTo(owners, ride.s, ride.dir, h.team) : undefined;
@@ -1553,6 +1593,7 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       carry(h, s, false);
       if (hasUpdrafts) m.updraftInReach = null;
       s.spring = null;
+      s.knockStun = null;
       s.mode = null;
       if (m.mode !== null) clearMode(h);
       m.knockedUp = false;
@@ -1570,9 +1611,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.jumpHeld = (h.command.held & Button.Jump) !== 0 ? s.jumpHeld + 1 : 0;
     // The HUD prompt and bots read the cable in reach; physics latches from it (D-EP-039). No Updrafts, nothing to say.
     // In the Roost the hub comes first: the faced lane's cable, from the spawn (D-SYS-023).
-    const inReach = hasUpdrafts && s.ride === null && s.attach === null &&
-      (updrafts.hub(h.pos, h.yaw, REACH) || updrafts.reach(h.pos, REACH)) &&
-      mayRide(ctx.objectives.updrafts?.[REACH.updraft], REACH.t, h.team);
+    const loose = hasUpdrafts && s.ride === null && s.attach === null;
+    reachHub = loose && updrafts.hub(h.pos, h.yaw, REACH);
+    const inReach = loose && (reachHub || updrafts.reach(h.pos, REACH)) && mayRide(ctx.objectives.updrafts?.[REACH.updraft], REACH.t, h.team);
     if (hasUpdrafts) m.updraftInReach = inReach ? REACH.updraft : null;
     s.tunnel = tunnels.some((v) => within(v, h.pos));
     if (s.attach) return;
@@ -1611,6 +1652,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     add(h) {
       const s = freshState(h.pos.y);
       states.set(h.id, s);
+      // The Updraft boost starts on cooldown, first ready at 6:00 (D-SYS-031).
+      h.motor.updraftBoostReadyAt ??= T.boostUnlock;
       // Spawned at 0:00 (no pre-match): launched at once. Later spawns and respawns (reseat) start on foot.
       if (clock.tick === 0) launch(h, s);
     },
