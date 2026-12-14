@@ -1250,7 +1250,8 @@ D-SYS-021: 110 for every type, × min(4.75, 1 + 0.16 × minutes), × 0.85 for a 
    "pop" and a rising chime.
 4. **Deny:** a hero of the fledgling's own side hits it → that hero gets 25% V and the pod share is gone, with a
    dull crunch and a grey puff.
-5. Not hit in the window, it withers (lost).
+5. Not hit in the window, it withers and its value goes to whoever got the instant share (the last hitter, or the
+   in-range enemy heroes split evenly); lost if nobody was credited (D-SYS-027).
 6. Pods glow gold for the side that can secure them and grey-blue for the side that can deny them. Bullets pass
    through pods (a pod never blocks a shot).
 
