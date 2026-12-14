@@ -3706,3 +3706,24 @@ bridge was 10 m, so 4 m of paving on each side hung over the pit. Offered a pavi
 **Tests:** `main.test.ts` checks every point of the deck holds a hero, and that walking the pit's boundary finds
 exactly two openings, 3 m wide, at the ramp heads. `ai.test.ts` checks that walk-and-drop routes from both Home Roosts
 reach the floor in both wells by a ramp, and that five bots called to the awake Roc reach the floor and hit it.
+
+### D-CAM-004 · 14/12/2026 — Indoor camera: the boom shrinks to fit, slides to the pivot and eases in (hotfix)
+**Context:** the user: "the camera is buggy when you enter a building probably to do with proximity". Reference frames
+(Twitch 2923707869 t07620 and t07500): indoors the camera keeps the same over-the-shoulder offset and almost the full
+boom, the hero stays whole in frame at about 3 m with walls, floor and the door frame visible around them; close walls
+are cropped by the frame rather than the camera diving into the hero's back; at the door (t07500) the jamb is simply
+beside the hero and the view changes steadily. No frame shows the camera inside geometry or snapping to the hero's head.
+**Cause (reproduced by walking a hero through every ground door of the main map, `indoor.test.ts`):**
+1. The sphere cast started at the pivot with a fixed 0.25 m radius. A hero within 0.25 m of a wall, lintel or low ceiling
+   read as blocked at distance 0 and the boom collapsed to the 0.6 m floor in a single frame (a 2.3 m pop).
+2. The pull was applied along the aim direction, but the cast checks the pivot-to-shoulder line, so the shoulder point
+   stayed inside a wall beside the hero (0.2 m or more inside the solid, every frame, in doorways).
+3. The 0.6 m floor could itself sit inside a wall; snap-in was one frame.
+**Decision:** the cast sphere shrinks (down to 0.06 m) to fit a pivot that is already near a surface; the pulled camera
+slides along the pivot-to-shoulder segment that was cast (so the shoulder offset shrinks with the boom, as in the
+reference); pull-in moves at 40 m/s (a jamb crossing the boom takes about 3 frames, not 1; a cold start still snaps);
+the minimum boom is 0.3 m. Recovery stays 6 m/s. This supersedes D-CAM-001's "along the aim ray": the look direction is
+unchanged, only the camera's position differs (it is nearer the hero's centre line while pulled in).
+**Tests:** `indoor.test.ts` walks a hero in and out of up to 12 doors both ways at 4 m/s and fails on a boom change
+over 1 m in a frame, a settled camera closer than 0.04 m to a solid (near plane 0.05), or more than 4 frames inside one.
+Before the fix it failed on 20 of 24 walks (pops of 2.3 m, camera 0.2 m inside walls).

@@ -24,6 +24,7 @@ import {
   OVERVIEW_HEIGHT,
   PULL_MIN_BOOM,
   PULL_RECOVER,
+  PULL_SNAP,
   SHOULDER_BLEND_S,
   TOP_HEIGHT,
   TOP_NUDGE,
@@ -123,14 +124,22 @@ export function createCamera(settings: Settings, mapOf: (id: MapId) => MapData =
         const drop = (pivotHeight(body, false) - pivotHeight(body, true)) * crouch;
         const origin = { x: ray.origin.x + right.x * shift, y: ray.origin.y - drop, z: ray.origin.z + right.z * shift };
 
-        // Pull-in (GDD §4.4): snap in at once, ease back out. Moving along the ray's own direction keeps the
-        // crosshair on the sim's aim ray.
+        // Pull-in (GDD §4.4): in fast but not in one frame (a jamb sliding across the boom must not pop); ease back out.
         const pivot = { x: pos.x, y: pos.y + pivotHeight(body, false) - drop, z: pos.z };
         const boom = Math.hypot(origin.x - pivot.x, origin.y - pivot.y, origin.z - pivot.z);
         const free = Math.max(freeDistance(map, pivot, origin), PULL_MIN_BOOM);
-        pull = Math.max(boom - free, approach(pull, 0, PULL_RECOVER * dt));
+        const want = boom - free;
+        const eased = approach(pull, 0, PULL_RECOVER * dt);
+        pull = want > eased ? (lastPose ? Math.min(want, pull + PULL_SNAP * dt) : want) : eased; // a cold start snaps
         // Firing never moves the camera (hotfix, as the reference): the feel comes from the gun, tracers and crosshair.
-        const position = { x: origin.x + ray.dir.x * pull, y: origin.y + ray.dir.y * pull, z: origin.z + ray.dir.z * pull };
+        // Slide toward the pivot along the very segment the cast checked, so the shoulder offset shrinks with the boom:
+        // sliding along the aim direction instead left the shoulder point inside a wall beside the hero.
+        const k = pull > 0 ? Math.max(0, 1 - pull / boom) : 1;
+        const position = {
+          x: pivot.x + (origin.x - pivot.x) * k,
+          y: pivot.y + (origin.y - pivot.y) * k,
+          z: pivot.z + (origin.z - pivot.z) * k,
+        };
         const target = {
           x: position.x + ray.dir.x * LOOK_AHEAD,
           y: position.y + ray.dir.y * LOOK_AHEAD,
