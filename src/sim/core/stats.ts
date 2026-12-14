@@ -2,6 +2,8 @@ import { STAT_DEFAULTS } from './contracts';
 import type { Condition, EntityId, EntityStore, ModifierSet, StatBlock, StatId, StatService } from './contracts';
 
 const STAT_IDS = Object.keys(STAT_DEFAULTS) as StatId[];
+/** Float noise allowed before rounding a stat up. */
+const FLOAT_EPSILON = 1e-9;
 
 function filled(value: number): Record<StatId, number> {
   return Object.fromEntries(STAT_IDS.map((s) => [s, value])) as Record<StatId, number>;
@@ -41,6 +43,8 @@ export function recompute(block: StatBlock): void {
     const v = Math.max(((block.base[s] ?? STAT_DEFAULTS[s]) + add[s]) * (1 + pct[s]) * mul[s], top[s]);
     block.final[s] = keep[s] === 1 ? v : 1 - (1 - v) * keep[s];
   }
+  // Whole rounds only, rounded up (the user); the epsilon keeps 20 × 1.2 at 24, not 25.
+  block.final.magazine = Math.ceil(block.final.magazine - FLOAT_EPSILON);
 }
 
 /** `ctx.stats`. Entities without a stat block (projectiles, pickups, areas) read as STAT_DEFAULTS. */
