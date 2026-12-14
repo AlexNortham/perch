@@ -110,6 +110,17 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(far.map((a) => pt(a.pos))).toEqual([]);
   });
 
+  it('puts every base objective ahead of each lane\'s end, so fledglings close in from the gate', () => {
+    for (const l of map.lanes) {
+      for (const [end, prev] of [[l.path[0]!, l.path[1]!], [l.path.at(-1)!, l.path.at(-2)!]] as const) {
+        const team = end.z < 0 ? 'dawn' : 'dusk';
+        for (const s of map.structures.filter((t) => t.team === team && (t.type === 'shrine' || t.type === 'patron'))) {
+          expect((s.pos.x - end.x) * (end.x - prev.x) + (s.pos.z - end.z) * (end.z - prev.z), `${l.id} ${s.type} ${pt(s.pos)}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
   it('pairs the districts diagonally: A and B (plain), C and D (rich) match in camps, crates, vents, ropes, shops, pickups', () => {
     const tally = (i: number) => {
       const p = BUILT[i]!.part;

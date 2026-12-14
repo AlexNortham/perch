@@ -336,6 +336,12 @@ const safeSpots = TOWER_SPOTS.map((t) => {
 });
 const SPAWN_ROW = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
 
+/**
+ * The shrines: this far either side of the Patron and behind it, so each lies ahead of every lane's end (fledglings walk
+ * to a lane's end before they close in on a base objective; one behind the end would hold them there).
+ */
+const SHRINE = { aside: 30, back: 8 } as const;
+
 /** The four districts (phase 2): unique layouts in the centre, so the nav graph is built whole. */
 export const BUILT = DISTRICTS.map(district);
 
@@ -362,8 +368,8 @@ export const RING_SPEC: MapSpec = {
     structures: [
       { type: 'patron', lane: null, pos: v(B.x, RING_Y.base, B.patronZ), yaw: 0 },
       // Study §3: one shrine either side of the base, inside the terrace.
-      { type: 'shrine', lane: null, pos: v(B.x - 45, RING_Y.base, B.z + 15), yaw: 0 },
-      { type: 'shrine', lane: null, pos: v(B.x + 45, RING_Y.base, B.z + 15), yaw: 0 },
+      { type: 'shrine', lane: null, pos: v(B.x - SHRINE.aside, RING_Y.base, B.z - SHRINE.back), yaw: 0 },
+      { type: 'shrine', lane: null, pos: v(B.x + SHRINE.aside, RING_Y.base, B.z - SHRINE.back), yaw: 0 },
       ...towers,
     ],
   },
