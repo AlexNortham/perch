@@ -21,7 +21,7 @@ import { FILL, fill, type Keep } from './rework-fill';
 const PI = Math.PI;
 
 /** Dawn's base (z): the spawn row on the Roost platform, the Patron, the gate line and the walls. */
-export const BASE = { spawnZ: -220, patronZ: -210, shrineZ: -196, gateZ: -180, wallZ: -184, backZ: -240, halfX: 90, sideGate: 48 } as const;
+export const BASE = { spawnZ: -220, patronZ: -210, shrineZ: -196, shrineX: 12, gateZ: -180, wallZ: -184, backZ: -240, halfX: 90, sideGate: 48 } as const;
 /** Half the lane widths: the mid lane and both side lanes (the side lanes match, so both teams' flanks are alike). */
 export const REWORK_LANE = { mid: 9, side: 8 } as const;
 /** The side lanes' widest point (x) at the middle. */
@@ -645,8 +645,9 @@ export const REWORK_SPEC: MapSpec = {
     shops: [{ kind: 'roost', pos: v(0, 2, BASE.spawnZ), yaw: 0, radius: 10 }, ...stalls, ...DENS],
     structures: [
       { type: 'patron', lane: null, pos: v(0, 3, BASE.patronZ), yaw: 0 },
-      { type: 'shrine', lane: null, pos: v(-20, 0, BASE.shrineZ), yaw: 0 },
-      { type: 'shrine', lane: null, pos: v(20, 0, BASE.shrineZ), yaw: 0 },
+      // Close enough to the mid gate that a wave walks straight to them through it.
+      { type: 'shrine', lane: null, pos: v(-BASE.shrineX, 0, BASE.shrineZ), yaw: 0 },
+      { type: 'shrine', lane: null, pos: v(BASE.shrineX, 0, BASE.shrineZ), yaw: 0 },
       ...LANES.flatMap((l) => {
         const g = l.path[0]!;
         return [-6, 6].map((dx) => ({ type: 'warden' as const, lane: l.id, pos: v(g.x + dx, 0, BASE.gateZ + 4), yaw: 0 }));

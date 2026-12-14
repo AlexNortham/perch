@@ -62,11 +62,12 @@ describe('marching (GDD §7.1)', () => {
     const patron = dusk.find((s) => s.structure.type === 'patron')!;
     const nextHit = (ids: readonly EntityId[]) => sb.eventsOf('damage.applied').find((e) =>
       e.via === 'unit' && ids.includes(e.target) && attackers.some((u) => u.id === e.source));
-    // Follow the original Dawn spawn all the way across the lane, then past both independent base targets.
+    // Follow the original Dawn spawn all the way across the lane (440 m base to base on the rework), then past both
+    // independent base targets.
     const remaining = shrines.map((s) => s.id);
     while (remaining.length > 0) {
       sb.clearEvents();
-      expect(sb.stepUntil(() => !!nextHit(remaining), 75 * TICK_RATE)).not.toBeNull();
+      expect(sb.stepUntil(() => !!nextHit(remaining), 120 * TICK_RATE)).not.toBeNull();
       const target = nextHit(remaining)!.target;
       remaining.splice(remaining.indexOf(target), 1);
       kill(target);
