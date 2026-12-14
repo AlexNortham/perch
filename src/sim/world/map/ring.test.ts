@@ -104,7 +104,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     }
   });
 
-  it('has every spawn, tower, shop, rune and perch on the nav graph (kept only if reached from Dawn\'s spawn and back)', () => {
+  it('has every spawn, tower, shop, camp, rune and perch on the nav graph (kept only if reached from Dawn\'s spawn and back)', () => {
     const anchors = [...map.spawns, ...map.structures, ...map.shops, ...map.runeSpots, ...map.eggPerches, ...map.thickets];
     const far = anchors.filter((a) => !map.nav.nodes.some((n) => Math.hypot(n.x - a.pos.x, n.y - a.pos.y, n.z - a.pos.z) < 3));
     expect(far.map((a) => pt(a.pos))).toEqual([]);

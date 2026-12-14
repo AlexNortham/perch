@@ -3868,3 +3868,19 @@ About 20 surfaces over 1,000 m² in all.
 and rasters only inside them. A strict pass (`auditCollisions(map, true)`, `npm run collision-audit -- --strict`) takes
 grass and moss alone, with no capping filter and a 0.75 m square at 0.35 m; `collision-audit.test.ts` expects 0 from both.
 **Left:** earth sett mounds and roof-ridge caps (brown, domed or 0.5 m wide) and moss strips 0.33 m over a ledge; none read as ground.
+
+### D-LEVEL-019 · 14/12/2026 — The map restructure, phase 2: the ring's four districts, teleporters, crate value
+**Context:** the user approved the ring skeleton (D-LEVEL-017) and asked for Phase 2: four unique districts on the
+approved kits (map study §§6–9, 11a), every building enterable, teleporters that work, crate value held.
+**Decision:** the districts are authored once each in the map's centre (`data/ring-districts.ts`), so none is a copy or
+an image; `MapSpec.navWhole` builds the nav graph over the whole map. A (Dawn, +x) and B (Dusk, −x) take the plain kit,
+C (Dawn, −x) and D (Dusk, +x) the rich one, so each flock owns one of each and the diagonal partners match exactly
+(ring.test): plain 1 weak, 8 medium, 2 strong and 2 vault camps, 2 shops, 3 vents, 5 ropes; rich 1, 5, 4 and 4, 3
+shops, 6 vents, 3 ropes; each 120 crates (20 woven, 3 keepsake) and 5 Berries. Five halls per district (1F to 3F,
+stairs inside, ropes or vents to the roofs, two to five doors on at least two faces); the only solid masses are a route
+wall and a sightline block each. The lane stalls go; the district shops and the two trench dens remain.
+Teleporters: a hero standing on a pad for 1.5 s arrives on its pair and must step off before going back (`TELEPORT`,
+`sim/world/teleporters.ts`); the ring links its four trench pads in two half-turn pairs. Bots ignore them for now.
+Crates: 480 on the ring against 92 on the old map, so `MapData.nestValue` scales each sprig to 0.19: about 7,070
+seed at 0:00 against the old map's 7,296.
+**Left:** dressing and art for the halls; bots using teleporters; the reference's 2-storey arcades with balconies.
