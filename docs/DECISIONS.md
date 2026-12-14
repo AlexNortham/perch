@@ -3734,6 +3734,12 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   - Building cover is now 47% of Layout A and 21% of Layout B, where terraces, hedge rooms and camp clearings take most
     of the rest.
   - Lane-to-lane foot routes change by 3% or less.
+- **The map edge hugs the lanes:**
+  - Beyond each side lane's gallery is a 10 m strip of side rooms under a 7 m roof that widens the gallery. Dividers
+    every 12 m make alcoves open to the lane, and every third alcove has a front wall with a door.
+  - The 16 m boundary stands behind the strip.
+  - The ground outside the lens and beside the bases is built up with unreachable blocks of 12–20 m, so it reads as
+    rooftops rather than empty squares.
 - **Updrafts:** ride speed 18 m/s on mid and 21 on the side lanes, the reference's zipline speeds. They keep ride
   times near the reference's on the longer cables. This is the movement owner's change (per-lane `rideSpeed`), to land
   with the swap.

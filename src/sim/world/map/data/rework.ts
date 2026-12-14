@@ -46,12 +46,12 @@ function cubic(t: number): Vec3 {
 /**
  * Each lane climbs onto a 3 m causeway and back down (D-EP-053), between its Heron and Hawk and clear of its bridges:
  * arc lengths from its gate [foot, top, top end, foot] (each ramp on one straight chord of the bow), and its extent
- * across along the side normal toward x = 0: a side lane's from its outer frontage to its inner one, the mid lane's
- * between its frontages.
+ * across along the side normal toward x = 0: a side lane's from the back of its outer side rooms to its inner frontage,
+ * the mid lane's between its frontages.
  */
 const CAUSEWAY = {
   h: 3,
-  side: { s: [84, 94, 131, 141], lo: -14.5, hi: 11 },
+  side: { s: [84, 94, 131, 141], lo: -24.5, hi: 11 },
   mid: { s: [70, 80, 100, 110], lo: -12, hi: 12 },
 } as const;
 
@@ -128,9 +128,9 @@ const DENS = [-1, 1].map((sx) => ({ kind: 'stall' as const, pos: v(sx * DEN_X, 0
 // Ground, the closed lens, the base
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Tall solid frontage behind each side lane's outer edge, set back for the gallery: it closes the lens (no climbs
- * reach its top). */
-const FRONT = { gap: 6.5, depth: 12, height: 16, overlap: 4 } as const;
+/** The boundary: tall solid frontage behind each side lane's outer side rooms. It closes the lens (no climbs reach its
+ * top). */
+const FRONT = { gap: 16.5, depth: 4, height: 16, overlap: 4 } as const;
 const WALL = 6;
 const GATE = 12;
 
@@ -166,17 +166,36 @@ const groundHalf: BlockoutPrim[] = [
   ...frontage(EAST_PATH),
 ];
 
+/**
+ * The ground beyond the playable lens and beside the bases, built up as rooftops rather than left empty: blocks on a
+ * grid, of varied heights, wherever a whole cell lies outside the base and beyond the side lanes' boundary.
+ */
+const MASS = { cell: 24, inset: 1, heights: [12, 16, 20], clear: FRONT.gap + FRONT.depth + 1 } as const;
+function beyond(x: number, z: number): boolean {
+  if (z < -B.z || z > 0 || (Math.abs(x) <= BASE.halfX + 2 && z >= BASE.backZ)) return false;
+  if (z < BASE.gateZ) return true;
+  return Math.abs(x) > -laneX(z) && fromPath(x < 0 ? WEST_PATH : EAST_PATH, x, z) > REWORK_LANE.side + MASS.clear;
+}
+const mass: BlockoutPrim[] = [];
+for (let i = 0; -B.x + i * MASS.cell < B.x; i++) {
+  for (let j = 0; -B.z + j * MASS.cell < 0; j++) {
+    const [x0, z0] = [-B.x + i * MASS.cell, -B.z + j * MASS.cell];
+    const [x1, z1] = [Math.min(B.x, x0 + MASS.cell), Math.min(0, z0 + MASS.cell)];
+    if (![[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].every(([x, z]) => beyond(x!, z!))) continue;
+    const h = MASS.heights[(2 * i + j) % MASS.heights.length]!;
+    mass.push(block(x0 + MASS.inset, x1 - MASS.inset, z0 + MASS.inset, z1 - MASS.inset, 0, h, (i + j) % 2 ? 'brick' : 'stone'));
+  }
+}
+
 const base: BlockoutPrim[] = [
   // Gate wall: a 12 m gate for each lane (GDD §6.3), centred on x = 0 and x = ±sideGate.
   block(-BASE.halfX, -BASE.sideGate - GATE / 2, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
   block(-BASE.sideGate + GATE / 2, -GATE / 2, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
   block(GATE / 2, BASE.sideGate - GATE / 2, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
   block(BASE.sideGate + GATE / 2, BASE.halfX, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
-  // Side walls, and the dead corners outside them.
+  // Side walls (the ground beyond them is built up: `mass`).
   block(-BASE.halfX - 2, -BASE.halfX, BASE.backZ, BASE.wallZ, 0, WALL, 'stone'),
   block(BASE.halfX, BASE.halfX + 2, BASE.backZ, BASE.wallZ, 0, WALL, 'stone'),
-  block(-B.x, -BASE.halfX - 2, BASE.backZ, BASE.wallZ, 0, FRONT.height, 'stone'),
-  block(BASE.halfX + 2, B.x, BASE.backZ, BASE.wallZ, 0, FRONT.height, 'stone'),
   block(-BASE.halfX, BASE.halfX, BASE.backZ, BASE.wallZ, 0, 0.02, 'dawn', false),
   // Home Roost platform (2 m) with ramps down either side of the Patron's dais.
   block(-18, 18, BASE.backZ, -214, 0, 2, 'dawn'),
@@ -419,6 +438,32 @@ const bridges: BlockoutPrim[] = [
 ];
 /** Nodes across each deck, this far apart, so it links to the gallery and the roofs at its ends. */
 const BRIDGE_NODES = 5;
+/**
+ * The outer strip (the map edge hugs the lanes): side rooms 10 m deep beyond each side lane's gallery, under a 7 m roof
+ * that widens the gallery. Dividers every 12 m make alcoves open to the lane; every third has a front wall with a door.
+ */
+const OUTER = { lo: -24.5, hi: -14, y: 7, thick: 0.5, from: 24, every: 12, wall: 1, door: 4, room: 3 } as const;
+const outerStrip: BlockoutPrim[] = SIDES.flatMap((l) => {
+  const len = pathLength(l.path);
+  const out = strip(l.path, OUTER.from, len, OUTER.lo, OUTER.hi, () => OUTER.y, OUTER.thick, 'stone');
+  const mid = (OUTER.lo + OUTER.hi) / 2;
+  const under = OUTER.y - OUTER.thick;
+  for (let k = 0, s = OUTER.from; s <= len; k++, s += OUTER.every) {
+    const f = frame(l.path, s);
+    const yaw = round(dmath.atan2(f.nx, f.nz));
+    out.push(slab(round(f.p.x + f.nx * mid), round(f.p.z + f.nz * mid), OUTER.wall, OUTER.hi - OUTER.lo, 0, under, yaw, 'brick'));
+    if (k % OUTER.room !== 1 || s + OUTER.every > len) continue;
+    // A front wall either side of a door, across this room's mouth.
+    const side = (OUTER.every - OUTER.door) / 2;
+    for (const c of [s + side / 2, s + OUTER.every - side / 2]) {
+      const g = frame(l.path, c);
+      const off = OUTER.hi - OUTER.wall / 2;
+      out.push(slab(round(g.p.x + g.nx * off), round(g.p.z + g.nz * off), OUTER.wall, side, 0, under, round(dmath.atan2(g.dx, g.dz)), 'brick'));
+    }
+  }
+  return out;
+});
+
 const bridgeNav: Vec3[] = [
   ...SIDES.flatMap((l) => BRIDGE.side.flatMap((s) => {
     const f = frame(l.path, s);
@@ -478,7 +523,7 @@ const WORKS = works(WEST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
 const GARDENS = gardens(EAST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
 
 const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts,
-  ...causeways, ...galleries, ...bridges];
+  ...causeways, ...galleries, ...bridges, ...outerStrip, ...mass];
 /** For keeping the open-ground grid out of the districts' buildings. */
 const HALF_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims]);
 
