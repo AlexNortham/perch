@@ -3736,13 +3736,16 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   - **13 m blocks:** every other one is a walk-through hall. The rest are dressed blocks of 7 or 10 m with a stair up
     one side.
   - **Raised walkways:** 3 m decks join 7 m roofs that face each other across an alley of 4–8 m.
-  - **The abbey:** ranges also stand on its lower terrace.
-  - **The orchard:** trimmed to the trees round its camp.
   - **Streets:** one street is left open south of the gardens' first room so the crossing there keeps its length.
-  - **Building cover:** 45% of Layout A (the works). Layout B (the gardens) is at 25%: the mound's terraces, the
-    hedge rooms, the camps and their gates take about 30% of its ground by design. Reaching 45% there means walling
-    the rooms with building ranges, a redesign of Layout B.
-  - **Lane-to-lane foot routes:** 228, 218 and 138 m, against 225, 219 and 149 before the density work.
+  - **Layout B redesigned for density:**
+    - The mound's steps carry buildings: three on the lower step, two on the upper, with the ramps, Chimneys and paths
+      in the alleys between.
+    - The garden rooms are walled and roofed rooms you walk into: brick walls to an 8 m roof, doors under lintels where
+      the gates were.
+    - The orchard is one court round its camp: 7 m ranges west, north and east, the mound to the south.
+    - The tower's crown, the camps, Nests and anchors are unchanged.
+  - **Building cover in plan view** (anything solid above 2.5 m): 47% of Layout A, 50% of Layout B.
+  - **Lane-to-lane foot routes:** 213, 207 and 145 m, against 225, 219 and 149 before the density work.
 - **The band is built up:** the same fill packs blocks, halls and walkways into the band between the Hollow and the
   side lanes (|x| 30–165, |z| 8–26), clear of the Dens, the lofts' Vines and the Perches. The centre line's 16 m strip
   stays open for its sight line, with one row of crates and low walls beside it. A 6 m nav grid runs through the band's

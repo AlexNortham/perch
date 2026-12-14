@@ -30,12 +30,23 @@ const SIDE_WALK = { depth: 6, low: WALK.h, drop: 9, material: 'stone' } as const
 /** The abbey mound: lower and upper terraces [x0, x1, z0, z1, top], the tower on top. */
 const LOWER = [60, 104, -110, -60, 2] as const;
 const UPPER = [76, 100, -100, -70, 4.5] as const;
-/** The lower terrace, for the abbey's ranges on it (the fill): its extent, top, and the ramps' landings to keep clear. */
-export const TERRACE = { x: [LOWER[0], LOWER[1]], z: [LOWER[2], LOWER[3]], y0: LOWER[4], landings: [v(87, 0, LOWER[2] + 2), v(69, 0, LOWER[3] - 2)] } as const;
+/** Buildings on the mound's steps, so the terraces step up as buildings: [x0, x1, z0, z1, step, top]. The steps' ramps,
+ * Chimneys and paths run in the alleys between them and the next step up. */
+const STEP_HOUSES: readonly (readonly [number, number, number, number, number, number])[] = [
+  [60.5, 65, -100, -84, 2, 9], [74, 87, -65, -60.5, 2, 9], [74, 83, -109.5, -104, 2, 9],
+  [76.5, 79.5, -99.5, -85, 4.5, 9.5], [84, 94, -96, -90.5, 4.5, 9.5],
+];
+/** The orchard court's ranges (7 m), west, north and east of the trees; the mound closes the south. Gates are left in the
+ * west and north ranges and beside the cider house. */
+const COURT: readonly (readonly [number, number, number, number])[] = [
+  [75, 80, -60, -51], [75, 80, -45, -34], [80, 89, -39, -34], [95, 105, -39, -34], [105, 109, -46, -34],
+];
+const COURT_H = 7;
 const TOWER = { x: 90, z: -85, half: 3, top: 24, pinnacle: { r: 0.5, h: 4 }, canopy: { half: 6, thick: 0.4 } } as const;
 
-/** Garden rooms: hedge walls round [x0, x1, z0, z1], a gate in two opposite walls, offset so the path zig-zags. */
-const HEDGE = { h: 2.2, thick: 0.8, gate: 6 } as const;
+/** Garden rooms, walled and roofed so you walk into them: walls round [x0, x1, z0, z1] up to a roof slab at `h`, a door
+ * (`gate` wide, under a lintel at `door`) in two opposite walls, offset so the path zig-zags. */
+const ROOM = { h: 8, thick: 0.8, roof: 0.5, gate: 6, door: 4.5 } as const;
 type Side = 'n' | 's' | 'e' | 'w';
 const ROOMS: readonly { readonly box: readonly [number, number, number, number]; readonly gates: readonly (readonly [Side, number])[] }[] = [
   { box: [28, 52, -150, -125], gates: [['s', 35], ['n', 46]] },
@@ -47,9 +58,9 @@ const ROOMS: readonly { readonly box: readonly [number, number, number, number];
 const SHEDS: readonly (readonly [number, number, number, number, number])[] = [
   [44, 50, -148, -142, 4], [46, 52, -46, -40, 4], [134, 140, -56, -50, 4], [68, 74, -126, -120, 4], [106, 114, -56, -48, 6],
 ];
-/** The orchard: trunks in rows round the toads' camp between the mound and the band, crowns above head height that
- * nothing collides with. Its west end is built up (the fill). */
-const ORCHARD = { x0: 80, x1: 104, z0: -48, z1: -40, step: 8, trunk: 0.4, trunkH: 3.5, crown: 2.5, crownTop: 6 } as const;
+/** The orchard, one court round the toads' camp between the mound and the band: trunks in two rows, crowns above head
+ * height that nothing collides with. */
+const ORCHARD = { x0: 84, x1: 100, z0: -56, z1: -42, step: 8, stepZ: 14, trunk: 0.4, trunkH: 3.5, crown: 2.5, crownTop: 6 } as const;
 
 const thickets: ThicketAnchor[] = [
   { ...at(88, UPPER[4], -76), tier: 3, family: 'badgers' },
@@ -95,17 +106,22 @@ const climbs: ClimbSpec[] = [
 /** Hedge walls round a room, with its gates cut. */
 function room(box: readonly [number, number, number, number], gates: readonly (readonly [Side, number])[]): BlockoutPrim[] {
   const [x0, x1, z0, z1] = box;
-  const t = HEDGE.thick;
-  const out: BlockoutPrim[] = [];
+  const t = ROOM.thick;
+  const top = ROOM.h - ROOM.roof;
+  const out: BlockoutPrim[] = [block(x0, x1, z0, z1, top, ROOM.h, 'roof')];
+  const wall = (side: Side, a: number, b: number, y0: number): void => {
+    if (side === 'n') out.push(block(a, b, z1 - t, z1, y0, top, 'brick'));
+    if (side === 's') out.push(block(a, b, z0, z0 + t, y0, top, 'brick'));
+    if (side === 'w') out.push(block(x0, x0 + t, a, b, y0, top, 'brick'));
+    if (side === 'e') out.push(block(x1 - t, x1, a, b, y0, top, 'brick'));
+  };
   const run = (side: Side, a0: number, a1: number): void => {
     const g = gates.find(([s]) => s === side)?.[1];
-    const spans: [number, number][] = g === undefined ? [[a0, a1]] : [[a0, g - HEDGE.gate / 2], [g + HEDGE.gate / 2, a1]];
-    for (const [a, b] of spans) {
-      if (side === 'n') out.push(block(a, b, z1 - t, z1, 0, HEDGE.h, 'foliage'));
-      if (side === 's') out.push(block(a, b, z0, z0 + t, 0, HEDGE.h, 'foliage'));
-      if (side === 'w') out.push(block(x0, x0 + t, a, b, 0, HEDGE.h, 'foliage'));
-      if (side === 'e') out.push(block(x1 - t, x1, a, b, 0, HEDGE.h, 'foliage'));
-    }
+    if (g === undefined) return wall(side, a0, a1, 0);
+    wall(side, a0, g - ROOM.gate / 2, 0);
+    wall(side, g + ROOM.gate / 2, a1, 0);
+    // The lintel over the door.
+    wall(side, g - ROOM.gate / 2, g + ROOM.gate / 2, ROOM.door);
   };
   run('n', x0, x1);
   run('s', x0, x1);
@@ -141,21 +157,27 @@ export function gardens(east: readonly Vec3[], half: { mid: number; side: number
     ramp(ux0 - 8, ux0, -82, -78, ly, uy, 'e', 'stone'),
     block(TOWER.x - TOWER.half, TOWER.x + TOWER.half, TOWER.z - TOWER.half, TOWER.z + TOWER.half, uy, TOWER.top, 'stone'),
   ];
-  const hedges = ROOMS.flatMap((r) => room(r.box, r.gates));
+  const rooms = ROOMS.flatMap((r) => room(r.box, r.gates));
   const sheds = SHEDS.map(([x0, x1, z0, z1, h]) => block(x0, x1, z0, z1, 0, h, 'wood'));
   const O = ORCHARD;
   const trees: BlockoutPrim[] = [];
   for (let x = O.x0; x <= O.x1; x += O.step) {
-    for (let z = O.z0; z <= O.z1; z += O.step) {
+    for (let z = O.z0; z <= O.z1; z += O.stepZ) {
       trees.push(column(x, z, O.trunk, 0, O.trunkH, 'trunk'), column(x, z, O.crown, O.trunkH, O.crownTop, 'foliage', false));
     }
   }
   const T = TOWER;
   const dawn = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => column(T.x + sx * (T.half - T.pinnacle.r), T.z + sz * (T.half - T.pinnacle.r), T.pinnacle.r, T.top, T.top + T.pinnacle.h, 'stone')));
   const dusk = [block(T.x - T.canopy.half, T.x + T.canopy.half, -T.z - T.canopy.half, -T.z + T.canopy.half, T.top, T.top + T.canopy.thick, 'metal')];
+  const dressed = (id: string, r: readonly [number, number, number, number], y0: number, h: number): SpecPart => building({
+    id, archetype: 'terrace-house', zone: 'pinewood', r: rect(...r), h, y0, roof: 'flat', material: 'stone', style: 'market-stone',
+    faces: ['n', 's', 'e', 'w'],
+  });
+  const steps = STEP_HOUSES.map(([x0, x1, z0, z1, y0, h], i) => dressed(`rework-abbey-step-${i + 1}`, [x0, x1, z0, z1], y0, h));
+  const court = COURT.map((r, i) => dressed(`rework-orchard-court-${i + 1}`, r, 0, COURT_H));
   return {
-    part: joinParts(...walks, part({
-      prims: [...midWalk, ...side.prims, ...mound, ...hedges, ...sheds, ...trees],
+    part: joinParts(...walks, ...steps, ...court, part({
+      prims: [...midWalk, ...side.prims, ...mound, ...rooms, ...sheds, ...trees],
       nav: [
         ...MID_WALK.flatMap(([z0, z1, h]) => {
           const n = Math.ceil((z1 - z0) / WALK.nodeStep);
