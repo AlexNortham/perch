@@ -11,7 +11,8 @@
  */
 import type { BlockoutPrim, InteractableAnchor, NestAnchor, ThicketAnchor, Vec3 } from '../../../core/contracts';
 import type { ClimbSpec, SpecPart } from './kit';
-import { at, block, chimney, column, part, ramp, v, vine } from './kit';
+import { at, block, chimney, column, joinParts, part, ramp, v, vine } from './kit';
+import { fill as building, rect } from './interiors';
 import { baffles, laneFrontage, stair } from './rework-works';
 
 /** The mid lane's east side: a wall walk (x from the lane edge + gap, this deep), in lengths [z0, z1, height, up], each
@@ -114,12 +115,14 @@ function room(box: readonly [number, number, number, number], gates: readonly (r
 export function gardens(east: readonly Vec3[], half: { mid: number; side: number }, avoid: readonly (readonly [number, number])[], stopZ: number): { part: SpecPart; tops: { dawn: BlockoutPrim[]; dusk: BlockoutPrim[] } } {
   const face = half.mid + WALK.gap;
   const back = face + WALK.depth;
+  // The walk's lengths, dressed (doors and windows on the lane face and the back), not plain walls.
+  const walks = MID_WALK.map(([z0, z1, h], i) => building({
+    id: `rework-gardens-walk-${i + 1}`, archetype: 'terrace-house', zone: 'riverbank', r: rect(face, back, z0, z1), h,
+    roof: 'flat', material: 'stone', style: 'market-stone', faces: ['w', 'e'],
+  }));
   const midWalk = [
-    ...MID_WALK.flatMap(([z0, z1, h, up]) => [
-      block(face, back, z0, z1, 0, h, 'stone'),
-      // Up its back, to step across onto the walk at the top.
-      stair(back + WALK.ramp.w / 2, up > 0 ? z0 : z1, 0, up, WALK.ramp.w, Math.min(WALK.ramp.len, z1 - z0), h),
-    ]),
+    // Up each length's back, to step across onto the walk at the top.
+    ...MID_WALK.map(([z0, z1, h, up]) => stair(back + WALK.ramp.w / 2, up > 0 ? z0 : z1, 0, up, WALK.ramp.w, Math.min(WALK.ramp.len, z1 - z0), h)),
     block(back, back + RECESS.depth, RECESS.z0, RECESS.z1, 0, WALK.h, 'stone'),
     ...baffles(MID_WALK.slice(1).map(([z0], i) => [MID_WALK[i]![1], z0] as const).filter(([z0]) => z0 > RECESS.z1 || z0 < RECESS.z0), back, 1, 'stone'),
   ];
@@ -148,7 +151,7 @@ export function gardens(east: readonly Vec3[], half: { mid: number; side: number
   const dawn = [-1, 1].flatMap((sx) => [-1, 1].map((sz) => column(T.x + sx * (T.half - T.pinnacle.r), T.z + sz * (T.half - T.pinnacle.r), T.pinnacle.r, T.top, T.top + T.pinnacle.h, 'stone')));
   const dusk = [block(T.x - T.canopy.half, T.x + T.canopy.half, -T.z - T.canopy.half, -T.z + T.canopy.half, T.top, T.top + T.canopy.thick, 'metal')];
   return {
-    part: part({
+    part: joinParts(...walks, part({
       prims: [...midWalk, ...side.prims, ...mound, ...hedges, ...sheds, ...trees],
       nav: [
         ...MID_WALK.flatMap(([z0, z1, h]) => {
@@ -161,7 +164,7 @@ export function gardens(east: readonly Vec3[], half: { mid: number; side: number
       ],
       climbs, thickets, nests, interactables,
       botSpots: thickets.filter((t) => t.tier === 1).map((t) => ({ kind: 'ambush' as const, pos: v(t.pos.x, 0, t.pos.z + 6) })),
-    }),
+    })),
     tops: { dawn, dusk },
   };
 }

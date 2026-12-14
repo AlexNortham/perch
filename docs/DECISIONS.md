@@ -3740,6 +3740,14 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   - The 16 m boundary stands behind the strip.
   - The ground outside the lens and beside the bases is built up with unreachable blocks of 12–20 m, so it reads as
     rooftops rather than empty squares.
+- **No plain walls, no wall across the lane:**
+  - The fill's solid blocks and both mid-lane frontages carry Building records and facade marks, so the client draws
+    doors and windows on their lane faces and backs.
+  - The causeways are road, like the lane, so they read as the street rising.
+  - The mid causeway's ramps are 14 m long (12°).
+- **Side-lane shape kept:** running the side lanes parallel to mid through the middle third (x ±185 for |z| ≤ 73) does
+  not fit the travel-time limit. It makes each half of the side lane 7% longer and moves the lane 29 m out at z −100,
+  which adds about 13% to the lane-to-lane crossing there.
 - **Updrafts:** ride speed 18 m/s on mid and 21 on the side lanes, the reference's zipline speeds. They keep ride
   times near the reference's on the longer cables. This is the movement owner's change (per-lane `rideSpeed`), to land
   with the swap.

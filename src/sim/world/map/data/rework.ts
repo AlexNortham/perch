@@ -52,7 +52,7 @@ function cubic(t: number): Vec3 {
 const CAUSEWAY = {
   h: 3,
   side: { s: [84, 94, 131, 141], lo: -24.5, hi: 11 },
-  mid: { s: [70, 80, 100, 110], lo: -12, hi: 12 },
+  mid: { s: [66, 80, 100, 114], lo: -12, hi: 12 },
 } as const;
 
 /** A lane's surface height at arc length s, given its causeway's breaks. */
@@ -374,7 +374,8 @@ const SEAM = 0.05;
 const laneY = (path: readonly Vec3[]) => (s: number): number => pointOnPath(path, s).y;
 const causeways: BlockoutPrim[] = LANES.flatMap((l) => {
   const c = l.id === 'riverbank' ? CAUSEWAY.mid : CAUSEWAY.side;
-  return strip(l.path, c.s[0], c.s[3], c.lo, c.hi, laneY(l.path), null, 'stone');
+  // Road, like the lane: the street itself rises, rather than a wall across it.
+  return strip(l.path, c.s[0], c.s[3], c.lo, c.hi, laneY(l.path), null, 'road');
 });
 
 /**
@@ -566,14 +567,14 @@ export const REWORK_SPEC: MapSpec = {
   bounds: { min: v(-B.x, -20, -B.z), max: v(B.x, 80, B.z) },
   killY: -20,
   half: {
-    ...joinParts(WORKS.part, GARDENS.part, part({
-      prims: [...HALF_PRIMS, ...FILL_PRIMS],
+    ...joinParts(WORKS.part, GARDENS.part, ...FILLED, part({
+      prims: HALF_PRIMS,
       climbs: [...lookouts.flatMap((o) => o.climbs), ...loftVines],
       nav: [
         v(-40, 0, -192), v(0, 0, -190), v(40, 0, -192), v(-24, 0, -210), v(24, 0, -210),
         v(-14, -10, -14), v(14, -10, -14), v(0, -10, -16),
         ...openGrid().filter((p) => standAt(FULL_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
-        ...baseGrid, ...galleryNav, ...bridgeNav, ...FILLED.flatMap((f) => f.nav),
+        ...baseGrid, ...galleryNav, ...bridgeNav,
       ],
       nests: [{ ...at(-14, -10, -8), variant: 'twig' }, { ...at(14, -10, -8), variant: 'twig' }],
       botSpots: [

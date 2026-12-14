@@ -13,7 +13,8 @@ import type { BlockoutPrim, InteractableAnchor, NestAnchor, RampPrim, ThicketAnc
 import * as dmath from '../../../core/dmath';
 import { pathLength, pointOnPath } from '../build';
 import type { ClimbSpec, SpecPart } from './kit';
-import { at, block, chimney, column, part, slab, v, vine } from './kit';
+import { at, block, chimney, column, joinParts, part, slab, v, vine } from './kit';
+import { fill as building, rect } from './interiors';
 
 const CENTI = 100;
 const round = (n: number): number => Math.round(n * CENTI) / CENTI;
@@ -151,7 +152,11 @@ export function laneFrontage(path: readonly Vec3[], half: number, avoid: readonl
 /** Dawn's west districts. `avoid` lists the west lane's stall and lookout (arc length, radius); its frontage stops at stopZ. */
 export function works(west: readonly Vec3[], half: { mid: number; side: number }, avoid: readonly (readonly [number, number])[], stopZ: number): { part: SpecPart; tops: { dawn: BlockoutPrim[]; dusk: BlockoutPrim[] } } {
   const face = -(half.mid + FRONT.gap);
-  const midFront = MID_FRONT.map(([z0, z1, h]) => block(face - FRONT.depth, face, z0, z1, 0, h, 'brick'));
+  // Dressed (doors and windows on the lane face and the back), not plain walls.
+  const midFront = MID_FRONT.map(([z0, z1, h], i) => building({
+    id: `rework-kilnyard-mid-${i + 1}`, archetype: 'terrace-house', zone: 'riverbank', r: rect(face - FRONT.depth, face, z0, z1), h,
+    roof: 'flat', material: 'brick', style: 'hedgerow-brick', faces: ['e', 'w'],
+  }));
   const midStairs = MID_STAIRS.map((i) => {
     const z1 = MID_FRONT[i]![1];
     return stair(face, z1 + FRONT.stair.width / 2, -1, 0, FRONT.stair.width, FRONT.stair.len, FRONT.roof);
@@ -167,8 +172,8 @@ export function works(west: readonly Vec3[], half: { mid: number; side: number }
     block(x - KILN.mastBar.len / 2, x + KILN.mastBar.len / 2, -z - KILN.mastBar.thick / 2, -z + KILN.mastBar.thick / 2, KILN.mastBar.y, KILN.mastBar.y + KILN.mastBar.thick, 'wood'),
   ]);
   return {
-    part: part({
-      prims: [...midFront, ...midStairs, ...midBaffles, ...wf.prims, ...sheds, catwalk, ...kilns],
+    part: joinParts(...midFront, part({
+      prims: [...midStairs, ...midBaffles, ...wf.prims, ...sheds, catwalk, ...kilns],
       nav: [
         ...MID_FRONT.map(([z0, z1, h]) => v(face - FRONT.depth / 2, h, (z0 + z1) / 2)),
         ...SHEDS.map(([x0, x1, z0, z1, h]) => v((x0 + x1) / 2, h, (z0 + z1) / 2)),
@@ -178,7 +183,7 @@ export function works(west: readonly Vec3[], half: { mid: number; side: number }
       ],
       climbs, thickets, nests, interactables,
       botSpots: thickets.filter((t) => t.tier === 1).map((t) => ({ kind: 'ambush' as const, pos: v(t.pos.x, 0, t.pos.z + 6) })),
-    }),
+    })),
     tops: { dawn, dusk },
   };
 }

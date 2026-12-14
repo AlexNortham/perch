@@ -4,12 +4,15 @@
  * largest that fits first, each keeping an alley from the others and `margin` from the districts' own buildings, and
  * clear of every camp clearing, Nest, interactable, climb, shop and tower. The large ones alternate: a walk-through
  * hall (a roof on two walls, open at both ends, turned each time) and a solid block with a stair up one side to its
- * roof; mid-sized ones are stair blocks, small ones low solid blocks.
+ * roof; mid-sized ones are stair blocks, small ones low solid blocks. Solid blocks carry Building records and facade
+ * marks (doors and windows on every face), so the client dresses them rather than drawing plain walls.
  */
 import type { BlockoutPrim, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import { columnClear, type PrimIndex } from '../geometry';
-import { block, ramp, v } from './kit';
+import type { SpecPart } from './kit';
+import { block, joinParts, part, ramp, v } from './kit';
+import { fill as building, rect } from './interiors';
 
 export const FILL = {
   sizes: [13, 9, 6], step: 2, alley: 4, margin: 2, sample: 1,
@@ -23,11 +26,18 @@ export interface Keep { readonly pos: Vec3; readonly r: number }
 type Rect = readonly [number, number, number, number];
 
 /** The fill for one side (sx −1 west, 1 east) of Dawn's half. `inside` says whether a ground point is district. */
-export function fill(sx: -1 | 1, inside: (x: number, z: number) => boolean, index: PrimIndex, keep: readonly Keep[]): { prims: BlockoutPrim[]; nav: Vec3[] } {
+export function fill(sx: -1 | 1, inside: (x: number, z: number) => boolean, index: PrimIndex, keep: readonly Keep[]): SpecPart {
   const F = FILL;
   const smallest = F.sizes[F.sizes.length - 1]!;
   const prims: BlockoutPrim[] = [];
   const nav: Vec3[] = [];
+  const dressed: SpecPart[] = [];
+  const solid = (x0: number, x1: number, z0: number, z1: number, h: number): void => {
+    dressed.push(building({
+      id: `rework-${sx > 0 ? 'east' : 'west'}-${dressed.length + 1}`, archetype: 'terrace-house', zone: sx > 0 ? 'pinewood' : 'hedgerow',
+      r: rect(x0, x1, z0, z1), h, roof: 'flat', material: 'stone', style: sx > 0 ? 'market-stone' : 'hedgerow-brick', faces: ['n', 's', 'e', 'w'],
+    }));
+  };
   const placed: Rect[] = [];
   let large = 0;
   for (let z0 = F.z[0]; z0 + smallest <= F.z[1]; z0 += F.step) {
@@ -50,16 +60,17 @@ export function fill(sx: -1 | 1, inside: (x: number, z: number) => boolean, inde
           // A solid block with a stair up its outer side, rising north (35–38° where the block is short).
           const h = size === F.sizes[0] && large % 4 === 0 ? F.high : F.low;
           const [bx0, bx1, s0, s1] = sx > 0 ? [x0, x1 - F.stair, x1 - F.stair, x1] : [x0 + F.stair, x1, x0, x0 + F.stair];
-          prims.push(block(bx0, bx1, z, z1, 0, h, 'stone'), ramp(s0, s1, z, Math.min(z1, z + 2 * h), 0, h, 'n', 'wood'));
+          solid(bx0, bx1, z, z1, h);
+          prims.push(ramp(s0, s1, z, Math.min(z1, z + 2 * h), 0, h, 'n', 'wood'));
           nav.push(v((bx0 + bx1) / 2, h, (z + z1) / 2));
         } else {
-          prims.push(block(x0, x1, z, z1, 0, F.small, 'stone'));
+          solid(x0, x1, z, z1, F.small);
         }
         break;
       }
     }
   }
-  return { prims, nav };
+  return joinParts(part({ prims, nav }), ...dressed);
 }
 
 /** The alley between two rects: how far apart they are along the axis that separates them most. */
