@@ -1,0 +1,315 @@
+/**
+ * The ring (map restructure, D-LEVEL-017), phase 1: the skeleton only, no district contents yet. From the reference
+ * study (docs/reference/map-study.md, 11a): a round play area 245 m in radius, point-symmetric by half a turn about
+ * the centre (so each flock's left lane is the other's right), bases at z = ±220 set 35 m off the mid axis (the
+ * S-bent mid lane), bent side lanes reaching furthest out at their outer Hawks, and terraced ground: the bases at
+ * +17, the plateau at +10, the outer Hawks' lowlands at +6, the trench band across the middle at +3 to −5 with the
+ * Hollow's pit at −18, joined by slopes of 5 to 9°. Two skybridges (+23) cross the trench; two Magpie Dens and four
+ * teleporter pads (stubs, no sim yet) sit in it.
+ *
+ * Dawn's half is authored (z < 0) and turned for Dusk by build.ts (`symmetry: 'turn'`); `centre` holds what crosses
+ * z = 0 and must be its own half-turn image. Lane 'pinewood' runs on the +x side (Dawn's left), 'hedgerow' on −x.
+ *
+ * Opt-in until the districts land: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client)
+ * is 'ring'.
+ */
+import type { BlockoutPrim, LaneId, MaterialTag, ShopAnchor, StructureAnchor, Vec3 } from '../../../core/contracts';
+import * as dmath from '../../../core/dmath';
+import { pointOnPath, projectOnPath } from '../build';
+import type { MapSpec } from './kit';
+import { at, block, column, part, ramp, v } from './kit';
+import { indexPrims, standAt } from '../geometry';
+
+const PI = Math.PI;
+/** The play circle's radius; the boundary wall stands just outside it. */
+export const RING_R = 245;
+const WALL = { thick: 4, top: 60, segments: 48 } as const;
+/** Bottom of every ground mass. */
+const DEEP = -30;
+/** Ground heights (study §5, not scaled). */
+export const RING_Y = { base: 17, plateau: 10, low: 6, trough: 3, trench: -5, pit: -18, cross: 6.5, sky: 23 } as const;
+/** Dawn's base: the terrace's centre, its radius and the slope ring down to the plateau (7 m over 57 m, 7°). */
+export const RING_BASE = { x: 35, z: -220, r: 62, slope: 57, sectors: 24, spawnZ: -232, patronZ: -220 } as const;
+/** Lane widths (study §4, range-sphere checked, e783eb6): mid 19 m, side lanes 13 m. */
+export const RING_LANE = { mid: 9.5, side: 6.5 } as const;
+/** The trench band: |z| < half; floor −5 for |x| ≤ flat, rising 6° to +3 at |x| = rise and beyond. */
+export const TRENCH = { half: 24, flat: 84, rise: 160 } as const;
+/** The Hollow's pit, square in plan around its 22 m circle, and its two stairs (30°) up to the trench floor. */
+const PIT = { half: 22, stairLen: 22.5, stairW: 6 } as const;
+/**
+ * Dawn's lowlands round its outer Hawks: `inner` is where the slope from the plateau starts (|x|), `flat` where the
+ * +6 floor starts. The left (+x) lane's Hawk stands further out than the right's (study §3, kept).
+ */
+const LOW = {
+  pinewood: { sx: 1, inner: 159, flat: 185 },
+  hedgerow: { sx: -1, inner: 139, flat: 165 },
+  /** z: the slope down from the plateau, the flat, then the slope down into the trench. */
+  z: { top: -106, flat: -80, edge: -48 },
+} as const;
+/** The mid lane's dip to its trench crossing: 10 → 6.5 over 26 m (7.7°). */
+const MID_CUT = { x0: -12, x1: 18, z0: -50 } as const;
+const BRIDGE = { half: 5.5, thick: 1 } as const;
+/** Skybridges over the trench at x = ±108, deck at +23, stairs (30°) down to the plateau at each end. */
+const SKY = { x: 108, half: 5, reach: 40, stair: 22.5, stairHalf: 3, thick: 1 } as const;
+/** Teleporter pads (stubs): two pairs across the trench, each pair its own half-turn image. */
+export const TELEPORTERS = { x: 70, z: 12, r: 2.5 } as const;
+const PAD = 0.1;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ground
+// ---------------------------------------------------------------------------------------------------------------
+
+const STRIP = 10;
+/** The circle's half-width at z, out to the wall's back face. */
+const edgeAt = (z: number): number => Math.sqrt(Math.max(0, RING_R * RING_R - z * z)) + WALL.thick;
+
+/** Ground to `top` over x0..x1 × z0..z1 (z1 ≤ 0), cut into strips clipped to the circle. */
+function ground(x0: number, x1: number, z0: number, z1: number, top: number, material: MaterialTag = 'grass'): BlockoutPrim[] {
+  const out: BlockoutPrim[] = [];
+  for (let zb = z1; zb > z0; zb -= STRIP) {
+    const za = Math.max(z0, zb - STRIP);
+    const e = edgeAt(Math.min(Math.abs(za), Math.abs(zb)));
+    const a = Math.max(x0, -e);
+    const b = Math.min(x1, e);
+    if (b > a) out.push(block(a, b, za, zb, DEEP, top, material));
+  }
+  return out;
+}
+
+/** A slope: ground to its low end, then the wedge, clipped to the circle like the ground. */
+function slope(x0: number, x1: number, z0: number, z1: number, lo: number, hi: number, up: 'n' | 's' | 'e' | 'w'): BlockoutPrim[] {
+  const e = edgeAt(Math.min(Math.abs(z0), Math.abs(z1)));
+  return [...ground(x0, x1, z0, z1, lo), ramp(Math.max(x0, -e), Math.min(x1, e), z0, z1, lo, hi, up, 'grass')];
+}
+
+const L = LOW.z;
+const lowlands = (['pinewood', 'hedgerow'] as const).flatMap((id) => {
+  const { sx, inner, flat } = LOW[id];
+  const span = (a: number, b: number): [number, number] => (sx > 0 ? [a, b] : [-b, -a]);
+  const [fx0, fx1] = span(flat, RING_R * 2);
+  const [ix0, ix1] = span(inner, flat);
+  const [ax0, ax1] = span(inner, RING_R * 2);
+  return [
+    ...ground(fx0, fx1, L.flat, L.edge, RING_Y.low),
+    // Toward the centre, then toward Dawn's base, up to the plateau; the two overlap in the corner (a hip).
+    ...slope(ix0, ix1, L.top, L.edge, RING_Y.low, RING_Y.plateau, sx > 0 ? 'w' : 'e'),
+    ...slope(ax0, ax1, L.top, L.flat, RING_Y.low, RING_Y.plateau, 's'),
+    // Down into the trench's end.
+    ...slope(ax0, ax1, L.edge, -TRENCH.half, RING_Y.trough, RING_Y.low, 's'),
+  ];
+});
+
+const P = LOW.pinewood.inner;
+const H = -LOW.hedgerow.inner;
+const plateau = [
+  ...ground(-RING_R * 2, RING_R * 2, -RING_R - WALL.thick, L.top, RING_Y.plateau),
+  ...ground(H, P, L.top, MID_CUT.z0, RING_Y.plateau),
+  ...ground(H, MID_CUT.x0, MID_CUT.z0, -TRENCH.half, RING_Y.plateau),
+  ...ground(MID_CUT.x1, P, MID_CUT.z0, -TRENCH.half, RING_Y.plateau),
+  ...slope(MID_CUT.x0, MID_CUT.x1, MID_CUT.z0, -TRENCH.half, RING_Y.cross, RING_Y.plateau, 's'),
+];
+
+/**
+ * Dawn's base: a round terrace and a ring of wedges falling 7° to the plateau (only those inside the wall). Each wedge
+ * starts a little inside the terrace's rim, so that no sliver between two wedges is left open; it stands 0.1 m proud
+ * of the terrace there.
+ */
+const B = RING_BASE;
+const WEDGE_IN = B.r * dmath.cos(PI / B.sectors) - 0.1;
+const terrace: BlockoutPrim[] = [
+  column(B.x, B.z, B.r, DEEP, RING_Y.base, 'stone'),
+  ...Array.from({ length: B.sectors }, (_, k) => {
+    const phi = (2 * PI * k) / B.sectors;
+    const rOut = B.r + B.slope;
+    const len = rOut - WEDGE_IN;
+    const rise = ((RING_Y.base - RING_Y.plateau) * len) / B.slope;
+    const rMid = (rOut + WEDGE_IN) / 2;
+    return {
+      shape: 'ramp' as const, material: 'grass' as const, solid: true, yaw: phi + PI,
+      centre: v(B.x + rMid * dmath.sin(phi), RING_Y.plateau + rise / 2, B.z + rMid * dmath.cos(phi)),
+      size: v(2 * rOut * dmath.tan(PI / B.sectors) + 1, rise, len),
+    };
+  }).filter((w) => dmath.hypot(w.centre.x, w.centre.z) < RING_R),
+];
+
+/** The trench band (centre): every piece is its own half-turn image or comes with it. */
+const T = TRENCH;
+const trenchPrims: BlockoutPrim[] = [
+  ...([-1, 1] as const).flatMap((sx) => {
+    const span = (a: number, b: number) => (sx > 0 ? [a, b] as const : [-b, -a] as const);
+    const [ex0, ex1] = span(T.rise, edgeAt(T.half));
+    const [rx0, rx1] = span(T.flat, T.rise);
+    const [fx0, fx1] = span(PIT.half, T.flat);
+    return [
+      block(ex0, ex1, -T.half, T.half, DEEP, RING_Y.trough, 'ground'),
+      block(rx0, rx1, -T.half, T.half, DEEP, RING_Y.trench, 'ground'),
+      ramp(rx0, rx1, -T.half, T.half, RING_Y.trench, RING_Y.trough, sx > 0 ? 'e' : 'w', 'ground'),
+      block(fx0, fx1, -T.half, T.half, DEEP, RING_Y.trench, 'ground'),
+      // The pit's stair: along its −z wall rising west (sx < 0), turned onto its +z wall rising east (sx > 0).
+      sx > 0
+        ? ramp(0, PIT.stairLen, T.half - PIT.stairW, T.half, RING_Y.pit, RING_Y.trench, 'e', 'stone')
+        : ramp(-PIT.stairLen, 0, -T.half, -T.half + PIT.stairW, RING_Y.pit, RING_Y.trench, 'w', 'stone'),
+      // A skybridge's two stairs, from the plateau up to either end of its deck.
+      ramp(sx * SKY.x - SKY.stairHalf, sx * SKY.x + SKY.stairHalf, -SKY.reach - SKY.stair, -SKY.reach, RING_Y.plateau, RING_Y.sky, 'n', 'wood'),
+      ramp(sx * SKY.x - SKY.stairHalf, sx * SKY.x + SKY.stairHalf, SKY.reach, SKY.reach + SKY.stair, RING_Y.plateau, RING_Y.sky, 's', 'wood'),
+    ];
+  }),
+  block(-PIT.half, PIT.half, -T.half, T.half, DEEP, RING_Y.pit, 'stone'),
+  // The mid lane's crossing over the pit, 11 m wide.
+  block(-BRIDGE.half, BRIDGE.half, -T.half, T.half, RING_Y.cross - BRIDGE.thick, RING_Y.cross, 'wood'),
+  ...[-1, 1].map((sx) => block(sx * SKY.x - SKY.half, sx * SKY.x + SKY.half, -SKY.reach, SKY.reach, RING_Y.sky - SKY.thick, RING_Y.sky, 'wood')),
+  ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) =>
+    column(sx * TELEPORTERS.x, sz * TELEPORTERS.z, TELEPORTERS.r, RING_Y.trench, RING_Y.trench + PAD, 'stone'))),
+];
+
+/** The boundary: a ring of tall wall segments just outside the play circle (backdrop, nothing behind it). */
+const wall: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
+  const a = ((i + 0.5) * 2 * PI) / WALL.segments;
+  const r = RING_R + WALL.thick / 2;
+  const len = 2 * (RING_R + WALL.thick) * dmath.tan(PI / WALL.segments) + 1;
+  return {
+    shape: 'box' as const, material: 'brick' as const, solid: true, yaw: a,
+    centre: v(r * dmath.sin(a), (DEEP + WALL.top) / 2, r * dmath.cos(a)), size: v(len, WALL.top - DEEP, WALL.thick),
+  };
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Lanes and towers
+// ---------------------------------------------------------------------------------------------------------------
+
+const GROUND_INDEX = indexPrims([...plateau, ...lowlands, ...terrace, ...trenchPrims]);
+/** The ground's height at (x, z), below the skybridges (the base terrace is the highest ground). */
+const groundY = (x: number, z: number): number => standAt(GROUND_INDEX, x, z, RING_Y.base + 0.5) ?? RING_Y.plateau;
+const SEG = 6;
+/** A polyline through the given (x, z) corners, split into ≤ SEG m pieces, each point on the ground. */
+function lanePath(corners: readonly (readonly [number, number])[]): Vec3[] {
+  const out: Vec3[] = [];
+  corners.forEach(([x, z], i) => {
+    const next = corners[i + 1];
+    if (!next) {
+      out.push(v(x, groundY(x, z), z));
+      return;
+    }
+    const n = Math.max(1, Math.ceil(dmath.hypot(next[0] - x, next[1] - z) / SEG));
+    for (let k = 0; k < n; k++) {
+      const px = x + ((next[0] - x) * k) / n;
+      const pz = z + ((next[1] - z) * k) / n;
+      out.push(v(Math.round(px * 100) / 100, groundY(px, pz), Math.round(pz * 100) / 100));
+    }
+  });
+  return out;
+}
+
+/** Dawn's halves of the lanes (study §2 paths at 440 m), from the base to z = 0. The side lanes cross z = 0 at ±X0. */
+const X0 = 212;
+const PATHS: Record<LaneId, readonly (readonly [number, number])[]> = {
+  riverbank: [[35, -195], [35, -150], [35, -95], [31, -83], [22, -73], [11, -64], [3, -55], [0, -45], [0, 0]],
+  pinewood: [[55, -202], [85, -180], [112, -170], [130, -150], [152, -134], [175, -128], [195, -110], [210, -85], [220, -65],
+    [222, -50], [220, -30], [215, -12], [X0, 0]],
+  // Dawn's right lane hugs the base's slope westward before it swings out (the reference's longer half).
+  hedgerow: [[15, -202], [-15, -182], [-45, -186], [-71, -188], [-100, -175], [-125, -158], [-150, -140], [-170, -122],
+    [-183, -103], [-190, -80], [-195, -55], [-202, -35], [-208, -15], [-X0, 0]],
+};
+export const RING_LANES = (['hedgerow', 'riverbank', 'pinewood'] as const).map((id) => ({
+  id, path: lanePath(PATHS[id]), halfWidth: id === 'riverbank' ? RING_LANE.mid : RING_LANE.side,
+}));
+
+/** Towers (study §3, Dawn's own, at 440 m): each is put on its lane at the nearest point to the measured spot. */
+const TOWER_SPOTS: { lane: LaneId; type: 'warden' | 'heron' | 'hawk'; x: number; z: number }[] = [
+  { lane: 'riverbank', type: 'warden', x: 35, z: -150 },
+  { lane: 'riverbank', type: 'heron', x: 35, z: -95 },
+  { lane: 'riverbank', type: 'hawk', x: 0, z: -50 },
+  { lane: 'pinewood', type: 'warden', x: 85, z: -180 },
+  { lane: 'pinewood', type: 'heron', x: 175, z: -130 },
+  { lane: 'pinewood', type: 'hawk', x: 220, z: -50 },
+  { lane: 'hedgerow', type: 'warden', x: -15, z: -180 },
+  { lane: 'hedgerow', type: 'heron', x: -150, z: -140 },
+  { lane: 'hedgerow', type: 'hawk', x: -195, z: -55 },
+];
+/** Wardens come in pairs, this far either side of the lane's centre line. */
+const WARDEN_APART = 6;
+const laneOf = (id: LaneId) => RING_LANES.find((l) => l.id === id)!;
+function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
+  const path = laneOf(id).path;
+  const s = projectOnPath(path, v(x, 0, z));
+  const p = pointOnPath(path, s);
+  const q = pointOnPath(path, s + 1);
+  const d = dmath.hypot(q.x - p.x, q.z - p.z) || 1;
+  const px = p.x + (-(q.z - p.z) / d) * aside;
+  const pz = p.z + ((q.x - p.x) / d) * aside;
+  return v(Math.round(px * 10) / 10, groundY(px, pz), Math.round(pz * 10) / 10);
+}
+const towers: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
+  (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [0]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
+
+/** Each lane's Magpie stall: beside the lane, this far back from its Hawk toward the base, on the lane's inner side. */
+const STALL = { back: 20, aside: 4, radius: 6 } as const;
+const stalls: Omit<ShopAnchor, 'team'>[] = TOWER_SPOTS.filter((t) => t.type === 'hawk').map((t) => {
+  const l = laneOf(t.lane);
+  const s = projectOnPath(l.path, v(t.x, 0, t.z)) - STALL.back;
+  const p = pointOnPath(l.path, s);
+  const inward = p.x === 0 ? 1 : -Math.sign(p.x);
+  const x = Math.round(p.x + inward * (l.halfWidth + STALL.aside));
+  return { kind: 'stall', pos: v(x, groundY(x, p.z), Math.round(p.z)), yaw: 0, radius: STALL.radius };
+});
+/** The trench's Magpie Den (neutral), turned for the other: two in all. */
+const DEN = { x: -60, z: -16, radius: 5 } as const;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Nav and the spec
+// ---------------------------------------------------------------------------------------------------------------
+
+/** An open-ground lattice over Dawn's half (y is a hint: the node snaps to the highest ground below it). */
+const GRID = { step: 12, inset: 3, hint: RING_Y.base + 1 } as const;
+/** Nodes along each skybridge's deck (z ≤ 0 here; the turn gives the rest). */
+const DECK_NODES = [-36, -24, -12, 0];
+const grid: Vec3[] = [];
+for (let z = 0; z >= -RING_R; z -= GRID.step) {
+  for (let x = -RING_R + (RING_R % GRID.step); x <= RING_R; x += GRID.step) {
+    if (dmath.hypot(x, z) <= RING_R - GRID.inset) grid.push(v(x, GRID.hint, z));
+  }
+}
+const SAFE_BACK = 8;
+const safeSpots = TOWER_SPOTS.map((t) => {
+  const path = laneOf(t.lane).path;
+  return { kind: 'safe' as const, pos: pointOnPath(path, Math.max(0, projectOnPath(path, v(t.x, 0, t.z)) - SAFE_BACK)) };
+});
+const SPAWN_ROW = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
+
+export const RING_SPEC: MapSpec = {
+  id: 'main',
+  name: 'Old Mossmarket (ring)',
+  symmetry: 'turn',
+  bounds: { min: v(-RING_R - WALL.thick, DEEP, -RING_R - WALL.thick), max: v(RING_R + WALL.thick, WALL.top + 20, RING_R + WALL.thick) },
+  killY: DEEP,
+  half: {
+    ...part({
+      prims: [...plateau, ...lowlands, ...terrace],
+      nav: [...grid, ...[-12, 0, 12].map((dx) => v(B.x + dx, RING_Y.base, B.z + 25))],
+      botSpots: [...safeSpots, ...[-15, 0, 15].map((dx) => ({ kind: 'safe' as const, pos: v(B.x + dx, RING_Y.base, B.z + 20) }))],
+    }),
+    lanes: RING_LANES,
+    spawns: SPAWN_ROW.map((dx) => at(B.x + dx, RING_Y.base, B.spawnZ)),
+    shops: [
+      { kind: 'roost', pos: v(B.x, RING_Y.base, B.spawnZ), yaw: 0, radius: 10 },
+      ...stalls,
+      { kind: 'stall', pos: v(DEN.x, RING_Y.trench, DEN.z), yaw: 0, radius: DEN.radius, neutral: true },
+    ],
+    structures: [
+      { type: 'patron', lane: null, pos: v(B.x, RING_Y.base, B.patronZ), yaw: 0 },
+      // Study §3: one shrine either side of the base, inside the terrace.
+      { type: 'shrine', lane: null, pos: v(B.x - 45, RING_Y.base, B.z + 15), yaw: 0 },
+      { type: 'shrine', lane: null, pos: v(B.x + 45, RING_Y.base, B.z + 15), yaw: 0 },
+      ...towers,
+    ],
+  },
+  centre: {
+    ...part({
+      prims: [...trenchPrims, ...wall],
+      nav: [v(0, RING_Y.pit, 0), v(0, RING_Y.cross, 0), ...[-1, 1].flatMap((sx) => DECK_NODES.map((z) => v(sx * SKY.x, RING_Y.sky, z)))],
+    }),
+    runeSpots: [at(-SKY.x, RING_Y.sky, 0, PI / 2), at(SKY.x, RING_Y.sky, 0, -PI / 2)],
+    eggPerches: [at(-50, RING_Y.trench, 0, PI / 2), at(50, RING_Y.trench, 0, -PI / 2)],
+    hollow: { centre: v(0, RING_Y.pit, 0), radius: PIT.half, floorY: RING_Y.pit },
+  },
+};

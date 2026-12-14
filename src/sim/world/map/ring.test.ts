@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import type { BlockoutPrim, Vec3 } from '../../core/contracts';
+import { pathLength, pointOnPath } from './build';
+import { RING_BASE, RING_LANE, RING_R, RING_Y, TRENCH } from './data/ring';
+import { REACH } from './data/traversal';
+import { indexPrims, standAt } from './geometry';
+import { loadRing } from './index';
+
+// D-LEVEL-017: the ring, phase 1 (the skeleton). Opt-in (PERCH_MAP=ring) until its districts land, so these tests load
+// it directly.
+const map = loadRing();
+const index = indexPrims(map.prims);
+const r1 = (a: number) => Math.round(a * 10) / 10 || 0;
+const pt = (p: Vec3) => `${r1(p.x)},${r1(p.y)},${r1(p.z)}`;
+const turned = (p: Vec3): Vec3 => ({ x: -p.x, y: p.y, z: -p.z });
+/** A prim's footprint as a string: boxes look the same turned half a turn; a ramp's rise turns with it. */
+function primKey(p: BlockoutPrim, turn: boolean): string {
+  const c = turn ? turned(p.centre) : p.centre;
+  if (p.shape === 'cylinder') return `c|${p.material}|${pt(c)}|${r1(p.radius)}|${r1(p.height)}`;
+  const yaw = p.yaw + (turn ? Math.PI : 0);
+  const dir = p.shape === 'ramp' ? `${r1(Math.sin(yaw))},${r1(Math.cos(yaw))}` : `${r1(Math.abs(Math.sin(yaw)))}`;
+  return `${p.shape}|${p.material}|${pt(c)}|${pt(p.size)}|${dir}`;
+}
+const ground = (x: number, z: number, top = RING_Y.base + 1) => standAt(index, x, z, top);
+const lane = (id: string) => map.lanes.find((l) => l.id === id)!;
+
+describe('the ring (D-LEVEL-017, phase 1)', () => {
+  it('is point-symmetric: every prim, anchor and lane has its twin half a turn about the centre', () => {
+    const keys = map.prims.map((p) => primKey(p, false)).sort();
+    expect(map.prims.map((p) => primKey(p, true)).sort()).toEqual(keys);
+    const anchors = (list: readonly { pos: Vec3; team: string }[]) => list.map((a) => `${a.team}|${pt(a.pos)}`).sort();
+    const swapped = (list: readonly { pos: Vec3; team: string }[]) =>
+      list.map((a) => `${a.team === 'dawn' ? 'dusk' : a.team === 'dusk' ? 'dawn' : a.team}|${pt(turned(a.pos))}`).sort();
+    for (const list of [map.spawns, map.shops, map.structures]) expect(swapped(list)).toEqual(anchors(list));
+    // Turned, each side lane lands on the other (each flock's left lane is the other's right).
+    const twin = (id: string) => (id === 'hedgerow' ? 'pinewood' : id === 'pinewood' ? 'hedgerow' : id);
+    for (const l of map.lanes) expect(l.path.map((p) => pt(turned(p))).reverse()).toEqual(lane(twin(l.id)).path.map(pt));
+  });
+
+  it('is round: every nav node lies inside the 245 m circle', () => {
+    expect(Math.max(...map.nav.nodes.map((n) => Math.hypot(n.x, n.z)))).toBeLessThan(RING_R);
+  });
+
+  it('puts the bases at z = ±220, 35 m off the mid axis, on +17 terraces', () => {
+    const patron = (team: string) => map.structures.find((s) => s.type === 'patron' && s.team === team)!.pos;
+    expect(patron('dawn')).toEqual({ x: RING_BASE.x, y: RING_Y.base, z: -220 });
+    expect(patron('dusk')).toEqual({ x: -RING_BASE.x, y: RING_Y.base, z: 220 });
+    for (const s of map.spawns) expect(ground(s.pos.x, s.pos.z)).toBe(RING_Y.base);
+  });
+
+  it('terraces the ground at the study heights: plateau +10, lowlands +6, trench +3 to −5, pit −18', () => {
+    expect(ground(-100, -100)).toBe(RING_Y.plateau);
+    expect(ground(210, -60)).toBe(RING_Y.low);
+    expect(ground(-180, -60)).toBe(RING_Y.low);
+    expect(ground(200, 0)).toBe(RING_Y.trough);
+    expect(ground(60, 0)).toBe(RING_Y.trench);
+    expect(ground(10, -20)).toBe(RING_Y.pit);
+    expect(ground(0, 0)).toBe(RING_Y.cross);
+    expect(ground(108, 0, RING_Y.sky + 1)).toBe(RING_Y.sky);
+    expect(ground(60, -TRENCH.half - 1)).toBe(RING_Y.plateau);
+  });
+
+  it('gives the lanes their widths (mid 19 m, sides 13 m), joins each through z = 0 and keeps them walkable at 5 to 9°', () => {
+    expect(lane('riverbank').halfWidth * 2).toBe(19);
+    expect(lane('hedgerow').halfWidth * 2).toBe(13);
+    expect(lane('pinewood').halfWidth).toBe(RING_LANE.side);
+    for (const l of map.lanes) {
+      const len = pathLength(l.path);
+      const ys: number[] = [];
+      for (let s = 0; s <= len; s += 1) {
+        const p = pointOnPath(l.path, s);
+        ys.push(ground(p.x, p.z) ?? Number.NaN);
+      }
+      const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i]!));
+      expect(Math.max(...steps), l.id).toBeLessThanOrEqual(REACH.step);
+      const grades = ys.slice(5).map((y, i) => (Math.atan(Math.abs(y - ys[i]!) / 5) * 180) / Math.PI);
+      expect(Math.max(...grades), l.id).toBeLessThanOrEqual(9);
+    }
+  });
+
+  it('keeps travel near the reference: side lanes about 1.5 times the mid lane, the mid lane an S', () => {
+    const mid = pathLength(lane('riverbank').path);
+    expect(mid).toBeGreaterThan(400);
+    expect(mid).toBeLessThan(440);
+    for (const id of ['hedgerow', 'pinewood']) expect(pathLength(lane(id).path) / mid).toBeGreaterThan(1.45);
+    const xs = lane('riverbank').path.map((p) => p.x);
+    expect(Math.min(...xs)).toBe(-RING_BASE.x);
+    expect(Math.max(...xs)).toBe(RING_BASE.x);
+  });
+
+  it('puts each flock\'s left Hawk at its lane\'s widest point, the right one further in, and kinks the mid Heron left', () => {
+    for (const team of ['dawn', 'dusk'] as const) {
+      const hawks = map.structures.filter((s) => s.team === team && s.type === 'hawk' && s.lane !== 'riverbank');
+      const [outer, inner] = [...hawks].sort((a, b) => Math.abs(b.pos.x) - Math.abs(a.pos.x));
+      const widest = Math.max(...lane(outer!.lane!).path.map((p) => Math.abs(p.x)));
+      expect(widest - Math.abs(outer!.pos.x), team).toBeLessThan(1);
+      expect(Math.abs(outer!.pos.x) - Math.abs(inner!.pos.x), team).toBeGreaterThan(20);
+      const heron = map.structures.find((s) => s.team === team && s.type === 'heron' && s.lane === 'riverbank')!;
+      expect(Math.sign(heron.pos.x)).toBe(Math.sign(outer!.pos.x));
+    }
+  });
+
+  it('has every spawn, tower, shop, rune and perch on the nav graph (kept only if reached from Dawn\'s spawn and back)', () => {
+    const anchors = [...map.spawns, ...map.structures, ...map.shops, ...map.runeSpots, ...map.eggPerches];
+    const far = anchors.filter((a) => !map.nav.nodes.some((n) => Math.hypot(n.x - a.pos.x, n.y - a.pos.y, n.z - a.pos.z) < 3));
+    expect(far.map((a) => pt(a.pos))).toEqual([]);
+  });
+});

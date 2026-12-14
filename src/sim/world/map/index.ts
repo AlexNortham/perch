@@ -5,6 +5,7 @@ import { TEAM_SIZE } from '../../data/core';
 import { buildWorld } from './build';
 import { MAIN_SPEC } from './data/main';
 import { REWORK_SPEC } from './data/rework';
+import { RING_SPEC } from './data/ring';
 import type { MapDressing } from './dressing';
 
 export { mapSvg } from './svg';
@@ -58,20 +59,29 @@ export const ARENA: MapData = {
 const ENV = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PERCH_MAP
   ?? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PERCH_MAP;
 export const MAP_CLASSIC = ENV === 'classic';
+/** D-LEVEL-017: the restructured map (the ring), opt-in with PERCH_MAP=ring until its districts land. */
+export const MAP_RING = ENV === 'ring';
 
 // ponytail: one memoised immutable build per process (~tens of ms); every sim shares it read-only.
 let main: ReturnType<typeof buildWorld> | undefined;
 let rework: ReturnType<typeof buildWorld> | undefined;
+let ring: ReturnType<typeof buildWorld> | undefined;
 
 /** The reworked map whatever the switch says, for its own tests and tools. */
 export function loadRework(): MapData {
   rework ??= buildWorld(REWORK_SPEC);
   return rework.map;
 }
+/** The ring whatever the switch says, for its own tests and tools. */
+export function loadRing(): MapData {
+  ring ??= buildWorld(RING_SPEC);
+  return ring.map;
+}
 const EMPTY_DRESSING: MapDressing = { buildings: [], props: [] };
 
 export function loadMap(id: MapId): MapData {
   if (id === 'arena') return ARENA;
+  if (MAP_RING) return loadRing();
   if (!MAP_CLASSIC) return loadRework();
   main ??= buildWorld(MAIN_SPEC);
   return main.map;
