@@ -350,6 +350,7 @@ export function district(d: DistrictSpec, inFoot: Footprint): District {
     const off = per > 1 ? (Math.floor(k / d.plazas.length) - (per - 1) / 2) * ((Math.max(a1 - a0, b1 - b0)) / per) : 0;
     return a1 - a0 >= b1 - b0 ? [(a0 + a1) / 2 + off, (b0 + b1) / 2] : [(a0 + a1) / 2, (b0 + b1) / 2 + off];
   });
+  for (const [x, z] of strong) if (!inFoot(x, z)) throw new Error(`${d.id}: plaza camp at ${x}, ${z} is off the footprint`);
   // Vaults in the deepest single-storey halls (study §7: vaults sit indoors, away from the lanes).
   const vaultHalls = [...spec.keys()].filter((i) => spec[i]!.storeys === 1)
     .sort((a, b) => (spec[b]!.x1 - spec[b]!.x0) * (spec[b]!.z1 - spec[b]!.z0) - (spec[a]!.x1 - spec[a]!.x0) * (spec[a]!.z1 - spec[a]!.z0) || a - b)
@@ -410,7 +411,7 @@ export function district(d: DistrictSpec, inFoot: Footprint): District {
 /** A (Dawn, +x): plain. East-west terraces on a square grid; the main street meets the skybridge stairs. */
 const A: DistrictSpec = {
   id: 'district-a', team: 'dawn', kit: 'plain', seed: [90, -60], area: [12, 170, -150, -30], rows: 'x',
-  zStreets: [[-64, 7], [-100, 7]], xStreets: [[84, 7], [108, 8]],
+  zStreets: [[-64, 7], [-100, 6]], xStreets: [[84, 6], [108, 8]],
   widths: [16, 12, 20, 14, 18], storeys: [2, 1, 3, 1, 2], depth: 18, alley: 3,
   plazas: [[40, 58, -100, -84], [118, 140, -122, -106]],
   wall: [44, 49, -80, -66], sight: [126, 146, -131, -127],
@@ -419,9 +420,9 @@ const A: DistrictSpec = {
 /** B (Dusk, −x): plain. North-south terraces, two plazas, long rows toward the trench. */
 const B: DistrictSpec = {
   id: 'district-b', team: 'dusk', kit: 'plain', seed: [-90, 60], area: [-170, -12, 30, 150], rows: 'z',
-  zStreets: [[78, 8]], xStreets: [[-50, 7], [-95, 7], [-135, 6]],
-  widths: [14, 18, 12, 22, 16], storeys: [1, 2, 1, 3, 2], depth: 19, alley: 3,
-  plazas: [[-90, -70, 84, 104], [-130, -112, 40, 58]],
+  zStreets: [[78, 7]], xStreets: [[-50, 6], [-95, 6], [-135, 6]],
+  widths: [14, 18, 12, 22, 16], storeys: [1, 3, 2, 1, 2], depth: 17, alley: 3,
+  plazas: [[-102, -88, 98, 112], [-128, -114, 42, 56]],
   wall: [-56, -51, 98, 118], sight: [-160, -155, 70, 92],
 };
 

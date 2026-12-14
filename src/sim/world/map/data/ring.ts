@@ -365,6 +365,11 @@ const SHRINE = { aside: 30, back: 8 } as const;
  * slopes, flood-filled on a grid of this cell from each district's seed.
  */
 const FOOT = { cell: 2, lane: 2, base: 2 } as const;
+/** Open ground kept at each skybridge stair's foot: this far either side of the stair and this far out from its foot. */
+const LANDING = { side: 4, out: 12 } as const;
+const STAIR_FOOT = SKY.reach + SKY.stair;
+const onLanding = (x: number, z: number): boolean =>
+  Math.abs(Math.abs(x) - SKY.x) <= SKY.stairHalf + LANDING.side && Math.abs(z) >= STAIR_FOOT - 1 && Math.abs(z) <= STAIR_FOOT + LANDING.out;
 const LANE_LINES = [...RING_LANES, ...RING_LANES.map((l) => ({ ...l, path: l.path.map((p) => v(-p.x, p.y, -p.z)) }))];
 function clearOfLanes(x: number, z: number): boolean {
   for (const l of LANE_LINES) {
@@ -384,7 +389,7 @@ const BASE_CLEAR = (B.r + B.slope + FOOT.base) ** 2;
 const onPlateau = (x: number, z: number): boolean =>
   // The terraces are Dawn's half (Dusk's is its turn): read Dusk's ground at the turned point.
   x * x + z * z < RING_R * RING_R && standAt(GROUND_INDEX, z > 0 ? -x : x, z > 0 ? -z : z, RING_Y.plateau + 0.5) === RING_Y.plateau
-  && (x - B.x) ** 2 + (z - B.z) ** 2 >= BASE_CLEAR && (x + B.x) ** 2 + (z + B.z) ** 2 >= BASE_CLEAR && clearOfLanes(x, z);
+  && !onLanding(x, z) && (x - B.x) ** 2 + (z - B.z) ** 2 >= BASE_CLEAR && (x + B.x) ** 2 + (z + B.z) ** 2 >= BASE_CLEAR && clearOfLanes(x, z);
 export function footprint([sx, sz]: readonly [number, number]): Footprint {
   const c = FOOT.cell;
   const key = (i: number, j: number) => `${i},${j}`;
