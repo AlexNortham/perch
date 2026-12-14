@@ -152,7 +152,7 @@ describe('mirror symmetry (z → −z)', () => {
 const GATE_X: Record<LaneId, number> = { hedgerow: -BASE.sideGate, riverbank: 0, pinewood: BASE.sideGate };
 const LANE_IDS: LaneId[] = ['hedgerow', 'riverbank', 'pinewood'];
 
-const at = (list: readonly Anchor[], x: number, z: number, tol = 1e-6) =>
+const at = <T extends Anchor>(list: readonly T[], x: number, z: number, tol = 1e-6): T[] =>
   list.filter((a) => Math.abs(a.pos.x - x) < tol && Math.abs(a.pos.z - z) < tol);
 
 describe('GDD §6.3 anchors, on the rework (D-LEVEL-016)', () => {
