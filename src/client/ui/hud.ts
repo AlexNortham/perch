@@ -11,8 +11,8 @@ import { COMBAT } from '../../sim/data/combat';
 import { TICK_RATE } from '../../sim/data/core';
 import { HEROES } from '../../sim/heroes/registry';
 import type { AppActions, Bindings, Frame } from '../app/contracts';
-import { ABILITY_SLOTS, ALLY_CSS, BASE_ITEM_SLOTS, EDGE_PULSE, RECAP_KEEP, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
-import { abilityDisplay, ammoText, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
+import { ABILITY_SLOTS, ALLY_CSS, BOOST_BINDING, BOOST_UNLOCK_S, RING_DEGREES, BASE_ITEM_SLOTS, EDGE_PULSE, RECAP_KEEP, CROSSHAIR_PARTS, ENEMY_CSS, HIT_MARKER, HIT_MARKER_POP, LOW_AMMO_FRACTION, MAX_FLEX_SLOTS, MAX_TIER, POD_BANNER_MS, ULTIMATE_SLOT } from './constants';
+import { abilityDisplay, ammoText, boostDisplay, reloadFill, type BoostFields, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
 import { attr, cell, display, el, flag, pct, text } from './dom';
 import type { RecapHit } from './hud-model';
 import { countdownSecs, entityName, FULL_CHUNK, recapRows, ledgerRows, outOfGate, pulseAlpha, meleeTargetNear, statusWord, stepChunk } from './hud-model';
@@ -67,6 +67,9 @@ export function createHud(actions: AppActions): Hud {
   // D-SYS-020: on a Hawk or Heron the bird is too far from to hurt, the crosshair turns red and says so.
   el('pu-far', 'div', cross, 'OUT OF RANGE');
   const setFar = flag(cross, 'far');
+  // Stamina pips just under the crosshair, always visible; the reload ring fills around it while reloading.
+  const pipsBox = el('pu-pips', 'div', cross);
+  const reloadRing = el('pu-reload', 'div', cross);
   const ammoBox = el('pu-ammo', 'div', cross);
   const ammoMain = el('', 'span', ammoBox);
   const ammoSub = el('', 'small', ammoBox);
@@ -105,7 +108,6 @@ export function createHud(actions: AppActions): Hud {
   const barrierSeg = el('barrier', 'div', stack);
   const hpNow = el('now', 'b', gauge);
   const hpMax = el('max', 'small', gauge);
-  const pipsBox = el('pu-pips', 'div', gauge);
   const wallet = el('pu-wallet', 'div', root);
   const level = el('lv', 'span', wallet);
   const keep = el('keep', 'span', wallet);
@@ -213,6 +215,13 @@ export function createHud(actions: AppActions): Hud {
     return { s, key: text(key), name: text(name), cd: text(cd), set: flag(s, 'on'), rdy: flag(s, 'rdy') };
   });
   const upHint = el('pu-uphint', 'div', root);
+  // Updraft boost state while riding: ACTIVE, READY, a cooldown or the 6:00 unlock, with the key to press.
+  const boostBox = el('pu-boost', 'div', root);
+  const boostKey = el('key', 'kbd', boostBox);
+  const boostText = el('', 'b', boostBox);
+  const setBoostKey = text(boostKey);
+  const setBoostText = text(boostText);
+  const setBoostShown = display(boostBox);
   let catalogue: readonly ItemDef[] = [];
 
   // Melee hint: only when a claimable target is near (and in a player's first minutes ever).
@@ -417,7 +426,7 @@ export function createHud(actions: AppActions): Hud {
         pipsBox.replaceChildren();
         pips = staminaPips(h.staminaMax, h.staminaMax).map(() => {
           const pip = el('pu-pip', 'div', pipsBox);
-          const fill = el('', 'i', pip);
+          const fill = el('', 'b', pip);
           return { fill, set: style(fill, 'transform') };
         });
       }
@@ -504,6 +513,17 @@ export function createHud(actions: AppActions): Hud {
       setJumpCue(h.updraftInReach === true || h.dashJumpReady === true);
       setJumpText(h.updraftInReach === true ? `HOLD ${jumpKey}: ride the updraft` : `DASH-JUMP: press ${jumpKey}`);
 
+      // Shown while riding, and while the boost buff runs on after leaving the cable.
+      const bf = h as BoostFields;
+      const boostShown = (ent.flags & ViewFlag.OnUpdraft) !== 0 || (bf.updraftBoostUntil ?? 0) > curr.tick;
+      const boost = boostShown ? boostDisplay(bf, curr.tick, BOOST_UNLOCK_S) : null;
+      setBoostShown(boost !== null);
+      if (boost !== null) {
+        setBoostKey(keys ? keyLabel(keys[BOOST_BINDING]) : 'BOOST');
+        setBoostText(`SPEED BOOST: ${boost.text}`);
+        boostBox.dataset['state'] = boost.state;
+      }
+
       // A strong effect on the local bird gets a word at the bottom centre.
       const word = statusWord(ent.flags, h.statuses);
       setStatusShown(word !== null);
@@ -576,6 +596,8 @@ export function createHud(actions: AppActions): Hud {
       const reloading = (ent.flags & ViewFlag.Reloading) !== 0;
       setAmmo(ammoText(h));
       ammoBox.classList.toggle('rl', reloading);
+      reloadRing.classList.toggle('on', reloading);
+      if (reloading) reloadRing.style.setProperty('--p', `${Math.round(reloadFill(h.reloadProgress) * RING_DEGREES)}deg`);
       ammoBox.classList.toggle('low', h.ammo <= Math.ceil(h.magazine * LOW_AMMO_FRACTION));
       const sub = reloading ? 'RELOADING' : h.ammo === 0 ? `PRESS ${keys ? keyLabel(keys.reload) : 'RELOAD'}` : 'rounds';
       if (ammoSub.textContent !== sub) ammoSub.textContent = sub;

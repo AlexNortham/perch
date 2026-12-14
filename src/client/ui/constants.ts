@@ -199,3 +199,9 @@ export const CAMP_TIER_STYLE = {
 } as const;
 /** The big map (canvas at least this wide) also writes each cleared camp's seconds. */
 export const BIG_MAP_MIN_PX = 600;
+/** The Updraft boost unlocks at this match second (6:00). */
+export const BOOST_UNLOCK_S = 360;
+/** The Updraft boost binding: the dash key, until the sim fixes its own (one place to change). */
+export const BOOST_BINDING = 'dash' as const;
+/** A full turn of the reload ring. */
+export const RING_DEGREES = 360;

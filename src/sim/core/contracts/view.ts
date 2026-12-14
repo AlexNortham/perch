@@ -137,6 +137,8 @@ export interface HeroView {
   readonly shopZone?: number | null;
   /** Camera and input use the same sight scale. */
   readonly aimZoom?: number;
+  /** 0..1 while reloading (WeaponState.reloadProgress), absent otherwise. */
+  readonly reloadProgress?: number;
   readonly stamina: number;
   readonly staminaMax: number;
   readonly dashJumpReady?: boolean;
