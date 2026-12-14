@@ -11,7 +11,6 @@ import { loadRework } from './index';
 // directly.
 const map = loadRework();
 const index = indexPrims(map.prims);
-const score = (q: Vec3, p: Vec3): number => Math.hypot(q.x - p.x, q.z - p.z) + Math.abs(q.y - p.y) * 3;
 
 describe('the reworked map (D-LEVEL-016)', () => {
   it('is 440 m base to base, with the side lanes bowed out to ±185 m at the middle and a 56 m band', () => {
@@ -59,12 +58,10 @@ describe('the reworked map (D-LEVEL-016)', () => {
       ...map.eggPerches.map((e, i): [string, Vec3] => [`perch ${i}`, e.pos]),
       ...map.shops.map((s, i): [string, Vec3] => [`shop ${i}`, s.pos]),
     ];
-    // Every node, not nav.nearest: its bucket search can stop at a farther node in the goal's own 8 m cell.
-    const nearest = (p: Vec3): number => map.nav.nodes.reduce((best, q, i) => (score(q, p) < score(map.nav.nodes[best]!, p) ? i : best), 0);
     for (const team of ['dawn', 'dusk'] as const) {
-      const start = nearest(map.spawns.find((s) => s.team === team)!.pos);
+      const start = nav.nearest(map.spawns.find((s) => s.team === team)!.pos);
       for (const [name, pos] of goals) {
-        const goal = nearest(pos);
+        const goal = nav.nearest(pos);
         expect(Math.hypot(nav.node(goal).x - pos.x, nav.node(goal).z - pos.z), `${name}: a node near it`).toBeLessThan(6);
         expect(nav.route(start, goal, onFoot), `${team} to ${name}`).not.toBeNull();
       }
