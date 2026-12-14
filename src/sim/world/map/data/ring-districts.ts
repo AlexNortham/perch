@@ -60,8 +60,6 @@ export interface HallSpec {
   readonly rows: 'x' | 'z';
   readonly archetype: string;
 }
-/** A camp: outdoors unless `inside` (a vault in whichever hall covers the spot). */
-interface CampSpec { readonly x: number; readonly z: number; readonly tier: ThicketTier; readonly inside?: true }
 /**
  * A district is a street grid filled with terraced halls (study §6: streets lined by buildings, plazas, alleys). Streets
  * run along x at the given z and along z at the given x ([centre, width]); each block between them is filled with rows
@@ -89,11 +87,6 @@ export interface DistrictSpec {
   /** Route wall and sightline block: [x0, x1, z0, z1]. */
   readonly wall: Rect4;
   readonly sight: Rect4;
-  readonly camps: readonly CampSpec[];
-  readonly shops: readonly (readonly [number, number])[];
-  /** Vent pads: each lands on the roof of the nearest multi-storey hall. */
-  readonly vents: readonly (readonly [number, number])[];
-  readonly berries: readonly (readonly [number, number])[];
 }
 /** Whether a point is in the district's footprint (clear of lanes and bases, on its plateau). */
 export type Footprint = (x: number, z: number) => boolean;
@@ -156,11 +149,7 @@ function bands(lo: number, hi: number, streets: readonly (readonly [number, numb
 
 /** Lay the district's halls: rows of terraced halls in every block, each as wide as its turn allows and the ground takes. */
 function layHalls(d: DistrictSpec, inFoot: Footprint): HallSpec[] {
-  const reserved: Rect4[] = [
-    ...d.plazas, d.wall, d.sight,
-    ...[...d.camps.filter((c) => !c.inside).map((c) => [c.x, c.z] as const), ...d.shops, ...d.vents, ...d.berries]
-      .map(([x, z]): Rect4 => [x, x, z, z]),
-  ];
+  const reserved: Rect4[] = [...d.plazas, d.wall, d.sight];
   const free = (x0: number, x1: number, z0: number, z1: number) =>
     reserved.every(([a0, a1, b0, b1]) => x1 + HALL.clear <= a0 || x0 - HALL.clear >= a1 || z1 + HALL.clear <= b0 || z0 - HALL.clear >= b1);
   const fits = (x0: number, x1: number, z0: number, z1: number) => {
@@ -263,31 +252,145 @@ export interface District {
   readonly masses: readonly Rect4[];
 }
 
+/**
+ * Where the outdoor anchors go: open ground on a grid (clear of halls and masses) with its depth, the distance in from
+ * the footprint's edge (the lanes, the base slopes, the cliffs).
+ */
+/** Depths (m) from the footprint's edge: camps' yards, stalls, pads and bushes keep off the cliffs and lane edges. */
+const SPOT = { cell: 2, clear: 3, camp: 10, shop: [8, 16], berry: 6, vent: 6, margin: 20 } as const;
+type Spot = { readonly x: number; readonly z: number; readonly depth: number };
+function openGround(d: DistrictSpec, inFoot: Footprint, halls: readonly HallSpec[]): Spot[] {
+  // The grid reaches past the area, so ground cut off by its border still has its true depth.
+  const [ax0, ax1, az0, az1] = [d.area[0] - SPOT.margin, d.area[1] + SPOT.margin, d.area[2] - SPOT.margin, d.area[3] + SPOT.margin];
+  const c = SPOT.cell;
+  const nx = Math.floor((ax1 - ax0) / c) + 1;
+  const nz = Math.floor((az1 - az0) / c) + 1;
+  // Depth: a breadth-first pass in from every cell off the footprint (grid steps, so roughly metres / cell).
+  const depth = new Array<number>(nx * nz).fill(Infinity);
+  const queue: number[] = [];
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) if (!inFoot(ax0 + i * c, az0 + j * c)) { depth[i * nz + j] = 0; queue.push(i * nz + j); }
+  for (let k = 0; k < queue.length; k++) {
+    const at = queue[k]!;
+    const i = Math.floor(at / nz);
+    const j = at % nz;
+    for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]] as const) {
+      if (a < 0 || b < 0 || a >= nx || b >= nz || depth[a * nz + b]! <= depth[at]! + 1) continue;
+      depth[a * nz + b] = depth[at]! + 1;
+      queue.push(a * nz + b);
+    }
+  }
+  const solid = [...halls.map((h): Rect4 => [h.x0, h.x1, h.z0, h.z1]), d.wall, d.sight];
+  const spots: Spot[] = [];
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++) {
+      const x = ax0 + i * c;
+      const z = az0 + j * c;
+      const dep = depth[i * nz + j]! * c;
+      if (x < d.area[0] || x > d.area[1] || z < d.area[2] || z > d.area[3]) continue;
+      if (dep === 0 || solid.some(([a0, a1, b0, b1]) => x > a0 - SPOT.clear && x < a1 + SPOT.clear && z > b0 - SPOT.clear && z < b1 + SPOT.clear)) continue;
+      spots.push({ x, z, depth: dep });
+    }
+  }
+  return spots;
+}
+/** Convex hull, counter-clockwise seen from above (x east, z north): Andrew's monotone chain. */
+function hull(points: readonly [number, number][]): [number, number][] {
+  const ps = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list: [number, number][]) => {
+    const out: [number, number][] = [];
+    for (const p of list) {
+      while (out.length >= 2 && cross(out[out.length - 2]!, out[out.length - 1]!, p) <= 0) out.pop();
+      out.push(p);
+    }
+    out.pop();
+    return out;
+  };
+  return [...half(ps), ...half([...ps].reverse())];
+}
+
+/** Nav points down the middle of every street (the map's 12 m grid falls inside halls), this far apart. */
+const STREET_NAV = 8;
+function streetNav(d: DistrictSpec, inFoot: Footprint, halls: readonly HallSpec[]): Vec3[] {
+  const [ax0, ax1, az0, az1] = d.area;
+  const solid = [...halls.map((h): Rect4 => [h.x0, h.x1, h.z0, h.z1]), d.wall, d.sight];
+  const points: [number, number][] = [];
+  for (const [zc] of d.zStreets) for (let x = ax0; x <= ax1; x += STREET_NAV) points.push([x, zc]);
+  for (const [xc] of d.xStreets) for (let z = az0; z <= az1; z += STREET_NAV) points.push([xc, z]);
+  for (const [a0, a1, b0, b1] of d.plazas) points.push([(a0 + a1) / 2, (b0 + b1) / 2]);
+  return points
+    .filter(([x, z]) => inFoot(x, z) && solid.every(([a0, a1, b0, b1]) => x < a0 - 1 || x > a1 + 1 || z < b0 - 1 || z > b1 + 1))
+    .map(([x, z]) => v(x, DISTRICT_Y, z));
+}
+/** Take `n` spots, each as far as can be from those already taken (and from `fixed`): spread over the district. */
+function spread(spots: readonly Spot[], n: number, fixed: readonly (readonly [number, number])[]): [number, number][] {
+  const taken: [number, number][] = [...fixed.map(([x, z]): [number, number] => [x, z])];
+  const out: [number, number][] = [];
+  const far = spots.map((s) => taken.reduce((m, [x, z]) => Math.min(m, (s.x - x) ** 2 + (s.z - z) ** 2), Infinity));
+  for (let k = 0; k < n && spots.length > 0; k++) {
+    let best = 0;
+    for (let i = 1; i < spots.length; i++) if (far[i]! > far[best]!) best = i;
+    const s = spots[best]!;
+    out.push([s.x, s.z]);
+    spots.forEach((o, i) => { far[i] = Math.min(far[i]!, (o.x - s.x) ** 2 + (o.z - s.z) ** 2); });
+  }
+  return out;
+}
+
 export function district(d: DistrictSpec, inFoot: Footprint): District {
   const kit = KITS[d.kit];
   const spec = layHalls(d, inFoot);
   const halls = spec.map((h) => hall(h, d.id));
-  const within = (x: number, z: number) => spec.findIndex((h) => x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1);
-  const camps: ThicketAnchor[] = d.camps.map((c) => {
-    const i = c.inside ? within(c.x, c.z) : -1;
-    if (c.inside && i < 0) throw new Error(`${d.id}: no hall covers the vault at ${c.x}, ${c.z}`);
-    return { pos: v(c.x, DISTRICT_Y, c.z), yaw: 0, tier: c.tier, ...(i >= 0 ? { building: i, storey: 0 } : {}) };
+  const open = openGround(d, inFoot, spec);
+  const inPlaza = (s: Spot) => d.plazas.some(([a0, a1, b0, b1]) => s.x > a0 && s.x < a1 && s.z > b0 && s.z < b1);
+  // Strong camps in the plazas, shared out in turn and set apart along each plaza's long side.
+  const strong: [number, number][] = Array.from({ length: kit.camps[3] }, (_, k) => {
+    const [a0, a1, b0, b1] = d.plazas[k % d.plazas.length]!;
+    const per = Math.ceil(kit.camps[3] / d.plazas.length);
+    const off = per > 1 ? (Math.floor(k / d.plazas.length) - (per - 1) / 2) * ((Math.max(a1 - a0, b1 - b0)) / per) : 0;
+    return a1 - a0 >= b1 - b0 ? [(a0 + a1) / 2 + off, (b0 + b1) / 2] : [(a0 + a1) / 2, (b0 + b1) / 2 + off];
   });
-  const tall = spec.filter((h) => h.storeys > 1);
-  const springs: Spring[] = d.vents.map(([x, z]) => {
-    const dist = (h: HallSpec) => (x - (h.x0 + h.x1) / 2) ** 2 + (z - (h.z0 + h.z1) / 2) ** 2;
-    const h = tall.reduce((a, b) => (dist(b) < dist(a) ? b : a));
-    return { pad: v(x, DISTRICT_Y, z), radius: VENT.radius, land: v((h.x0 + h.x1) / 2, top(h), (h.z0 + h.z1) / 2), apexY: top(h) + VENT.over };
+  // Vaults in the deepest single-storey halls (study §7: vaults sit indoors, away from the lanes).
+  const vaultHalls = [...spec.keys()].filter((i) => spec[i]!.storeys === 1)
+    .sort((a, b) => (spec[b]!.x1 - spec[b]!.x0) * (spec[b]!.z1 - spec[b]!.z0) - (spec[a]!.x1 - spec[a]!.x0) * (spec[a]!.z1 - spec[a]!.z0) || a - b)
+    .slice(0, kit.vaults);
+  const streets = open.filter((s) => !inPlaza(s));
+  const others = spread(streets.filter((s) => s.depth >= SPOT.camp), kit.camps[1] + kit.camps[2], strong);
+  const campSpots: [number, number, ThicketTier][] = [
+    ...strong.map(([x, z]): [number, number, ThicketTier] => [x, z, 3]),
+    ...others.map(([x, z], k): [number, number, ThicketTier] => [x, z, k < kit.camps[1] ? 1 : 2]),
+  ];
+  const camps: ThicketAnchor[] = [
+    ...campSpots.map(([x, z, tier]) => ({ pos: v(x, DISTRICT_Y, z), yaw: 0, tier })),
+    ...vaultHalls.map((i) => ({ pos: v((spec[i]!.x0 + spec[i]!.x1) / 2, DISTRICT_Y, (spec[i]!.z0 + spec[i]!.z1) / 2), yaw: 0, tier: 3 as const, building: i, storey: 0 })),
+  ];
+  const used = (): [number, number][] => campSpots.map(([x, z]) => [x, z]);
+  const shops = spread(streets.filter((s) => s.depth >= SPOT.shop[0] && s.depth <= SPOT.shop[1]), kit.shops, used());
+  // Vents: in the street nearest each of the tallest halls without a rope, landing on its roof.
+  const tall = [...spec.keys()].filter((i) => spec[i]!.storeys > 1 && spec[i]!.ropes.length === 0)
+    .sort((a, b) => spec[b]!.storeys - spec[a]!.storeys || a - b).slice(0, kit.vents);
+  if (tall.length < kit.vents) throw new Error(`${d.id}: ${tall.length} halls for ${kit.vents} vents`);
+  const taken = [...used(), ...shops];
+  const springs: Spring[] = tall.map((i) => {
+    const h = spec[i]!;
+    const cx = (h.x0 + h.x1) / 2;
+    const cz = (h.z0 + h.z1) / 2;
+    const free = streets.filter((s) => s.depth >= SPOT.vent && taken.every(([x, z]) => (s.x - x) ** 2 + (s.z - z) ** 2 >= SPOT.camp ** 2));
+    const s = free.reduce((a, b) => ((b.x - cx) ** 2 + (b.z - cz) ** 2 < (a.x - cx) ** 2 + (a.z - cz) ** 2 ? b : a));
+    taken.push([s.x, s.z]);
+    return { pad: v(s.x, DISTRICT_Y, s.z), radius: VENT.radius, land: v(cx, top(h), cz), apexY: top(h) + VENT.over };
   });
+  const berrySpots = spread(streets.filter((s) => s.depth >= SPOT.berry), kit.berries, taken);
   const crates = deal(spec.map(crateSpots), kit.crates).map((n, i) => ({ ...n, variant: i % KEEPSAKE.every === KEEPSAKE.at ? 'keepsake' as const : i % WOVEN_EVERY === 0 ? 'woven' as const : 'twig' as const }));
-  const berries: InteractableAnchor[] = d.berries.map(([x, z]) => ({ kind: 'berry', pos: v(x, DISTRICT_Y, z), yaw: 0 }));
+  const berries: InteractableAnchor[] = berrySpots.map(([x, z]) => ({ kind: 'berry', pos: v(x, DISTRICT_Y, z), yaw: 0 }));
   const mass = ([x0, x1, z0, z1]: Rect4) => block(x0, x1, z0, z1, DISTRICT_Y - 1, DISTRICT_Y + MASS_H, 'brick');
-  const [x0, x1, z0, z1] = d.area;
-  // Counter-clockwise seen from above (x east, z north).
-  const outline: Vec3[] = [v(x0, DISTRICT_Y, z0), v(x1, DISTRICT_Y, z0), v(x1, DISTRICT_Y, z1), v(x0, DISTRICT_Y, z1)];
+  // The jungle zone (the client's district floor): the hull of the built ground, so it stays on the plateau.
+  const corners = [...spec.map((h): Rect4 => [h.x0, h.x1, h.z0, h.z1]), ...d.plazas, d.wall, d.sight]
+    .flatMap(([a0, a1, b0, b1]): [number, number][] => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]]);
+  const outline: Vec3[] = hull(corners).map(([x, z]) => v(x, DISTRICT_Y, z));
   const own = part({
     prims: [mass(d.wall), mass(d.sight)],
-    nav: [...springs.flatMap((s) => [s.pad, s.land])],
+    nav: [...streetNav(d, inFoot, spec), ...springs.flatMap((s) => [s.pad, s.land])],
     thickets: camps,
     nests: crates,
     interactables: berries,
@@ -297,14 +400,12 @@ export function district(d: DistrictSpec, inFoot: Footprint): District {
   return {
     // Its own records first: their building indices (vault camps, indoor crates) then count from its first hall.
     part: joinParts(own, ...halls),
-    shops: d.shops.map(([x, z]) => ({ kind: 'stall', team: d.team, pos: v(x, DISTRICT_Y, z), yaw: 0, radius: 5 })),
+    shops: shops.map(([x, z]) => ({ kind: 'stall', team: d.team, pos: v(x, DISTRICT_Y, z), yaw: 0, radius: 5 })),
     halls: spec,
     masses: [d.wall, d.sight],
   };
 }
 
-const t = (x: number, z: number, tier: ThicketTier, inside?: true): CampSpec => (inside ? { x, z, tier, inside } : { x, z, tier });
-void t;
 
 /** A (Dawn, +x): plain. East-west terraces on a square grid; the main street meets the skybridge stairs. */
 const A: DistrictSpec = {
@@ -313,7 +414,6 @@ const A: DistrictSpec = {
   widths: [16, 12, 20, 14, 18], storeys: [2, 1, 3, 1, 2], depth: 16, alley: 3,
   plazas: [[40, 58, -100, -84], [118, 140, -122, -106]],
   wall: [44, 49, -80, -66], sight: [126, 146, -131, -127],
-  camps: [], shops: [], vents: [], berries: [],
 };
 
 /** B (Dusk, −x): plain. North-south terraces, two plazas, long rows toward the trench. */
@@ -323,7 +423,6 @@ const B: DistrictSpec = {
   widths: [14, 18, 12, 22, 16], storeys: [1, 2, 1, 3, 2], depth: 17, alley: 3,
   plazas: [[-90, -70, 84, 104], [-130, -112, 40, 58]],
   wall: [-56, -51, 98, 118], sight: [-160, -155, 70, 92],
-  camps: [], shops: [], vents: [], berries: [],
 };
 
 /** C (Dawn, −x): rich. North-south terraces on a wide grid, a vault quarter by the trench. */
@@ -333,7 +432,6 @@ const C: DistrictSpec = {
   widths: [16, 12, 20, 10, 14, 18], storeys: [2, 3, 1, 2, 1, 3], depth: 18, alley: 3,
   plazas: [[-42, -26, -96, -76], [-128, -108, -144, -124]],
   wall: [-105, -85, -160, -155], sight: [-22, -17, -95, -70],
-  camps: [], shops: [], vents: [], berries: [],
 };
 
 /** D (Dusk, +x): rich. East-west terraces on a tight grid, two plazas toward the skybridge. */
@@ -343,7 +441,6 @@ const D: DistrictSpec = {
   widths: [18, 12, 14, 22, 10], storeys: [3, 1, 2, 1, 2, 3], depth: 15, alley: 3,
   plazas: [[89, 112, 100, 120], [44, 64, 60, 76]],
   wall: [8, 13, 60, 84], sight: [118, 140, 140, 145],
-  camps: [], shops: [], vents: [], berries: [],
 };
 
 export const DISTRICTS: readonly DistrictSpec[] = [A, B, C, D];

@@ -10,7 +10,9 @@ import { loadRing } from './index';
 // D-LEVEL-017: the ring, phase 1 (the skeleton). Opt-in (PERCH_MAP=ring) until its districts land, so these tests load
 // it directly.
 const map = loadRing();
-const index = indexPrims(map.prims);
+// The skeleton's ground: every prim but the districts' halls and masses.
+const DISTRICT_PRIMS = new Set(BUILT.flatMap((d) => [...d.part.prims, ...(d.part.fabric ?? [])]));
+const index = indexPrims(map.prims.filter((p) => !DISTRICT_PRIMS.has(p)));
 const r1 = (a: number) => Math.round(a * 10) / 10 || 0;
 const pt = (p: Vec3) => `${r1(p.x)},${r1(p.y)},${r1(p.z)}`;
 const turned = (p: Vec3): Vec3 => ({ x: -p.x, y: p.y, z: -p.z });
