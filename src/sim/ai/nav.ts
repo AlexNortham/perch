@@ -160,7 +160,10 @@ function buildNav(map: MapData): Nav {
       const q = nodes[id]!;
       return dmath.hypot(q.x - p.x, q.z - p.z) + Math.abs(q.y - p.y) * NAV.heightWeight;
     };
-    for (let ring = 0; ring <= NAV.searchRings && found.length < k; ring++) {
+    for (let ring = 0; ring <= NAV.searchRings; ring++) {
+      // A node in this ring is at least (ring − 1) cells away, and a score is never less than the flat distance: stop
+      // once k nodes score within that (a closer node in the next cell would otherwise lose to a high one in this).
+      if (found.length >= k && found.sort((a, b) => a.d - b.d)[k - 1]!.d <= (ring - 1) * NAV.cellM) break;
       for (let i = -ring; i <= ring; i++) {
         for (let j = -ring; j <= ring; j++) {
           if (Math.max(Math.abs(i), Math.abs(j)) !== ring) continue;
