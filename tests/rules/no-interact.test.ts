@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { Button, RETIRED_BUTTONS, type EntityId, type HeroEntity, type Vec3 } from '../../src/sim/core/contracts';
 import { allBotRoster, createSim } from '../../src/sim/index';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { UPDRAFT } from '../../src/sim/data/movement';
 import { createSandbox, type Sandbox } from '../helpers/sandbox';
 
 const LATCH_HOLD_S = 0.2;
 const CABLE_ABOVE_M = 12;
-const RIDE_MS = 11;
+const RIDE_MS = UPDRAFT.rideSpeed.riverbank;
 const JUMP_OFF_UP_MS = 4;
 const JUMP_OFF_KEEP = 0.7;
 const DAMAGE_LOCKOUT_S = 3;

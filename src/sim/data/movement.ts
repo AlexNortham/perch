@@ -3,6 +3,7 @@
  * Units: metres, seconds, m/s, m/s², radians (names ending Deg are degrees). Per-hero speeds and stamina are stats
  * (moveSpeed, sprintSpeed, stamina, staminaRecharge) in each hero's data; everything shared lives here.
  */
+import type { LaneId } from '../core/contracts';
 
 export const DEGREES_PER_HALF_TURN = 180;
 const DEG = Math.PI / DEGREES_PER_HALF_TURN;
@@ -186,8 +187,10 @@ export const UPDRAFT = {
   /** No latch for this long after taking damage from an enemy hero, or after leaving an Updraft. */
   damageLockoutS: 3,
   leaveLockoutS: 1,
-  rideSpeed: 11,
-  boostSpeed: 18,
+  /** D-LEVEL-016: the reference's ride speeds on the rework's longer cables (~12 s base to mid, ~30 s a side lane). */
+  rideSpeed: { riverbank: 18, hedgerow: 21, pinewood: 21 } as Readonly<Record<LaneId, number>>,
+  /** A boost rides at this multiple of the lane's speed (18 against the old 11, so it feels the same). */
+  boostRatio: 18 / 11,
   boostS: 3,
   boostCooldownS: 12,
   /** No boost for this long after taking hero damage. */
