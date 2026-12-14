@@ -1375,7 +1375,8 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       s.boostReadyAt = tick + T.boostCooldown;
       emit(h, 'updraftBoost');
     }
-    const speed = tick < ride.boostUntil ? UPDRAFT.boostSpeed : UPDRAFT.rideSpeed;
+    const lane = ctx.map.updrafts[ride.line]?.lane ?? 'riverbank';
+    const speed = UPDRAFT.rideSpeed[lane] * (tick < ride.boostUntil ? UPDRAFT.boostRatio : 1);
     // Only as far as its flock owns the cable (D-SYS-018): set down where its stretches end.
     const owners = ctx.objectives.updrafts?.[ride.line];
     const owned = owners ? ownedTo(owners, ride.s, ride.dir, h.team) : undefined;
