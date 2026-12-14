@@ -98,7 +98,7 @@ const interactables: InteractableAnchor[] = [
  * 2 m step is a mantle.) */
 const climbs: ClimbSpec[] = [
   chimney(44, -145, 4, 1, 0), chimney(46, -43, 4, 1, 0), chimney(134, -53, 4, 1, 0), chimney(68, -123, 4, 1, 0),
-  chimney(110, -48, 6, 0, -1),
+  chimney(110.5, -48, 6, 0, -1),
   chimney(90, UPPER[3], UPPER[4], 0, -1, LOWER[4]),
   chimney(90, UPPER[2], UPPER[4], 0, 1, LOWER[4]),
 ];

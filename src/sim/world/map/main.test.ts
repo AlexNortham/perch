@@ -6,6 +6,7 @@ import { NAV, REACH, ROOST_HUB_BACK, ROOST_HUB_UP, ROOST_LIP, STATION_SETBACK, U
 import { columnClear, indexPrims, inFootprint, insideSolid, primBottom, primTop, standAt } from './geometry';
 import { HOLLOW_RAMP } from './data/main';
 import { RIVERBANK_HALF } from './data/lanes';
+import { BASE, IDENTITY_TOPS, REWORK_LANE } from './data/rework';
 import { ARENA, loadMap, mapSvg } from './index';
 
 const map = loadMap('main');
@@ -82,8 +83,16 @@ const anchorMirrorKey = (a: Anchor & { team?: string }) =>
   `${swap(a.team ?? '')} ${vk(mz(a.pos))} ${yawKey(Math.PI - a.yaw, Math.PI * 2)}`;
 
 describe('mirror symmetry (z → −z)', () => {
-  it('every prim has its Dusk mirror', () => {
-    expect(sorted(map.prims.map(mirrorKey))).toEqual(sorted(map.prims.map(primKey)));
+  it('every prim has its Dusk mirror, but the landmarks\' crowns, which differ by flock on one footprint (D-LEVEL-016)', () => {
+    const crowns = new Map<string, number>();
+    for (const p of IDENTITY_TOPS) crowns.set(primKey(p), (crowns.get(primKey(p)) ?? 0) + 1);
+    const prims = map.prims.filter((p) => {
+      const n = crowns.get(primKey(p)) ?? 0;
+      if (n > 0) crowns.set(primKey(p), n - 1);
+      return n === 0;
+    });
+    expect([...crowns.values()].every((n) => n === 0), 'every crown is on the map').toBe(true);
+    expect(sorted(prims.map(mirrorKey))).toEqual(sorted(prims.map(primKey)));
   });
 
   it('every anchor has its mirror, with the flock swapped', () => {
@@ -125,67 +134,79 @@ describe('mirror symmetry (z → −z)', () => {
     expect(sorted((map.springs ?? []).map((s) => spring(s, mz)))).toEqual(sorted((map.springs ?? []).map((s) => spring(s, id))));
   });
 
-  it('structure, camp and side-stall positions are also mirrored in x', () => {
+  it('structure and side-stall positions are also mirrored in x; the two districts hold the same camps by tier (D-LEVEL-016)', () => {
     const xk = (p: Vec3) => `${r(p.x)},${r(p.z)}`;
     const xm = (p: Vec3) => `${r(-p.x)},${r(p.z)}`;
     const sides = map.shops.filter((s) => s.kind === 'stall' && Math.abs(s.pos.x) > 50);
-    for (const list of [map.structures, map.thickets, sides]) {
+    for (const list of [map.structures, sides]) {
       expect(sorted(list.map((a) => xm(a.pos)))).toEqual(sorted(list.map((a) => xk(a.pos))));
     }
+    const tiers = (sx: number) => [1, 2, 3].map((t) => map.thickets.filter((c) => Math.sign(c.pos.x) === sx && c.tier === t).length);
+    expect(tiers(-1)).toEqual(tiers(1));
   });
 });
 
 // --- GDD §6.3 anchors ----------------------------------------------------------------------------------------
 
-/** Dawn coordinates from GDD §6.3; each is checked for both flocks (Dusk: z negated). */
-const GATES: Record<LaneId, [number, number]> = { hedgerow: [-40, -114], riverbank: [0, -112], pinewood: [40, -114] };
-const HERONS: Record<LaneId, [number, number]> = { hedgerow: [-95, -75], riverbank: [0, -80], pinewood: [95, -75] };
-const HAWKS: Record<LaneId, [number, number]> = { hedgerow: [-95, -35], riverbank: [0, -40], pinewood: [95, -35] };
+/** The rework's Dawn anchors (D-LEVEL-016); each is checked for both flocks (Dusk: z negated). */
+const GATE_X: Record<LaneId, number> = { hedgerow: -BASE.sideGate, riverbank: 0, pinewood: BASE.sideGate };
 const LANE_IDS: LaneId[] = ['hedgerow', 'riverbank', 'pinewood'];
 
-const at = (list: readonly Anchor[], x: number, z: number) => list.filter((a) => Math.abs(a.pos.x - x) < 1e-6 && Math.abs(a.pos.z - z) < 1e-6);
+const at = (list: readonly Anchor[], x: number, z: number, tol = 1e-6) =>
+  list.filter((a) => Math.abs(a.pos.x - x) < tol && Math.abs(a.pos.z - z) < tol);
 
-describe('GDD §6.3 anchors', () => {
+describe('GDD §6.3 anchors, on the rework (D-LEVEL-016)', () => {
   for (const [team, sz] of [['dawn', 1], ['dusk', -1]] as const) {
     const Z = (z: number) => z * sz;
     it(`${team}: Home Roost, Patron, Shrines and spawns`, () => {
       const roost = map.shops.filter((s) => s.team === team && s.kind === 'roost');
       expect(roost).toHaveLength(1);
-      expect(roost[0]).toMatchObject({ pos: { x: 0, y: 2, z: Z(-146) }, radius: 10 });
-      expect(ground(0, Z(-146), 2.5)).toBe(2);
+      expect(roost[0]).toMatchObject({ pos: { x: 0, y: 2, z: Z(BASE.spawnZ) }, radius: 10 });
+      expect(ground(0, Z(BASE.spawnZ), 2.5)).toBe(2);
       const patron = map.structures.filter((s) => s.team === team && s.type === 'patron');
       expect(patron).toHaveLength(1);
-      expect(patron[0]?.pos).toEqual({ x: 0, y: 3, z: Z(-136) });
-      expect(ground(0, Z(-136), 3.5)).toBe(3);
-      for (const x of [-16, 16]) expect(at(map.structures.filter((s) => s.team === team && s.type === 'shrine'), x, Z(-126))).toHaveLength(1);
+      expect(patron[0]?.pos).toEqual({ x: 0, y: 3, z: Z(BASE.patronZ) });
+      expect(ground(0, Z(BASE.patronZ), 3.5)).toBe(3);
+      const shrines = map.structures.filter((s) => s.team === team && s.type === 'shrine');
+      for (const x of [-BASE.shrineX, BASE.shrineX]) expect(at(shrines, x, Z(BASE.shrineZ))).toHaveLength(1);
       const spawns = map.spawns.filter((s) => s.team === team);
       expect(spawns.length).toBeGreaterThanOrEqual(TEAM_SIZE);
       for (const s of spawns) {
-        expect(flat(s.pos, { x: 0, y: 0, z: Z(-146) })).toBeLessThanOrEqual(10);
+        expect(flat(s.pos, { x: 0, y: 0, z: Z(BASE.spawnZ) })).toBeLessThanOrEqual(10);
         expect(ground(s.pos.x, s.pos.z, s.pos.y + 0.5)).toBe(s.pos.y);
       }
     });
 
     it(`${team}: walled base with three 12 m gates`, () => {
-      for (const [x, z] of [[-53, -115], [-20, -115], [20, -115], [53, -115], [-61, -130], [61, -130]] as const) {
-        expect(columnClear(index, x, Z(z), 1, 7), `wall at ${x},${z}`).toBe(false);
-      }
+      const wz = (BASE.wallZ + BASE.gateZ - 2) / 2;
+      for (const x of [-70, -24, 24, 70]) expect(columnClear(index, x, Z(wz), 1, 5), `wall at ${x}`).toBe(false);
+      for (const x of [-BASE.halfX - 1, BASE.halfX + 1]) expect(columnClear(index, x, Z(BASE.patronZ), 1, 5), `side wall at ${x}`).toBe(false);
       for (const lane of LANE_IDS) {
-        const [gx] = GATES[lane];
-        for (const dx of [-5.5, 0, 5.5]) expect(ground(gx + dx, Z(-115)), `${lane} gate`).toBe(0);
-        for (const dx of [-6.5, 6.5]) expect(columnClear(index, gx + dx, Z(-115), 1, 7)).toBe(false);
+        const gx = GATE_X[lane];
+        for (const dx of [-5.5, 0, 5.5]) expect(ground(gx + dx, Z(wz)), `${lane} gate`).toBe(0);
+        for (const dx of [-6.5, 6.5]) expect(columnClear(index, gx + dx, Z(wz), 1, 5)).toBe(false);
       }
     });
 
-    it(`${team}: Wardens, Herons and Hawks per lane`, () => {
+    it(`${team}: Wardens at each gate, a Heron and a Hawk on each lane, the Heron nearer its gate`, () => {
       const mine = map.structures.filter((s) => s.team === team);
       for (const lane of LANE_IDS) {
-        const [gx] = GATES[lane];
-        for (const x of [gx - 6, gx + 6]) expect(at(mine.filter((s) => s.type === 'warden' && s.lane === lane), x, Z(-110))).toHaveLength(1);
-        const [hx, hz] = HERONS[lane];
-        expect(at(mine.filter((s) => s.type === 'heron' && s.lane === lane), hx, Z(hz))).toHaveLength(1);
-        const [kx, kz] = HAWKS[lane];
-        expect(at(mine.filter((s) => s.type === 'hawk' && s.lane === lane), kx, Z(kz))).toHaveLength(1);
+        const gx = GATE_X[lane];
+        for (const x of [gx - 6, gx + 6]) expect(at(mine.filter((s) => s.type === 'warden' && s.lane === lane), x, Z(BASE.gateZ + 4))).toHaveLength(1);
+        const path = map.lanes.find((l) => l.id === lane)!.path;
+        const len = pathLength(path);
+        const along = (type: 'heron' | 'hawk') => {
+          const t = mine.filter((s) => s.type === type && s.lane === lane);
+          expect(t, `${lane} ${type}`).toHaveLength(1);
+          const p = t[0]!.pos;
+          const s = projectOnPath(path, p);
+          expect(flat(pointOnPath(path, s), p), `${lane} ${type} on its lane`).toBeLessThan(0.01);
+          return sz > 0 ? s : len - s;
+        };
+        const heron = along('heron');
+        const hawk = along('hawk');
+        expect(heron).toBeLessThan(hawk);
+        expect(hawk).toBeLessThan(len / 2);
       }
       expect(mine).toHaveLength(1 + 2 + 6 + 3 + 3);
     });
@@ -193,66 +214,62 @@ describe('GDD §6.3 anchors', () => {
     it(`${team}: Magpie stalls`, () => {
       const stalls = map.shops.filter((s) => s.team === team && s.kind === 'stall' && !s.neutral);
       expect(stalls).toHaveLength(3);
-      for (const [x, z] of [[-105, -58], [10, -60], [105, -58]] as const) {
-        const s = at(stalls, x, Z(z));
-        expect(s).toHaveLength(1);
+      for (const [x, z] of [[-141.68, -81.73], [13, -79.4], [141.68, -81.73]] as const) {
+        const s = at(stalls, x, Z(z), 0.01);
+        expect(s, `${x},${z}`).toHaveLength(1);
         expect(s[0]).toMatchObject({ radius: 6 });
         expect(ground(x, Z(z))).toBe(0);
       }
     });
 
-    it(`${team}: Thickets by tier and family (GDD §6.10)`, () => {
+    it(`${team}: Thickets by tier and family (GDD §6.10): the works west, the gardens east`, () => {
       const camps: [number, number, number, number, string][] = [
-        [-65, 0, -22, 1, 'beetles'], [-30, 0, -52, 1, 'beetles'], [-60, 0, -80, 2, 'weasels'],
-        [-21, 1.2, -103, 2, 'rats'], [-23, -4, -33, 2, 'toads'], [-40, 0, -12, 3, 'badgers'],
+        [-90, 0, -62, 3, 'badgers'], [-145, 0, -40, 3, 'badgers'], [-120, 0, -72, 2, 'weasels'], [-45, 0, -68, 2, 'rats'],
+        [-78, 0, -118, 2, 'toads'], [-40, 0, -132, 2, 'weasels'], [-110, 0, -36, 2, 'rats'], [-32, 0, -162, 1, 'beetles'],
+        [-122, 0, -86, 1, 'beetles'],
+        [88, 4.5, -76, 3, 'badgers'], [130, 0, -45, 3, 'badgers'], [40, 0, -137, 2, 'toads'], [40, 0, -50, 2, 'rats'],
+        [61, 0, -118, 2, 'weasels'], [92, 0, -48, 2, 'toads'], [98, 2, -104, 2, 'weasels'], [32, 0, -165, 1, 'beetles'],
+        [40, 0, -112, 1, 'beetles'],
       ];
-      for (const [cx, y, z, tier, family] of camps) {
-        for (const x of [cx, -cx]) {
-          const t = map.thickets.filter((k) => Math.abs(k.pos.x - x) < 1e-6 && Math.abs(k.pos.z - Z(z)) < 1e-6);
-          expect(t, `${x},${z}`).toHaveLength(1);
-          expect(t[0]?.tier).toBe(tier);
-          expect(t[0]?.family).toBe(family);
-          expect(t[0]?.pos.y).toBe(y);
-          expect(standAt(index, x, Z(z), y + 0.5), `${x},${z}`).toBe(y);
-        }
+      expect(map.thickets.filter((k) => Math.sign(k.pos.z) === -sz)).toHaveLength(camps.length);
+      for (const [x, y, z, tier, family] of camps) {
+        const t = at(map.thickets, x, Z(z));
+        expect(t, `${x},${z}`).toHaveLength(1);
+        expect(t[0]?.tier).toBe(tier);
+        expect(t[0]?.family).toBe(family);
+        expect(t[0]?.pos.y).toBe(y);
+        expect(standAt(index, x, Z(z), y + 0.5), `${x},${z}`).toBe(y);
       }
     });
   }
 
   it('lane paths, widths and lengths', () => {
     const lane = (id: LaneId) => map.lanes.find((l) => l.id === id);
-    // GDD §6.3's polylines: their corners are path vertices, in order, and every extra vertex (where the lane's height
-    // changes, D-EP-053) lies on them.
-    const gdd: Record<LaneId, [number, number][]> = {
-      hedgerow: [[-40, -114], [-95, -80], [-95, 0], [-95, 80], [-40, 114]],
-      riverbank: [[0, -112], [0, 0], [0, 112]],
-      pinewood: [[40, -114], [95, -80], [95, 0], [95, 80], [40, 114]],
-    };
     for (const id of LANE_IDS) {
       const path = lane(id)?.path ?? [];
-      const corners = gdd[id].map(([x, z]) => path.findIndex((p) => Math.abs(p.x - x) < 1e-9 && Math.abs(p.z - z) < 1e-9));
-      expect(corners.every((i, k) => i >= 0 && (k === 0 || i > (corners[k - 1] ?? 0))), id).toBe(true);
-      const route = gdd[id].map(([x, z]) => ({ x, y: 0, z }));
-      for (const p of path) expect(flat(pointOnPath(route, projectOnPath(route, p)), p), `${id} ${vk(p)}`).toBeLessThan(1e-6);
+      expect(path[0], id).toMatchObject({ x: GATE_X[id], y: 0, z: BASE.gateZ });
+      expect(path[path.length - 1], id).toMatchObject({ x: GATE_X[id], y: 0, z: -BASE.gateZ });
     }
-    expect([lane('hedgerow')?.halfWidth, lane('riverbank')?.halfWidth, lane('pinewood')?.halfWidth]).toEqual([7, 9, 8]);
-    expect(pathLength(lane('hedgerow')?.path ?? [])).toBeCloseTo(289, 0);
-    expect(pathLength(lane('pinewood')?.path ?? [])).toBeCloseTo(289, 0);
-    expect(pathLength(lane('riverbank')?.path ?? [])).toBeCloseTo(224, 5);
+    expect([lane('hedgerow')?.halfWidth, lane('riverbank')?.halfWidth, lane('pinewood')?.halfWidth])
+      .toEqual([REWORK_LANE.side, REWORK_LANE.mid, REWORK_LANE.side]);
+    expect(pathLength(lane('hedgerow')?.path ?? [])).toBeCloseTo(470.7, 1);
+    expect(pathLength(lane('pinewood')?.path ?? [])).toBeCloseTo(470.7, 1);
+    expect(pathLength(lane('riverbank')?.path ?? [])).toBeCloseTo(-2 * BASE.gateZ, 5);
   });
 
   it('the Hollow, the Old Mill Bridge, Egg Perches and rune bridges', () => {
     expect(map.hollow).toEqual({ centre: { x: 0, y: -10, z: 0 }, radius: 22, floorY: -10 });
     for (const [x, z] of [[15, 8], [-15, 10], [0, 18], [12, -12]] as const) expect(ground(x, z, -9.5), `${x},${z}`).toBe(-10);
     for (let z = -22; z <= 22; z += 2) for (const x of [-4, 0, 4]) expect(ground(x, z), `deck ${x},${z}`).toBe(0);
-    for (const x of [-50, 50]) {
+    // The rework's Egg Perches and rune bridges (D-LEVEL-016).
+    for (const x of [-55, 55]) {
       expect(at(map.eggPerches, x, 0)[0]?.pos.y).toBe(1);
       for (const [dx, dz] of [[2.9, 0], [-2.9, 0], [0, 2.9], [0, -2.9]] as const) expect(ground(x + dx, dz, 1.5)).toBe(1);
     }
-    for (const x of [-95, 95]) {
-      expect(at(map.runeSpots, x, 0)[0]?.pos.y).toBe(6);
-      expect(ground(x, 0, 6.5)).toBe(6);
-      expect(ground(x, 0)).toBe(0); // the lane runs under the footbridge
+    for (const x of [-130, 130]) {
+      expect(at(map.runeSpots, x, 0)[0]?.pos.y).toBe(7);
+      expect(ground(x, 0, 7.5)).toBe(7);
+      expect(ground(x - 10, 0), 'the band runs under the bridge').toBe(0);
     }
   });
 
@@ -300,12 +317,13 @@ describe('GDD §6.3 anchors', () => {
     expect(ramps.map((p) => p.shape === 'box' || p.shape === 'ramp' ? Math.min(p.size.x, p.size.z) : 0)).toEqual([HOLLOW_RAMP, HOLLOW_RAMP]);
   });
 
-  it('counts per half (GDD §6.5)', () => {
+  it('counts per half (GDD §6.5, as reworked)', () => {
     const dawn = <T extends { pos?: Vec3; bottom?: Vec3 }>(xs: readonly T[]) => xs.filter((x) => (x.pos ?? x.bottom ?? { z: 0 }).z < 0);
-    expect(dawn(map.nests)).toHaveLength(50);
-    expect(dawn(map.thickets)).toHaveLength(12);
-    expect(dawn(map.climbs.filter((c) => c.kind === 'chimney'))).toHaveLength(6);
-    expect(dawn(map.climbs.filter((c) => c.kind === 'vine')).length).toBeGreaterThanOrEqual(10);
+    // The rework's counts (D-LEVEL-016): more, shorter Chimneys and fewer Vines than GDD §6.5's 6 and 10 or more.
+    expect(dawn(map.nests)).toHaveLength(46);
+    expect(dawn(map.thickets)).toHaveLength(18);
+    expect(dawn(map.climbs.filter((c) => c.kind === 'chimney'))).toHaveLength(17);
+    expect(dawn(map.climbs.filter((c) => c.kind === 'vine'))).toHaveLength(8);
     expect(map.runeSpots).toHaveLength(2);
     expect(map.eggPerches).toHaveLength(2);
   });
@@ -328,7 +346,8 @@ describe('GDD §6.3 anchors', () => {
 describe('traversal', () => {
   it('lane paths run from gate to gate on walkable ground with no step a fledgling cannot take', () => {
     for (const lane of map.lanes) {
-      const [gx, gz] = GATES[lane.id];
+      const gx = GATE_X[lane.id];
+      const gz = BASE.gateZ;
       expect(lane.path[0]).toMatchObject({ x: gx, z: gz });
       expect(lane.path[lane.path.length - 1]).toMatchObject({ x: gx, z: -gz });
       const len = pathLength(lane.path);
@@ -380,12 +399,11 @@ describe('traversal', () => {
       }
       expect(u.stations).toHaveLength(7);
       for (const st of u.stations) expect(flat(pointOnPath(u.points, projectOnPath(u.points, st)), st)).toBeLessThan(1e-6);
-      const [gx, gz] = GATES[u.lane];
-      expect(u.stations[0]).toEqual({ x: gx, y: UPDRAFT_HEIGHT, z: gz });
+      expect(u.stations[0]).toEqual({ x: GATE_X[u.lane], y: UPDRAFT_HEIGHT, z: BASE.gateZ });
       expect(u.stations[3]?.z).toBe(0);
       // Heron and Hawk stations sit STATION_SETBACK metres along the lane toward their own gate.
-      for (const [x, z] of [HERONS[u.lane], HAWKS[u.lane]]) {
-        const s = projectOnPath(u.points, { x, y: 0, z });
+      for (const t of map.structures.filter((s) => s.team === 'dawn' && s.lane === u.lane && (s.type === 'heron' || s.type === 'hawk'))) {
+        const s = projectOnPath(u.points, { ...t.pos, y: 0 });
         const along = u.stations.map((st) => projectOnPath(u.points, st));
         expect(along.some((a) => Math.abs(s - STATION_SETBACK - a) < 1e-6)).toBe(true);
       }
@@ -451,7 +469,9 @@ describe('traversal', () => {
     for (const c of map.climbs) {
       const rise = c.top.y - c.bottom.y;
       if (c.kind === 'chimney') {
-        expect(rise).toBeGreaterThanOrEqual(8);
+        // GDD §3.8 says 8–14 m. The rework's Chimneys onto its 4.5–7 m sheds and terraces rise from 3.5 m: a stopgap
+        // until the verticality pass (D-LEVEL-016).
+        expect(rise).toBeGreaterThanOrEqual(3.5);
         expect(rise).toBeLessThanOrEqual(14);
         expect(c.out).toEqual({ x: 0, y: 0, z: 0 });
       } else {
@@ -547,7 +567,7 @@ describe('nav graph', () => {
       const bottom = nodeNear(c.bottom);
       // Ladders are vine links for bots (GDD §6.7).
       const kind = c.kind === 'ladder' ? 'vine' : c.kind;
-      expect(links.some((l) => l.from === bottom && l.kind === kind && (nodes[l.to]?.y ?? 0) > c.bottom.y + 3), vk(c.bottom)).toBe(true);
+      expect(links.some((l) => l.from === bottom && l.kind === kind && (nodes[l.to]?.y ?? 0) > c.bottom.y + 2), vk(c.bottom)).toBe(true);
     }
     for (const u of map.updrafts) {
       for (const st of u.stations) {

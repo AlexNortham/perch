@@ -346,7 +346,8 @@ const lookouts = LANES.map((l) => {
   const pt = (o: number): [number, number] => [round(f.p.x + f.nx * o), round(f.p.z + f.nz * o)];
   return {
     prim: slab(...pt(mid), LOOK.len, LOOK.depth, 0, LOOK.roof, round(dmath.atan2(-f.dz, f.dx)), 'stone'),
-    climbs: [vine(...pt(face), LOOK.roof, round(f.nx), round(f.nz)), chimney(...pt(far), LOOK.roof, round(-f.nx), round(-f.nz))],
+    // The Vine faces out along the unit normal (rounded, it was a hair long).
+    climbs: [vine(...pt(face), LOOK.roof, f.nx, f.nz), chimney(...pt(far), LOOK.roof, round(-f.nx), round(-f.nz))],
   };
 });
 
@@ -374,7 +375,8 @@ function vertexS(path: readonly Vec3[]): number[] {
  */
 function strip(path: readonly Vec3[], s0: number, s1: number, lo: number, hi: number, y: (s: number) => number,
   thick: number | null, material: BlockoutPrim['material'], ext = 1): BlockoutPrim[] {
-  const cuts = [s0, ...vertexS(path).filter((s) => s > s0 && s < s1), s1];
+  // A vertex a hair from either end would cut a zero-length piece.
+  const cuts = [s0, ...vertexS(path).filter((s) => s > s0 + LEVEL && s < s1 - LEVEL), s1];
   const level = (u: number | undefined, w: number | undefined): boolean => u !== undefined && w !== undefined && Math.abs(y(u) - y(w)) < LEVEL;
   return cuts.slice(1).map((b, i): BlockoutPrim => {
     const a = cuts[i]!;
