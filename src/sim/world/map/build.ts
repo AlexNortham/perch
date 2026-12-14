@@ -16,6 +16,7 @@ import {
 } from './data/traversal';
 import { blocksMovement, corners, indexPrims, primBottom, primTop, standAt, surfacesAt, type PrimIndex } from './geometry';
 import * as dmath from '../../core/dmath';
+import { MANTLE } from '../../data/movement';
 
 const TAU = Math.PI * 2;
 /** A surface counts as the same height within this. */
@@ -221,13 +222,13 @@ export function deriveLedges(prims: readonly BlockoutPrim[], index: PrimIndex): 
 const RANKED: readonly NavLinkKind[] = ['walk', 'drop', 'mantle', 'jump', 'dashJump'];
 const WALK = 0;
 const DROP = 1;
-const MANTLE = 2;
+const MANTLE_LINK = 2;
 const JUMP = 3;
 const DASH_JUMP = 4;
 
 /**
  * How a bot gets from a to b in a straight line over the ground, or null if it can't: walk (steps and slopes), drop
- * (down off something), mantle (up 0.6–2.4 m), jump (a jump-mantle up to 3.6 m, or a gap up to 3.5 m) or dashJump
+ * (down off something), mantle (up 0.6 m to MANTLE.maxHeight, 2.4 m), jump (a gap up to 3.5 m) or dashJump
  * (a gap up to 7 m).
  */
 export function classifyLink(index: PrimIndex, a: Vec3, b: Vec3): NavLinkKind | null {
@@ -262,11 +263,13 @@ function classifyProfile(profile: Profile, from: number, to: number): NavLinkKin
   let rank = WALK;
   for (let k = 1; k <= n; k++) {
     // Stay on the current level when it continues (walking under a low roof is not a climb onto it).
-    const s = samples[k]?.find((y) => Math.abs(y - f) <= tol) ?? surface(k, f + REACH.jumpMantle);
+    // Up to the controller's mantle height and no higher: it is measured from the ground last stood on, so a jump adds
+    // nothing to it (a 3 m jump link was one no hero could take).
+    const s = samples[k]?.find((y) => Math.abs(y - f) <= tol) ?? surface(k, f + MANTLE.maxHeight);
     if (s === null) return null;
     const dh = s - f;
     if (dh > tol) {
-      rank = Math.max(rank, dh <= REACH.mantleMax ? MANTLE : JUMP);
+      rank = Math.max(rank, dh <= MANTLE.maxHeight ? MANTLE_LINK : JUMP);
     } else if (dh < -tol) {
       // Off an edge: a gap to jump if there is footing back at this height soon enough, else a drop.
       let m = k + 1;
@@ -340,6 +343,11 @@ function candidates(input: NavInput): Vec3[] {
       const fx = dmath.sin(p.yaw) * (p.size.z / 2 + NAV.rampEndOffset);
       const fz = dmath.cos(p.yaw) * (p.size.z / 2 + NAV.rampEndOffset);
       out.push(v(p.centre.x + fx, top, p.centre.z + fz), v(p.centre.x - fx, primBottom(p), p.centre.z - fz));
+      // And one just inside its top, for a stair that lands on a roof beside its head rather than beyond it (the climb
+      // off its foot is too tall to mantle).
+      const ix = dmath.sin(p.yaw) * (p.size.z / 2 - NAV.rampEndOffset);
+      const iz = dmath.cos(p.yaw) * (p.size.z / 2 - NAV.rampEndOffset);
+      out.push(v(p.centre.x + ix, top, p.centre.z + iz));
       // Long ramps also get a node halfway up, or their ends would be too far apart to link.
       if (p.size.z + NAV.rampEndOffset * 2 > NAV.linkRadius / 2) out.push(v(p.centre.x, p.centre.y, p.centre.z));
       continue;

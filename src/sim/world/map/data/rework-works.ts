@@ -181,6 +181,9 @@ export function works(west: readonly Vec3[], half: { mid: number; side: number }
         ...SHEDS.map(([x0, x1, z0, z1, h]) => v((x0 + x1) / 2, h, (z0 + z1) / 2)),
         ...KILNS.map(([x, z]) => v(x + KILN.r / 2, KILN.h, z)),
         v((CATWALK.x0 + CATWALK.x1) / 2, FRONT.roof, (CATWALK.z0 + CATWALK.z1) / 2),
+        // And near each end, so the loft and the frontage link to it with no jump (the catwalk is 26 m long).
+        v(CATWALK.x0 + FRONT.stair.width, FRONT.roof, (CATWALK.z0 + CATWALK.z1) / 2),
+        v(CATWALK.x1 - FRONT.stair.width, FRONT.roof, (CATWALK.z0 + CATWALK.z1) / 2),
         ...wf.nav,
       ],
       climbs, thickets, nests, interactables,

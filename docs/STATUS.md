@@ -262,6 +262,7 @@ Gate M5:
 | Director | Technical Artist | 40 m line-up screenshot of all 24 heroes | M3 (W6) |
 | Architect | Level Designer, UI | Axes: x = east, z = north; a north-up top-down view shows east on the left (D-ARCH-008) | W2 brief; W4 UI brief |
 | EP | Level Designer | Verticality pass on the rework: raise the Chimney-carrying buildings to 2–3 storeys (8 m or more), as in the reference; short Chimneys are a stopgap. Also lifts the fronts to the 10 m median and the 8–12 m drop roofs that lanes.test.ts and interiors.test.ts skip (D-LEVEL-016) | after the swap |
+| EP | Level Designer | Before the swap reaches main, the 12 tests skipped on feature/map-rework (D-LEVEL-016) must pass or be removed on purpose. lanes.test.ts (VERTICALITY_PASS): median frontage at least 10 m, and at least three flat roofs per half that drop 8–12 m into the lane, for each of hedgerow, riverbank and pinewood (6 tests); no plain wall beside a lane (1). interiors.test.ts: three walkable 8–12 m roofs beside the lanes per quarter (VERTICALITY_PASS); a nest crown on a third of the buildings, landing boards stand on collision, wires clear of lanes and cables, solid props and street life on every quarter (DRESSING_PASS, 4) | before the swap merges to main |
 
 ## Log
 
