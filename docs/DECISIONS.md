@@ -3718,6 +3718,15 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   (east, the gardens: Abbey Orchard for Dawn, Glasshouses for Dusk) are each mirrored in z, so play is fair. Each
   flock's district has its own landmark crown above anyone's reach, on the same footprint: kiln stacks or rigging
   masts, tower pinnacles or a glass canopy. They are authored in `centre`, which is not mirrored.
+- **Four Dens:** the neutral Magpie Den is mirrored in x as well as z (x ±66, z ±16), so every flank has one.
+- **The standing level rules (D-EP-053) on the rework:**
+  - Each lane climbs onto a 3 m causeway between its Heron and Hawk.
+  - Bridges at 7 m cross each lane: four over each side lane and two over mid.
+  - Each side lane has a 7 m gallery along its outer edge. Its stairs are 40 m apart or less, and the outer frontage
+    is set back 3.5 m to make room.
+  - The mid lane's two frontages block sight. Baffles stand behind their gaps, and the stall sits in a closed recess.
+    So no lane sees another except across the band and on the gate aprons (20 m).
+  - rework.test.ts holds the rules on the rework's own dimensions.
 - **Updrafts:** ride speed 18 m/s on mid and 21 on the side lanes, the reference's zipline speeds. They keep ride
   times near the reference's on the longer cables. This is the movement owner's change (per-lane `rideSpeed`), to land
   with the swap.

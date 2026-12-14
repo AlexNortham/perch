@@ -42,9 +42,48 @@ function cubic(t: number): Vec3 {
   return v(round(k[0] * a.x + k[1] * b.x + k[2] * c.x + k[3] * d.x), 0, round(k[0] * a.z + k[1] * b.z + k[2] * c.z + k[3] * d.z));
 }
 
-export const WEST_PATH: readonly Vec3[] = Array.from({ length: BOW_STEPS + 1 }, (_, i) => cubic(i / BOW_STEPS));
+/**
+ * Each lane climbs onto a 3 m causeway and back down (D-EP-053), between its Heron and Hawk and clear of its bridges:
+ * arc lengths from its gate [foot, top, top end, foot] (each ramp on one straight chord of the bow), and its extent
+ * across along the side normal toward x = 0: a side lane's from its outer frontage to its inner one, the mid lane's
+ * between its frontages.
+ */
+const CAUSEWAY = {
+  h: 3,
+  side: { s: [84, 94, 131, 141], lo: -14.5, hi: 11 },
+  mid: { s: [70, 80, 100, 110], lo: -12, hi: 12 },
+} as const;
+
+/** A lane's surface height at arc length s, given its causeway's breaks. */
+function causewayY(b: readonly number[], s: number): number {
+  const [s0, s1, s2, s3] = b as [number, number, number, number];
+  if (s <= s0 || s >= s3) return 0;
+  if (s < s1) return round(((s - s0) / (s1 - s0)) * CAUSEWAY.h);
+  if (s <= s2) return CAUSEWAY.h;
+  return round(((s3 - s) / (s3 - s2)) * CAUSEWAY.h);
+}
+
+/** The path with a vertex at each causeway break and every vertex at its surface height. */
+function withHeights(path: readonly Vec3[], b: readonly number[]): Vec3[] {
+  const out: Vec3[] = [];
+  let acc = 0;
+  for (let i = 0; i < path.length; i++) {
+    const a = path[i]!;
+    out.push(v(a.x, causewayY(b, acc), a.z));
+    const c = path[i + 1];
+    if (!c) break;
+    const len = dmath.hypot(c.x - a.x, c.z - a.z);
+    for (const sb of b) {
+      if (sb > acc && sb < acc + len) out.push(v(round(a.x + ((c.x - a.x) * (sb - acc)) / len), causewayY(b, sb), round(a.z + ((c.z - a.z) * (sb - acc)) / len)));
+    }
+    acc += len;
+  }
+  return out;
+}
+
+export const WEST_PATH: readonly Vec3[] = withHeights(Array.from({ length: BOW_STEPS + 1 }, (_, i) => cubic(i / BOW_STEPS)), CAUSEWAY.side.s);
 export const EAST_PATH: readonly Vec3[] = WEST_PATH.map((p) => v(-p.x, p.y, p.z));
-export const MID_PATH: readonly Vec3[] = [v(0, 0, BASE.gateZ), v(0, 0, 0)];
+export const MID_PATH: readonly Vec3[] = withHeights([v(0, 0, BASE.gateZ), v(0, 0, 0)], CAUSEWAY.mid.s);
 
 const LANES = [
   { id: 'hedgerow', path: WEST_PATH, halfWidth: REWORK_LANE.side },
@@ -88,8 +127,9 @@ const DENS = [-1, 1].map((sx) => ({ kind: 'stall' as const, pos: v(sx * DEN_X, 0
 // Ground, the closed lens, the base
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Tall solid frontage behind each side lane's outer edge: it closes the lens (no climbs reach its top). */
-const FRONT = { gap: 3, depth: 12, height: 16, overlap: 4 } as const;
+/** Tall solid frontage behind each side lane's outer edge, set back for the gallery: it closes the lens (no climbs
+ * reach its top). */
+const FRONT = { gap: 6.5, depth: 12, height: 16, overlap: 4 } as const;
 const WALL = 6;
 const GATE = 12;
 
@@ -235,9 +275,10 @@ const laneCover: BlockoutPrim[] = LANES.flatMap((l) => {
     const cz = round(f.p.z + f.nz * off);
     const yaw = round(dmath.atan2(-f.dz, f.dx));
     const W = LANE_COVER.wall;
+    const y = f.p.y;
     out.push(k % 4 < 2
-      ? slab(cx, cz, LANE_COVER.crate, LANE_COVER.crate, 0, LANE_COVER.crate, yaw, 'wood')
-      : slab(cx, cz, W.len, W.thick, 0, W.h, yaw, 'stone'));
+      ? slab(cx, cz, LANE_COVER.crate, LANE_COVER.crate, y, y + LANE_COVER.crate, yaw, 'wood')
+      : slab(cx, cz, W.len, W.thick, y, y + W.h, yaw, 'stone'));
   }
   return out;
 });
@@ -261,6 +302,132 @@ const lookouts = LANES.map((l) => {
 const LOFT = { x0: 51, x1: 59, z0: -17, z1: -12, h: 5 } as const;
 const lofts: BlockoutPrim[] = [-1, 1].map((sx) => block(...(sx > 0 ? [LOFT.x0, LOFT.x1] : [-LOFT.x1, -LOFT.x0]) as [number, number], LOFT.z0, LOFT.z1, 0, LOFT.h, 'stone'));
 const loftVines = [-1, 1].map((sx) => vine(sx * PERCH.x, LOFT.z1, LOFT.h, 0, -1));
+
+// ---------------------------------------------------------------------------------------------------------------
+// The standing level rules (D-EP-053): causeways, the side lanes' galleries, bridges
+// ---------------------------------------------------------------------------------------------------------------
+
+/** A path's vertex arc lengths. */
+function vertexS(path: readonly Vec3[]): number[] {
+  const out = [0];
+  for (let i = 1; i < path.length; i++) out.push(out[i - 1]! + dmath.hypot(path[i]!.x - path[i - 1]!.x, path[i]!.z - path[i - 1]!.z));
+  return out;
+}
+
+/**
+ * Prims along a path from s0 to s1, lo…hi across (toward x = 0), one per straight piece between its vertices: a slab
+ * where the surface y(s) is level and a ramp where it climbs. A slab runs `ext` past an end that meets another level
+ * piece (closing the bend) and SEAM past any other end (so no rounding seam opens, and no step onto a ramp). `thick`
+ * null runs each piece down to the ground.
+ */
+function strip(path: readonly Vec3[], s0: number, s1: number, lo: number, hi: number, y: (s: number) => number,
+  thick: number | null, material: BlockoutPrim['material'], ext = 1): BlockoutPrim[] {
+  const cuts = [s0, ...vertexS(path).filter((s) => s > s0 && s < s1), s1];
+  const level = (u: number | undefined, w: number | undefined): boolean => u !== undefined && w !== undefined && Math.abs(y(u) - y(w)) < LEVEL;
+  return cuts.slice(1).map((b, i): BlockoutPrim => {
+    const a = cuts[i]!;
+    const extA = level(cuts[i - 1], a) ? ext : SEAM;
+    const extB = level(b, cuts[i + 2]) ? ext : SEAM;
+    const p = pointOnPath(path, a);
+    const q = pointOnPath(path, b);
+    const len = dmath.hypot(q.x - p.x, q.z - p.z);
+    const dx = (q.x - p.x) / len;
+    const dz = (q.z - p.z) / len;
+    const flip = p.x + q.x > 0 ? -1 : 1;
+    const c = (lo + hi) / 2;
+    const cx = (p.x + q.x) / 2 + dz * flip * c;
+    const cz = (p.z + q.z) / 2 - dx * flip * c;
+    const [ya, yb] = [y(a), y(b)];
+    const foot = Math.min(ya, yb);
+    const top = Math.max(ya, yb);
+    if (top - foot < LEVEL) {
+      const shift = (extB - extA) / 2;
+      return slab(round(cx + dx * shift), round(cz + dz * shift), hi - lo, round(len + extA + extB), thick === null ? 0 : top - thick, top, round(dmath.atan2(dx, dz)), material);
+    }
+    const yaw = yb > ya ? dmath.atan2(dx, dz) : dmath.atan2(-dx, -dz);
+    return { shape: 'ramp', material, solid: true, yaw: round(yaw), centre: v(round(cx), round((foot + top) / 2), round(cz)), size: v(hi - lo, round(top - foot), round(len)) };
+  });
+}
+const LEVEL = 0.01;
+const SEAM = 0.05;
+
+const laneY = (path: readonly Vec3[]) => (s: number): number => pointOnPath(path, s).y;
+const causeways: BlockoutPrim[] = LANES.flatMap((l) => {
+  const c = l.id === 'riverbank' ? CAUSEWAY.mid : CAUSEWAY.side;
+  return strip(l.path, c.s[0], c.s[3], c.lo, c.hi, laneY(l.path), null, 'stone');
+});
+
+/**
+ * Each side lane's gallery (D-EP-053's raised route): a 4 m deck at 7 m in the strip between its outer edge and the
+ * outer frontage, from near the gate to the middle (Dusk's mirror carries it on). Stairs every 40 m or less rise along
+ * the lane through gaps in the deck, from the lane's surface (the one on the causeway from its top): their feet, in
+ * arc length, each stair on one straight chord of the bow.
+ */
+const GALLERY = { lo: -14, hi: -10, y: 7, thick: 0.5, stairs: [16, 56, 79, 108, 138, 163, 190, 218], nodeStep: 10 } as const;
+const SIDES = LANES.filter((l) => l.id !== 'riverbank');
+const galleryRun = (path: readonly Vec3[]): { stairs: [number, number][]; decks: [number, number][] } => {
+  // 26.6°: two metres along for each metre up.
+  const stairs = GALLERY.stairs.map((a): [number, number] => [a, a + 2 * (GALLERY.y - laneY(path)(a))]);
+  const ends = [...stairs.map(([, t]) => t)];
+  const decks = ends.map((t, i): [number, number] => [t, stairs[i + 1]?.[0] ?? pathLength(path)]);
+  return { stairs, decks };
+};
+const galleries: BlockoutPrim[] = SIDES.flatMap((l) => {
+  const run = galleryRun(l.path);
+  return [
+    ...run.decks.flatMap(([a, b]) => strip(l.path, a, b, GALLERY.lo, GALLERY.hi, () => GALLERY.y, GALLERY.thick, 'wood')),
+    ...run.stairs.flatMap(([a, b]) => {
+      const foot = laneY(l.path)(a);
+      return strip(l.path, a, b, GALLERY.lo, GALLERY.hi, (s) => foot + ((GALLERY.y - foot) * (s - a)) / (b - a), null, 'wood');
+    }),
+  ];
+});
+const galleryAt = (path: readonly Vec3[], s: number, y: number): Vec3 => {
+  const f = frame(path, s);
+  const off = (GALLERY.lo + GALLERY.hi) / 2;
+  return v(round(f.p.x + f.nx * off), round(y), round(f.p.z + f.nz * off));
+};
+/** Along each deck, and three quarters of the way up each stair. */
+const STAIR_NODE = 0.75;
+const galleryNav: Vec3[] = SIDES.flatMap((l) => {
+  const run = galleryRun(l.path);
+  return [
+    ...run.decks.flatMap(([a, b]) => {
+      const n = Math.max(1, Math.ceil((b - a) / GALLERY.nodeStep));
+      return Array.from({ length: n + 1 }, (_, k) => galleryAt(l.path, a + ((b - a) * k) / n, GALLERY.y));
+    }),
+    ...run.stairs.map(([a, b]) => {
+      const foot = laneY(l.path)(a);
+      return galleryAt(l.path, a + (b - a) * STAIR_NODE, foot + (GALLERY.y - foot) * STAIR_NODE);
+    }),
+  ];
+});
+
+/**
+ * Bridges over the lanes (D-EP-053), each at 7 m and 3 m wide: two over each side lane per half, from the gallery to
+ * an inner frontage roof, and one over the mid lane, between its frontage roof and its walk.
+ */
+const BRIDGE = { y: 7, thick: 0.5, width: 3, side: [44, 183.5], from: -12, to: 11.5, midZ: -130, midHalf: 12.5 } as const;
+const bridges: BlockoutPrim[] = [
+  ...SIDES.flatMap((l) => BRIDGE.side.map((s) => {
+    const f = frame(l.path, s);
+    const c = (BRIDGE.from + BRIDGE.to) / 2;
+    return slab(round(f.p.x + f.nx * c), round(f.p.z + f.nz * c), BRIDGE.width, BRIDGE.to - BRIDGE.from, BRIDGE.y - BRIDGE.thick, BRIDGE.y, round(dmath.atan2(f.nx, f.nz)), 'wood');
+  })),
+  block(-BRIDGE.midHalf, BRIDGE.midHalf, BRIDGE.midZ - BRIDGE.width / 2, BRIDGE.midZ + BRIDGE.width / 2, BRIDGE.y - BRIDGE.thick, BRIDGE.y, 'wood'),
+];
+/** Nodes across each deck, this far apart, so it links to the gallery and the roofs at its ends. */
+const BRIDGE_NODES = 5;
+const bridgeNav: Vec3[] = [
+  ...SIDES.flatMap((l) => BRIDGE.side.flatMap((s) => {
+    const f = frame(l.path, s);
+    return Array.from({ length: BRIDGE_NODES }, (_, k) => {
+      const off = BRIDGE.from + ((BRIDGE.to - 0.5 - BRIDGE.from) * k) / (BRIDGE_NODES - 1);
+      return v(round(f.p.x + f.nx * off), BRIDGE.y, round(f.p.z + f.nz * off));
+    });
+  })),
+  ...Array.from({ length: BRIDGE_NODES }, (_, k) => v(-BRIDGE.midHalf + 0.5 + ((2 * BRIDGE.midHalf - 1) * k) / (BRIDGE_NODES - 1), BRIDGE.y, BRIDGE.midZ)),
+];
 
 // ---------------------------------------------------------------------------------------------------------------
 // The spec
@@ -309,7 +476,8 @@ const SIDE_AVOID = [[WEST_LEN * TOWER_AT.hawk - STALL.back, AVOID], [WEST_LEN * 
 const WORKS = works(WEST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
 const GARDENS = gardens(EAST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
 
-const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts];
+const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts,
+  ...causeways, ...galleries, ...bridges];
 /** For keeping the open-ground grid out of the districts' buildings. */
 const HALF_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims]);
 
@@ -332,7 +500,7 @@ export const REWORK_SPEC: MapSpec = {
         v(-40, 0, -192), v(0, 0, -190), v(40, 0, -192), v(-24, 0, -210), v(24, 0, -210),
         v(-14, -10, -14), v(14, -10, -14), v(0, -10, -16),
         ...openGrid().filter((p) => standAt(HALF_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
-        ...baseGrid,
+        ...baseGrid, ...galleryNav, ...bridgeNav,
       ],
       nests: [{ ...at(-14, -10, -8), variant: 'twig' }, { ...at(14, -10, -8), variant: 'twig' }],
       botSpots: [

@@ -4,7 +4,7 @@ import { navFor } from '../../ai/nav';
 import { pathLength, pointOnPath, projectOnPath } from './build';
 import { BAND, BASE, REWORK_LANE, SIDE_X } from './data/rework';
 import { REACH } from './data/traversal';
-import { blocksMovement, columnClear, indexPrims, primBottom, primTop, standAt } from './geometry';
+import { blocksMovement, columnClear, indexPrims, primBottom, primTop, standAt, surfacesAt } from './geometry';
 import { loadRework } from './index';
 
 // D-LEVEL-016: the reworked map, phase A. It is opt-in (PERCH_MAP=rework) until the swap, so these tests load it
@@ -28,7 +28,7 @@ describe('the reworked map (D-LEVEL-016)', () => {
     expect(2 * BAND).toBe(56);
   });
 
-  it('every lane is open ground at y 0, its full width, with headroom, from gate to gate', () => {
+  it('every lane is open ground at its surface (the causeways rise 3 m), its full width, with headroom, from gate to gate', () => {
     for (const lane of map.lanes) {
       const len = pathLength(lane.path);
       // From past the gate's 12 m throat to the far gate's.
@@ -41,8 +41,9 @@ describe('the reworked map (D-LEVEL-016)', () => {
           const off = k * (lane.halfWidth - REACH.heroRadius - 0.05);
           const x = p.x + ((q.z - p.z) / d) * off;
           const z = p.z - ((q.x - p.x) / d) * off;
-          expect(standAt(index, x, z, 0.5), `${lane.id} ${x.toFixed(1)},${z.toFixed(1)}`).toBe(0);
-          expect(columnClear(index, x, z, 0.05, REACH.heroHeight, REACH.heroRadius), `${lane.id} headroom ${x.toFixed(1)},${z.toFixed(1)}`).toBe(true);
+          expect(standAt(index, x, z, p.y + 0.5) ?? NaN, `${lane.id} ${x.toFixed(1)},${z.toFixed(1)}`).toBeCloseTo(p.y, 1);
+          // A step up from the surface: on a causeway's ramp the slope itself rises within the hero's radius.
+          expect(columnClear(index, x, z, p.y + REACH.step, p.y + REACH.heroHeight, REACH.heroRadius), `${lane.id} headroom ${x.toFixed(1)},${z.toFixed(1)}`).toBe(true);
         }
       }
     }
@@ -86,9 +87,9 @@ describe('the reworked map (D-LEVEL-016)', () => {
   it('cover at least every 10 m along every lane: 0.8–3.5 m tall, on the lane or within 2 m of its edge', () => {
     for (const lane of map.lanes) {
       const at = map.prims.filter((p) => {
-        const s = projectOnPath(lane.path, p.centre);
-        return blocksMovement(p) && flat(pointOnPath(lane.path, s), p.centre) <= lane.halfWidth + 2
-          && Math.abs(primBottom(p)) <= 0.5 && primTop(p) >= 0.8 && primTop(p) <= 3.5;
+        const q = pointOnPath(lane.path, projectOnPath(lane.path, p.centre));
+        return blocksMovement(p) && flat(q, p.centre) <= lane.halfWidth + 2
+          && Math.abs(primBottom(p) - q.y) <= 0.5 && primTop(p) - q.y >= 0.8 && primTop(p) - q.y <= 3.5;
       }).map((p) => projectOnPath(lane.path, p.centre));
       const s = [0, ...at, pathLength(lane.path)].sort((a, b) => a - b);
       expect(Math.max(...s.slice(1).map((x, i) => x - s[i]!)), lane.id).toBeLessThanOrEqual(10);
@@ -152,4 +153,138 @@ describe('the reworked map (D-LEVEL-016)', () => {
       expect(a.pos.z).toBeLessThan(max.z);
     }
   });
+});
+
+type Lane = (typeof map.lanes)[number];
+
+/** The point at arc length s, `off` metres to the side (positive = right of the direction of travel). */
+function across(lane: Lane, s: number, off: number): Vec3 {
+  const len = pathLength(lane.path);
+  const [a, b] = s + 0.1 > len ? [pointOnPath(lane.path, s - 0.1), pointOnPath(lane.path, s)] : [pointOnPath(lane.path, s), pointOnPath(lane.path, s + 0.1)];
+  const p = pointOnPath(lane.path, s);
+  const d = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  return { x: p.x + ((b.z - a.z) / d) * off, y: p.y, z: p.z - ((b.x - a.x) / d) * off };
+}
+const laneY = (lane: Lane, p: Vec3): number => pointOnPath(lane.path, projectOnPath(lane.path, p)).y;
+const fromPath = (lane: Lane, p: Vec3): number => flat(pointOnPath(lane.path, projectOnPath(lane.path, p)), p);
+function largestGap(lane: Lane, at: readonly number[]): number {
+  const s = [0, ...at, pathLength(lane.path)].sort((a, b) => a - b);
+  return Math.max(...s.slice(1).map((x, i) => x - s[i]!));
+}
+
+/** A bridge deck stands at least this far above the lane it crosses. */
+const BRIDGE_CLEAR = 4;
+/** Arc-length runs where a walkable deck spans the whole lane, a metre past each edge, BRIDGE_CLEAR over its surface. */
+function crossings(lane: Lane): [number, number][] {
+  const len = pathLength(lane.path);
+  const runs: [number, number][] = [];
+  let start = -1;
+  for (let s = 0; s <= len; s += 0.5) {
+    const y = pointOnPath(lane.path, s).y;
+    let ok = true;
+    for (let off = -(lane.halfWidth + 1); ok && off <= lane.halfWidth + 1; off += 0.5) {
+      const p = across(lane, s, off);
+      ok = surfacesAt(index, p.x, p.z).some((h) => h >= y + BRIDGE_CLEAR);
+    }
+    if (ok && start < 0) start = s;
+    if (!ok && start >= 0) {
+      runs.push([start, s]);
+      start = -1;
+    }
+  }
+  if (start >= 0) runs.push([start, len]);
+  return runs;
+}
+
+// D-EP-053's standing level rules, as lanes.test.ts holds them for today's map, on the rework's own dimensions.
+describe('the rework keeps the standing level rules (D-EP-053)', () => {
+  it('at least two bridges cross every lane, the lane open beneath, each deck in the nav graph and reached on foot from both spawns', () => {
+    const nav = navFor(map);
+    const onFoot = { walk: 1, drop: 1, mantle: 1.5, jump: 1.5, dashJump: Infinity, chimney: Infinity, vine: Infinity, updraft: Infinity } as const;
+    for (const lane of map.lanes) {
+      const found = crossings(lane);
+      expect(found.length, lane.id).toBeGreaterThanOrEqual(2);
+      for (const [s0, s1] of found) {
+        const mid = (s0 + s1) / 2;
+        const y = pointOnPath(lane.path, mid).y;
+        const c = across(lane, mid, 0);
+        expect(columnClear(index, c.x, c.z, y + 0.05, y + 3.4), `${lane.id} under the bridge at ${mid}`).toBe(true);
+        const deck = map.nav.nodes.findIndex((n) => n.y >= y + BRIDGE_CLEAR && flat(n, c) < 3);
+        expect(deck, `${lane.id} deck node at ${mid}`).toBeGreaterThanOrEqual(0);
+        for (const team of ['dawn', 'dusk'] as const) {
+          const start = nav.nearest(map.spawns.find((sp) => sp.team === team)!.pos);
+          expect(nav.route(start, deck, onFoot), `${team} to the ${lane.id} bridge at ${mid}`).not.toBeNull();
+        }
+      }
+    }
+  });
+
+  it('every lane rises and falls by 2–6 m along it', () => {
+    for (const lane of map.lanes) {
+      const ys: number[] = [];
+      for (let s = 0; s <= pathLength(lane.path); s += 1) {
+        const p = pointOnPath(lane.path, s);
+        ys.push(standAt(index, p.x, p.z, p.y + 0.5) ?? NaN);
+      }
+      expect(ys.every(Number.isFinite), lane.id).toBe(true);
+      const span = Math.max(...ys) - Math.min(...ys);
+      expect(span, lane.id).toBeGreaterThanOrEqual(2);
+      expect(span, lane.id).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('a raised route 4–8 m over every lane at least every 30 m, and stairs up to it at least every 40 m', () => {
+    for (const lane of map.lanes) {
+      // The mid lane's crossing of the Hollow is served by the pit's own drop, as on today's map (GDD §6.4).
+      const r = lane.id === 'riverbank' ? map.hollow!.radius : -1;
+      const hollow = Array.from({ length: 2 * r + 1 }, (_, k) => pathLength(lane.path) / 2 - r + k);
+      const raised = map.nav.nodes.filter((n) => fromPath(lane, n) <= lane.halfWidth + 8 && n.y - laneY(lane, n) >= 4 && n.y - laneY(lane, n) <= 8)
+        .map((n) => projectOnPath(lane.path, n));
+      expect(largestGap(lane, [...raised, ...hollow]), lane.id).toBeLessThanOrEqual(30);
+      const stairs = map.prims.filter((p) => p.shape === 'ramp' && p.material !== 'roof' && fromPath(lane, p.centre) <= lane.halfWidth + 8 &&
+        primTop(p) - laneY(lane, p.centre) >= 3.5).map((p) => projectOnPath(lane.path, p.centre));
+      expect(largestGap(lane, [...stairs, ...hollow]), lane.id).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it('no lane sees or shoots into another, but across the band and on the gate aprons', () => {
+    // The designated crossings: the band (a lane's last few metres open onto it) and each gate's apron, where the three
+    // lanes leave the same wall.
+    const APRON = 20;
+    const MOUTH = 4;
+    const EYE = 1.6;
+    const sight = indexPrims(map.prims.filter((p) => p.solid && p.blocks !== 'movement').map((p) => ({ ...p, blocks: undefined })));
+    const eyes = (lane: Lane): Vec3[] => {
+      const out: Vec3[] = [];
+      const len = pathLength(lane.path);
+      for (let s = APRON; s <= len - APRON; s += 2) {
+        for (const k of [-(lane.halfWidth - 0.5), -lane.halfWidth / 2, 0, lane.halfWidth / 2, lane.halfWidth - 0.5]) {
+          const p = across(lane, s, k);
+          if (Math.abs(p.z) > BAND + MOUTH) out.push({ ...p, y: (standAt(index, p.x, p.z, p.y + 0.5) ?? p.y) + EYE });
+        }
+      }
+      return out;
+    };
+    const seen = (a: Vec3, b: Vec3): boolean => {
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) / 0.5);
+      for (let i = 1; i < n; i++) {
+        const t = i / n;
+        const y = a.y + (b.y - a.y) * t;
+        if (!columnClear(sight, a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, y, y + 0.01)) return false;
+      }
+      return true;
+    };
+    const lanes = map.lanes.map((l) => ({ id: l.id, pts: eyes(l) }));
+    const leaks: string[] = [];
+    for (let i = 0; i < lanes.length; i++) {
+      for (let j = i + 1; j < lanes.length; j++) {
+        for (const a of lanes[i]!.pts) {
+          for (const b of lanes[j]!.pts) {
+            if (Math.sign(a.z) === Math.sign(b.z) && seen(a, b)) leaks.push(`${lanes[i]!.id} (${a.x.toFixed(1)}, ${a.z.toFixed(1)}) sees ${lanes[j]!.id} (${b.x.toFixed(1)}, ${b.z.toFixed(1)})`);
+          }
+        }
+      }
+    }
+    expect(leaks.slice(0, 10)).toEqual([]);
+  }, 120_000);
 });

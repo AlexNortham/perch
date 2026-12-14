@@ -12,12 +12,17 @@
 import type { BlockoutPrim, InteractableAnchor, NestAnchor, ThicketAnchor, Vec3 } from '../../../core/contracts';
 import type { ClimbSpec, SpecPart } from './kit';
 import { at, block, chimney, column, part, ramp, v, vine } from './kit';
-import { laneFrontage, stair } from './rework-works';
+import { baffles, laneFrontage, stair } from './rework-works';
 
-/** The mid lane's east side: a 5 m wall walk (x from the lane edge + gap, this deep), in lengths [z0, z1], each with a
- * ramp up its back. Gaps are left for the mid stall and the Hawk's lookout. */
-const WALK = { gap: 3, depth: 8, h: 5, ramp: { w: 3, len: 10 } } as const;
-const MID_WALK: readonly (readonly [number, number])[] = [[-176, -144], [-138, -106], [-100, -90], [-40, -32]];
+/** The mid lane's east side: a wall walk (x from the lane edge + gap, this deep), in lengths [z0, z1, height, up], each
+ * with a ramp up its back from its south (up 1) or north (up −1) end. The 7 m length takes the mid bridge. Gaps are
+ * left for the mid stall (a recess, closed behind) and the Hawk's lookout; baffles stand behind the others. */
+const WALK = { gap: 3, depth: 8, h: 5, ramp: { w: 3, len: 10 }, nodeStep: 8 } as const;
+const MID_WALK: readonly (readonly [number, number, number, 1 | -1])[] = [
+  [-176, -144, WALK.h, 1], [-138, -106, 7, 1], [-100, -88, WALK.h, 1], [-70, -60, WALK.h, -1], [-42, -30, WALK.h, 1],
+];
+/** The stall's recess between two walk lengths, and the block that closes it behind: [z0, z1], and its depth. */
+const RECESS = { z0: -89, z1: -70, depth: 3 } as const;
 /** The east lane's frontage: a 5 m wall walk, every third length a 9 m glasshouse whose roof drops into the lane. */
 const SIDE_WALK = { depth: 6, low: WALK.h, drop: 9, material: 'stone' } as const;
 
@@ -108,11 +113,16 @@ function room(box: readonly [number, number, number, number], gates: readonly (r
 /** Dawn's east districts. `avoid` lists the east lane's stall and lookout (arc length, radius); its frontage stops at stopZ. */
 export function gardens(east: readonly Vec3[], half: { mid: number; side: number }, avoid: readonly (readonly [number, number])[], stopZ: number): { part: SpecPart; tops: { dawn: BlockoutPrim[]; dusk: BlockoutPrim[] } } {
   const face = half.mid + WALK.gap;
-  const midWalk = MID_WALK.flatMap(([z0, z1]) => [
-    block(face, face + WALK.depth, z0, z1, 0, WALK.h, 'stone'),
-    // Up its back from the south, to step across onto the walk at the top.
-    stair(face + WALK.depth + WALK.ramp.w / 2, z0, 0, 1, WALK.ramp.w, Math.min(WALK.ramp.len, z1 - z0), WALK.h),
-  ]);
+  const back = face + WALK.depth;
+  const midWalk = [
+    ...MID_WALK.flatMap(([z0, z1, h, up]) => [
+      block(face, back, z0, z1, 0, h, 'stone'),
+      // Up its back, to step across onto the walk at the top.
+      stair(back + WALK.ramp.w / 2, up > 0 ? z0 : z1, 0, up, WALK.ramp.w, Math.min(WALK.ramp.len, z1 - z0), h),
+    ]),
+    block(back, back + RECESS.depth, RECESS.z0, RECESS.z1, 0, WALK.h, 'stone'),
+    ...baffles(MID_WALK.slice(1).map(([z0], i) => [MID_WALK[i]![1], z0] as const).filter(([z0]) => z0 > RECESS.z1 || z0 < RECESS.z0), back, 1, 'stone'),
+  ];
   const side = laneFrontage(east, half.side, avoid, stopZ, SIDE_WALK);
   const [lx0, lx1, lz0, lz1, ly] = LOWER;
   const [ux0, ux1, uz0, uz1, uy] = UPPER;
@@ -141,7 +151,10 @@ export function gardens(east: readonly Vec3[], half: { mid: number; side: number
     part: part({
       prims: [...midWalk, ...side.prims, ...mound, ...hedges, ...sheds, ...trees],
       nav: [
-        ...MID_WALK.map(([z0, z1]) => v(face + WALK.depth / 2, WALK.h, (z0 + z1) / 2)),
+        ...MID_WALK.flatMap(([z0, z1, h]) => {
+          const n = Math.ceil((z1 - z0) / WALK.nodeStep);
+          return Array.from({ length: n }, (_, k) => v(face + WALK.depth / 2, h, z0 + ((z1 - z0) * (k + 0.5)) / n));
+        }),
         ...SHEDS.map(([x0, x1, z0, z1, h]) => v((x0 + x1) / 2, h, (z0 + z1) / 2)),
         v(70, ly, -104), v(100, ly, -106), v(70, ly, -66), v(98, ly, -66), v(84, uy, -78), v(96, uy, -92),
         ...side.nav,

@@ -27,6 +27,8 @@ const MID_FRONT: readonly (readonly [number, number, number])[] = [
 ];
 /** Stairs up the mid frontage, in the alley just north of these buildings (indices into MID_FRONT, all 7 m). */
 const MID_STAIRS = [0, 2, 3, 5] as const;
+/** And in the alley just south of these: up to the mid bridge's west landing, and past the causeway's foot. */
+const MID_STAIRS_SOUTH = [2, 5] as const;
 /** The west lane's frontage runs this far along it, in arc length from its gate. */
 const WEST_FRONT = { from: 14, dropEvery: 3, stairEvery: 2 } as const;
 
@@ -100,6 +102,18 @@ export function stair(x: number, z: number, ux: number, uz: number, w: number, l
   };
 }
 
+/**
+ * Sight baffles behind a frontage's gaps (D-EP-053, lane isolation): a wall this far beyond the frontage's back,
+ * overlapping each gap by `over` at both ends, so no straight line runs from the lane through a gap and on into the
+ * district. The way through turns along behind the frontage and round the baffle's end.
+ */
+export const BAFFLE = { gap: 3, thick: 1, over: 4, h: 5 } as const;
+export function baffles(gaps: readonly (readonly [number, number])[], back: number, sx: number, material: BlockoutPrim['material']): BlockoutPrim[] {
+  const x0 = back + sx * BAFFLE.gap;
+  const x1 = x0 + sx * BAFFLE.thick;
+  return gaps.map(([z0, z1]) => block(Math.min(x0, x1), Math.max(x0, x1), z0 - BAFFLE.over, z1 + BAFFLE.over, 0, BAFFLE.h, material));
+}
+
 /** A side lane's frontage style: depth, its low and drop heights (every `dropEvery`th is a drop), and the material. */
 export interface FrontageStyle { readonly depth: number; readonly low: number; readonly drop: number; readonly material: BlockoutPrim['material'] }
 
@@ -141,7 +155,8 @@ export function works(west: readonly Vec3[], half: { mid: number; side: number }
   const midStairs = MID_STAIRS.map((i) => {
     const z1 = MID_FRONT[i]![1];
     return stair(face, z1 + FRONT.stair.width / 2, -1, 0, FRONT.stair.width, FRONT.stair.len, FRONT.roof);
-  });
+  }).concat(MID_STAIRS_SOUTH.map((i) => stair(face, MID_FRONT[i]![0] - FRONT.stair.width / 2, -1, 0, FRONT.stair.width, FRONT.stair.len, FRONT.roof)));
+  const midBaffles = baffles(MID_FRONT.slice(1).map(([z0], i) => [MID_FRONT[i]![1], z0] as const), face - FRONT.depth, -1, 'brick');
   const wf = laneFrontage(west, half.side, avoid, stopZ, { depth: FRONT.depth, low: FRONT.roof, drop: FRONT.drop, material: 'brick' });
   const sheds = SHEDS.map(([x0, x1, z0, z1, h]) => block(x0, x1, z0, z1, 0, h, h > SHED ? 'brick' : 'wood'));
   const catwalk = block(CATWALK.x0, CATWALK.x1, CATWALK.z0, CATWALK.z1, FRONT.roof - CATWALK.thick, FRONT.roof, 'wood');
@@ -153,7 +168,7 @@ export function works(west: readonly Vec3[], half: { mid: number; side: number }
   ]);
   return {
     part: part({
-      prims: [...midFront, ...midStairs, ...wf.prims, ...sheds, catwalk, ...kilns],
+      prims: [...midFront, ...midStairs, ...midBaffles, ...wf.prims, ...sheds, catwalk, ...kilns],
       nav: [
         ...MID_FRONT.map(([z0, z1, h]) => v(face - FRONT.depth / 2, h, (z0 + z1) / 2)),
         ...SHEDS.map(([x0, x1, z0, z1, h]) => v((x0 + x1) / 2, h, (z0 + z1) / 2)),
