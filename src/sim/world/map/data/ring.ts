@@ -243,6 +243,24 @@ const wall: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
   };
 });
 
+/**
+ * The corners between the wall and the square bounds (the backdrop floor's hole is the bounds): a grass skirt outside
+ * each wall segment out to the bounds, just under the backdrop floor so the two never fight where they overlap.
+ */
+const SKIRT_TOP = -0.35;
+const skirts: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
+  const a = ((i + 0.5) * 2 * PI) / WALL.segments;
+  const [s, c] = [dmath.sin(a), dmath.cos(a)];
+  const r0 = RING_R + WALL.thick / 2;
+  const r1 = (RING_R + WALL.thick) / Math.max(Math.abs(s), Math.abs(c));
+  const len = 2 * (RING_R + WALL.thick) * dmath.tan(PI / WALL.segments) + 1;
+  const r = (r0 + r1) / 2;
+  return {
+    shape: 'box' as const, material: 'grass' as const, solid: true, yaw: a,
+    centre: v(r * s, (DEEP + SKIRT_TOP) / 2, r * c), size: v(len * r1 / r0, SKIRT_TOP - DEEP, r1 - r0),
+  };
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // Lanes and towers
 // ---------------------------------------------------------------------------------------------------------------
@@ -417,7 +435,7 @@ export const RING_SPEC: MapSpec = {
   },
   centre: {
     ...joinParts(...BUILT.map((d) => d.part), part({
-      prims: [...trenchPrims, ...wall],
+      prims: [...trenchPrims, ...wall, ...skirts],
       nav: [v(0, RING_Y.pit, 0), v(0, RING_Y.cross, 0), ...[-1, 1].flatMap((sx) => DECK_NODES.map((z) => v(sx * SKY.x, RING_Y.sky, z)))],
     })),
     shops: BUILT.flatMap((d) => d.shops),

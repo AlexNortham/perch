@@ -411,7 +411,7 @@ export function district(d: DistrictSpec, inFoot: Footprint): District {
 const A: DistrictSpec = {
   id: 'district-a', team: 'dawn', kit: 'plain', seed: [90, -60], area: [12, 170, -150, -30], rows: 'x',
   zStreets: [[-64, 7], [-100, 7]], xStreets: [[84, 7], [108, 8]],
-  widths: [16, 12, 20, 14, 18], storeys: [2, 1, 3, 1, 2], depth: 16, alley: 3,
+  widths: [16, 12, 20, 14, 18], storeys: [2, 1, 3, 1, 2], depth: 18, alley: 3,
   plazas: [[40, 58, -100, -84], [118, 140, -122, -106]],
   wall: [44, 49, -80, -66], sight: [126, 146, -131, -127],
 };
@@ -420,7 +420,7 @@ const A: DistrictSpec = {
 const B: DistrictSpec = {
   id: 'district-b', team: 'dusk', kit: 'plain', seed: [-90, 60], area: [-170, -12, 30, 150], rows: 'z',
   zStreets: [[78, 8]], xStreets: [[-50, 7], [-95, 7], [-135, 6]],
-  widths: [14, 18, 12, 22, 16], storeys: [1, 2, 1, 3, 2], depth: 17, alley: 3,
+  widths: [14, 18, 12, 22, 16], storeys: [1, 2, 1, 3, 2], depth: 19, alley: 3,
   plazas: [[-90, -70, 84, 104], [-130, -112, 40, 58]],
   wall: [-56, -51, 98, 118], sight: [-160, -155, 70, 92],
 };
@@ -429,7 +429,7 @@ const B: DistrictSpec = {
 const C: DistrictSpec = {
   id: 'district-c', team: 'dawn', kit: 'rich', seed: [-70, -80], area: [-175, 30, -185, -30], rows: 'z',
   zStreets: [[-62, 6], [-108, 6], [-150, 6]], xStreets: [[-48, 7], [-100, 7]],
-  widths: [16, 12, 20, 10, 14, 18], storeys: [2, 3, 1, 2, 1, 3], depth: 18, alley: 3,
+  widths: [18, 14, 22, 12, 16, 20], storeys: [2, 3, 1, 2, 1, 3], depth: 20, alley: 3,
   plazas: [[-42, -26, -96, -76], [-128, -108, -144, -124]],
   wall: [-105, -85, -160, -155], sight: [-22, -17, -95, -70],
 };
@@ -437,8 +437,8 @@ const C: DistrictSpec = {
 /** D (Dusk, +x): rich. East-west terraces on a tight grid, two plazas toward the skybridge. */
 const D: DistrictSpec = {
   id: 'district-d', team: 'dusk', kit: 'rich', seed: [70, 80], area: [-30, 175, 30, 185], rows: 'x',
-  zStreets: [[56, 7], [96, 7], [136, 7]], xStreets: [[40, 6], [85, 8], [130, 6]],
-  widths: [18, 12, 14, 22, 10], storeys: [3, 1, 2, 1, 2, 3], depth: 15, alley: 3,
+  zStreets: [[56, 6], [96, 7], [136, 6]], xStreets: [[40, 6], [85, 7], [130, 6]],
+  widths: [20, 14, 16, 24, 12], storeys: [3, 1, 2, 1, 2, 3], depth: 15, alley: 3,
   plazas: [[89, 112, 100, 120], [44, 64, 60, 76]],
   wall: [8, 13, 60, 84], sight: [118, 140, 140, 145],
 };

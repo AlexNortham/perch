@@ -161,4 +161,36 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       }
     }
   });
+
+  it('builds about 40 to 45% of each district\'s footprint, all of it enterable (the study\'s 1 m grid, lanes and bases excluded)', () => {
+    const segSq = (x: number, z: number, a: Vec3, b: Vec3) => {
+      const [dx, dz] = [b.x - a.x, b.z - a.z];
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return (x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2;
+    };
+    const offLanes = (x: number, z: number) => map.lanes.every((l) => l.path.every((p, i) => i === 0 || segSq(x, z, l.path[i - 1]!, p) >= l.halfWidth ** 2));
+    const reach = (RING_BASE.r + RING_BASE.slope) ** 2;
+    const offBases = (x: number, z: number) => [1, -1].every((s) => (x - s * RING_BASE.x) ** 2 + (z - s * RING_BASE.z) ** 2 >= reach);
+    const inside = (x: number, z: number, [x0, x1, z0, z1]: readonly number[]) => x > x0! && x < x1! && z > z0! && z < z1!;
+    for (const [i, d] of DISTRICTS.entries()) {
+      const { halls, masses } = BUILT[i]!;
+      const key = (x: number, z: number) => `${x},${z}`;
+      const start: [number, number] = [d.seed[0] + 0.5, d.seed[1] + 0.5];
+      const seen = new Set([key(...start)]);
+      const cells = [start];
+      for (let k = 0; k < cells.length; k++) {
+        const [x, z] = cells[k]!;
+        for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]] as const) {
+          if (seen.has(key(a, b)) || ground(a, b, RING_Y.plateau + 0.5) !== RING_Y.plateau || !offLanes(a, b) || !offBases(a, b)) continue;
+          seen.add(key(a, b));
+          cells.push([a, b]);
+        }
+      }
+      const solid = cells.filter(([x, z]) => masses.some((m) => inside(x, z, m))).length / cells.length;
+      const built = cells.filter(([x, z]) => halls.some((h) => inside(x, z, [h.x0, h.x1, h.z0, h.z1]))).length / cells.length;
+      expect(built, d.id).toBeGreaterThanOrEqual(0.4);
+      expect(built, d.id).toBeLessThanOrEqual(0.5);
+      expect(solid, d.id).toBeLessThan(0.03);
+    }
+  });
 });
