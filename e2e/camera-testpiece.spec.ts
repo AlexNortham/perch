@@ -84,16 +84,24 @@ test('camera in the cellar, the passage and the rope shaft', async ({ page }) =>
   await until(page, 'KeyD', (p) => p.z < -2.5, 3000);
   if ((await pos(page)).z > -2) await until(page, 'KeyA', (p) => p.z < -2.5, 3000);
   await faceYaw(page, 0, perCount);
-  console.log('before climb', JSON.stringify(await pos(page)), await yawOf(page));
   await page.keyboard.down('KeyW');
   let shots = 0;
   const t = Date.now();
   try {
     while (Date.now() - t < 10_000) {
       const p = await pos(page);
-      if (shots === 0 && p.y > 3) await shot(page, '10-rope-low'), shots++;
-      if (shots === 1 && p.y > 6.5) await shot(page, '11-rope-mid'), shots++;
-      if (shots === 2 && p.y > 9.3) { await shot(page, '12-rope-top'), shots++; break; }
+      if (shots === 0 && p.y > 3) {
+        await shot(page, '10-rope-low');
+        shots++;
+      }
+      if (shots === 1 && p.y > 6.5) {
+        await shot(page, '11-rope-mid');
+        shots++;
+      }
+      if (shots === 2 && p.y > 9.3) {
+        await shot(page, '12-rope-top');
+        break;
+      }
       await page.waitForTimeout(30);
     }
   } finally {
@@ -102,7 +110,6 @@ test('camera in the cellar, the passage and the rope shaft', async ({ page }) =>
   await page.waitForTimeout(600);
   await shot(page, '13-landing');
   const end = await pos(page);
-  console.log('after climb', JSON.stringify(end));
   expect(end.y, 'climbed the rope to the landing').toBeGreaterThan(9.5);
   expect(errors).toEqual([]);
 });
