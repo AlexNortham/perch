@@ -183,6 +183,12 @@ export interface MapSpec {
     readonly eggPerches: readonly Anchor[];
     readonly hollow: { readonly centre: Vec3; readonly radius: number; readonly floorY: number } | null;
   };
+  /**
+   * How Dusk's half is made from Dawn's: 'mirror' (z → −z, the default) or 'turn' (half a turn about the centre,
+   * (x, z) → (−x, −z): point symmetry, so each flock's left lane is the other's right, D-LEVEL-017). Under 'turn' the
+   * centre must be its own half-turn image, and each side lane's Dusk half is the other side lane's Dawn half, turned.
+   */
+  readonly symmetry?: 'mirror' | 'turn';
 }
 
 export type Side = 'n' | 's' | 'e' | 'w';

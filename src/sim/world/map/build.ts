@@ -4,7 +4,7 @@
  * nodes. Pure; run once per map.
  */
 import type {
-  Anchor, BlockoutPrim, BotSpot, Climb, Lane, Ledge, MapData, NavGraph, NavLink, NavLinkKind, Room, ShopAnchor,
+  Anchor, BlockoutPrim, BotSpot, Climb, Lane, LaneId, Ledge, MapData, NavGraph, NavLink, NavLinkKind, Room, ShopAnchor,
   StructureAnchor, Team, TeamAnchor, Updraft, Vec3,
 } from '../../core/contracts';
 import type { MapDressing } from './dressing';
@@ -37,9 +37,30 @@ export function wrapAngle(a: number): number {
   return r > Math.PI ? r - TAU : r;
 }
 
-/** The Dusk image of a Dawn point. */
-export const mirrorV = (p: Vec3): Vec3 => v(p.x, p.y, -p.z);
-export const mirrorYaw = (yaw: number): number => wrapAngle(Math.PI - yaw);
+/** How Dusk's half is made from Dawn's (MapSpec.symmetry). */
+export interface Symmetry {
+  /** The Dusk image of a Dawn point. */
+  readonly v: (p: Vec3) => Vec3;
+  readonly yaw: (yaw: number) => number;
+  readonly climb: (c: ClimbSpec) => ClimbSpec;
+  /** The lane a Dawn record on lane id lands on: under a half turn the side lanes swap. */
+  readonly lane: (id: LaneId) => LaneId;
+}
+const negz = (a: number): number => (a === 0 ? 0 : -a);
+export const MIRROR: Symmetry = {
+  v: (p) => v(p.x, p.y, -p.z),
+  yaw: (yaw) => wrapAngle(Math.PI - yaw),
+  climb: (c) => ({ ...c, z: negz(c.z), inZ: negz(c.inZ) }),
+  lane: (id) => id,
+};
+export const TURN: Symmetry = {
+  v: (p) => v(negz(p.x), p.y, negz(p.z)),
+  yaw: (yaw) => wrapAngle(yaw + Math.PI),
+  climb: (c) => ({ ...c, x: negz(c.x), z: negz(c.z), inX: negz(c.inX), inZ: negz(c.inZ) }),
+  lane: (id) => (id === 'hedgerow' ? 'pinewood' : id === 'pinewood' ? 'hedgerow' : id),
+};
+/** The Dusk image of a Dawn point, mirrored. */
+export const mirrorV = MIRROR.v;
 
 /** Boxes look the same turned half a turn; keep their yaw in (−π/2, π/2] so axis-aligned boxes stay at 0. */
 function boxYaw(yaw: number): number {
@@ -47,24 +68,27 @@ function boxYaw(yaw: number): number {
   return a > Math.PI / 2 ? a - Math.PI : a <= -Math.PI / 2 ? a + Math.PI : a;
 }
 
-export function mirrorPrim(p: BlockoutPrim): BlockoutPrim {
-  const centre = mirrorV(p.centre);
+export function mirrorPrim(p: BlockoutPrim, sym: Symmetry = MIRROR): BlockoutPrim {
+  const centre = sym.v(p.centre);
   if (p.shape === 'cylinder') return { ...p, centre };
-  const yaw = mirrorYaw(p.yaw);
+  const yaw = sym.yaw(p.yaw);
   return { ...p, centre, yaw: p.shape === 'box' ? boxYaw(yaw) : yaw };
 }
 
-const mirrorAnchor = <T extends Anchor>(a: T): T => ({ ...a, pos: mirrorV(a.pos), yaw: mirrorYaw(a.yaw) });
-const mirrorClimb = (c: ClimbSpec): ClimbSpec => ({ ...c, z: -c.z || 0, inZ: -c.inZ || 0 });
+const mirrorAnchor = <T extends Anchor>(a: T, sym: Symmetry): T => {
+  const lane = (a as { lane?: LaneId | null }).lane;
+  return { ...a, pos: sym.v(a.pos), yaw: sym.yaw(a.yaw), ...(lane ? { lane: sym.lane(lane) } : {}) };
+};
 const DAWN_SUFFIX = '-dawn';
 /** Dusk's name for a Dawn record: '<name>-dawn' becomes '<name>-dusk'. */
 const duskName = (id: string): string => `${id.endsWith(DAWN_SUFFIX) ? id.slice(0, -DAWN_SUFFIX.length) : id}-dusk`;
 const swapTeam = (t: Team): Team => (t === 'dawn' ? 'dusk' : t === 'dusk' ? 'dawn' : t);
 
-/** The Dusk half: the Dawn half mirrored z → −z, with every record and name. */
-export const mirrorHalf = (p: SpecPart): SpecPart =>
+/** The Dusk half: the Dawn half mirrored z → −z (or turned), with every record and name. */
+export const mirrorHalf = (p: SpecPart, sym: Symmetry = MIRROR): SpecPart =>
   mirrorPart(p, {
-    v: mirrorV, yaw: mirrorYaw, boxYaw: (y) => boxYaw(mirrorYaw(y)), prim: mirrorPrim, climb: mirrorClimb, name: duskName, team: swapTeam,
+    v: sym.v, yaw: sym.yaw, boxYaw: (y) => boxYaw(sym.yaw(y)), prim: (q) => mirrorPrim(q, sym), climb: sym.climb, name: duskName,
+    team: swapTeam, flips: sym === MIRROR,
   });
 
 /** The nav link a climb gives bots: ladders climb like Vines (GDD §6.7). */
@@ -158,26 +182,30 @@ export function corners2d(path: readonly Vec3[]): Vec3[] {
  * spawn row), the cable runs on from each gate into its Roost to end at the hub (D-SYS-023): every lane boards from the
  * spawn, as the reference's lane ziplines all start at the base. The hub is no station: no mast in the spawn.
  */
-function buildUpdraft(lane: Lane, dawnPath: readonly Vec3[], towers: readonly StructureAnchor[], hub?: Vec3): Updraft {
-  const dawnHalf = corners2d(dawnPath);
-  const half = towers
-    .filter((s) => s.lane === lane.id && (s.type === 'heron' || s.type === 'hawk'))
-    .map((s) => projectOnPath(dawnHalf, s.pos) - STATION_SETBACK)
-    .sort((a, b) => a - b)
-    .map((s) => pointOnPath(dawnHalf, s));
-  const first = dawnHalf[0];
-  const last = dawnHalf[dawnHalf.length - 1];
-  const dawnStations = [...(first ? [first] : []), ...half].map((p) => raise(p, UPDRAFT_HEIGHT));
-  let points = corners2d(lane.path).map((p) => raise(p, UPDRAFT_HEIGHT));
-  const gate = points[0];
-  if (hub && gate) {
+function buildUpdraft(lane: Lane, dawnPaths: ReadonlyMap<LaneId, readonly Vec3[]>, towers: readonly StructureAnchor[], hub: Vec3 | undefined,
+  sym: Symmetry): Updraft {
+  /** A lane's Dawn end: its stations (gate, Heron, Hawk) and, with a hub, the cable's run into the Roost. */
+  const end = (id: LaneId) => {
+    const dawnHalf = corners2d(dawnPaths.get(id) ?? []);
+    const half = towers
+      .filter((s) => s.lane === id && (s.type === 'heron' || s.type === 'hawk'))
+      .map((s) => projectOnPath(dawnHalf, s.pos) - STATION_SETBACK)
+      .sort((a, b) => a - b)
+      .map((s) => pointOnPath(dawnHalf, s));
+    const first = dawnHalf[0];
+    const stations = [...(first ? [first] : []), ...half].map((p) => raise(p, UPDRAFT_HEIGHT));
+    const gate = first && raise(first, UPDRAFT_HEIGHT);
+    if (!hub || !gate) return { stations, roost: [] as Vec3[] };
     const top = v(hub.x, gate.y + ROOST_HUB_UP, hub.z);
     const f = ROOST_LIP / flat(top, gate);
-    const lip = v(top.x + (gate.x - top.x) * f, top.y, top.z + (gate.z - top.z) * f);
-    points = [top, lip, ...points, mirrorV(lip), mirrorV(top)];
-  }
+    return { stations, roost: [top, v(top.x + (gate.x - top.x) * f, top.y, top.z + (gate.z - top.z) * f)] };
+  };
+  const own = end(lane.id);
+  const far = end(sym.lane(lane.id));
+  const last = corners2d(dawnPaths.get(lane.id) ?? []).at(-1);
+  const points = [...own.roost, ...corners2d(lane.path).map((p) => raise(p, UPDRAFT_HEIGHT)), ...far.roost.map(sym.v).reverse()];
   const mid = last ? [raise(last, UPDRAFT_HEIGHT)] : [];
-  return { lane: lane.id, points, stations: [...dawnStations, ...mid, ...dawnStations.map(mirrorV).reverse()] };
+  return { lane: lane.id, points, stations: [...own.stations, ...mid, ...far.stations.map(sym.v).reverse()] };
 }
 
 // --- Ledges ----------------------------------------------------------------------------------------------------
@@ -296,6 +324,7 @@ function classifyProfile(profile: Profile, from: number, to: number): NavLinkKin
 
 interface NavInput {
   readonly index: PrimIndex;
+  readonly sym: Symmetry;
   /** Prims that seed generated nodes (building shells are left out: their nodes are authored). */
   readonly prims: readonly BlockoutPrim[];
   readonly lanes: readonly Lane[];
@@ -427,12 +456,20 @@ export function buildNav(input: NavInput): NavGraph {
     grid.set(key(cx, cz), [...(grid.get(key(cx, cz)) ?? []), p]);
   }
   const dawn = nodes.length;
-  /** Index of each node's Dusk image (centre nodes are their own). */
+  /** Index of each node's Dusk image (centre nodes are their own when mirrored; turned, each other's). */
   const mirrorOf = nodes.map((_, i) => i);
   nodes.forEach((n, i) => {
-    if (n.z < 0) mirrorOf[i] = nodes.push(mirrorV(n)) - 1;
+    if (n.z < 0) mirrorOf[i] = nodes.push(input.sym.v(n)) - 1;
   });
   for (let i = dawn; i < nodes.length; i++) mirrorOf[i] = mirrorOf.indexOf(i);
+  if (input.sym !== MIRROR) {
+    const at = new Map(nodes.slice(0, dawn).map((n, i) => [`${n.x},${n.y},${n.z}`, i] as const));
+    nodes.forEach((n, i) => {
+      if (n.z !== 0) return;
+      const m = input.sym.v(n);
+      mirrorOf[i] = at.get(`${m.x},${m.y},${m.z}`) ?? i;
+    });
+  }
   const ground = nodes.length;
   const links: NavLink[] = [];
   const link = (from: number, to: number, kind: NavLinkKind, spring?: number) => {
@@ -442,6 +479,8 @@ export function buildNav(input: NavInput): NavGraph {
   const linkBoth = (from: number, to: number, kind: NavLinkKind) => {
     link(from, to, kind);
     if (from >= dawn || to >= dawn) return;
+    // Turned, a pair on z = 0 has an image pair on z = 0 that is linked in its own right.
+    if (nodes[from]?.z === 0 && nodes[to]?.z === 0) return;
     const mf = mirrorOf[from] ?? -1;
     const mt = mirrorOf[to] ?? -1;
     if (mf !== from || mt !== to) link(mf, mt, kind);
@@ -542,17 +581,19 @@ export const buildMap = (spec: MapSpec): MapData => buildWorld(spec).map;
 /** The map and its dressing descriptor (D-EP-047), both halves resolved. */
 export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dressing: MapDressing } {
   const { half, centre } = spec;
-  const all = joinParts(centre, half, mirrorHalf(half));
+  const sym = spec.symmetry === 'turn' ? TURN : MIRROR;
+  const all = joinParts(centre, half, mirrorHalf(half, sym));
   const prims = [...all.prims, ...(all.fabric ?? [])];
   const index = indexPrims(prims);
+  const dawnPaths = new Map(half.lanes.map((l) => [l.id, l.path] as const));
   const lanes: Lane[] = half.lanes.map((l) => ({
     id: l.id,
     halfWidth: l.halfWidth,
-    path: [...l.path, ...l.path.slice(0, -1).reverse().map(mirrorV)],
+    path: [...l.path, ...(dawnPaths.get(sym.lane(l.id)) ?? []).slice(0, -1).reverse().map(sym.v)],
   }));
   const team = <T extends Anchor>(dawn: readonly T[]) => [
     ...dawn.map((a) => ({ ...a, team: 'dawn' as const })),
-    ...dawn.map((a) => ({ ...mirrorAnchor(a), team: 'dusk' as const })),
+    ...dawn.map((a) => ({ ...mirrorAnchor(a, sym), team: 'dusk' as const })),
   ];
   const spawns: TeamAnchor[] = team(half.spawns);
   const shops: ShopAnchor[] = team(half.shops);
@@ -561,12 +602,11 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
   const hub = dawnSpawns.length > 0
     ? v(dawnSpawns.reduce((a, p) => a + p.x, 0) / dawnSpawns.length, 0, dawnSpawns.reduce((a, p) => a + p.z, 0) / dawnSpawns.length - ROOST_HUB_BACK)
     : undefined;
-  const updrafts = lanes.map((l) =>
-    buildUpdraft(l, half.lanes.find((h) => h.id === l.id)?.path ?? [], structures.filter((s) => s.team === 'dawn'), hub));
+  const updrafts = lanes.map((l) => buildUpdraft(l, dawnPaths, structures.filter((s) => s.team === 'dawn'), hub, sym));
   const { climbs: climbSpecs, thickets, nests } = all;
   const botSpots: BotSpot[] = [...centre.botSpots, ...half.botSpots].flatMap((b) => {
     const dawn: BotSpot = { ...b, team: b.kind === 'safe' ? 'dawn' : 'neutral' };
-    return [dawn, { ...dawn, pos: mirrorV(b.pos), team: b.kind === 'safe' ? 'dusk' : 'neutral' }];
+    return [dawn, { ...dawn, pos: sym.v(b.pos), team: b.kind === 'safe' ? 'dusk' : 'neutral' }];
   });
   const interactables = all.interactables ?? [];
   const springs = all.springs ?? [];
@@ -576,7 +616,7 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
   ];
   const root = spawns[0]?.pos ?? v(0, 0, 0);
   const navInput: NavInput = {
-    index, prims: all.prims, lanes, climbs: climbSpecs, updrafts, root, rooms,
+    index, sym, prims: all.prims, lanes, climbs: climbSpecs, updrafts, root, rooms,
     links: [...(all.links ?? []), ...springs.map((s, i) => ({ from: s.pad, to: s.land, kind: 'walk' as const, spring: i }))],
     points: [
       ...all.nav,
