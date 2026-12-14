@@ -10,12 +10,12 @@ import type { BlockoutPrim, ShopAnchor, StructureAnchor, Vec3 } from '../../../c
 import * as dmath from '../../../core/dmath';
 import { pathLength, pointOnPath } from '../build';
 import type { MapSpec } from './kit';
-import { at, block, column, part, ramp, slab, v } from './kit';
+import { at, block, chimney, column, part, ramp, slab, v, vine } from './kit';
 
 const PI = Math.PI;
 
 /** Dawn's base (z): the spawn row on the Roost platform, the Patron, the gate line and the walls. */
-export const BASE = { spawnZ: -220, patronZ: -204, shrineZ: -196, gateZ: -180, wallZ: -184, backZ: -240, halfX: 90, sideGate: 48 } as const;
+export const BASE = { spawnZ: -220, patronZ: -210, shrineZ: -196, gateZ: -180, wallZ: -184, backZ: -240, halfX: 90, sideGate: 48 } as const;
 /** Half the lane widths: the mid lane and both side lanes (the side lanes match, so both teams' flanks are alike). */
 export const REWORK_LANE = { mid: 9, side: 8 } as const;
 /** The side lanes' widest point (x) at the middle. */
@@ -86,6 +86,7 @@ const DEN = { kind: 'stall' as const, pos: v(-66, 0, -16), yaw: 0, radius: 5, ne
 /** Tall solid frontage behind each side lane's outer edge: it closes the lens (no climbs reach its top). */
 const FRONT = { gap: 3, depth: 12, height: 16, overlap: 4 } as const;
 const WALL = 6;
+const GATE = 12;
 
 function frontage(path: readonly Vec3[]): BlockoutPrim[] {
   const out: BlockoutPrim[] = [];
@@ -120,11 +121,11 @@ const groundHalf: BlockoutPrim[] = [
 ];
 
 const base: BlockoutPrim[] = [
-  // Gate wall: openings for the mid lane (20 m) and each side lane (28 m).
-  block(-BASE.halfX, -62, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
-  block(-34, -10, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
-  block(10, 34, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
-  block(62, BASE.halfX, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
+  // Gate wall: a 12 m gate for each lane (GDD §6.3), centred on x = 0 and x = ±sideGate.
+  block(-BASE.halfX, -BASE.sideGate - GATE / 2, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
+  block(-BASE.sideGate + GATE / 2, -GATE / 2, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
+  block(GATE / 2, BASE.sideGate - GATE / 2, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
+  block(BASE.sideGate + GATE / 2, BASE.halfX, BASE.wallZ, BASE.gateZ - 2, 0, WALL, 'stone'),
   // Side walls, and the dead corners outside them.
   block(-BASE.halfX - 2, -BASE.halfX, BASE.backZ, BASE.wallZ, 0, WALL, 'stone'),
   block(BASE.halfX, BASE.halfX + 2, BASE.backZ, BASE.wallZ, 0, WALL, 'stone'),
@@ -144,8 +145,9 @@ const base: BlockoutPrim[] = [
 
 /** The Hollow, as on today's map (D-LEVEL-015): an octagon of apothem 22, the bridge the mid lane's full width, two
  * 3 m ramps east and west, parapets everywhere else. */
-const HOLLOW = { r: 22, floor: -10, ramp: 3, rail: 1.4, thick: 0.5, chamfer: { along: 18.2, deep: 9.12, centre: 18.78 }, rim: { diagonal: 15.733, along: 18.7, ew: 9.4 } } as const;
+const HOLLOW = { r: 22, floor: -10, ramp: 3, rail: 1.4, thick: 0.5, chamfer: { along: 18.2, deep: 9.12, centre: 18.78 }, rim: { diagonal: 15.733, along: 18, ew: 9.4 } } as const;
 const H = HOLLOW;
+const RAILS = 6;
 
 const hollowHalf: BlockoutPrim[] = [
   slab(-H.chamfer.centre, -H.chamfer.centre, H.chamfer.along, H.chamfer.deep, -10.5, 0, PI / 4, 'road'),
@@ -159,8 +161,11 @@ const hollowCentre: BlockoutPrim[] = [
   ramp(6, H.r, -H.ramp / 2, H.ramp / 2, H.floor, 0, 'e', 'stone'),
   ramp(-H.r, -6, -H.ramp / 2, H.ramp / 2, H.floor, 0, 'w', 'stone'),
   block(-REWORK_LANE.mid, REWORK_LANE.mid, -H.r, H.r, -1, 0, 'wood'),
-  block(-REWORK_LANE.mid - H.thick, -REWORK_LANE.mid, -H.r, H.r, 0, H.rail, 'wood'),
-  block(REWORK_LANE.mid, REWORK_LANE.mid + H.thick, -H.r, H.r, 0, H.rail, 'wood'),
+  // The rails in six lengths, so each counts as cover along the bridge.
+  ...[-1, 1].flatMap((s) => Array.from({ length: RAILS }, (_, i) => block(
+    ...(s < 0 ? [-REWORK_LANE.mid - H.thick, -REWORK_LANE.mid] : [REWORK_LANE.mid, REWORK_LANE.mid + H.thick]) as [number, number],
+    round(-H.r + (2 * H.r * i) / RAILS), round(-H.r + (2 * H.r * (i + 1)) / RAILS), 0, H.rail, 'wood',
+  ))),
   ...[-1, 1].flatMap((s) => [-1, 1].map((t) => block(
     ...(s < 0 ? [-H.r - H.thick, -H.r] : [H.r, H.r + H.thick]) as [number, number],
     ...(t < 0 ? [-H.rim.ew, -H.ramp / 2] : [H.ramp / 2, H.rim.ew]) as [number, number],
@@ -205,6 +210,54 @@ const bandCover: BlockoutPrim[] = COVER.rows.flatMap((z, row) => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
+// Lane furniture: cover, the Hawks' lookouts, the Egg Perches' lofts
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Cover just outside each lane edge (the lane stays open its full width), alternating sides: a crate, a crate, a
+ * low wall, a low wall. Off the Hollow's bridge, whose rails are its cover. */
+const LANE_COVER = { from: 4, step: 8, out: 1, crate: 1.6, wall: { len: 3, thick: 0.6, h: 1.2 }, endGap: 4 } as const;
+const laneCover: BlockoutPrim[] = LANES.flatMap((l) => {
+  const out: BlockoutPrim[] = [];
+  // Evenly from just past the gate to just short of the middle, where Dusk's mirror takes over.
+  const span = pathLength(l.path) - LANE_COVER.endGap - LANE_COVER.from;
+  const n = Math.ceil(span / LANE_COVER.step);
+  for (let k = 0; k <= n; k++) {
+    const s = LANE_COVER.from + (span * k) / n;
+    const f = frame(l.path, s);
+    if (l.id === 'riverbank' && f.p.z > -(H.r + 1)) continue;
+    const off = (k % 2 ? 1 : -1) * (l.halfWidth + LANE_COVER.out);
+    const cx = round(f.p.x + f.nx * off);
+    const cz = round(f.p.z + f.nz * off);
+    const yaw = round(dmath.atan2(-f.dz, f.dx));
+    const W = LANE_COVER.wall;
+    out.push(k % 4 < 2
+      ? slab(cx, cz, LANE_COVER.crate, LANE_COVER.crate, 0, LANE_COVER.crate, yaw, 'wood')
+      : slab(cx, cz, W.len, W.thick, 0, W.h, yaw, 'stone'));
+  }
+  return out;
+});
+
+/** Each Hawk's lookout: a block beside the lane, a little toward the middle, on the inner side (east of mid). Its
+ * 8 m roof drops into the lane; a Vine climbs its lane face and a Chimney its far face (GDD §6.3). */
+const LOOK = { ahead: 8, gap: 3, len: 10, depth: 8, roof: 8 } as const;
+const lookouts = LANES.map((l) => {
+  const f = frame(l.path, pathLength(l.path) * TOWER_AT.hawk + LOOK.ahead);
+  const face = l.halfWidth + LOOK.gap;
+  const mid = face + LOOK.depth / 2;
+  const far = face + LOOK.depth;
+  const pt = (o: number): [number, number] => [round(f.p.x + f.nx * o), round(f.p.z + f.nz * o)];
+  return {
+    prim: slab(...pt(mid), LOOK.len, LOOK.depth, 0, LOOK.roof, round(dmath.atan2(-f.dz, f.dx)), 'stone'),
+    climbs: [vine(...pt(face), LOOK.roof, round(f.nx), round(f.nz)), chimney(...pt(far), LOOK.roof, round(-f.nx), round(-f.nz))],
+  };
+});
+
+/** A 5 m loft south of each Egg Perch (Dusk's is north), a Vine up its face toward the Perch. */
+const LOFT = { x0: 51, x1: 59, z0: -17, z1: -12, h: 5 } as const;
+const lofts: BlockoutPrim[] = [-1, 1].map((sx) => block(...(sx > 0 ? [LOFT.x0, LOFT.x1] : [-LOFT.x1, -LOFT.x0]) as [number, number], LOFT.z0, LOFT.z1, 0, LOFT.h, 'stone'));
+const loftVines = [-1, 1].map((sx) => vine(sx * PERCH.x, LOFT.z1, LOFT.h, 0, -1));
+
+// ---------------------------------------------------------------------------------------------------------------
 // The spec
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -224,6 +277,11 @@ function laneX(z: number): number {
  * buildings and streets replace it district by district.
  */
 const GRID = { step: 12, laneClear: 12, hollow: 26 } as const;
+/** The base courtyard's nav, clear of the Patron's dais: its gates' corner nodes are too far apart to link on their own. */
+const BASE_GRID = { rows: [-190, -200], step: 12, patron: 10 } as const;
+const baseGrid: Vec3[] = BASE_GRID.rows.flatMap((z) => Array.from({ length: Math.floor((BASE.halfX - 2) / BASE_GRID.step) * 2 + 1 }, (_, i) =>
+  v((i - Math.floor((BASE.halfX - 2) / BASE_GRID.step)) * BASE_GRID.step, 0, z)).filter((p) => dmath.hypot(p.x, p.z - BASE.patronZ) > BASE_GRID.patron));
+
 function openGrid(): Vec3[] {
   const out: Vec3[] = [];
   for (let z = BASE.gateZ + GRID.step; z < 0; z += GRID.step) {
@@ -251,11 +309,13 @@ export const REWORK_SPEC: MapSpec = {
   killY: -20,
   half: {
     ...part({
-      prims: [...groundHalf, ...base, ...hollowHalf, ...bandCover],
+      prims: [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts],
+      climbs: [...lookouts.flatMap((o) => o.climbs), ...loftVines],
       nav: [
         v(-40, 0, -192), v(0, 0, -190), v(40, 0, -192), v(-24, 0, -210), v(24, 0, -210),
         v(-14, -10, -14), v(14, -10, -14), v(0, -10, -16),
         ...openGrid(),
+        ...baseGrid,
       ],
       nests: [{ ...at(-14, -10, -8), variant: 'twig' }, { ...at(14, -10, -8), variant: 'twig' }],
       botSpots: [

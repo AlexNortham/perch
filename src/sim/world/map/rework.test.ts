@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../core/contracts';
 import { navFor } from '../../ai/nav';
-import { pathLength, pointOnPath } from './build';
+import { pathLength, pointOnPath, projectOnPath } from './build';
 import { BAND, BASE, REWORK_LANE, SIDE_X } from './data/rework';
 import { REACH } from './data/traversal';
-import { columnClear, indexPrims, standAt } from './geometry';
+import { blocksMovement, columnClear, indexPrims, primBottom, primTop, standAt } from './geometry';
 import { loadRework } from './index';
 
 // D-LEVEL-016: the reworked map, phase A. It is opt-in (PERCH_MAP=rework) until the swap, so these tests load it
 // directly.
 const map = loadRework();
 const index = indexPrims(map.prims);
+const GATE_THROAT = 6;
+const flat = (a: Vec3, b: Vec3): number => Math.hypot(a.x - b.x, a.z - b.z);
 
 describe('the reworked map (D-LEVEL-016)', () => {
   it('is 440 m base to base, with the side lanes bowed out to ±185 m at the middle and a 56 m band', () => {
@@ -29,7 +31,8 @@ describe('the reworked map (D-LEVEL-016)', () => {
   it('every lane is open ground at y 0, its full width, with headroom, from gate to gate', () => {
     for (const lane of map.lanes) {
       const len = pathLength(lane.path);
-      for (let s = 0; s <= len; s += 4) {
+      // From past the gate's 12 m throat to the far gate's.
+      for (let s = GATE_THROAT; s <= len - GATE_THROAT; s += 4) {
         const p = pointOnPath(lane.path, s);
         const q = pointOnPath(lane.path, Math.min(len, s + 1));
         const d = Math.hypot(q.x - p.x, q.z - p.z) || 1;
@@ -64,6 +67,52 @@ describe('the reworked map (D-LEVEL-016)', () => {
         const goal = nav.nearest(pos);
         expect(Math.hypot(nav.node(goal).x - pos.x, nav.node(goal).z - pos.z), `${name}: a node near it`).toBeLessThan(6);
         expect(nav.route(start, goal, onFoot), `${team} to ${name}`).not.toBeNull();
+      }
+    }
+  });
+
+  it('each base is walled, with a 12 m gate for each lane (GDD §6.3)', () => {
+    for (const sz of [1, -1]) {
+      const z = sz * (BASE.wallZ + 1);
+      for (const lane of map.lanes) {
+        const gx = lane.path[0]!.x;
+        for (const dx of [-5.5, 0, 5.5]) expect(standAt(index, gx + dx, z, 0.5), `${lane.id} gate`).toBe(0);
+        for (const dx of [-6.5, 6.5]) expect(columnClear(index, gx + dx, z, 1, 5), `${lane.id} gate post ${dx}`).toBe(false);
+      }
+      for (const x of [-80, -27, 27, 80]) expect(columnClear(index, x, z, 1, 5), `wall at ${x}`).toBe(false);
+    }
+  });
+
+  it('cover at least every 10 m along every lane: 0.8–3.5 m tall, on the lane or within 2 m of its edge', () => {
+    for (const lane of map.lanes) {
+      const at = map.prims.filter((p) => {
+        const s = projectOnPath(lane.path, p.centre);
+        return blocksMovement(p) && flat(pointOnPath(lane.path, s), p.centre) <= lane.halfWidth + 2
+          && Math.abs(primBottom(p)) <= 0.5 && primTop(p) >= 0.8 && primTop(p) <= 3.5;
+      }).map((p) => projectOnPath(lane.path, p.centre));
+      const s = [0, ...at, pathLength(lane.path)].sort((a, b) => a - b);
+      expect(Math.max(...s.slice(1).map((x, i) => x - s[i]!)), lane.id).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it('a Chimney within 25 m and a Vine within 16 m of every Hawk; a Vine within 12 m of each Egg Perch, both sides', () => {
+    const near = (kind: string, p: Vec3): number => Math.min(...map.climbs.filter((c) => c.kind === kind).map((c) => flat(c.bottom, p)));
+    for (const h of map.structures.filter((s) => s.type === 'hawk')) {
+      expect(near('chimney', h.pos), `${h.team} ${h.lane}`).toBeLessThanOrEqual(25);
+      expect(near('vine', h.pos), `${h.team} ${h.lane}`).toBeLessThanOrEqual(16);
+    }
+    for (const e of map.eggPerches) for (const z of [-8, 8]) expect(near('vine', { ...e.pos, z })).toBeLessThanOrEqual(12);
+  });
+
+  it('Updraft cables are clear of geometry for a rider, and pass over the Patron by a rider\'s height', () => {
+    for (const u of map.updrafts) {
+      const len = pathLength(u.points);
+      for (let s = 0; s <= len; s += 0.5) {
+        const p = pointOnPath(u.points, s);
+        expect(columnClear(index, p.x, p.z, p.y - 3, p.y + 1, 1), `${u.lane} at ${s}`).toBe(true);
+        for (const pt of map.structures.filter((q) => q.type === 'patron')) {
+          if (flat(p, pt.pos) < 8 + 1) expect(p.y, `${u.lane} over the Patron`).toBeGreaterThan(pt.pos.y + 11 + 1.5);
+        }
       }
     }
   });
