@@ -47,7 +47,7 @@ const SHEDS: readonly (readonly [number, number, number, number, number])[] = [
 const CATWALK = { x0: -48, x1: -22, z0: -96, z1: -93, thick: 0.5 } as const;
 
 /** The kiln court: three kilns, their stacks (Dawn) or masts (Dusk) from the kiln tops. */
-const KILN = { r: 4.5, h: 8, stackR: 1.2, stackTop: 22, mastBar: { y: 19, len: 9, thick: 0.4 } } as const;
+const KILN = { r: 4.5, h: 8, stackR: 1.2, stackTop: 22, mastBar: { y: 19, len: 9, thick: 0.5 } } as const;
 const KILNS: readonly (readonly [number, number])[] = [[-84, -74], [-96, -74], [-90, -86]];
 
 const thickets: ThicketAnchor[] = [

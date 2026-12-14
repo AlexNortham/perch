@@ -72,6 +72,21 @@ describe('the reworked map (D-LEVEL-016)', () => {
     }
   });
 
+  it('every shop is reached on foot from its flock\'s spawn and back, with no jump links (the mid stalls\' recess)', () => {
+    const nav = navFor(map);
+    const noJump = { walk: 1, drop: 1, mantle: 1.5, jump: Infinity, dashJump: Infinity, chimney: Infinity, vine: Infinity, updraft: Infinity } as const;
+    for (const team of ['dawn', 'dusk'] as const) {
+      const spawn = nav.nearest(map.spawns.find((s) => s.team === team)!.pos);
+      for (const s of map.shops.filter((x) => x.team === team)) {
+        const shop = nav.nearest(s.pos);
+        const name = `${team} ${s.kind} at ${s.pos.x},${s.pos.z}`;
+        expect(flat(nav.node(shop), s.pos), `${name}: a node at it`).toBeLessThan(3);
+        expect(nav.route(spawn, shop, noJump), `to ${name}`).not.toBeNull();
+        expect(nav.route(shop, spawn, noJump), `back from ${name}`).not.toBeNull();
+      }
+    }
+  });
+
   it('each base is walled, with a 12 m gate for each lane (GDD §6.3)', () => {
     for (const sz of [1, -1]) {
       const z = sz * (BASE.wallZ + 1);

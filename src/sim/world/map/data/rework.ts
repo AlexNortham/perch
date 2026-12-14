@@ -268,8 +268,9 @@ const hollowCentre: BlockoutPrim[] = [
   ))),
 ];
 
-/** The rune bridges: raised decks along z = 0 across the band, between the Egg Perches and the side lanes. */
-const RUNE = { x0: 100, x1: 160, y: 7, half: 2, ramp: 12, rune: 130, piers: [110, 130, 150] } as const;
+/** The rune bridges: raised decks along z = 0 across the band, between the Egg Perches and the side lanes. The
+ * outer end is off the band nav lattice's diagonals: a ramp corner on one made the nav graph lopsided. */
+const RUNE = { x0: 100, x1: 161, y: 7, half: 2, ramp: 12, rune: 130, piers: [110, 130, 150] } as const;
 /** The Egg Perch plazas (1 m) on z = 0, each with a ramp either side for the Egg carrier, who can't mantle. */
 const PERCH = { x: 55, r: 6, y: 1, ramp: 5 } as const;
 
@@ -553,6 +554,9 @@ const WEST_LEN = pathLength(WEST_PATH);
 const SIDE_AVOID = [[WEST_LEN * TOWER_AT.hawk - STALL.back, AVOID], [WEST_LEN * TOWER_AT.hawk + LOOK.ahead, AVOID]] as const;
 const WORKS = works(WEST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
 const GARDENS = gardens(EAST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
+/** The landmarks' crowns, which differ by flock on the same footprints (kiln stacks or masts, the bell tower's), so
+ * they sit in the centre unmirrored. */
+export const IDENTITY_TOPS: readonly BlockoutPrim[] = [...WORKS.tops.dawn, ...WORKS.tops.dusk, ...GARDENS.tops.dawn, ...GARDENS.tops.dusk];
 
 const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts,
   ...causeways, ...galleries, ...bridges, ...outerStrip, ...mass];
@@ -657,7 +661,7 @@ export const REWORK_SPEC: MapSpec = {
   },
   centre: {
     ...part({
-      prims: [...hollowCentre, ...bandCentre, ...WORKS.tops.dawn, ...WORKS.tops.dusk, ...GARDENS.tops.dawn, ...GARDENS.tops.dusk],
+      prims: [...hollowCentre, ...bandCentre, ...IDENTITY_TOPS],
       nav: [v(0, -10, 0), v(-PERCH.x, PERCH.y, 0), v(PERCH.x, PERCH.y, 0), ...runeDeck, v(-30, 0, 0), v(30, 0, 0)],
     }),
     runeSpots: [at(-RUNE.rune, RUNE.y, 0, PI / 2), at(RUNE.rune, RUNE.y, 0, -PI / 2)],

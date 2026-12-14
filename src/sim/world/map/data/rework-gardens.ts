@@ -11,7 +11,7 @@
  */
 import type { BlockoutPrim, InteractableAnchor, NestAnchor, ThicketAnchor, Vec3 } from '../../../core/contracts';
 import type { ClimbSpec, SpecPart } from './kit';
-import { at, block, chimney, column, joinParts, part, ramp, v, vine } from './kit';
+import { at, block, chimney, column, joinParts, part, ramp, v } from './kit';
 import { fill as building, rect } from './interiors';
 import { baffles, laneFrontage, stair } from './rework-works';
 
@@ -22,8 +22,9 @@ const WALK = { gap: 3, depth: 8, h: 5, ramp: { w: 3, len: 10 }, nodeStep: 8 } as
 const MID_WALK: readonly (readonly [number, number, number, 1 | -1])[] = [
   [-176, -144, WALK.h, 1], [-138, -106, 7, 1], [-100, -88, WALK.h, 1], [-70, -60, WALK.h, -1], [-42, -30, WALK.h, 1],
 ];
-/** The stall's recess between two walk lengths, and the block that closes it behind: [z0, z1], and its depth. */
-const RECESS = { z0: -89, z1: -70, depth: 3 } as const;
+/** The stall's recess between two walk lengths, and the block that closes it behind: [z0, z1], and its depth. The mid
+ * lane runs past it on its 3 m causeway, so a 5 m ramp comes down from the causeway's edge into it, east (top, len). */
+const RECESS = { z0: -89, z1: -70, depth: 3, ramp: { z0: -87, z1: -82, top: 3, len: 6 } } as const;
 /** The east lane's frontage: a 5 m wall walk, every third length a 9 m glasshouse whose roof drops into the lane. */
 const SIDE_WALK = { depth: 6, low: WALK.h, drop: 9, material: 'stone' } as const;
 
@@ -78,8 +79,8 @@ const nest = (x: number, y: number, z: number, variant: NestAnchor['variant']): 
 const nests: NestAnchor[] = [
   nest(47, 4, -145, 'twig'), nest(49, 4, -43, 'twig'), nest(137, 4, -53, 'woven'), nest(71, 4, -123, 'twig'),
   nest(110, 6, -52, 'keepsake'), nest(80, UPPER[4], -78, 'keepsake'), nest(96, UPPER[4], -94, 'woven'),
-  nest(65, LOWER[4], -66, 'twig'), nest(100, LOWER[4], -66, 'twig'), nest(70, LOWER[4], -105, 'woven'),
-  nest(16, WALK.h, -160, 'twig'), nest(16, WALK.h, -122, 'twig'), nest(16, WALK.h, -95, 'keepsake'),
+  nest(65, LOWER[4], -66, 'twig'), nest(102.5, LOWER[4], -66, 'twig'), nest(70, LOWER[4], -105, 'woven'),
+  nest(16, WALK.h, -160, 'twig'), nest(16, MID_WALK[1]![2], -122, 'twig'), nest(16, WALK.h, -95, 'keepsake'),
   nest(36, 0, -130, 'twig'), nest(42, 0, -40, 'twig'), nest(125, 0, -40, 'woven'), nest(59, 0, -125, 'twig'),
   nest(100, 0, -48, 'twig'), nest(40, 0, -100, 'twig'), nest(80, 0, -122, 'woven'), nest(28, 0, -80, 'twig'),
   nest(132, 0, -80, 'twig'),
@@ -93,14 +94,13 @@ const interactables: InteractableAnchor[] = [
   { ...at(98, UPPER[4], -78), kind: 'berry' },
 ];
 
-/** Chimneys by the tier-2/3 camps (GDD §6.3): the sheds, and the upper terrace from the lower; a Vine up the tower's
- * terrace from the orchard side. */
+/** Chimneys by the tier-2/3 camps (GDD §6.3): the sheds, and the upper terrace from the lower. (The lower terrace's
+ * 2 m step is a mantle.) */
 const climbs: ClimbSpec[] = [
   chimney(44, -145, 4, 1, 0), chimney(46, -43, 4, 1, 0), chimney(134, -53, 4, 1, 0), chimney(68, -123, 4, 1, 0),
   chimney(110, -48, 6, 0, -1),
   chimney(90, UPPER[3], UPPER[4], 0, -1, LOWER[4]),
   chimney(90, UPPER[2], UPPER[4], 0, 1, LOWER[4]),
-  vine(LOWER[0], -70, LOWER[4], 1, 0),
 ];
 
 /** Hedge walls round a room, with its gates cut. */
@@ -143,6 +143,7 @@ export function gardens(east: readonly Vec3[], half: { mid: number; side: number
     // Up each length's back, to step across onto the walk at the top.
     ...MID_WALK.map(([z0, z1, h, up]) => stair(back + WALK.ramp.w / 2, up > 0 ? z0 : z1, 0, up, WALK.ramp.w, Math.min(WALK.ramp.len, z1 - z0), h)),
     block(back, back + RECESS.depth, RECESS.z0, RECESS.z1, 0, WALK.h, 'stone'),
+    ramp(face, face + RECESS.ramp.len, RECESS.ramp.z0, RECESS.ramp.z1, 0, RECESS.ramp.top, 'w', 'road'),
     ...baffles(MID_WALK.slice(1).map(([z0], i) => [MID_WALK[i]![1], z0] as const).filter(([z0]) => z0 > RECESS.z1 || z0 < RECESS.z0), back, 1, 'stone'),
   ];
   const side = laneFrontage(east, half.side, avoid, stopZ, SIDE_WALK);
@@ -184,6 +185,8 @@ export function gardens(east: readonly Vec3[], half: { mid: number; side: number
           return Array.from({ length: n }, (_, k) => v(face + WALK.depth / 2, h, z0 + ((z1 - z0) * (k + 0.5)) / n));
         }),
         ...SHEDS.map(([x0, x1, z0, z1, h]) => v((x0 + x1) / 2, h, (z0 + z1) / 2)),
+        // Round the recess ramp's foot to the stall, on the flat.
+        v(face + RECESS.ramp.len + 1, 0, (RECESS.ramp.z1 + RECESS.z1) / 2),
         v(70, ly, -104), v(100, ly, -106), v(70, ly, -66), v(98, ly, -66), v(84, uy, -78), v(96, uy, -92),
         ...side.nav,
       ],
