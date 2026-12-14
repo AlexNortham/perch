@@ -3699,3 +3699,18 @@ bridge was 10 m, so 4 m of paving on each side hung over the pit. Offered a pavi
 **Tests:** `main.test.ts` checks every point of the deck holds a hero, and that walking the pit's boundary finds
 exactly two openings, 3 m wide, at the ramp heads. `ai.test.ts` checks that walk-and-drop routes from both Home Roosts
 reach the floor in both wells by a ramp, and that five bots called to the awake Roc reach the floor and hit it.
+
+### D-SYS-027 · 14/12/2026 — Song damage works on structures: areas and damage over time count, no Song halving
+**Decision:** the user reported "song power doesnt work on towers". GDD §7 zeroed area and damage-over-time damage to
+structures and halved other Song damage; that came from our GDD, not the reference. Now structures take full Song damage by
+every route (direct, area, status); `COMBAT.structureSongMult` is 1. Melee stays at 0.5 (the wiki is silent on melee against
+objectives; unchanged). The weak-point ×1.5 on weapon hits stays (the wiki says brazier-head hits on a Guardian count as
+headshots; Base Guardians take none, which we don't model). Structure spirit resist stays 0%, as in the reference.
+**Source:** deadlock.wiki/Lane_Guardian (Spirit Resist 0%; spirit damage scales only with match time; a "Damage to
+Objectives" table cuts only named abilities, mostly to 50%), /Walker (Spirit Resist 0%; Stomp and fire ground are Spirit
+Damage), /Base_Guardian, /Shrine, /Patron (same table; no area or DoT exemption). No source exempts area or DoT damage.
+**Not done:** the per-ability objective cuts (Bebop Hyper Beam, Infernus Flame Dash, Seven Storm Cloud, Victor Aura of
+Suffering and others 50%, Graves 75%, Haze 20%) are on named reference abilities we don't have. A per-Song-ability
+`objectiveMult` is the route if one of ours proves too strong against towers. Sources disagree on exact numbers across
+patches (objective spirit resist 50% to 40% in one patch), so none was copied.
+**Tests:** `damage.test.ts` (area, status and direct Song hurt structures; melee halved; weak point).

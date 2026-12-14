@@ -378,8 +378,7 @@ export function createDamage(
     // 7. Structure rules.
     dmg *= st.damageTaken;
     if (e.kind === 'structure') {
-      if (via === 'area' || via === 'status') dmg = 0;
-      else if (via === 'melee') dmg *= COMBAT.structureMeleeMult;
+      if (via === 'melee') dmg *= COMBAT.structureMeleeMult;
       else if (!talon) dmg *= COMBAT.structureSongMult;
       if (via === 'weapon' && r.weak) dmg *= COMBAT.weakPointMult;
     }
