@@ -18,7 +18,7 @@ import * as dmath from '../../../core/dmath';
 import { pointOnPath, projectOnPath } from '../build';
 import type { MapSpec } from './kit';
 import { at, block, column, joinParts, part, ramp, v } from './kit';
-import { CRATE_VALUE, DISTRICTS, district } from './ring-districts';
+import { CRATE_VALUE, DISTRICTS, district, type Footprint } from './ring-districts';
 import { indexPrims, standAt } from '../geometry';
 
 const PI = Math.PI;
@@ -342,8 +342,50 @@ const SPAWN_ROW = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
  */
 const SHRINE = { aside: 30, back: 8 } as const;
 
+/**
+ * District footprints (D-LEVEL-019): the plateau between the lanes, this clear of every lane's edge and of the base
+ * slopes, flood-filled on a grid of this cell from each district's seed.
+ */
+const FOOT = { cell: 2, lane: 2, base: 2 } as const;
+const LANE_LINES = [...RING_LANES, ...RING_LANES.map((l) => ({ ...l, path: l.path.map((p) => v(-p.x, p.y, -p.z)) }))];
+function clearOfLanes(x: number, z: number): boolean {
+  for (const l of LANE_LINES) {
+    const reach = (l.halfWidth + FOOT.lane) ** 2;
+    for (let i = 1; i < l.path.length; i++) {
+      const a = l.path[i - 1]!;
+      const b = l.path[i]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      if ((x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2 < reach) return false;
+    }
+  }
+  return true;
+}
+const BASE_CLEAR = (B.r + B.slope + FOOT.base) ** 2;
+const onPlateau = (x: number, z: number): boolean =>
+  // The terraces are Dawn's half (Dusk's is its turn): read Dusk's ground at the turned point.
+  x * x + z * z < RING_R * RING_R && standAt(GROUND_INDEX, z > 0 ? -x : x, z > 0 ? -z : z, RING_Y.plateau + 0.5) === RING_Y.plateau
+  && (x - B.x) ** 2 + (z - B.z) ** 2 >= BASE_CLEAR && (x + B.x) ** 2 + (z + B.z) ** 2 >= BASE_CLEAR && clearOfLanes(x, z);
+export function footprint([sx, sz]: readonly [number, number]): Footprint {
+  const c = FOOT.cell;
+  const key = (i: number, j: number) => `${i},${j}`;
+  const start: [number, number] = [Math.round(sx / c), Math.round(sz / c)];
+  const seen = new Set([key(...start)]);
+  const queue = [start];
+  for (let k = 0; k < queue.length; k++) {
+    const [i, j] = queue[k]!;
+    for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]] as const) {
+      if (seen.has(key(a, b)) || !onPlateau(a * c, b * c)) continue;
+      seen.add(key(a, b));
+      queue.push([a, b]);
+    }
+  }
+  return (x, z) => seen.has(key(Math.round(x / c), Math.round(z / c)));
+}
+
 /** The four districts (phase 2): unique layouts in the centre, so the nav graph is built whole. */
-export const BUILT = DISTRICTS.map(district);
+export const BUILT = DISTRICTS.map((d) => district(d, footprint(d.seed)));
 
 export const RING_SPEC: MapSpec = {
   id: 'main',

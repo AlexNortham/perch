@@ -146,9 +146,17 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
 
   it('makes every district building enterable from two faces, with only a route wall and a sightline block solid', () => {
     for (const [i, d] of DISTRICTS.entries()) {
-      for (const h of d.halls) expect(new Set(h.doors.map(([face]) => face)).size, h.id).toBeGreaterThanOrEqual(2);
+      const { halls } = BUILT[i]!;
+      for (const h of halls) {
+        expect(new Set(h.doors.map(([face]) => face)).size, h.id).toBeGreaterThanOrEqual(2);
+        // Upper storeys have stairs: a hall is multi-storey only where a stair fits.
+        if (h.storeys > 1) expect(Math.min(h.x1 - h.x0, h.z1 - h.z0), h.id).toBeGreaterThanOrEqual(10);
+      }
       expect(BUILT[i]!.part.prims, d.id).toHaveLength(2);
-      expect(new Set(d.halls.map((h) => h.x0 + ',' + h.z0)).size).toBe(d.halls.length);
+      // No two halls overlap.
+      for (const [k, a] of halls.entries()) {
+        for (const b of halls.slice(k + 1)) expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.z1 <= b.z0 || b.z1 <= a.z0, `${a.id} ${b.id}`).toBe(true);
+      }
     }
   });
 });
