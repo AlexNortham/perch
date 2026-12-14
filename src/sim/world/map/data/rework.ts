@@ -80,8 +80,9 @@ const stalls: Omit<ShopAnchor, 'team'>[] = LANES.map((l) => {
   return { kind: 'stall', pos: v(round(f.p.x + f.nx * off), 0, round(f.p.z + f.nz * off)), yaw: facing(-f.nx, -f.nz), radius: STALL.radius };
 });
 
-/** The neutral Magpie Den (and its Dusk mirror), in the band until the districts take it. */
-const DEN = { kind: 'stall' as const, pos: v(-66, 0, -16), yaw: 0, radius: 5, neutral: true };
+/** The neutral Magpie Dens in the band, a pair mirrored in x (and in z for Dusk): four in all, every flank alike. */
+const DEN_X = 66;
+const DENS = [-1, 1].map((sx) => ({ kind: 'stall' as const, pos: v(sx * DEN_X, 0, -16), yaw: 0, radius: 5, neutral: true }));
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ground, the closed lens, the base
@@ -341,7 +342,7 @@ export const REWORK_SPEC: MapSpec = {
     })),
     lanes: LANES,
     spawns: [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => at(x, 2, BASE.spawnZ)),
-    shops: [{ kind: 'roost', pos: v(0, 2, BASE.spawnZ), yaw: 0, radius: 10 }, ...stalls, DEN],
+    shops: [{ kind: 'roost', pos: v(0, 2, BASE.spawnZ), yaw: 0, radius: 10 }, ...stalls, ...DENS],
     structures: [
       { type: 'patron', lane: null, pos: v(0, 3, BASE.patronZ), yaw: 0 },
       { type: 'shrine', lane: null, pos: v(-20, 0, BASE.shrineZ), yaw: 0 },

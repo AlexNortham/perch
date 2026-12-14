@@ -137,6 +137,12 @@ describe('the reworked map (D-LEVEL-016)', () => {
     }
   });
 
+  it('the neutral Dens are mirrored in x and in z', () => {
+    const dens = map.shops.filter((s) => s.neutral).map((s) => s.pos);
+    expect(dens).toHaveLength(4);
+    for (const d of dens) for (const [mx, mz] of [[-1, 1], [1, -1]] as const) expect(dens.some((e) => e.x === mx * d.x && e.z === mz * d.z)).toBe(true);
+  });
+
   it('everything stays inside the bounds', () => {
     const { min, max } = map.bounds;
     for (const a of [...map.spawns, ...map.structures, ...map.shops]) {
