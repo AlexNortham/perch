@@ -3743,6 +3743,10 @@ quarters are one layout, so the map reads as derivative. The user left the scale
     hedge rooms, the camps and their gates take about 30% of its ground by design. Reaching 45% there means walling
     the rooms with building ranges, a redesign of Layout B.
   - **Lane-to-lane foot routes:** 228, 218 and 138 m, against 225, 219 and 149 before the density work.
+- **The band is built up:** the same fill packs blocks, halls and walkways into the band between the Hollow and the
+  side lanes (|x| 30–165, |z| 8–26), clear of the Dens, the lofts' Vines and the Perches. The centre line's 16 m strip
+  stays open for its sight line, with one row of crates and low walls beside it. A 6 m nav grid runs through the band's
+  streets. Routes into the band are as short as before or shorter: the gardens to the east Perch is 47 m.
 - **The map edge hugs the lanes:**
   - Beyond each side lane's gallery is a 10 m strip of side rooms under a 7 m roof that widens the gallery. Dividers
     every 12 m make alcoves open to the lane, and every third alcove has a front wall with a door.

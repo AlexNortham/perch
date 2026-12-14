@@ -259,8 +259,9 @@ const bandCentre: BlockoutPrim[] = [-1, 1].flatMap((sx) => {
   ];
 });
 
-/** Cover across the band (Dawn's side; Dusk mirrors): crates and low walls in two staggered rows. */
-const COVER = { rows: [-20, -9], step: 24, from: 30, to: 150, stagger: 12, crate: 1.6, wall: { w: 4, d: 0.6, h: 1.4 } } as const;
+/** Cover beside the band's open centre line (Dawn's side; Dusk mirrors): a row of crates and low walls. The band's
+ * buildings stand behind it (the fill). */
+const COVER = { rows: [-9], step: 24, from: 42, to: 150, stagger: 12, crate: 1.6, wall: { w: 4, d: 0.6, h: 1.4 } } as const;
 const bandCover: BlockoutPrim[] = COVER.rows.flatMap((z, row) => {
   const out: BlockoutPrim[] = [];
   for (let x = COVER.from + row * COVER.stagger; x <= COVER.to; x += COVER.step) {
@@ -537,7 +538,7 @@ const LOW_INDEX = indexPrims(DISTRICT_PRIMS.filter(isLow));
 const DISTRICT = { mid: 26, side: 20 } as const;
 /** What the fill keeps clear of: camp clearings, small anchors (Nests, interactables, climbs, ambush spots), shops
  * (beyond their radius) and towers. */
-const KEEP = { camp: 9, small: 2, shop: 2, tower: 8, gate: 5, landing: 3, terraceEdge: 1 } as const;
+const KEEP = { camp: 9, small: 2, shop: 2, tower: 8, gate: 5, landing: 3, terraceEdge: 1, vine: 3 } as const;
 function fromPath(path: readonly Vec3[], x: number, z: number): number {
   const q = pointOnPath(path, projectOnPath(path, v(x, 0, z)));
   return dmath.hypot(q.x - x, q.z - z);
@@ -566,6 +567,13 @@ const keep: Keep[] = [
   // The districts' own nav points are trusted, so nothing is built over them.
   ...[...WORKS.part.nav, ...GARDENS.part.nav].map((pos) => ({ pos, r: KEEP.small })),
 ];
+/** The band's fill: |x| and z, the strip either side of the centre line left open for its sight line. */
+const BAND_FILL = { x: [30, 165], z: [-26, -8] } as const;
+/** Nav through the band's streets and alleys, finer than the open-ground grid (only points on open ground are kept). */
+const BAND_NAV = { step: 6, z: [-30, -24, -18, -12, -6], x: [24, 168] } as const;
+const bandNav = BAND_NAV.z.flatMap((z) => Array.from({ length: (BAND_NAV.x[1] - BAND_NAV.x[0]) / BAND_NAV.step + 1 },
+  (_, i) => [-1, 1].map((sx) => v(sx * (BAND_NAV.x[0] + i * BAND_NAV.step), 0, z))).flat());
+const inBand = (x: number, z: number): boolean => fromPath(x < 0 ? WEST_PATH : EAST_PATH, x, z) >= DISTRICT.side;
 const onTerrace = (x: number, z: number): boolean => {
   const e = KEEP.terraceEdge;
   return x >= TERRACE.x[0] + e && x <= TERRACE.x[1] - e && z >= TERRACE.z[0] + e && z <= TERRACE.z[1] - e;
@@ -574,6 +582,9 @@ const FILLED = [
   ...([-1, 1] as const).map((sx) => fill(sx, sx > 0 ? 'east' : 'west', FILL, district, HALF_INDEX, LOW_INDEX, keep)),
   // The abbey's ranges on its lower terrace, round the upper one.
   fill(1, 'abbey', TERRACE, onTerrace, HALF_INDEX, LOW_INDEX, keep),
+  // The band's buildings, halls and walkways between the Hollow and the side lanes, behind its open centre line.
+  ...([-1, 1] as const).map((sx) => fill(sx, sx > 0 ? 'band-east' : 'band-west', BAND_FILL, inBand, HALF_INDEX, LOW_INDEX,
+    [...keep, ...loftVines.map((c) => ({ pos: v(c.x, 0, c.z), r: KEEP.vine }))])),
 ];
 const FILL_PRIMS = FILLED.flatMap((f) => f.prims);
 /** Everything solid in the half, for keeping the open-ground grid out of buildings. */
@@ -597,7 +608,7 @@ export const REWORK_SPEC: MapSpec = {
       nav: [
         v(-40, 0, -192), v(0, 0, -190), v(40, 0, -192), v(-24, 0, -210), v(24, 0, -210),
         v(-14, -10, -14), v(14, -10, -14), v(0, -10, -16),
-        ...[...openGrid(), ...streetNav].filter((p) => standAt(FULL_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
+        ...[...openGrid(), ...streetNav, ...bandNav].filter((p) => standAt(FULL_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
         ...baseGrid, ...galleryNav, ...bridgeNav,
       ],
       nests: [{ ...at(-14, -10, -8), variant: 'twig' }, { ...at(14, -10, -8), variant: 'twig' }],
