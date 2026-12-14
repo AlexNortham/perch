@@ -3727,6 +3727,13 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   - The mid lane's two frontages block sight. Baffles stand behind their gaps, and the stall sits in a closed recess.
     So no lane sees another except across the band and on the gate aprons (20 m).
   - rework.test.ts holds the rules on the rework's own dimensions.
+- **Density** (`rework-fill.ts`): the districts were mostly open ground with scattered huts. Now 13, 9 and 6 m blocks
+  are packed greedily on a 2 m lattice, with 4 m alleys between them and 2 m margins from the districts' buildings,
+  keeping clear of camp clearings (9 m) and every anchor.
+  - The 13 m blocks alternate between walk-through halls (7 m) and solid blocks of 7 or 10 m with a stair to the roof.
+  - Building cover is now 47% of Layout A and 21% of Layout B, where terraces, hedge rooms and camp clearings take most
+    of the rest.
+  - Lane-to-lane foot routes change by 3% or less.
 - **Updrafts:** ride speed 18 m/s on mid and 21 on the side lanes, the reference's zipline speeds. They keep ride
   times near the reference's on the longer cables. This is the movement owner's change (per-lane `rideSpeed`), to land
   with the swap.

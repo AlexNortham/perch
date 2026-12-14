@@ -8,13 +8,14 @@
  */
 import type { BlockoutPrim, ShopAnchor, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
-import { pathLength, pointOnPath } from '../build';
-import type { MapSpec } from './kit';
+import { pathLength, pointOnPath, projectOnPath } from '../build';
+import type { MapSpec, SpecPart } from './kit';
 import { at, block, chimney, column, joinParts, part, ramp, slab, v, vine } from './kit';
 import { indexPrims, standAt } from '../geometry';
 import { NAV } from './traversal';
 import { works } from './rework-works';
 import { gardens } from './rework-gardens';
+import { fill, type Keep } from './rework-fill';
 
 const PI = Math.PI;
 
@@ -481,6 +482,33 @@ const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...lane
 /** For keeping the open-ground grid out of the districts' buildings. */
 const HALF_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims]);
 
+/** District ground for the fill: inside the lens, this far from the mid lane's line and from a side lane's path (clear
+ * of their frontage, its alleys and baffles). */
+const DISTRICT = { mid: 28, side: 24 } as const;
+/** What the fill keeps clear of: camp clearings, small anchors (Nests, interactables, climbs, ambush spots), shops
+ * (beyond their radius) and towers. */
+const KEEP = { camp: 9, small: 2, shop: 2, tower: 8 } as const;
+function fromPath(path: readonly Vec3[], x: number, z: number): number {
+  const q = pointOnPath(path, projectOnPath(path, v(x, 0, z)));
+  return dmath.hypot(q.x - x, q.z - z);
+}
+const district = (x: number, z: number): boolean =>
+  Math.abs(x) >= DISTRICT.mid && Math.abs(x) < -laneX(z) && fromPath(x < 0 ? WEST_PATH : EAST_PATH, x, z) >= DISTRICT.side;
+const keepOf = (p: SpecPart): Keep[] => [
+  ...p.thickets.map((t) => ({ pos: t.pos, r: KEEP.camp })),
+  ...[...p.nests, ...(p.interactables ?? []), ...p.botSpots].map((a) => ({ pos: a.pos, r: KEEP.small })),
+  ...p.climbs.map((c) => ({ pos: v(c.x, 0, c.z), r: KEEP.small })),
+];
+const keep: Keep[] = [
+  ...keepOf(WORKS.part), ...keepOf(GARDENS.part),
+  ...[...stalls, ...DENS].map((s) => ({ pos: s.pos, r: s.radius + KEEP.shop })),
+  ...towers.map((t) => ({ pos: t.pos, r: KEEP.tower })),
+];
+const FILLED = ([-1, 1] as const).map((sx) => fill(sx, district, HALF_INDEX, keep));
+const FILL_PRIMS = FILLED.flatMap((f) => f.prims);
+/** Everything solid in the half, for keeping the open-ground grid out of buildings. */
+const FULL_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims, ...FILL_PRIMS]);
+
 const SAFE_BACK = 8;
 const safeSpots = towers.map((t) => {
   const l = LANES.find((q) => q.id === t.lane)!;
@@ -494,13 +522,13 @@ export const REWORK_SPEC: MapSpec = {
   killY: -20,
   half: {
     ...joinParts(WORKS.part, GARDENS.part, part({
-      prims: HALF_PRIMS,
+      prims: [...HALF_PRIMS, ...FILL_PRIMS],
       climbs: [...lookouts.flatMap((o) => o.climbs), ...loftVines],
       nav: [
         v(-40, 0, -192), v(0, 0, -190), v(40, 0, -192), v(-24, 0, -210), v(24, 0, -210),
         v(-14, -10, -14), v(14, -10, -14), v(0, -10, -16),
-        ...openGrid().filter((p) => standAt(HALF_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
-        ...baseGrid, ...galleryNav, ...bridgeNav,
+        ...openGrid().filter((p) => standAt(FULL_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
+        ...baseGrid, ...galleryNav, ...bridgeNav, ...FILLED.flatMap((f) => f.nav),
       ],
       nests: [{ ...at(-14, -10, -8), variant: 'twig' }, { ...at(14, -10, -8), variant: 'twig' }],
       botSpots: [
