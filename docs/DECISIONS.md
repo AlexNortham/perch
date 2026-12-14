@@ -3900,3 +3900,24 @@ spread by farthest point. Nav runs down every street. The tallies are unchanged 
 cover is now A 43%, B 41%, C 41% and D 42% (open 55–58%, 1F 20–25%, 2F/3F 15–22%, solid 1%), and a ring test holds it
 at 40–50%. A grass skirt outside each wall segment fills the corners up to the bounds.
 **Left:** the reference's 20–25% solid (the user's no-filler rule keeps it at 1%); arcades and balconies; dressing.
+### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
+**Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
+and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.
+**Decision:** `PERCH_MAP=testpiece` (`VITE_PERCH_MAP=testpiece`) loads a small map (`data/testpiece.ts`): a 12 x 12 x 4 m
+cellar with a pillar and crates, a 70 m passage 4 m wide and 5 m high leading from its door, and a 10 m rope shaft at the
+end with a landing. It answers every `loadMap` id so the Practice Hub lands in it too. `testpiece.test.ts` drives the real
+sim and camera (turning on the spot at three pitches, circling the pillar, running the passage both ways at three pitches,
+leaving the cellar, climbing the rope): the camera is never inside a surface or closer than 0.04 m to one, never pops
+more than 0.7 m in a frame and never loses the hero for more than the 3-frame ease-in. `e2e/camera-testpiece.spec.ts`
+saves screenshots to `out/camera-test/` (walking, turning, firing, strafing, the door, the passage, the rope).
+**Heights:** the camera is fine at 4 m / 5 m x 4 m and still holds at a 3 m ceiling and a 3.5 m x 3 m passage (the boom
+pulls in to 0.5 to 1.3 m at dead ends). Level should build to 4 m ceilings, 5 m x 4 m passages and rope shafts 4 m between
+walls with 5 m headroom; 3 m / 3.5 m x 3 m is the floor, not a target.
+### D-UI-050 · 14/12/2026 — Underground minimap views keyed to the local bird's layer
+**Decision:** the minimap and big map (one painter) draw one of three views by `layerAt` of the local hero (D-AI-020):
+streets (unchanged); 'under' (cellars, passages, the arena) and 'deep' (the deep gallery and tubes). In an underground view
+the surface is veiled to a 22% ghost and the layer's floors are drawn over it: solid prims whose top face is inside one of
+the layer's volumes, in the volume's lower half (so ceilings and wall tops stay out), in the layer's own colour
+(`MAP_LAYER_STYLE`). Birds and ghosts on another layer draw at 30%. Pure logic in `minimap-layers.ts`
+(`minimapLayer`, `layerFloors`), unit-tested. Needs `layerVolumes` spanning floor to ceiling on the map; without them every
+view is streets.
