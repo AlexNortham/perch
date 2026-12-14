@@ -14,14 +14,15 @@ import * as dmath from '../core/dmath';
 
 export const SIEGE_HERO: HeroId = 'owl';
 export const SIEGE_ROUTE = ['hawk', 'heron', 'warden', 'shrine', 'patron'] as const;
-/** Down the Home Roost's west ramp, round the Patron dais and out of the Riverbank gate. */
-const EXIT = [{ x: -12.5, z: -141 }, { x: -12.5, z: -131 }, { x: -3, z: -119 }, { x: 0, z: -108 }];
+/** Down the Home Roost's west ramp, between the Patron dais and the west Shrine, out of the Riverbank gate (the
+ * rework's base, D-LEVEL-016). */
+const EXIT = [{ x: -14.5, z: -216 }, { x: -14.5, z: -205 }, { x: -5, z: -200 }, { x: 0, z: -176 }];
 /** Fledglings closer than this are shot first; farther ones only when no structure is open. */
 const THREAT_M = 20;
 const UNIT_REACH_M = 45;
 const STRUCTURE_REACH_M = 60;
-/** Where the Riverbank bank by the Dusk gate is reached from the lane, before the cutting. */
-const BANK_Z = 84;
+/** Where the agent steps aside for a Shrine: the rework's lane has no cutting by the gate, so at the stand's row. */
+const BANK_Z = 165;
 /** Stay this far behind the own wave's front fledgling. */
 const BEHIND_WAVE_M = 4;
 
@@ -31,12 +32,14 @@ const BEHIND_WAVE_M = 4;
  */
 function standFor(s: StructureEntity): { x: number; z: number } {
   switch (s.structure.type) {
-    case 'hawk': return { x: 0, z: 22 };
-    case 'heron': return { x: 0, z: 54 };
-    case 'warden': return { x: 0, z: 81 };
-    // A Shrine sits behind the base wall: look through the far side of the 12 m gate, 37.6 m from Shrine and Patron.
-    case 'shrine': return { x: -Math.sign(s.pos.x) * 11.6, z: 100.4 };
-    default: return { x: 0, z: 92 };
+    // The rework's Riverbank: Hawk at z 59.4, Heron at 120.6, Wardens at 176, the gate at 180 (D-LEVEL-016).
+    case 'hawk': return { x: 0, z: 41 };
+    case 'heron': return { x: 0, z: 95 };
+    case 'warden': return { x: 0, z: 147 };
+    // A Shrine sits behind the base wall: look through the far side of the 12 m gate, 37 m from the Shrine and 46 m
+    // from the Patron.
+    case 'shrine': return { x: -Math.sign(s.pos.x) * 8, z: 165 };
+    default: return { x: 0, z: 166 };
   }
 }
 
