@@ -177,8 +177,11 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
       const k = width / MAP_ASPECT.width;
       const P = (p: { x: number; y: number; z: number }) => mapPoint(p, b, width, height);
       ctx.clearRect(0, 0, width, height);
+      // The ground as an ellipse inside the frame: the maps are round or lens-shaped, not square (D-LEVEL-017).
       ctx.fillStyle = MAP_STYLE.street;
-      ctx.fillRect(0, 0, width, height);
+      ctx.beginPath();
+      ctx.ellipse(width / 2, height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
       // Building footprints as dark blocks over the lighter streets.
       ctx.fillStyle = MAP_STYLE.block;
       for (const bd of map.buildings ?? []) {

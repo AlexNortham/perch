@@ -3799,14 +3799,17 @@ on the rework with `PERCH_MAP=rework`.
 - **Symmetry:** `MapSpec.symmetry: 'turn'` makes Dusk's half by half a turn about the centre ((x, z) → (−x, −z)), not
   the z-mirror. Each side lane's Dusk half is the other side lane's Dawn half, turned (pinewood is the +x lane,
   Dawn's left; hedgerow the −x lane). The mirror stays the default for the rework and the classic map.
-- **Footprint and bases:** a play circle of 245 m radius inside a ring wall; bases at (±35, ±220) on +17 terraces
+- **Footprint and bases:** a play circle of 245 m radius inside a ring wall (stone); the minimap draws its ground as
+  an ellipse, not a square; bases at (±35, ±220) on +17 terraces
   (62 m radius) with a 7° slope ring (24 wedges) down to the +10 plateau.
 - **Lanes:** mid 19 m, sides 13 m (study §4). The mid lane is an S (x = 35 to the Heron, bending to x = 0 at the Hawk
   and over the pit). The side lanes follow the study's arcs: Dawn's left Hawk at (222, −50), its right at (−195, −55);
   the left one is its lane's widest point. Gate to gate: mid 416 m, sides 631 m (1.52x; patron to patron about 466 and
   685 m against the reference's polylines 460 and 683 m at 440 m scale; its walked paths are 3 to 8% longer).
-- **Terraces:** plateau +10; lowlands +6 round the outer Hawks (26 m slopes at 8.7°); the trench band (|z| < 24) at +3
-  at its ends falling 6° to −5; the pit (44 x 48 m round the Hollow's 22 m circle) at −18 with two 30° stairs; the mid
+- **Terraces (curved outlines, after the EP's review):** each terrace is an outline whose edges curve: flat rims line
+  it inside, wedges fall outside along its slope edges, strips fill it. Plateau +10; lowlands +6 round the outer Hawks,
+  their edges following the lane's bend (27 m slopes, 8.4°), falling to the trench's ends at 6.6°; the trench's
+  wavy cliff edges set its width (48 to 80 m), its floor +3 at |x| ≥ 130 falling 6.5° to −5 at |x| ≤ 60; the pit (44 x 48 m round the Hollow's 22 m circle) at −18 with two 30° stairs; the mid
   lane dips to +6.5 and crosses the pit on an 11 m bridge. Lanes stay within 9° and 0.45 m steps (ring.test.ts).
 - **Trench:** two skybridges at x ±108, deck +23, stairs from the plateau at both ends, the rune spots on them; a neutral
   Magpie Den each side ((∓60, −5, ∓16)); four teleporter pads at (±70, ±12) as stubs (prims only, no sim).

@@ -13,7 +13,7 @@
  * Opt-in until the districts land: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client)
  * is 'ring'.
  */
-import type { BlockoutPrim, LaneId, MaterialTag, ShopAnchor, StructureAnchor, Vec3 } from '../../../core/contracts';
+import type { BlockoutPrim, LaneId, ShopAnchor, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import { pointOnPath, projectOnPath } from '../build';
 import type { MapSpec } from './kit';
@@ -32,82 +32,151 @@ export const RING_Y = { base: 17, plateau: 10, low: 6, trough: 3, trench: -5, pi
 export const RING_BASE = { x: 35, z: -220, r: 62, slope: 57, sectors: 24, spawnZ: -232, patronZ: -220 } as const;
 /** Lane widths (study §4, range-sphere checked, e783eb6): mid 19 m, side lanes 13 m. */
 export const RING_LANE = { mid: 9.5, side: 6.5 } as const;
-/** The trench band: |z| < half; floor −5 for |x| ≤ flat, rising 6° to +3 at |x| = rise and beyond. */
-export const TRENCH = { half: 24, flat: 84, rise: 160 } as const;
-/** The Hollow's pit, square in plan around its 22 m circle, and its two stairs (30°) up to the trench floor. */
-const PIT = { half: 22, stairLen: 22.5, stairW: 6 } as const;
 /**
- * Dawn's lowlands round its outer Hawks: `inner` is where the slope from the plateau starts (|x|), `flat` where the
- * +6 floor starts. The left (+x) lane's Hawk stands further out than the right's (study §3, kept).
+ * The trench band: its floor at −5 for |x| ≤ flat, rising 6.5° to +3 at |x| = rise and beyond. It is laid to
+ * |z| < reach, under the curved edges of the plateau and the lowlands, which decide its width.
  */
-const LOW = {
-  pinewood: { sx: 1, inner: 159, flat: 185 },
-  hedgerow: { sx: -1, inner: 139, flat: 165 },
-  /** z: the slope down from the plateau, the flat, then the slope down into the trench. */
-  z: { top: -106, flat: -80, edge: -48 },
-} as const;
+export const TRENCH = { reach: 50, flat: 60, rise: 130 } as const;
+/** The Hollow's pit, square in plan round its 22 m circle (|x| < half, |z| < halfZ), and its two stairs (30°). */
+const PIT = { half: 22, halfZ: 24, stairLen: 22.5, stairW: 6 } as const;
 /** The mid lane's dip to its trench crossing: 10 → 6.5 over 26 m (7.7°). */
 const MID_CUT = { x0: -12, x1: 18, z0: -50 } as const;
 const BRIDGE = { half: 5.5, thick: 1 } as const;
 /** Skybridges over the trench at x = ±108, deck at +23, stairs (30°) down to the plateau at each end. */
 const SKY = { x: 108, half: 5, reach: 40, stair: 22.5, stairHalf: 3, thick: 1 } as const;
 /** Teleporter pads (stubs): two pairs across the trench, each pair its own half-turn image. */
-export const TELEPORTERS = { x: 70, z: 12, r: 2.5 } as const;
+export const TELEPORTERS = { x: 34, z: 14, r: 2.5 } as const;
 const PAD = 0.1;
 
 // ---------------------------------------------------------------------------------------------------------------
-// Ground
+// Ground: curved terraces (Dawn's half; the turn gives Dusk's)
 // ---------------------------------------------------------------------------------------------------------------
 
-const STRIP = 10;
 /** The circle's half-width at z, out to the wall's back face. */
 const edgeAt = (z: number): number => Math.sqrt(Math.max(0, RING_R * RING_R - z * z)) + WALL.thick;
 
-/** Ground to `top` over x0..x1 × z0..z1 (z1 ≤ 0), cut into strips clipped to the circle. */
-function ground(x0: number, x1: number, z0: number, z1: number, top: number, material: MaterialTag = 'grass'): BlockoutPrim[] {
+/** Ground to `top` over a rectangle (the mid lane's dip). */
+const ground = (x0: number, x1: number, z0: number, z1: number, top: number): BlockoutPrim[] => [block(x0, x1, z0, z1, DEEP, top, 'grass')];
+
+/**
+ * A terrace's outline corner; `k` is the kind of the edge it starts: 'cliff' (a wall down to the next level), 'slope'
+ * (falling to it at 5 to 9°) or 'hidden' (under higher ground).
+ */
+type Kind = 'cliff' | 'slope' | 'hidden';
+type Corner = readonly [number, number, Kind];
+const RA = RING_R + WALL.thick;
+const DEG = PI / 180;
+/** The wall's corner at z on the side sx, and its angle (degrees, 0 = +z, 90 = +x). */
+const wallX = (sx: number, z: number): number => sx * Math.sqrt(RA * RA - z * z);
+const wallDeg = (sx: number, z: number): number => dmath.atan2(wallX(sx, z), z) / DEG;
+/** Corners along the wall from z0 to z1 on the side sx, at most ARC_STEP° apart, the first of kind k. */
+const ARC_STEP = 7.5;
+function arc(sx: number, z0: number, z1: number, k: Kind, sx1 = sx): Corner[] {
+  const a0 = wallDeg(sx, z0);
+  let a1 = wallDeg(sx1, z1);
+  if (sx !== sx1 && a1 < a0) a1 += 360;
+  const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / ARC_STEP));
+  return Array.from({ length: n }, (_, i) => {
+    const a = (a0 + ((a1 - a0) * i) / n) * DEG;
+    return [RA * dmath.sin(a), RA * dmath.cos(a), i === 0 ? k : 'cliff'] as const;
+  });
+}
+
+/** The plateau (+10). Its edges curve: along the trench (cliffs, with the mid lane's dip cut in) and round each outer
+ * Hawk's lowland (slopes following its lane's bend). */
+const PLATEAU: readonly Corner[] = [
+  [-130, -40, 'cliff'], [-108, -34, 'cliff'], [-84, -29, 'cliff'], [-60, -27, 'cliff'], [-40, -28, 'cliff'], [-PIT.half, -PIT.halfZ, 'cliff'],
+  [MID_CUT.x0, -PIT.halfZ, 'cliff'], [MID_CUT.x0, MID_CUT.z0, 'cliff'], [MID_CUT.x1, MID_CUT.z0, 'cliff'], [MID_CUT.x1, -PIT.halfZ, 'cliff'],
+  [PIT.half, -PIT.halfZ, 'cliff'], [42, -28, 'cliff'], [66, -32, 'cliff'], [90, -30, 'cliff'], [114, -27, 'cliff'], [138, -31, 'cliff'],
+  [150, -38, 'slope'], [156, -60, 'slope'], [162, -82, 'slope'], [172, -100, 'slope'], [188, -112, 'slope'], [206, -118, 'slope'],
+  ...arc(1, -118, -122, 'cliff', -1),
+  [-200, -120, 'slope'], [-180, -114, 'slope'], [-162, -102, 'slope'], [-150, -84, 'slope'], [-143, -62, 'slope'], [-136, -48, 'slope'],
+];
+/** The outer Hawks' lowlands (+6): curved edges falling to the trench's ends; the rest lies under the plateau. */
+const LOWLANDS: readonly (readonly Corner[])[] = [
+  [[150, -38, 'slope'], [175, -40, 'slope'], [200, -36, 'slope'], [225, -30, 'slope'], ...arc(1, -30, -170, 'cliff'),
+    [wallX(1, -170), -170, 'hidden'], [140, -170, 'hidden'], [140, -38, 'hidden']],
+  [[-130, -40, 'slope'], [-145, -44, 'slope'], [-170, -42, 'slope'], [-200, -36, 'slope'], [-225, -30, 'slope'], ...arc(-1, -30, -170, 'cliff'),
+    [wallX(-1, -170), -170, 'hidden'], [-120, -170, 'hidden'], [-120, -40, 'hidden']],
+];
+
+/** Flat rims this deep line each outline inside; the fill between them is cut in strips this tall. */
+const RIM = 20;
+const STRIP = 20;
+const EPS = 0.01;
+/** Where the outline crosses z, as filled spans (even-odd). */
+function spans(poly: readonly Corner[], z: number): [number, number][] {
+  const xs = poly.flatMap(([x, pz], i) => {
+    const [qx, qz] = poly[(i + 1) % poly.length]!;
+    return (pz <= z) !== (qz <= z) ? [x + ((z - pz) * (qx - x)) / (qz - pz)] : [];
+  }).sort((a, b) => a - b);
+  return Array.from({ length: xs.length / 2 }, (_, i) => [xs[2 * i]!, xs[2 * i + 1]!]);
+}
+const overlap = (a: [number, number][], b: [number, number][]): [number, number][] =>
+  a.flatMap(([a0, a1]) => b.flatMap(([b0, b1]): [number, number][] => (Math.min(a1, b1) > Math.max(a0, b0) ? [[Math.max(a0, b0), Math.min(a1, b1)]] : [])));
+
+/**
+ * A terrace at `top` with a curved outline: strips fill it, a flat rim lines each edge inside, and each slope edge
+ * gets a wedge outside falling to `lo` over `run` m. Rims run on into reflex corners and wedges round convex ones, so
+ * no gap opens where an edge turns; where wedges overlap the higher one wins, which keeps the slope continuous.
+ */
+function terraceOf(poly: readonly Corner[], top: number, lo: number, run: number): BlockoutPrim[] {
+  const n = poly.length;
+  const area = poly.reduce((a, [x, z], i) => a + x * poly[(i + 1) % n]![1] - poly[(i + 1) % n]![0] * z, 0);
+  const s = Math.sign(area);
+  const edge = (i: number) => {
+    const [x, z, k] = poly[((i % n) + n) % n]!;
+    const [qx, qz] = poly[(((i + 1) % n) + n) % n]!;
+    const len = dmath.hypot(qx - x, qz - z);
+    return { x, z, k, len, ux: (qx - x) / len, uz: (qz - z) / len };
+  };
+  /** The corner after edge i: convex or not, and the tangent of its turn (capped at 1). */
+  const corner = (i: number) => {
+    const a = edge(i);
+    const b = edge(i + 1);
+    const cross = a.ux * b.uz - a.uz * b.ux;
+    const dot = a.ux * b.ux + a.uz * b.uz;
+    return { convex: cross * s > 0, tan: dot > 0 ? Math.min(1, Math.abs(cross) / dot) : 1 };
+  };
   const out: BlockoutPrim[] = [];
-  for (let zb = z1; zb > z0; zb -= STRIP) {
-    const za = Math.max(z0, zb - STRIP);
-    const e = edgeAt(Math.min(Math.abs(za), Math.abs(zb)));
-    const a = Math.max(x0, -e);
-    const b = Math.min(x1, e);
-    if (b > a) out.push(block(a, b, za, zb, DEEP, top, material));
+  for (let i = 0; i < n; i++) {
+    const e = edge(i);
+    if (e.k === 'hidden') continue;
+    const nx = -e.uz * s;
+    const nz = e.ux * s;
+    const yaw = dmath.atan2(nx, nz);
+    const piece = (e0: number, e1: number, depth: number, side: number, y0: number, shape: 'box' | 'ramp') => {
+      const t = (e.len + e1 - e0) / 2;
+      return {
+        shape, material: 'grass' as const, solid: true, yaw,
+        centre: v(e.x + e.ux * t + nx * side * (depth / 2), (y0 + top) / 2, e.z + e.uz * t + nz * side * (depth / 2)),
+        size: v(e.len + e0 + e1, top - y0, depth),
+      } as BlockoutPrim;
+    };
+    const before = corner(i - 1);
+    const after = corner(i);
+    const rimExt = (c: { convex: boolean; tan: number }) => (c.convex ? 0 : RIM * c.tan + 1);
+    out.push(piece(rimExt(before), rimExt(after), RIM, 1, DEEP, 'box'));
+    if (e.k !== 'slope') continue;
+    const wedgeExt = (c: { convex: boolean; tan: number }, next: Kind) => (c.convex && next === 'slope' ? run * c.tan + 1 : 0);
+    out.push(piece(wedgeExt(before, edge(i - 1).k), wedgeExt(after, edge(i + 1).k), run, -1, lo, 'ramp'));
+  }
+  const zs = poly.map(([, z]) => z);
+  for (let zb = Math.max(...zs); zb > Math.min(...zs); zb -= STRIP) {
+    const za = Math.max(Math.min(...zs), zb - STRIP);
+    const samples = [za + EPS, zb - EPS, ...zs.filter((z) => z > za && z < zb)];
+    const fill = samples.map((z) => spans(poly, z)).reduce(overlap);
+    for (const [a, b] of fill) out.push(block(a, b, za, zb, DEEP, top, 'grass'));
   }
   return out;
 }
 
-/** A slope: ground to its low end, then the wedge, clipped to the circle like the ground. */
-function slope(x0: number, x1: number, z0: number, z1: number, lo: number, hi: number, up: 'n' | 's' | 'e' | 'w'): BlockoutPrim[] {
-  const e = edgeAt(Math.min(Math.abs(z0), Math.abs(z1)));
-  return [...ground(x0, x1, z0, z1, lo), ramp(Math.max(x0, -e), Math.min(x1, e), z0, z1, lo, hi, up, 'grass')];
-}
-
-const L = LOW.z;
-const lowlands = (['pinewood', 'hedgerow'] as const).flatMap((id) => {
-  const { sx, inner, flat } = LOW[id];
-  const span = (a: number, b: number): [number, number] => (sx > 0 ? [a, b] : [-b, -a]);
-  const [fx0, fx1] = span(flat, RING_R * 2);
-  const [ix0, ix1] = span(inner, flat);
-  const [ax0, ax1] = span(inner, RING_R * 2);
-  return [
-    ...ground(fx0, fx1, L.flat, L.edge, RING_Y.low),
-    // Toward the centre, then toward Dawn's base, up to the plateau; the two overlap in the corner (a hip).
-    ...slope(ix0, ix1, L.top, L.edge, RING_Y.low, RING_Y.plateau, sx > 0 ? 'w' : 'e'),
-    ...slope(ax0, ax1, L.top, L.flat, RING_Y.low, RING_Y.plateau, 's'),
-    // Down into the trench's end.
-    ...slope(ax0, ax1, L.edge, -TRENCH.half, RING_Y.trough, RING_Y.low, 's'),
-  ];
-});
-
-const P = LOW.pinewood.inner;
-const H = -LOW.hedgerow.inner;
 const plateau = [
-  ...ground(-RING_R * 2, RING_R * 2, -RING_R - WALL.thick, L.top, RING_Y.plateau),
-  ...ground(H, P, L.top, MID_CUT.z0, RING_Y.plateau),
-  ...ground(H, MID_CUT.x0, MID_CUT.z0, -TRENCH.half, RING_Y.plateau),
-  ...ground(MID_CUT.x1, P, MID_CUT.z0, -TRENCH.half, RING_Y.plateau),
-  ...slope(MID_CUT.x0, MID_CUT.x1, MID_CUT.z0, -TRENCH.half, RING_Y.cross, RING_Y.plateau, 's'),
+  ...terraceOf(PLATEAU, RING_Y.plateau, RING_Y.low, 27),
+  ...ground(MID_CUT.x0, MID_CUT.x1, MID_CUT.z0, -PIT.halfZ, RING_Y.cross),
+  ramp(MID_CUT.x0, MID_CUT.x1, MID_CUT.z0, -PIT.halfZ, RING_Y.cross, RING_Y.plateau, 's', 'grass'),
 ];
+const lowlands = LOWLANDS.flatMap((poly) => terraceOf(poly, RING_Y.low, RING_Y.trough, 26));
 
 /**
  * Dawn's base: a round terrace and a ring of wedges falling 7° to the plateau (only those inside the wall). Each wedge
@@ -137,26 +206,26 @@ const T = TRENCH;
 const trenchPrims: BlockoutPrim[] = [
   ...([-1, 1] as const).flatMap((sx) => {
     const span = (a: number, b: number) => (sx > 0 ? [a, b] as const : [-b, -a] as const);
-    const [ex0, ex1] = span(T.rise, edgeAt(T.half));
+    const [ex0, ex1] = span(T.rise, edgeAt(T.reach / 2));
     const [rx0, rx1] = span(T.flat, T.rise);
     const [fx0, fx1] = span(PIT.half, T.flat);
     return [
-      block(ex0, ex1, -T.half, T.half, DEEP, RING_Y.trough, 'ground'),
-      block(rx0, rx1, -T.half, T.half, DEEP, RING_Y.trench, 'ground'),
-      ramp(rx0, rx1, -T.half, T.half, RING_Y.trench, RING_Y.trough, sx > 0 ? 'e' : 'w', 'ground'),
-      block(fx0, fx1, -T.half, T.half, DEEP, RING_Y.trench, 'ground'),
+      block(ex0, ex1, -T.reach, T.reach, DEEP, RING_Y.trough, 'ground'),
+      block(rx0, rx1, -T.reach, T.reach, DEEP, RING_Y.trench, 'ground'),
+      ramp(rx0, rx1, -T.reach, T.reach, RING_Y.trench, RING_Y.trough, sx > 0 ? 'e' : 'w', 'ground'),
+      block(fx0, fx1, -T.reach, T.reach, DEEP, RING_Y.trench, 'ground'),
       // The pit's stair: along its −z wall rising west (sx < 0), turned onto its +z wall rising east (sx > 0).
       sx > 0
-        ? ramp(0, PIT.stairLen, T.half - PIT.stairW, T.half, RING_Y.pit, RING_Y.trench, 'e', 'stone')
-        : ramp(-PIT.stairLen, 0, -T.half, -T.half + PIT.stairW, RING_Y.pit, RING_Y.trench, 'w', 'stone'),
+        ? ramp(0, PIT.stairLen, PIT.halfZ - PIT.stairW, PIT.halfZ, RING_Y.pit, RING_Y.trench, 'e', 'stone')
+        : ramp(-PIT.stairLen, 0, -PIT.halfZ, -PIT.halfZ + PIT.stairW, RING_Y.pit, RING_Y.trench, 'w', 'stone'),
       // A skybridge's two stairs, from the plateau up to either end of its deck.
       ramp(sx * SKY.x - SKY.stairHalf, sx * SKY.x + SKY.stairHalf, -SKY.reach - SKY.stair, -SKY.reach, RING_Y.plateau, RING_Y.sky, 'n', 'wood'),
       ramp(sx * SKY.x - SKY.stairHalf, sx * SKY.x + SKY.stairHalf, SKY.reach, SKY.reach + SKY.stair, RING_Y.plateau, RING_Y.sky, 's', 'wood'),
     ];
   }),
-  block(-PIT.half, PIT.half, -T.half, T.half, DEEP, RING_Y.pit, 'stone'),
+  block(-PIT.half, PIT.half, -PIT.halfZ, PIT.halfZ, DEEP, RING_Y.pit, 'stone'),
   // The mid lane's crossing over the pit, 11 m wide.
-  block(-BRIDGE.half, BRIDGE.half, -T.half, T.half, RING_Y.cross - BRIDGE.thick, RING_Y.cross, 'wood'),
+  block(-BRIDGE.half, BRIDGE.half, -PIT.halfZ, PIT.halfZ, RING_Y.cross - BRIDGE.thick, RING_Y.cross, 'wood'),
   ...[-1, 1].map((sx) => block(sx * SKY.x - SKY.half, sx * SKY.x + SKY.half, -SKY.reach, SKY.reach, RING_Y.sky - SKY.thick, RING_Y.sky, 'wood')),
   ...[-1, 1].flatMap((sx) => [-1, 1].map((sz) =>
     column(sx * TELEPORTERS.x, sz * TELEPORTERS.z, TELEPORTERS.r, RING_Y.trench, RING_Y.trench + PAD, 'stone'))),
@@ -168,7 +237,7 @@ const wall: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
   const r = RING_R + WALL.thick / 2;
   const len = 2 * (RING_R + WALL.thick) * dmath.tan(PI / WALL.segments) + 1;
   return {
-    shape: 'box' as const, material: 'brick' as const, solid: true, yaw: a,
+    shape: 'box' as const, material: 'stone' as const, solid: true, yaw: a,
     centre: v(r * dmath.sin(a), (DEEP + WALL.top) / 2, r * dmath.cos(a)), size: v(len, WALL.top - DEEP, WALL.thick),
   };
 });
@@ -253,7 +322,7 @@ const stalls: Omit<ShopAnchor, 'team'>[] = TOWER_SPOTS.filter((t) => t.type === 
   return { kind: 'stall', pos: v(x, groundY(x, p.z), Math.round(p.z)), yaw: 0, radius: STALL.radius };
 });
 /** The trench's Magpie Den (neutral), turned for the other: two in all. */
-const DEN = { x: -60, z: -16, radius: 5 } as const;
+const DEN = { x: -52, z: -18, radius: 5 } as const;
 
 // ---------------------------------------------------------------------------------------------------------------
 // Nav and the spec

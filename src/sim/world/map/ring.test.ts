@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath } from './build';
-import { RING_BASE, RING_LANE, RING_R, RING_Y, TRENCH } from './data/ring';
+import { RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
 import { REACH } from './data/traversal';
 import { indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
@@ -57,7 +57,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(ground(10, -20)).toBe(RING_Y.pit);
     expect(ground(0, 0)).toBe(RING_Y.cross);
     expect(ground(108, 0, RING_Y.sky + 1)).toBe(RING_Y.sky);
-    expect(ground(60, -TRENCH.half - 1)).toBe(RING_Y.plateau);
+    expect(ground(60, -40)).toBe(RING_Y.plateau);
   });
 
   it('gives the lanes their widths (mid 19 m, sides 13 m), joins each through z = 0 and keeps them walkable at 5 to 9°', () => {
