@@ -4,6 +4,7 @@ import type { MapData, MapId, TeamAnchor } from '../../core/contracts';
 import { TEAM_SIZE } from '../../data/core';
 import { buildWorld } from './build';
 import { MAIN_SPEC } from './data/main';
+import { REWORK_SPEC } from './data/rework';
 import type { MapDressing } from './dressing';
 
 export { mapSvg } from './svg';
@@ -50,12 +51,28 @@ export const ARENA: MapData = {
   botSpots: [],
 };
 
+/**
+ * D-LEVEL-016: the reworked map is opt-in until the swap. PERCH_MAP=rework (Node: tests, tools, the headless sim) or
+ * VITE_PERCH_MAP=rework (the client) makes loadMap('main') build it.
+ */
+const ENV = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PERCH_MAP
+  ?? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PERCH_MAP;
+export const MAP_REWORK = ENV === 'rework';
+
 // ponytail: one memoised immutable build per process (~tens of ms); every sim shares it read-only.
 let main: ReturnType<typeof buildWorld> | undefined;
+let rework: ReturnType<typeof buildWorld> | undefined;
+
+/** The reworked map whatever the switch says, for its own tests and tools. */
+export function loadRework(): MapData {
+  rework ??= buildWorld(REWORK_SPEC);
+  return rework.map;
+}
 const EMPTY_DRESSING: MapDressing = { buildings: [], props: [] };
 
 export function loadMap(id: MapId): MapData {
   if (id === 'arena') return ARENA;
+  if (MAP_REWORK) return loadRework();
   main ??= buildWorld(MAIN_SPEC);
   return main.map;
 }

@@ -3699,3 +3699,30 @@ bridge was 10 m, so 4 m of paving on each side hung over the pit. Offered a pavi
 **Tests:** `main.test.ts` checks every point of the deck holds a hero, and that walking the pit's boundary finds
 exactly two openings, 3 m wide, at the ramp heads. `ai.test.ts` checks that walk-and-drop routes from both Home Roosts
 reach the floor in both wells by a ramp, and that five bots called to the awake Roc reach the floor and hit it.
+
+### D-LEVEL-016 · 14/12/2026 — The map rework: 440 m base to base, side lanes bowed to ±185 m, a middle band, four districts
+**Context:** the map assessment (`docs/reference/map-reference.md` §5, §8) measured the reference at about 480 m base
+to base (±15%), with its side lanes 0.43–0.47 of that from mid. PERCH is 292 m, with side lanes at 0.33. All four
+quarters are one layout, so the map reads as derivative. The user left the scale to the EP, who approved the proposal.
+**Decision:**
+- **Scale:** spawns at z ±220 (440 m base to base). The mid lane (riverbank) runs straight on x = 0. The side lanes
+  leave their gates at x ±48 and bow out to x ±185 at the middle, so side offset / base to base = 0.42.
+- **Band:** a transitional band 50–60 m deep (56 m: z ±28) across the middle. It holds the Hollow (unchanged from
+  D-LEVEL-015), two raised rune bridges, the Egg Perches, and cover. Linked lofts (teleporters) need a sim feature:
+  this is requested, not built.
+- **Districts:** four original bird-world places, about 165 m each, between the lanes, one per quarter. Each has its
+  own landmark shapes, height profile and route pattern. Dusk's half is Dawn's mirrored in z, so each flock has one
+  layout on its left hand and the other on its right, as the reference swaps its lanes. D-EP-002 applies: principles
+  only, no layout, names, buildings or art from the reference.
+- **Updrafts:** ride speed 18 m/s on mid and 21 on the side lanes, the reference's zipline speeds. They keep ride
+  times near the reference's on the longer cables. This is the movement owner's change (per-lane `rideSpeed`), to land
+  with the swap.
+- **Phasing:** phase A is a greybox blockout in `data/rework.ts`, opt-in via `PERCH_MAP=rework` (Node) or
+  `VITE_PERCH_MAP=rework` (client) until the swap. The default map and its tests are untouched. Steps: 1. lanes and
+  band; 2. bases and structures; 3. one district at a time. Every commit plays end to end. Phase B is art and
+  dressing.
+**Why:** closeness to the reference (the user's top priority) in scale, lane spread and district variety. 440 m, not
+480: PERCH heroes run 7 m/s against the reference's faster base speeds, so the walks stay close in seconds.
+**Tests:** `rework.test.ts` checks the scale, that every lane is open ground its full width with headroom, foot routes
+from both spawns to every tower, shop, rune, Egg Perch and the Hollow floor, and the bounds. The collision audit runs
+on the rework with `PERCH_MAP=rework`.
