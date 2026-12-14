@@ -117,6 +117,26 @@ describe('the reworked map (D-LEVEL-016)', () => {
     }
   });
 
+  it('districts: every camp is reached on foot from both spawns, and has a Chimney within 25 m from tier 2; every Nest and interactable is reached with climbs', () => {
+    const nav = navFor(map);
+    const onFoot = { walk: 1, drop: 1, mantle: 1.5, jump: 1.5, dashJump: Infinity, chimney: Infinity, vine: Infinity, updraft: Infinity } as const;
+    const climbing = { ...onFoot, chimney: 2, vine: 2 } as const;
+    const chimneys = map.climbs.filter((c) => c.kind === 'chimney');
+    expect(map.thickets.length).toBeGreaterThan(0);
+    for (const team of ['dawn', 'dusk'] as const) {
+      const start = nav.nearest(map.spawns.find((s) => s.team === team)!.pos);
+      for (const t of map.thickets) {
+        expect(nav.route(start, nav.nearest(t.pos), onFoot), `${team} to camp at ${t.pos.x},${t.pos.z}`).not.toBeNull();
+        if (t.tier >= 2) expect(Math.min(...chimneys.map((c) => flat(c.bottom, t.pos))), `chimney by ${t.pos.x},${t.pos.z}`).toBeLessThanOrEqual(25);
+      }
+      for (const a of [...map.nests, ...(map.interactables ?? [])]) {
+        const goal = nav.nearest(a.pos);
+        expect(Math.hypot(nav.node(goal).x - a.pos.x, nav.node(goal).y - a.pos.y, nav.node(goal).z - a.pos.z), `a node by ${a.pos.x},${a.pos.y},${a.pos.z}`).toBeLessThan(6);
+        expect(nav.route(start, goal, climbing), `${team} to ${a.pos.x},${a.pos.y},${a.pos.z}`).not.toBeNull();
+      }
+    }
+  });
+
   it('everything stays inside the bounds', () => {
     const { min, max } = map.bounds;
     for (const a of [...map.spawns, ...map.structures, ...map.shops]) {

@@ -10,7 +10,10 @@ import type { BlockoutPrim, ShopAnchor, StructureAnchor, Vec3 } from '../../../c
 import * as dmath from '../../../core/dmath';
 import { pathLength, pointOnPath } from '../build';
 import type { MapSpec } from './kit';
-import { at, block, chimney, column, part, ramp, slab, v, vine } from './kit';
+import { at, block, chimney, column, joinParts, part, ramp, slab, v, vine } from './kit';
+import { indexPrims, standAt } from '../geometry';
+import { NAV } from './traversal';
+import { works } from './rework-works';
 
 const PI = Math.PI;
 
@@ -296,6 +299,15 @@ function openGrid(): Vec3[] {
 const RUNE_STEP = 10;
 const runeDeck: Vec3[] = [-1, 1].flatMap((sx) => Array.from({ length: (RUNE.x1 - RUNE.x0) / RUNE_STEP + 1 }, (_, i) => v(sx * (RUNE.x0 + i * RUNE_STEP), RUNE.y, 0)));
 
+/** Layout A in the west (D-LEVEL-016), its west-lane frontage clear of the stall and the lookout and short of the band. */
+const AVOID = 12;
+const WEST_LEN = pathLength(WEST_PATH);
+const WORKS = works(WEST_PATH, REWORK_LANE, [[WEST_LEN * TOWER_AT.hawk - STALL.back, AVOID], [WEST_LEN * TOWER_AT.hawk + LOOK.ahead, AVOID]], -BAND - 2);
+
+const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts];
+/** For keeping the open-ground grid out of the districts' buildings. */
+const HALF_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims]);
+
 const SAFE_BACK = 8;
 const safeSpots = towers.map((t) => {
   const l = LANES.find((q) => q.id === t.lane)!;
@@ -308,13 +320,13 @@ export const REWORK_SPEC: MapSpec = {
   bounds: { min: v(-B.x, -20, -B.z), max: v(B.x, 80, B.z) },
   killY: -20,
   half: {
-    ...part({
-      prims: [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts],
+    ...joinParts(WORKS.part, part({
+      prims: HALF_PRIMS,
       climbs: [...lookouts.flatMap((o) => o.climbs), ...loftVines],
       nav: [
         v(-40, 0, -192), v(0, 0, -190), v(40, 0, -192), v(-24, 0, -210), v(24, 0, -210),
         v(-14, -10, -14), v(14, -10, -14), v(0, -10, -16),
-        ...openGrid(),
+        ...openGrid().filter((p) => standAt(HALF_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
         ...baseGrid,
       ],
       nests: [{ ...at(-14, -10, -8), variant: 'twig' }, { ...at(14, -10, -8), variant: 'twig' }],
@@ -322,7 +334,7 @@ export const REWORK_SPEC: MapSpec = {
         ...safeSpots,
         { kind: 'safe', pos: v(0, 0, -188) }, { kind: 'safe', pos: v(-20, 0, -190) }, { kind: 'safe', pos: v(20, 0, -190) },
       ],
-    }),
+    })),
     lanes: LANES,
     spawns: [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => at(x, 2, BASE.spawnZ)),
     shops: [{ kind: 'roost', pos: v(0, 2, BASE.spawnZ), yaw: 0, radius: 10 }, ...stalls, DEN],
@@ -339,7 +351,7 @@ export const REWORK_SPEC: MapSpec = {
   },
   centre: {
     ...part({
-      prims: [...hollowCentre, ...bandCentre],
+      prims: [...hollowCentre, ...bandCentre, ...WORKS.tops.dawn, ...WORKS.tops.dusk],
       nav: [v(0, -10, 0), v(-PERCH.x, PERCH.y, 0), v(PERCH.x, PERCH.y, 0), ...runeDeck, v(-30, 0, 0), v(30, 0, 0)],
     }),
     runeSpots: [at(-RUNE.rune, RUNE.y, 0, PI / 2), at(RUNE.rune, RUNE.y, 0, -PI / 2)],
