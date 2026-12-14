@@ -14,6 +14,7 @@ import { at, block, chimney, column, joinParts, part, ramp, slab, v, vine } from
 import { indexPrims, standAt } from '../geometry';
 import { NAV } from './traversal';
 import { works } from './rework-works';
+import { gardens } from './rework-gardens';
 
 const PI = Math.PI;
 
@@ -299,14 +300,17 @@ function openGrid(): Vec3[] {
 const RUNE_STEP = 10;
 const runeDeck: Vec3[] = [-1, 1].flatMap((sx) => Array.from({ length: (RUNE.x1 - RUNE.x0) / RUNE_STEP + 1 }, (_, i) => v(sx * (RUNE.x0 + i * RUNE_STEP), RUNE.y, 0)));
 
-/** Layout A in the west (D-LEVEL-016), its west-lane frontage clear of the stall and the lookout and short of the band. */
+/** Layout A in the west and B in the east (D-LEVEL-016), their side-lane frontage clear of the stall and the lookout and
+ * short of the band. */
 const AVOID = 12;
 const WEST_LEN = pathLength(WEST_PATH);
-const WORKS = works(WEST_PATH, REWORK_LANE, [[WEST_LEN * TOWER_AT.hawk - STALL.back, AVOID], [WEST_LEN * TOWER_AT.hawk + LOOK.ahead, AVOID]], -BAND - 2);
+const SIDE_AVOID = [[WEST_LEN * TOWER_AT.hawk - STALL.back, AVOID], [WEST_LEN * TOWER_AT.hawk + LOOK.ahead, AVOID]] as const;
+const WORKS = works(WEST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
+const GARDENS = gardens(EAST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
 
 const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts];
 /** For keeping the open-ground grid out of the districts' buildings. */
-const HALF_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims]);
+const HALF_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims]);
 
 const SAFE_BACK = 8;
 const safeSpots = towers.map((t) => {
@@ -320,7 +324,7 @@ export const REWORK_SPEC: MapSpec = {
   bounds: { min: v(-B.x, -20, -B.z), max: v(B.x, 80, B.z) },
   killY: -20,
   half: {
-    ...joinParts(WORKS.part, part({
+    ...joinParts(WORKS.part, GARDENS.part, part({
       prims: HALF_PRIMS,
       climbs: [...lookouts.flatMap((o) => o.climbs), ...loftVines],
       nav: [
@@ -351,7 +355,7 @@ export const REWORK_SPEC: MapSpec = {
   },
   centre: {
     ...part({
-      prims: [...hollowCentre, ...bandCentre, ...WORKS.tops.dawn, ...WORKS.tops.dusk],
+      prims: [...hollowCentre, ...bandCentre, ...WORKS.tops.dawn, ...WORKS.tops.dusk, ...GARDENS.tops.dawn, ...GARDENS.tops.dusk],
       nav: [v(0, -10, 0), v(-PERCH.x, PERCH.y, 0), v(PERCH.x, PERCH.y, 0), ...runeDeck, v(-30, 0, 0), v(30, 0, 0)],
     }),
     runeSpots: [at(-RUNE.rune, RUNE.y, 0, PI / 2), at(RUNE.rune, RUNE.y, 0, -PI / 2)],

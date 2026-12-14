@@ -93,35 +93,40 @@ const climbs: ClimbSpec[] = [
 ];
 
 /** A ramp of width w from (x, z) on the ground, rising to y over len toward (ux, uz). */
-function stair(x: number, z: number, ux: number, uz: number, w: number, len: number, y: number): RampPrim {
+export function stair(x: number, z: number, ux: number, uz: number, w: number, len: number, y: number): RampPrim {
   return {
     shape: 'ramp', material: 'wood', solid: true, yaw: round(dmath.atan2(ux, uz)),
     centre: v(round(x + (ux * len) / 2), y / 2, round(z + (uz * len) / 2)), size: v(w, y, len),
   };
 }
 
-/** The west lane's frontage on its inner side, skipping the windows (arc length ± radius) kept open for a stall or a
- * lookout; stairs in every other gap, beside a 7 m roof, rising away from the lane. */
-function westFrontage(west: readonly Vec3[], half: number, avoid: readonly (readonly [number, number])[], stopZ: number): { prims: BlockoutPrim[]; nav: Vec3[] } {
+/** A side lane's frontage style: depth, its low and drop heights (every `dropEvery`th is a drop), and the material. */
+export interface FrontageStyle { readonly depth: number; readonly low: number; readonly drop: number; readonly material: BlockoutPrim['material'] }
+
+/** A side lane's frontage on its inner side (toward x = 0), skipping the windows (arc length ± radius) kept open for a
+ * stall or a lookout and stopping where the lane reaches stopZ; stairs in every other gap, beside a low roof, rising
+ * away from the lane. */
+export function laneFrontage(path: readonly Vec3[], half: number, avoid: readonly (readonly [number, number])[], stopZ: number, style: FrontageStyle): { prims: BlockoutPrim[]; nav: Vec3[] } {
   const prims: BlockoutPrim[] = [];
   const nav: Vec3[] = [];
-  const end = pathLength(west);
-  for (let s = WEST_FRONT.from, k = 0; s + FRONT.seg <= end && pointOnPath(west, s + FRONT.seg).z < stopZ; s += FRONT.seg + FRONT.alley, k++) {
+  const end = pathLength(path);
+  const west = path[0]!.x < 0;
+  for (let s = WEST_FRONT.from, k = 0; s + FRONT.seg <= end && pointOnPath(path, s + FRONT.seg).z < stopZ; s += FRONT.seg + FRONT.alley, k++) {
     if (avoid.some(([c, r]) => s < c + r && s + FRONT.seg > c - r)) continue;
-    const p = pointOnPath(west, s + FRONT.seg / 2);
-    const q = pointOnPath(west, s + FRONT.seg / 2 + 1);
+    const p = pointOnPath(path, s + FRONT.seg / 2);
+    const q = pointOnPath(path, s + FRONT.seg / 2 + 1);
     const len = dmath.hypot(q.x - p.x, q.z - p.z) || 1;
     const dx = (q.x - p.x) / len;
     const dz = (q.z - p.z) / len;
     // Toward x = 0.
-    const [nx, nz] = [dz, -dx];
-    const mid = half + FRONT.gap + FRONT.depth / 2;
-    const roof = k % WEST_FRONT.dropEvery === WEST_FRONT.dropEvery - 1 ? FRONT.drop : FRONT.roof;
-    prims.push(slab(round(p.x + nx * mid), round(p.z + nz * mid), FRONT.seg, FRONT.depth, 0, roof, round(dmath.atan2(-dz, dx)), 'brick'));
+    const [nx, nz] = west ? [dz, -dx] : [-dz, dx];
+    const mid = half + FRONT.gap + style.depth / 2;
+    const roof = k % WEST_FRONT.dropEvery === WEST_FRONT.dropEvery - 1 ? style.drop : style.low;
+    prims.push(slab(round(p.x + nx * mid), round(p.z + nz * mid), FRONT.seg, style.depth, 0, roof, round(dmath.atan2(-dz, dx)), style.material));
     nav.push(v(round(p.x + nx * mid), roof, round(p.z + nz * mid)));
-    if (roof === FRONT.roof && k % WEST_FRONT.stairEvery === 0) {
+    if (roof === style.low && k % WEST_FRONT.stairEvery === 0) {
       // In the gap past this building's far end, against it.
-      const g = pointOnPath(west, s + FRONT.seg + FRONT.stair.width / 2);
+      const g = pointOnPath(path, s + FRONT.seg + FRONT.stair.width / 2);
       const face = half + FRONT.gap;
       prims.push(stair(g.x + nx * face, g.z + nz * face, nx, nz, FRONT.stair.width, FRONT.stair.len, roof));
     }
@@ -137,7 +142,7 @@ export function works(west: readonly Vec3[], half: { mid: number; side: number }
     const z1 = MID_FRONT[i]![1];
     return stair(face, z1 + FRONT.stair.width / 2, -1, 0, FRONT.stair.width, FRONT.stair.len, FRONT.roof);
   });
-  const wf = westFrontage(west, half.side, avoid, stopZ);
+  const wf = laneFrontage(west, half.side, avoid, stopZ, { depth: FRONT.depth, low: FRONT.roof, drop: FRONT.drop, material: 'brick' });
   const sheds = SHEDS.map(([x0, x1, z0, z1, h]) => block(x0, x1, z0, z1, 0, h, h > SHED ? 'brick' : 'wood'));
   const catwalk = block(CATWALK.x0, CATWALK.x1, CATWALK.z0, CATWALK.z1, FRONT.roof - CATWALK.thick, FRONT.roof, 'wood');
   const kilns = KILNS.map(([x, z]) => column(x, z, KILN.r, 0, KILN.h, 'brick'));
