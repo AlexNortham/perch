@@ -3727,7 +3727,7 @@ unchanged, only the camera's position differs (it is nearer the hero's centre li
 **Tests:** `indoor.test.ts` walks a hero in and out of up to 12 doors both ways at 4 m/s and fails on a boom change
 over 1 m in a frame, a settled camera closer than 0.04 m to a solid (near plane 0.05), or more than 4 frames inside one.
 Before the fix it failed on 20 of 24 walks (pops of 2.3 m, camera 0.2 m inside walls).
-### D-SYS-027 · 14/12/2026 — Song damage works on structures: areas and damage over time count, no Song halving
+### D-SYS-028 · 14/12/2026 — Song damage works on structures: areas and damage over time count, no Song halving
 **Decision:** the user reported "song power doesnt work on towers". GDD §7 zeroed area and damage-over-time damage to
 structures and halved other Song damage; that came from our GDD, not the reference. Now structures take full Song damage by
 every route (direct, area, status); `COMBAT.structureSongMult` is 1. Melee stays at 0.5 (the wiki is silent on melee against
@@ -3741,7 +3741,7 @@ Suffering and others 50%, Graves 75%, Haze 20%) are on named reference abilities
 `objectiveMult` is the route if one of ours proves too strong against towers. Sources disagree on exact numbers across
 patches (objective spirit resist 50% to 40% in one patch), so none was copied.
 **Tests:** `damage.test.ts` (area, status and direct Song hurt structures; melee halved; weak point).
-### D-LEVEL-016 · 14/12/2026 — The backdrop floor leaves the playfield (hotfix: green ground you fall through)
+### D-LEVEL-018 · 14/12/2026 — The backdrop floor leaves the playfield (hotfix: green ground you fall through)
 **Context:** players still fell through green ground after D-LEVEL-014's audit.
 **Found:** the forest backdrop's grass plane (6 km, at y -0.3, "never collides") lay under the whole map. It hid every
 sunken floor (the Hollow at -10, the lane basins, the Thicket pits and ramps) under a green sheet nobody could stand on.

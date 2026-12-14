@@ -165,7 +165,7 @@ describe('damage pipeline (GDD §5.2)', () => {
     expect(last(k)).toMatchObject({ amount: 45, absorbed: 45 });
   });
 
-  it('step 7: structure rules — Brood Ward, invulnerable, melee halved, Song full by direct, area and status (D-SYS-027)', () => {
+  it('step 7: structure rules — Brood Ward, invulnerable, melee halved, Song full by direct, area and status (D-SYS-028)', () => {
     const k = createKit();
     const a = k.hero('kingfisher', 'dawn', { x: 0, y: 0, z: 0 });
     const s = k.structure('dusk', 'hawk', { x: 0, y: 0, z: 20 }, 4500, 2, 10);

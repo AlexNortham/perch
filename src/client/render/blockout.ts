@@ -600,7 +600,7 @@ function chimneys(map: MapData): Mesh | null {
 function backdrop(map: MapData, lib: MaterialLibrary, toSun: Vector3, low: boolean): { objects: (Mesh | Group)[]; instances: LodInstances[] } {
   const { min, max } = map.bounds;
   // A ring with the map's footprint cut out: inside it the floor would hide every sunken floor (the Hollow, the
-  // basins) under a green plane at floorY that nobody stands on (D-LEVEL-016). Shape y is -z once laid flat.
+  // basins) under a green plane at floorY that nobody stands on (D-LEVEL-018). Shape y is -z once laid flat.
   const half = BACKDROP.floorSize / 2;
   const [cx, cz] = [(min.x + max.x) / 2, (min.z + max.z) / 2];
   const ring = new Shape().moveTo(cx - half, -cz - half).lineTo(cx + half, -cz - half).lineTo(cx + half, -cz + half).lineTo(cx - half, -cz + half).closePath();

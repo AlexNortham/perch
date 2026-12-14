@@ -9,7 +9,7 @@ describe('collision audit (npm run collision-audit writes the full list)', () =>
     expect(auditCollisions(loadMap('main')).map(show)).toEqual([]);
   }, 300_000);
 
-  // The green backdrop floor once lay under the whole map and passed for ground over every sunken floor (D-LEVEL-016).
+  // The green backdrop floor once lay under the whole map and passed for ground over every sunken floor (D-LEVEL-018).
   it('no grass or moss ground, backdrop included, hangs 0.35 m or more over its collider', () => {
     expect(auditCollisions(loadMap('main'), true).map(show)).toEqual([]);
   }, 300_000);

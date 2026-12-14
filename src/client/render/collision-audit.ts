@@ -27,7 +27,7 @@ export const SUPPORT = 0.2;
  */
 export const WALKABLE = { area: 1, side: 0.75, drop: REACH.heroHeight } as const;
 /**
- * The strict pass (D-LEVEL-016): the green grass and moss ground you would walk on. Any 0.75 m square of it (a hero's
+ * The strict pass (D-LEVEL-018): the green grass and moss ground you would walk on. Any 0.75 m square of it (a hero's
  * body nearly fits) that falls 0.35 m or more is a hole, with no capping filter (a deck over it is no excuse).
  */
 export const GROUND = { area: 1, side: 0.75, drop: 0.35 } as const;

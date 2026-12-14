@@ -28,7 +28,7 @@ export const COMBAT = {
   ampCap: 0.5,
   /** GDD §5.9: status resist cap. */
   statusResistCap: 0.6,
-  /** GDD §7, D-SYS-027: structures take 50% melee and full Song (areas and damage over time included); weak point ×1.5. */
+  /** GDD §7, D-SYS-028: structures take 50% melee and full Song (areas and damage over time included); weak point ×1.5. */
   structureMeleeMult: 0.5,
   structureSongMult: 1,
   weakPointMult: 1.5,
