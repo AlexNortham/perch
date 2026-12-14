@@ -198,7 +198,7 @@ export const createEconomySystem: SystemFactory = (ctx) => {
     }
     const rule = variant === 'twig' ? ECONOMY.nest.twig : variant === 'woven' ? ECONOMY.nest.woven : undefined;
     if (!rule || (rule.chance < 1 && !nestRng.chance(rule.chance))) return;
-    const value = Math.floor(rule.base + rule.perMinute * minutes());
+    const value = Math.floor((rule.base + rule.perMinute * minutes()) * (ctx.map.nestValue ?? 1));
     const sprig = store.spawn({ kind: 'pickup', team: 'neutral', pos: { ...e.pos }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, radius: ECONOMY.nest.pickupRadius,
       pickup: { type: 'sprig', variant: '', value, expiresAt: clock.tick + ECONOMY.nest.sprigLifeS * TICK_RATE, carrier: null } });
     sprigs.set(sprig.id, value);

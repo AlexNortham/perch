@@ -117,6 +117,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       return {
         camps: [camps(1, false), camps(2, false), camps(3, false), camps(3, true)],
         crates: p.nests.length, woven: p.nests.filter((n) => n.variant === 'woven').length,
+        keepsakes: p.nests.filter((n) => n.variant === 'keepsake').length,
         vents: (p.springs ?? []).length, ropes: p.climbs.length, shops: BUILT[i]!.shops.length,
         berries: (p.interactables ?? []).filter((b) => b.kind === 'berry').length,
       };

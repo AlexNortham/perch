@@ -423,6 +423,8 @@ export interface MapData {
   readonly interactables?: readonly InteractableAnchor[];
   readonly springs?: readonly Spring[];
   readonly teleporters?: readonly Teleporter[];
+  /** Each Nest's sprig is worth this fraction of its usual value (maps with many more Nests); absent: 1. */
+  readonly nestValue?: number;
   /** The dressing descriptor; `dressing.buildings` runs parallel to `buildings` (same index). Absent: nothing to dress. */
   readonly dressing?: MapDressing;
 }

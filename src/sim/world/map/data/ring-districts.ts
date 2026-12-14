@@ -30,8 +30,17 @@ export const KITS = {
   plain: { camps: { 1: 1, 2: 8, 3: 2 }, vaults: 2, shops: 2, vents: 3, ropes: 5, berries: 5, crates: 120 },
   rich: { camps: { 1: 1, 2: 5, 3: 4 }, vaults: 4, shops: 3, vents: 6, ropes: 3, berries: 5, crates: 120 },
 } as const;
-/** One crate in this many is a woven (tough) nest (study §7: about 15 to 20 tough to 100 wood). */
+/**
+ * One crate in this many is a woven (tough) nest (study §7: about 15 to 20 tough to 100 wood); three per district hold
+ * a keepsake (the old map's twelve).
+ */
 const WOVEN_EVERY = 6;
+const KEEPSAKE = { every: 40, at: 39 } as const;
+/**
+ * The ring has about five times the old map's crates (480 to 92), so each drops this fraction of the usual sprig: the
+ * map's total crate value stays about where it was (D-LEVEL-019).
+ */
+export const CRATE_VALUE = 0.19;
 /** Crates stand this far inside walls and outside them, this far apart, and keep this clear of doors and stairs. */
 const CRATE = { inset: 1.2, out: 1.4, step: 3, clear: 3 } as const;
 
@@ -151,7 +160,7 @@ export function district(d: DistrictSpec): District {
     const land = v((h.x0 + h.x1) / 2, top(h), (h.z0 + h.z1) / 2);
     return { pad: v(x, DISTRICT_Y, z), radius: VENT.radius, land, apexY: top(h) + VENT.over };
   });
-  const crates = deal(d.halls.map(crateSpots), kit.crates).map((n, i) => ({ ...n, variant: i % WOVEN_EVERY === 0 ? 'woven' as const : 'twig' as const }));
+  const crates = deal(d.halls.map(crateSpots), kit.crates).map((n, i) => ({ ...n, variant: i % KEEPSAKE.every === KEEPSAKE.at ? 'keepsake' as const : i % WOVEN_EVERY === 0 ? 'woven' as const : 'twig' as const }));
   const berries: InteractableAnchor[] = d.berries.map(([x, z]) => ({ kind: 'berry', pos: v(x, DISTRICT_Y, z), yaw: 0 }));
   const mass = ([x0, x1, z0, z1]: readonly [number, number, number, number]) => block(x0, x1, z0, z1, DISTRICT_Y - 1, DISTRICT_Y + MASS_H, 'brick');
   const area = d.outline.reduce((s, [x, z], i) => { const [x2, z2] = d.outline[(i + 1) % d.outline.length]!; return s + x * z2 - x2 * z; }, 0);

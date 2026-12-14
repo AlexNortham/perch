@@ -197,6 +197,8 @@ export interface MapSpec {
    * content that is not its own image (the ring's four unique districts, D-LEVEL-019).
    */
   readonly navWhole?: boolean;
+  /** MapData.nestValue: each Nest's sprig as a fraction of its usual value. */
+  readonly nestValue?: number;
 }
 
 export type Side = 'n' | 's' | 'e' | 'w';

@@ -18,7 +18,7 @@ import * as dmath from '../../../core/dmath';
 import { pointOnPath, projectOnPath } from '../build';
 import type { MapSpec } from './kit';
 import { at, block, column, joinParts, part, ramp, v } from './kit';
-import { DISTRICTS, district } from './ring-districts';
+import { CRATE_VALUE, DISTRICTS, district } from './ring-districts';
 import { indexPrims, standAt } from '../geometry';
 
 const PI = Math.PI;
@@ -344,6 +344,7 @@ export const RING_SPEC: MapSpec = {
   name: 'Old Mossmarket (ring)',
   symmetry: 'turn',
   navWhole: true,
+  nestValue: CRATE_VALUE,
   bounds: { min: v(-RING_R - WALL.thick, DEEP, -RING_R - WALL.thick), max: v(RING_R + WALL.thick, WALL.top + 20, RING_R + WALL.thick) },
   killY: DEEP,
   half: {
