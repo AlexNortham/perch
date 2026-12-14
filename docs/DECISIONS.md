@@ -3788,7 +3788,7 @@ farm. A bot never goes hunting down a lane alone.
 | Kills a minute (median) | 1.41 | 1.39 |
 | Median length (target 33–40 min) | 35.8 min | 34.1 min |
 
-The rest of the alone engages are kills finished (15) and hits on a hero the bot wasn't aiming at (stray shots past a
+The other 53 alone engages are kills finished (19) and hits on a hero the bot wasn't aiming at (34: stray shots past a
 fledgling, areas).
 **Good farmer (measure only, no economy change):** passive income, every last hit and pod of a two-hero lane, and a sixth of the own
 half's camps. It would hold 6,087, 16,265 and 44,690 Seeds at 5, 10 and 20 min. Bots hold 3,677, 10,527 and 30,088,
