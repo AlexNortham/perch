@@ -261,6 +261,7 @@ Gate M5:
 | Director | Level Designer | GDD §6.3 coordinates are binding | W2 brief |
 | Director | Technical Artist | 40 m line-up screenshot of all 24 heroes | M3 (W6) |
 | Architect | Level Designer, UI | Axes: x = east, z = north; a north-up top-down view shows east on the left (D-ARCH-008) | W2 brief; W4 UI brief |
+| EP | Level Designer | Verticality pass on the rework: raise the Chimney-carrying buildings to 2–3 storeys (8 m or more), as in the reference; short Chimneys are a stopgap. Also lifts the fronts to the 10 m median and the 8–12 m drop roofs that lanes.test.ts and interiors.test.ts skip (D-LEVEL-016) | after the swap |
 
 ## Log
 

@@ -3771,6 +3771,18 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   `VITE_PERCH_MAP=rework` (client) until the swap. The default map and its tests are untouched. Steps: 1. lanes and
   band; 2. bases and structures; 3. one district at a time. Every commit plays end to end. Phase B is art and
   dressing.
+- **Phase B, the swap:** the rework is the default map; `PERCH_MAP=classic` (or `VITE_PERCH_MAP=classic`) builds the
+  old one for now. The old map's tests are ported to the rework's coordinates and counts. Tests whose subject the
+  rework does not have are deleted (enterable buildings, rooms, ladders, Hides, Bough Springs, ivy curtains, the
+  Cellar Run, jungle zones, indoor camps, Pinewood's nest platforms, the old Hedgerow traversal course).
+  - **Deviations, logged:** Chimneys rise 3.5–7 m onto the sheds and terraces, not GDD §3.8's 8–14 m, and there are
+    17 a half, not 6. The fronts are 5–7 m against D-EP-054's 10 m median, the side-lane frontage is plain slabs,
+    and only the mid lane's west side has 8–12 m drop roofs. The frontage tests are skipped (not loosened) until a
+    verticality pass raises the Chimney-carrying buildings to 2–3 storeys (STATUS, open requests). The dressing tests
+    (props, wires, landing boards, nest crowns) wait for the rework's dressing pass.
+  - **Fixes the old tests found:** the mid stalls' recess opened to the lane by a 5 m ramp off the causeway (it was
+    reached only by a jump link), the Shrines moved to x ±12 so a breached wave walks straight to them, Vines up the
+    two drop roofs that had no way up, and a few anchors and prims set right.
 **Why:** closeness to the reference (the user's top priority) in scale, lane spread and district variety. 440 m, not
 480: PERCH heroes run 7 m/s against the reference's faster base speeds, so the walks stay close in seconds.
 **Tests:** `rework.test.ts` checks the scale, that every lane is open ground its full width with headroom, foot routes
