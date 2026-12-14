@@ -5,7 +5,7 @@
  * S-bent mid lane), bent side lanes reaching furthest out at their outer Hawks, and terraced ground: the bases at
  * +17, the plateau at +10, the outer Hawks' lowlands at +6, the trench band across the middle at +3 to −5 with the
  * Hollow's pit at −18, joined by slopes of 5 to 9°. Two skybridges (+23) cross the trench; two Magpie Dens and four
- * teleporter pads (stubs, no sim yet) sit in it.
+ * teleporter pads (linked in pairs, D-LEVEL-019) sit in it.
  *
  * Dawn's half is authored (z < 0) and turned for Dusk by build.ts (`symmetry: 'turn'`); `centre` holds what crosses
  * z = 0 and must be its own half-turn image. Lane 'pinewood' runs on the +x side (Dawn's left), 'hedgerow' on −x.
@@ -45,7 +45,7 @@ const MID_CUT = { x0: -12, x1: 18, z0: -50 } as const;
 const BRIDGE = { half: 5.5, thick: 1 } as const;
 /** Skybridges over the trench at x = ±108, deck at +23, stairs (30°) down to the plateau at each end. */
 const SKY = { x: 108, half: 5, reach: 40, stair: 22.5, stairHalf: 3, thick: 1 } as const;
-/** Teleporter pads (stubs): two pairs across the trench, each pair its own half-turn image. */
+/** Teleporter pads: two pairs across the trench, each pair its own half-turn image (pad k leads to pad k xor 1). */
 export const TELEPORTERS = { x: 34, z: 14, r: 2.5 } as const;
 const PAD = 0.1;
 
@@ -372,6 +372,8 @@ export const RING_SPEC: MapSpec = {
       nav: [v(0, RING_Y.pit, 0), v(0, RING_Y.cross, 0), ...[-1, 1].flatMap((sx) => DECK_NODES.map((z) => v(sx * SKY.x, RING_Y.sky, z)))],
     })),
     shops: BUILT.flatMap((d) => d.shops),
+    teleporters: [[1, 1], [-1, -1], [1, -1], [-1, 1]].map(([sx, sz], k) =>
+      ({ pos: v(sx! * TELEPORTERS.x, RING_Y.trench + PAD, sz! * TELEPORTERS.z), radius: TELEPORTERS.r, pair: k ^ 1 })),
     runeSpots: [at(-SKY.x, RING_Y.sky, 0, PI / 2), at(SKY.x, RING_Y.sky, 0, -PI / 2)],
     eggPerches: [at(-50, RING_Y.trench, 0, PI / 2), at(50, RING_Y.trench, 0, -PI / 2)],
     hollow: { centre: v(0, RING_Y.pit, 0), radius: PIT.half, floorY: RING_Y.pit },

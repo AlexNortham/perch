@@ -461,6 +461,9 @@ export const INTERACTABLES = {
   ivy: { ignoreWithinM: 3 },
 } as const;
 
+/** Teleporter pads (D-LEVEL-019): stand on one this long to arrive on its pair; feet within this height count. */
+export const TELEPORT = { channelS: 1.5, padHeight: 1 } as const;
+
 /**
  * Updraft ownership (D-SYS-018, docs/reference/zipline-reference.md): each lane's cable is owned in short stretches.
  * Fledglings on foot under a stretch claim it for their flock; heroes ride, and fledglings ride out from the gate, only

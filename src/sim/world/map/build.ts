@@ -659,6 +659,7 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
     jungle: all.jungle ?? [],
     interactables,
     springs,
+    ...(centre.teleporters ? { teleporters: centre.teleporters } : {}),
     dressing: { buildings: all.dress ?? [], props: all.props ?? [] },
   };
   return { map, dressing: map.dressing ?? { buildings: [], props: [] } };

@@ -5,7 +5,7 @@
 import type {
   Anchor, BlockoutPrim, BoxPrim, BotSpot, BoxVolume, Building, CylinderPrim, InteractableAnchor, JungleZone, LaneId,
   MapId, MaterialTag, NavLinkKind, NestAnchor, Opening, RampPrim, Room, ShopAnchor, Spring, StructureAnchor, Team,
-  ThicketAnchor, Vec3,
+  Teleporter, ThicketAnchor, Vec3,
 } from '../../../core/contracts';
 import type { BuildingDress, PropAnchor } from '../dressing';
 import * as dmath from '../../../core/dmath';
@@ -183,6 +183,7 @@ export interface MapSpec {
     readonly eggPerches: readonly Anchor[];
     /** Shops that are not mirrored (each names its team): the ring's district shops. */
     readonly shops?: readonly ShopAnchor[];
+    readonly teleporters?: readonly Teleporter[];
     readonly hollow: { readonly centre: Vec3; readonly radius: number; readonly floorY: number } | null;
   };
   /**

@@ -282,6 +282,15 @@ export interface Spring {
   readonly apexY: number;
 }
 
+/** A teleporter pad (D-LEVEL-019): stand on it through a short channel and arrive on its pair. */
+export interface Teleporter {
+  readonly pos: Vec3;
+  /** Pad radius (m). */
+  readonly radius: number;
+  /** Index of the pad it leads to, in MapData.teleporters. */
+  readonly pair: number;
+}
+
 /** Bot hints (GDD §6.7): safe spots behind towers and ambush spots near Thickets. */
 export interface BotSpot {
   readonly kind: 'safe' | 'ambush';
@@ -413,6 +422,7 @@ export interface MapData {
   readonly jungle?: readonly JungleZone[];
   readonly interactables?: readonly InteractableAnchor[];
   readonly springs?: readonly Spring[];
+  readonly teleporters?: readonly Teleporter[];
   /** The dressing descriptor; `dressing.buildings` runs parallel to `buildings` (same index). Absent: nothing to dress. */
   readonly dressing?: MapDressing;
 }
