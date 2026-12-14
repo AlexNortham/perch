@@ -181,6 +181,8 @@ export interface MapSpec {
   readonly centre: SpecPart & {
     readonly runeSpots: readonly Anchor[];
     readonly eggPerches: readonly Anchor[];
+    /** Shops that are not mirrored (each names its team): the ring's district shops. */
+    readonly shops?: readonly ShopAnchor[];
     readonly hollow: { readonly centre: Vec3; readonly radius: number; readonly floorY: number } | null;
   };
   /**

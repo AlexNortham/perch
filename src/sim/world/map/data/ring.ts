@@ -13,11 +13,12 @@
  * Opt-in until the districts land: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client)
  * is 'ring'.
  */
-import type { BlockoutPrim, LaneId, ShopAnchor, StructureAnchor, Vec3 } from '../../../core/contracts';
+import type { BlockoutPrim, LaneId, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import { pointOnPath, projectOnPath } from '../build';
 import type { MapSpec } from './kit';
-import { at, block, column, part, ramp, v } from './kit';
+import { at, block, column, joinParts, part, ramp, v } from './kit';
+import { DISTRICTS, district } from './ring-districts';
 import { indexPrims, standAt } from '../geometry';
 
 const PI = Math.PI;
@@ -311,16 +312,6 @@ function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
 const towers: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
   (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [0]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
 
-/** Each lane's Magpie stall: beside the lane, this far back from its Hawk toward the base, on the lane's inner side. */
-const STALL = { back: 20, aside: 4, radius: 6 } as const;
-const stalls: Omit<ShopAnchor, 'team'>[] = TOWER_SPOTS.filter((t) => t.type === 'hawk').map((t) => {
-  const l = laneOf(t.lane);
-  const s = projectOnPath(l.path, v(t.x, 0, t.z)) - STALL.back;
-  const p = pointOnPath(l.path, s);
-  const inward = p.x === 0 ? 1 : -Math.sign(p.x);
-  const x = Math.round(p.x + inward * (l.halfWidth + STALL.aside));
-  return { kind: 'stall', pos: v(x, groundY(x, p.z), Math.round(p.z)), yaw: 0, radius: STALL.radius };
-});
 /** The trench's Magpie Den (neutral), turned for the other: two in all. */
 const DEN = { x: -52, z: -18, radius: 5 } as const;
 
@@ -345,6 +336,9 @@ const safeSpots = TOWER_SPOTS.map((t) => {
 });
 const SPAWN_ROW = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
 
+/** The four districts (phase 2): unique layouts in the centre, so the nav graph is built whole. */
+export const BUILT = DISTRICTS.map(district);
+
 export const RING_SPEC: MapSpec = {
   id: 'main',
   name: 'Old Mossmarket (ring)',
@@ -362,7 +356,6 @@ export const RING_SPEC: MapSpec = {
     spawns: SPAWN_ROW.map((dx) => at(B.x + dx, RING_Y.base, B.spawnZ)),
     shops: [
       { kind: 'roost', pos: v(B.x, RING_Y.base, B.spawnZ), yaw: 0, radius: 10 },
-      ...stalls,
       { kind: 'stall', pos: v(DEN.x, RING_Y.trench, DEN.z), yaw: 0, radius: DEN.radius, neutral: true },
     ],
     structures: [
@@ -374,10 +367,11 @@ export const RING_SPEC: MapSpec = {
     ],
   },
   centre: {
-    ...part({
+    ...joinParts(...BUILT.map((d) => d.part), part({
       prims: [...trenchPrims, ...wall],
       nav: [v(0, RING_Y.pit, 0), v(0, RING_Y.cross, 0), ...[-1, 1].flatMap((sx) => DECK_NODES.map((z) => v(sx * SKY.x, RING_Y.sky, z)))],
-    }),
+    })),
+    shops: BUILT.flatMap((d) => d.shops),
     runeSpots: [at(-SKY.x, RING_Y.sky, 0, PI / 2), at(SKY.x, RING_Y.sky, 0, -PI / 2)],
     eggPerches: [at(-50, RING_Y.trench, 0, PI / 2), at(50, RING_Y.trench, 0, -PI / 2)],
     hollow: { centre: v(0, RING_Y.pit, 0), radius: PIT.half, floorY: RING_Y.pit },

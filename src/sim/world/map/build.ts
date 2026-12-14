@@ -598,7 +598,7 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
     ...dawn.map((a) => ({ ...mirrorAnchor(a, sym), team: 'dusk' as const })),
   ];
   const spawns: TeamAnchor[] = team(half.spawns);
-  const shops: ShopAnchor[] = team(half.shops);
+  const shops: ShopAnchor[] = [...team(half.shops), ...(centre.shops ?? [])];
   const structures: StructureAnchor[] = team(half.structures);
   const dawnSpawns = half.spawns.map((s) => s.pos);
   const hub = dawnSpawns.length > 0

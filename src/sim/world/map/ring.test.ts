@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath } from './build';
-import { RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
+import { BUILT, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
+import { DISTRICTS, KITS } from './data/ring-districts';
 import { REACH } from './data/traversal';
 import { indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
@@ -25,13 +26,16 @@ const ground = (x: number, z: number, top = RING_Y.base + 1) => standAt(index, x
 const lane = (id: string) => map.lanes.find((l) => l.id === id)!;
 
 describe('the ring (D-LEVEL-017, phase 1)', () => {
-  it('is point-symmetric: every prim, anchor and lane has its twin half a turn about the centre', () => {
-    const keys = map.prims.map((p) => primKey(p, false)).sort();
-    expect(map.prims.map((p) => primKey(p, true)).sort()).toEqual(keys);
+  it('is point-symmetric outside its districts: every prim, anchor and lane has its twin half a turn about the centre', () => {
+    const own = new Set(BUILT.flatMap((d) => [...d.part.prims, ...(d.part.fabric ?? [])]).map((p) => primKey(p, false)));
+    const skeleton = map.prims.filter((p) => !own.has(primKey(p, false)));
+    const keys = skeleton.map((p) => primKey(p, false)).sort();
+    expect(skeleton.map((p) => primKey(p, true)).sort()).toEqual(keys);
     const anchors = (list: readonly { pos: Vec3; team: string }[]) => list.map((a) => `${a.team}|${pt(a.pos)}`).sort();
     const swapped = (list: readonly { pos: Vec3; team: string }[]) =>
       list.map((a) => `${a.team === 'dawn' ? 'dusk' : a.team === 'dusk' ? 'dawn' : a.team}|${pt(turned(a.pos))}`).sort();
-    for (const list of [map.spawns, map.shops, map.structures]) expect(swapped(list)).toEqual(anchors(list));
+    const shops = map.shops.filter((s) => s.kind === 'roost' || s.neutral);
+    for (const list of [map.spawns, shops, map.structures]) expect(swapped(list)).toEqual(anchors(list));
     // Turned, each side lane lands on the other (each flock's left lane is the other's right).
     const twin = (id: string) => (id === 'hedgerow' ? 'pinewood' : id === 'pinewood' ? 'hedgerow' : id);
     for (const l of map.lanes) expect(l.path.map((p) => pt(turned(p))).reverse()).toEqual(lane(twin(l.id)).path.map(pt));
@@ -49,7 +53,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
   });
 
   it('terraces the ground at the study heights: plateau +10, lowlands +6, trench +3 to −5, pit −18', () => {
-    expect(ground(-100, -100)).toBe(RING_Y.plateau);
+    expect(ground(-60, -130)).toBe(RING_Y.plateau);
     expect(ground(210, -60)).toBe(RING_Y.low);
     expect(ground(-180, -60)).toBe(RING_Y.low);
     expect(ground(200, 0)).toBe(RING_Y.trough);
@@ -101,8 +105,38 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
   });
 
   it('has every spawn, tower, shop, rune and perch on the nav graph (kept only if reached from Dawn\'s spawn and back)', () => {
-    const anchors = [...map.spawns, ...map.structures, ...map.shops, ...map.runeSpots, ...map.eggPerches];
+    const anchors = [...map.spawns, ...map.structures, ...map.shops, ...map.runeSpots, ...map.eggPerches, ...map.thickets];
     const far = anchors.filter((a) => !map.nav.nodes.some((n) => Math.hypot(n.x - a.pos.x, n.y - a.pos.y, n.z - a.pos.z) < 3));
     expect(far.map((a) => pt(a.pos))).toEqual([]);
+  });
+
+  it('pairs the districts diagonally: A and B (plain), C and D (rich) match in camps, crates, vents, ropes, shops, pickups', () => {
+    const tally = (i: number) => {
+      const p = BUILT[i]!.part;
+      const camps = (tier: number, inside: boolean) => p.thickets.filter((c) => c.tier === tier && (c.building !== undefined) === inside).length;
+      return {
+        camps: [camps(1, false), camps(2, false), camps(3, false), camps(3, true)],
+        crates: p.nests.length, woven: p.nests.filter((n) => n.variant === 'woven').length,
+        vents: (p.springs ?? []).length, ropes: p.climbs.length, shops: BUILT[i]!.shops.length,
+        berries: (p.interactables ?? []).filter((b) => b.kind === 'berry').length,
+      };
+    };
+    expect(DISTRICTS.map((d) => d.kit)).toEqual(['plain', 'plain', 'rich', 'rich']);
+    expect(tally(0)).toEqual(tally(1));
+    expect(tally(2)).toEqual(tally(3));
+    const plain = KITS.plain;
+    expect(tally(0)).toMatchObject({ camps: [plain.camps[1], plain.camps[2], plain.camps[3], plain.vaults], crates: plain.crates, vents: plain.vents, ropes: plain.ropes });
+    const rich = KITS.rich;
+    expect(tally(2)).toMatchObject({ camps: [rich.camps[1], rich.camps[2], rich.camps[3], rich.vaults], crates: rich.crates, vents: rich.vents, ropes: rich.ropes });
+    // Each flock owns one of each kit.
+    for (const team of ['dawn', 'dusk']) expect(DISTRICTS.filter((d) => d.team === team).map((d) => d.kit).sort()).toEqual(['plain', 'rich']);
+  });
+
+  it('makes every district building enterable from two faces, with only a route wall and a sightline block solid', () => {
+    for (const [i, d] of DISTRICTS.entries()) {
+      for (const h of d.halls) expect(new Set(h.doors.map(([face]) => face)).size, h.id).toBeGreaterThanOrEqual(2);
+      expect(BUILT[i]!.part.prims, d.id).toHaveLength(2);
+      expect(new Set(d.halls.map((h) => h.x0 + ',' + h.z0)).size).toBe(d.halls.length);
+    }
   });
 });
