@@ -3714,6 +3714,10 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   own landmark shapes, height profile and route pattern. Dusk's half is Dawn's mirrored in z, so each flock has one
   layout on its left hand and the other on its right, as the reference swaps its lanes. D-EP-002 applies: principles
   only, no layout, names, buildings or art from the reference.
+- **Four landmarks on two layouts:** Layout A (west, the works: Kilnyard for Dawn, Ropewalk for Dusk) and Layout B
+  (east, the gardens: Abbey Orchard for Dawn, Glasshouses for Dusk) are each mirrored in z, so play is fair. Each
+  flock's district has its own landmark crown above anyone's reach, on the same footprint: kiln stacks or rigging
+  masts, tower pinnacles or a glass canopy. They are authored in `centre`, which is not mirrored.
 - **Updrafts:** ride speed 18 m/s on mid and 21 on the side lanes, the reference's zipline speeds. They keep ride
   times near the reference's on the longer cables. This is the movement owner's change (per-lane `rideSpeed`), to land
   with the swap.
