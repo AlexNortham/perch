@@ -4,7 +4,7 @@
  * Boxes and ramps use max-of-planes (never overestimates the distance); cylinders are exact.
  */
 import type { BlockoutPrim, MapData, Vec3 } from '../../sim/core/contracts';
-import { PULL_MARGIN, PULL_RADIUS, PULL_STEP } from './constants';
+import { PULL_MARGIN, PULL_RADIUS, PULL_RADIUS_MIN, PULL_RADIUS_SLACK, PULL_STEP } from './constants';
 
 /** Estimated distance from `p` to the primitive's surface (negative inside). */
 export function primDistance(prim: BlockoutPrim, p: Vec3): number {
@@ -60,7 +60,7 @@ const probe: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 };
  * Distance along the segment from→to a sphere of `radius` travels before touching solid geometry, or the full
  * segment length if it is clear. 0 when it starts in contact.
  */
-function march(map: MapData, from: Vec3, to: Vec3, radius: number): number {
+function march(map: MapData, from: Vec3, to: Vec3, radius: number, shrink = false): number {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dz = to.z - from.z;
@@ -76,6 +76,13 @@ function march(map: MapData, from: Vec3, to: Vec3, radius: number): number {
     const b = bounds[i];
     if (!p || b === undefined) continue;
     if (Math.hypot(p.centre.x - mx, p.centre.y - my, p.centre.z - mz) <= len / 2 + b + radius) near.push(p);
+  }
+  // A start already within `radius` of a surface (a hero hugging a wall, under a lintel or a low ceiling) would read as
+  // blocked at 0 and collapse the boom to nothing. Shrink the sphere to fit instead, down to PULL_RADIUS_MIN.
+  if (shrink) {
+    let room = radius;
+    for (const p of near) room = Math.min(room, primDistance(p, from) - PULL_RADIUS_SLACK);
+    radius = Math.max(PULL_RADIUS_MIN, room);
   }
   for (let t = 0; ; t += PULL_STEP) {
     const d = Math.min(t, len);
@@ -93,7 +100,7 @@ function march(map: MapData, from: Vec3, to: Vec3, radius: number): number {
  */
 export function freeDistance(map: MapData, pivot: Vec3, desired: Vec3): number {
   const len = Math.hypot(desired.x - pivot.x, desired.y - pivot.y, desired.z - pivot.z);
-  const hit = march(map, pivot, desired, PULL_RADIUS);
+  const hit = march(map, pivot, desired, PULL_RADIUS, true);
   return hit >= len ? len : Math.max(0, hit - PULL_MARGIN);
 }
 

@@ -12,9 +12,15 @@ export const TOP_NUDGE = 0.01;
 /** GDD §4.4 collision pull-in. */
 export const PULL_RADIUS = 0.25;
 export const PULL_MARGIN = 0.1;
-export const PULL_MIN_BOOM = 0.6;
+/** Smallest sphere when the pivot itself is close to a wall, ceiling or lintel (so the boom doesn't collapse). */
+export const PULL_RADIUS_MIN = 0.06;
+/** The shrunk sphere stays this far inside the pivot's clearance. */
+export const PULL_RADIUS_SLACK = 0.02;
+export const PULL_MIN_BOOM = 0.3;
 /** Speed (m/s) the camera eases back out once the obstruction clears. */
 export const PULL_RECOVER = 6;
+/** Speed (m/s) the camera moves in when something comes between it and the hero: 2 m takes 3 frames at 60 Hz. */
+export const PULL_SNAP = 40;
 /** Distance between sphere-cast samples; under the sphere radius so no wall is skipped. */
 export const PULL_STEP = 0.1;
 
