@@ -5,9 +5,10 @@ import { auditCollisions } from '../src/client/render/collision-audit';
 import { loadMap } from '../src/sim/world/map';
 
 const started = Date.now();
-const hits = auditCollisions(loadMap('main'));
+const strict = process.argv.includes('--strict');
+const hits = auditCollisions(loadMap('main'), strict);
 mkdirSync('out', { recursive: true });
-writeFileSync('out/collision-audit.json', `${JSON.stringify({ map: 'main', count: hits.length, hits }, null, 2)}\n`);
+writeFileSync(strict ? 'out/collision-audit-strict.json' : 'out/collision-audit.json', `${JSON.stringify({ map: 'main', count: hits.length, hits }, null, 2)}\n`);
 const bySource = new Map<string, number>();
 for (const h of hits) bySource.set(h.source, (bySource.get(h.source) ?? 0) + 1);
 console.log(`collision-audit: ${hits.length} unsupported surfaces in ${((Date.now() - started) / 1000).toFixed(1)} s → out/collision-audit.json`);
