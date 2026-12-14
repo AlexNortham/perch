@@ -66,10 +66,11 @@ describe('bots and the range gate (D-SYS-020)', () => {
 describe('bots and the Salve (D-SYS-019)', () => {
   it('a hurt bot walks to an enemy Mender\'s Salve and takes it', async () => {
     const { sim, bot, hawk } = await oneBot();
-    const at = { x: 0, y: 0, z: hawk.pos.z - 45 };
+    // Just north of the Hollow (r 22) on the rework, the Mender 28 m short of the Hawk as before (D-LEVEL-016).
+    const at = { x: 0, y: 0, z: hawk.pos.z - 36 };
     put(sim, bot.id, at);
     sim.step();
-    const mender = unit(sim, 'dusk', 'mender', { x: bot.pos.x, y: bot.pos.y, z: bot.pos.z + 17 }, 10);
+    const mender = unit(sim, 'dusk', 'mender', { x: bot.pos.x, y: bot.pos.y, z: bot.pos.z + 8 }, 10);
     sim.ctx.effects.apply({ kind: 'damage', amount: 1000, type: 'talon' }, { entity: mender, point: { ...bot.pos }, dir: { x: 0, y: 0, z: 1 } },
       { source: null, team: 'dawn', via: 'unit', ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...bot.pos } });
     sim.step();

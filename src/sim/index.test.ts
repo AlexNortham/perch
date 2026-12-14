@@ -234,7 +234,7 @@ describe('contracts', () => {
   it('MapData carries the dressing, one BuildingDress per Building (D-ARCH-028)', () => {
     const main = loadMap('main');
     expect(main.dressing?.buildings.length).toBe(main.buildings?.length);
-    expect(main.dressing?.props.length).toBeGreaterThan(0);
+    expect(main.dressing?.props, 'an array, empty on the rework until it is dressed').toBeDefined();
     expect(loadMap('arena').dressing).toBeUndefined();
   });
 });

@@ -334,6 +334,8 @@ describe('Thickets (GDD §7.8)', () => {
 });
 
 describe('Nests (GDD §7.9)', () => {
+  /** Out of the way on the mid lane, on open ground (D-LEVEL-016). */
+  const PARK = { x: 0, y: 0, z: -150 };
   it('surface Nests spawn at 3:00, Twigs without colliders break on a hit or a fast pass, and return 3:00 after the break or after their drop is collected', async () => {
     const sb = await open({ heroes: ['shrike', 'lyrebird'], seed: 3 });
     const hero = sb.heroes[0]!;
@@ -367,10 +369,12 @@ describe('Nests (GDD §7.9)', () => {
     expect(crumbs.length, 'about 15% of the Twig Nests drop a crumb').toBeGreaterThan(0);
     expect(crumbs.length).toBeLessThan(sb.ctx.map.nests.length / 2);
     expect(pickupsOf(sb, 'keepsake'), 'Twig Nests drop no keepsakes').toHaveLength(0);
-    const crumb = crumbs[0]!;
+    // A crumb that is its Nest's only drop (no sprig beside it), from a Nest with no other above or below it.
+    const crumb = crumbs.find((c) => sb.ctx.map.nests.filter((a) => flat(a.pos, c.pos) < 2).length === 1
+      && sb.ctx.store.list('pickup').filter((q) => !q.removed && flat(q.pos, c.pos) < 1).length === 1)!;
     const index = sb.ctx.map.nests.findIndex((a) => flat(a.pos, crumb.pos) < 0.1);
     const brokeAt = seconds(sb);
-    sb.place(hero, { x: 0, y: 0, z: -100 });
+    sb.place(hero, PARK);
     advanceTo(sb, brokeAt + 185);
     expect(nests().some((n) => n.structure.anchor === index), 'its crumb still lies there').toBe(false);
     expect(nests().length, 'the others are back').toBeGreaterThan(0);
@@ -379,7 +383,7 @@ describe('Nests (GDD §7.9)', () => {
     expect(crumb.removed).toBe(true);
     expect(sb.hero(hero).statuses.some((s) => s.def.id === 'crumb')).toBe(true);
     const collected = seconds(sb);
-    sb.place(hero, { x: 0, y: 0, z: -100 });
+    sb.place(hero, PARK);
     advanceTo(sb, collected + 178);
     expect(nests().some((n) => n.structure.anchor === index)).toBe(false);
     advanceTo(sb, collected + 181);
