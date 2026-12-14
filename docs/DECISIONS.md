@@ -3884,3 +3884,19 @@ Teleporters: a hero standing on a pad for 1.5 s arrives on its pair and must ste
 Crates: 480 on the ring against 92 on the old map, so `MapData.nestValue` scales each sprig to 0.19: about 7,070
 seed at 0:00 against the old map's 7,296.
 **Left:** dressing and art for the halls; bots using teleporters; the reference's 2-storey arcades with balconies.
+
+### D-LEVEL-020 · 14/12/2026 — The ring's districts become towns: street grids of terraced halls, about 41% built
+**Context:** the EP found the Phase 2 districts read as a few small boxes on open grass: 77–83% open, 6–14% covered,
+7–12% multi-storey on the study's grid (§6: about 50% open, 20% covered, 25% solid). The user forbids filler, so the
+new cover has to be enterable halls. The ring-top view also showed four blue squares between the wall and the square
+bounds.
+**Decision:** each district is a street grid in its spec (`zStreets`, `xStreets`, 6–8 m, plus 3 m alleys), and every
+block is filled with rows of halls, 1F to 3F, terraced side by side so their frontages make the streets
+(`layHalls`). Each hall is fitted to the district's footprint: plateau ground clear of all lanes, the base slopes and
+the skybridge stair feet. Every hall has doors on its two street faces. A 2F or 3F hall also gets stairs, and the
+tallest get ropes. The kit's anchors are placed from the open ground, not by hand: strong camps in the two plazas,
+vaults in the largest 1F halls, then weak and medium camps, shops, vents (by the tallest roofless halls) and Berries,
+spread by farthest point. Nav runs down every street. The tallies are unchanged and still match diagonally. Built
+cover is now A 43%, B 41%, C 41% and D 42% (open 55–58%, 1F 20–25%, 2F/3F 15–22%, solid 1%), and a ring test holds it
+at 40–50%. A grass skirt outside each wall segment fills the corners up to the bounds.
+**Left:** the reference's 20–25% solid (the user's no-filler rule keeps it at 1%); arcades and balconies; dressing.
