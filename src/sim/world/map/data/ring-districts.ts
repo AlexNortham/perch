@@ -115,7 +115,7 @@ function crateSpots(h: HallSpec, index: number): NestAnchor[] {
   const doors = h.doors.map(([face, at]) => onFace(h, face, at, 0));
   const stairs = stairsOf(h).map((s) => s.r);
   const clear = (x: number, z: number) =>
-    doors.every(([dx, dz]) => Math.hypot(dx - x, dz - z) > CRATE.clear + 2)
+    doors.every(([dx, dz]) => (dx - x) ** 2 + (dz - z) ** 2 > (CRATE.clear + 2) ** 2)
     && stairs.every((r) => x < r.x0 - CRATE.clear || x > r.x1 + CRATE.clear || z < r.z0 - CRATE.clear || z > r.z1 + CRATE.clear);
   const ring = (x0: number, x1: number, z0: number, z1: number) => {
     const out: [number, number][] = [];
