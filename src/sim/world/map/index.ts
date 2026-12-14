@@ -52,12 +52,12 @@ export const ARENA: MapData = {
 };
 
 /**
- * D-LEVEL-016: the reworked map is opt-in until the swap. PERCH_MAP=rework (Node: tests, tools, the headless sim) or
- * VITE_PERCH_MAP=rework (the client) makes loadMap('main') build it.
+ * D-LEVEL-016: the reworked map is the default. The old map stays reachable for now: PERCH_MAP=classic (Node: tests,
+ * tools, the headless sim) or VITE_PERCH_MAP=classic (the client) makes loadMap('main') build it.
  */
 const ENV = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PERCH_MAP
   ?? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PERCH_MAP;
-export const MAP_REWORK = ENV === 'rework';
+export const MAP_CLASSIC = ENV === 'classic';
 
 // ponytail: one memoised immutable build per process (~tens of ms); every sim shares it read-only.
 let main: ReturnType<typeof buildWorld> | undefined;
@@ -72,7 +72,7 @@ const EMPTY_DRESSING: MapDressing = { buildings: [], props: [] };
 
 export function loadMap(id: MapId): MapData {
   if (id === 'arena') return ARENA;
-  if (MAP_REWORK) return loadRework();
+  if (!MAP_CLASSIC) return loadRework();
   main ??= buildWorld(MAIN_SPEC);
   return main.map;
 }

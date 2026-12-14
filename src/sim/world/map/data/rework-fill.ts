@@ -95,8 +95,9 @@ export function fill(
       if (bad[j0 * nx + i0]) continue;
       let fit: [number, number] | null = null;
       for (const [L, S] of F.sizes) {
-        for (const [w, d] of L === S ? [[L, S]] : [[L, S], [S, L]]) {
-          if (i0 + w < nx && j0 + d < nz && count(free, nx, i0, i0 + w, j0, j0 + d) === 0) { fit = [w!, d!]; break; }
+        const turns: readonly (readonly [number, number])[] = L === S ? [[L, S]] : [[L, S], [S, L]];
+        for (const [w, d] of turns) {
+          if (i0 + w < nx && j0 + d < nz && count(free, nx, i0, i0 + w, j0, j0 + d) === 0) { fit = [w, d]; break; }
         }
         if (fit) break;
       }
