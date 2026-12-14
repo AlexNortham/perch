@@ -22,10 +22,10 @@ interface Family {
 /** GDD §7.8 table. */
 const FAMILIES: readonly Family[] = [
   { family: 'beetles', tier: 1, units: [{ type: 'beetle', n: 3, hp: 200, seeds: 45 }], firstS: mmss(2), respawnS: mmss(1, 30), indoor: false, camps: 8, resists: { talon: 0.3, song: 0.25 } },
-  { family: 'weasels', tier: 2, units: [{ type: 'weasel', n: 3, hp: 480, seeds: 100 }], firstS: mmss(5), respawnS: mmss(4, 45), indoor: false, camps: 4, resists: { talon: 0.3, song: 0.25 } },
-  { family: 'rats', tier: 2, units: [{ type: 'rat', n: 5, hp: 220, seeds: 60 }], firstS: mmss(5), respawnS: mmss(4, 45), indoor: true, camps: 4, resists: { talon: 0.3, song: 0.25 } },
-  { family: 'toads', tier: 2, units: [{ type: 'toad', n: 2, hp: 720, seeds: 150 }], firstS: mmss(5), respawnS: mmss(4, 45), indoor: true, camps: 4, resists: { talon: 0.3, song: 0.25 } },
-  { family: 'badgers', tier: 3, units: [{ type: 'badger', n: 1, hp: 2000, seeds: 560 }, { type: 'cub', n: 2, hp: 420, seeds: 120 }], firstS: mmss(8), respawnS: mmss(5, 30), indoor: false, camps: 4, resists: { talon: 0.4, song: 0.35 } },
+  { family: 'weasels', tier: 2, units: [{ type: 'weasel', n: 3, hp: 480, seeds: 100 }], firstS: mmss(5), respawnS: mmss(4, 45), indoor: false, camps: 8, resists: { talon: 0.3, song: 0.25 } },
+  { family: 'rats', tier: 2, units: [{ type: 'rat', n: 5, hp: 220, seeds: 60 }], firstS: mmss(5), respawnS: mmss(4, 45), indoor: true, camps: 6, resists: { talon: 0.3, song: 0.25 } },
+  { family: 'toads', tier: 2, units: [{ type: 'toad', n: 2, hp: 720, seeds: 150 }], firstS: mmss(5), respawnS: mmss(4, 45), indoor: true, camps: 6, resists: { talon: 0.3, song: 0.25 } },
+  { family: 'badgers', tier: 3, units: [{ type: 'badger', n: 1, hp: 2000, seeds: 560 }, { type: 'cub', n: 2, hp: 420, seeds: 120 }], firstS: mmss(8), respawnS: mmss(5, 30), indoor: false, camps: 8, resists: { talon: 0.4, song: 0.35 } },
 ];
 const HP_PER_MIN = 0.02;
 const DMG_PER_MIN = 0.005;
@@ -57,14 +57,14 @@ async function at(f: Family, extra: readonly ('shrike' | 'kingfisher')[] = []) {
 }
 
 describe('W5 Thickets (§7.8)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.8 map: 24 camps; 8 of tier 1, 12 of tier 2 (8 of them indoors), 4 of tier 3', async () => {
+  it('§7.8 map: 36 camps; 8 of tier 1, 20 of tier 2, 8 of tier 3 (the rework, D-LEVEL-016; none bound to a Building)', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const camps = sb.ctx.map.thickets;
-    expect(camps).toHaveLength(24);
+    expect(camps).toHaveLength(36);
     expect(camps.filter((c) => c.tier === 1)).toHaveLength(8);
-    expect(camps.filter((c) => c.tier === 2)).toHaveLength(12);
-    expect(camps.filter((c) => c.tier === 2 && c.building !== undefined)).toHaveLength(8);
-    expect(camps.filter((c) => c.tier === 3)).toHaveLength(4);
+    expect(camps.filter((c) => c.tier === 2)).toHaveLength(20);
+    expect(camps.filter((c) => c.building !== undefined)).toHaveLength(0);
+    expect(camps.filter((c) => c.tier === 3)).toHaveLength(8);
     for (const f of FAMILIES) expect(campsOf(sb, f.family), f.family).toHaveLength(f.camps);
   });
 
@@ -125,15 +125,15 @@ describe('W5 Thickets (§7.8)', { timeout: TIMEOUT_MS }, () => {
       sb.step(2);
       expect(objectiveEvents(sb, 'campCleared').some((e) => e.camp === index)).toBe(true);
       const clearedAt = seconds(sb);
-      if (f.family !== 'rats') {
+      // A rat camp tied to a Feeder (a Granary hybrid, §7.14) also waits for the Feeder; the rework has none.
+      const tied = sb.ctx.map.interactables?.some((i) => i.kind === 'feeder' && i.camp === index) ?? false;
+      if (!tied) {
         advanceTo(sb, clearedAt + f.respawnS - 3);
         expect(unitsOf(sb, index)).toHaveLength(0);
         advanceTo(sb, clearedAt + f.respawnS + 2);
         expect(unitsOf(sb, index), 'all together').toHaveLength(f.units.reduce((n, u) => n + u.n, 0));
       } else {
         advanceTo(sb, clearedAt + f.respawnS + 2);
-        const feeder = sb.ctx.map.interactables?.findIndex((i) => i.kind === 'feeder' && i.camp === index) ?? -1;
-        expect(feeder, 'every rat camp is a Granary hybrid with a Feeder (§7.14)').toBeGreaterThanOrEqual(0);
         expect(unitsOf(sb, index), 'rats wait for the Feeder to be broken too').toHaveLength(0);
       }
     });
@@ -269,22 +269,5 @@ describe('W5 Thickets (§7.8)', { timeout: TIMEOUT_MS }, () => {
     expect(unit.health.hp, 'healed to full').toBe(unit.stats.final.maxHealth);
     advanceBy(sb, 6);
     expect(unit.unit.asleep, 'asleep again').toBe(true);
-  });
-
-  it('§7.8 indoor camps stop at their room\'s doors: a hero outside never drags rats or toads out of the building', async () => {
-    const f = FAMILIES[3]!;
-    const { sb, anchor, index, hero } = await at(f);
-    const building = sb.ctx.map.buildings![anchor.building!]!;
-    tough(sb, hero);
-    sb.place(hero, anchor.pos);
-    sb.step();
-    hit(sb, hero, unitsOf(sb, index)[0]!.id, 1);
-    const door = building.footprint.centre;
-    sb.place(hero, { x: door.x + building.footprint.size.x / 2 + 6, y: 0, z: door.z });
-    advanceBy(sb, 12);
-    for (const u of unitsOf(sb, index)) {
-      expect(Math.abs(u.pos.x - door.x), 'inside the footprint in x').toBeLessThanOrEqual(building.footprint.size.x / 2 + 0.5);
-      expect(Math.abs(u.pos.z - door.z), 'inside the footprint in z').toBeLessThanOrEqual(building.footprint.size.z / 2 + 0.5);
-    }
   });
 });

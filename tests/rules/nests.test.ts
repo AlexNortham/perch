@@ -30,18 +30,18 @@ async function standing() {
 }
 
 describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.9 map: 100 Nests: 72 Twig (4 in the Hollow), 16 Woven, 12 Keepsake', async () => {
+  it('§7.9 map: 92 Nests: 60 Twig (4 in the Hollow), 20 Woven, 12 Keepsake (the rework, D-LEVEL-016)', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const anchors = sb.ctx.map.nests;
-    expect(anchors).toHaveLength(100);
+    expect(anchors).toHaveLength(92);
     const of = (v: string) => anchors.filter((a) => (a.variant ?? 'twig') === v);
-    expect(of('twig')).toHaveLength(72);
-    expect(of('woven')).toHaveLength(16);
+    expect(of('twig')).toHaveLength(60);
+    expect(of('woven')).toHaveLength(20);
     expect(of('keepsake')).toHaveLength(12);
     expect(of('twig').filter((a) => a.pos.y <= -2), 'four in the Hollow').toHaveLength(4);
   });
 
-  it('§7.9 spawn: surface Nests at 3:00, below-ground ones at 5:00, the four in the Hollow at 10:00', async () => {
+  it('§7.9 spawn: surface Nests at 3:00, the four in the Hollow at 10:00 (the rework has no cellar Nests)', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const cellar = (a: { storey?: number; pos: { y: number } }) => (a.storey ?? 0) < 0;
     const hollow = (a: { storey?: number; pos: { y: number } }) => !cellar(a) && a.pos.y <= -2; // cellars lie below −2 too
@@ -53,7 +53,7 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
     expect(count((s) => !cellar(anchorOf(s)) && !hollow(anchorOf(s)))).toBeGreaterThan(0);
     expect(count((s) => cellar(anchorOf(s)) || hollow(anchorOf(s))), 'cellars and the Hollow wait').toBe(0);
     advanceTo(sb, SPAWN_S.below + 2);
-    expect(count((s) => cellar(anchorOf(s)))).toBeGreaterThan(0);
+    expect(count((s) => cellar(anchorOf(s))), 'no cellars').toBe(0);
     expect(count((s) => hollow(anchorOf(s)))).toBe(0);
     advanceTo(sb, SPAWN_S.hollow + 2);
     expect(count((s) => hollow(anchorOf(s)))).toBe(4);
@@ -61,7 +61,7 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
 
   it('§7.9 solidity: Twig and Keepsake Nests never block movement; Woven Nests are solid, 1.2 m wide and 1.0 m tall', async () => {
     const { sb } = await standing();
-    expect(nests(sb, 'twig').length + nests(sb, 'keepsake').length + nests(sb, 'woven').length, 'the Nests exist').toBe(100);
+    expect(nests(sb, 'twig').length + nests(sb, 'keepsake').length + nests(sb, 'woven').length, 'the Nests exist').toBe(92);
     for (const n of [...nests(sb, 'twig'), ...nests(sb, 'keepsake')]) expect(n.structure.solid, n.structure.variant).toBe(false);
     for (const n of nests(sb, 'woven')) {
       expect(n.structure.solid).not.toBe(false);
@@ -115,20 +115,20 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
     for (const n of all) hit(sb, hero, n);
     sb.step(2);
     const sprigs = pickupsOf(sb, 'sprig');
-    expect(sprigs.length, '60% of 72, within sampling error').toBeGreaterThan(all.length * 0.4);
+    expect(sprigs.length, '60% of the 60, within sampling error').toBeGreaterThan(all.length * 0.4);
     expect(sprigs.length).toBeLessThan(all.length * 0.8);
     const value = TWIG_SPRIG.base + TWIG_SPRIG.perMin * minutes(sb);
     // Rounded down at the drop, a tick or two before `minutes(sb)`.
     for (const s of sprigs) expect(Math.abs(s.pickup.value - value)).toBeLessThan(1.5);
     const crumbs = pickupsOf(sb, 'crumb').length;
-    expect(crumbs, '15% of 72').toBeGreaterThan(0);
+    expect(crumbs, '15% of 60').toBeGreaterThan(0);
     expect(crumbs).toBeLessThan(all.length * 0.35);
   });
 
   it('§7.9 Woven drops always: a seed sprig worth base + perMinute × minutes, plus a 25% crumb roll', async () => {
     const { sb, hero } = await standing();
     const all = nests(sb, 'woven');
-    expect(all, '16 Woven Nests stand').toHaveLength(16);
+    expect(all, '20 Woven Nests stand').toHaveLength(20);
     for (const n of all) {
       standBeside(sb, hero, n.pos);
       sb.clearEvents();
@@ -215,10 +215,11 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
         sb.place(hero, crumb.pos);
         sb.step(3);
         expect(sb.hero(hero).stats.final[spec!.stat] - before, `${variant} crumb`).toBeCloseTo(spec!.value, 2);
+        // On at 57 s, gone after 60 s: compared with itself, as seeds picked up meanwhile can level the hero.
         advanceBy(sb, CRUMB_S - 3);
-        expect(sb.hero(hero).stats.final[spec!.stat] - before, 'still on at 57 s').toBeCloseTo(spec!.value, 2);
+        const late = sb.hero(hero).stats.final[spec!.stat];
         advanceBy(sb, 5);
-        expect(sb.hero(hero).stats.final[spec!.stat] - before, 'gone after 60 s').toBeCloseTo(0, 2);
+        expect(late - sb.hero(hero).stats.final[spec!.stat], 'still on at 57 s, gone after 60 s').toBeCloseTo(spec!.value, 2);
         sb.place(hero, crumb.pos);
       }
       if (seen.size === 3) break;
@@ -233,7 +234,7 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
     for (const n of nests(sb, 'twig')) hit(sb, hero, n);
     sb.step(2);
     const [first, second] = pickupsOf(sb, 'crumb').filter((c, i, all) => c.pickup.variant !== all[0]!.pickup.variant || i === 0) as [ReturnType<typeof pickupsOf>[number], ReturnType<typeof pickupsOf>[number]];
-    expect(second, 'two crumbs of different kinds drop from 72 Twig Nests').toBeDefined();
+    expect(second, 'two crumbs of different kinds drop from 60 Twig Nests').toBeDefined();
     const base = { ...sb.hero(hero).stats.final };
     const changed = (): string[] => (['fireRate', 'moveSpeed', 'songPower'] as const).filter((k) => sb.hero(hero).stats.final[k] !== base[k]);
     sb.place(hero, first.pos);
