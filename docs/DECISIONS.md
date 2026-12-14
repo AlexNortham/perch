@@ -3727,13 +3727,22 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   - The mid lane's two frontages block sight. Baffles stand behind their gaps, and the stall sits in a closed recess.
     So no lane sees another except across the band and on the gate aprons (20 m).
   - rework.test.ts holds the rules on the rework's own dimensions.
-- **Density** (`rework-fill.ts`): the districts were mostly open ground with scattered huts. Now 13, 9 and 6 m blocks
-  are packed greedily on a 2 m lattice, with 4 m alleys between them and 2 m margins from the districts' buildings,
-  keeping clear of camp clearings (9 m) and every anchor.
-  - The 13 m blocks alternate between walk-through halls (7 m) and solid blocks of 7 or 10 m with a stair to the roof.
-  - Building cover is now 47% of Layout A and 21% of Layout B, where terraces, hedge rooms and camp clearings take most
-    of the rest.
-  - Lane-to-lane foot routes change by 3% or less.
+- **Density** (`rework-fill.ts`): the districts were mostly open ground with scattered huts, then scattered small
+  boxes. Now building blocks are packed greedily on a 1 m lattice, largest first (25, 21, 17, 13 and 9 m, with 6 m
+  ranges for slivers). They keep 4 m alleys between them and 2 m from the districts' buildings, stand right up to
+  hedges and low walls, and keep clear of camp clearings (9 m), room gates, every anchor and the districts' nav points.
+  - **25 m blocks:** two dressed buildings (7 m, and 10 m every other time) either side of a covered passage through
+    the ground floor, with a stair to the 7 m roof.
+  - **13 m blocks:** every other one is a walk-through hall. The rest are dressed blocks of 7 or 10 m with a stair up
+    one side.
+  - **Raised walkways:** 3 m decks join 7 m roofs that face each other across an alley of 4–8 m.
+  - **The abbey:** ranges also stand on its lower terrace.
+  - **The orchard:** trimmed to the trees round its camp.
+  - **Streets:** one street is left open south of the gardens' first room so the crossing there keeps its length.
+  - **Building cover:** 45% of Layout A (the works). Layout B (the gardens) is at 25%: the mound's terraces, the
+    hedge rooms, the camps and their gates take about 30% of its ground by design. Reaching 45% there means walling
+    the rooms with building ranges, a redesign of Layout B.
+  - **Lane-to-lane foot routes:** 228, 218 and 138 m, against 225, 219 and 149 before the density work.
 - **The map edge hugs the lanes:**
   - Beyond each side lane's gallery is a 10 m strip of side rooms under a 7 m roof that widens the gallery. Dividers
     every 12 m make alcoves open to the lane, and every third alcove has a front wall with a door.

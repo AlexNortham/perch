@@ -11,11 +11,11 @@ import * as dmath from '../../../core/dmath';
 import { pathLength, pointOnPath, projectOnPath } from '../build';
 import type { MapSpec, SpecPart } from './kit';
 import { at, block, chimney, column, joinParts, part, ramp, slab, v, vine } from './kit';
-import { indexPrims, standAt } from '../geometry';
+import { indexPrims, primTop, standAt } from '../geometry';
 import { NAV } from './traversal';
 import { works } from './rework-works';
-import { gardens } from './rework-gardens';
-import { fill, type Keep } from './rework-fill';
+import { TERRACE, gardens } from './rework-gardens';
+import { FILL, fill, type Keep } from './rework-fill';
 
 const PI = Math.PI;
 
@@ -526,20 +526,32 @@ const GARDENS = gardens(EAST_PATH, REWORK_LANE, SIDE_AVOID, -BAND - 2);
 const HALF_PRIMS = [...groundHalf, ...base, ...hollowHalf, ...bandCover, ...laneCover, ...lookouts.map((o) => o.prim), ...lofts,
   ...causeways, ...galleries, ...bridges, ...outerStrip, ...mass];
 /** For keeping the open-ground grid out of the districts' buildings. */
-const HALF_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims]);
+const DISTRICT_PRIMS = [...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims];
+/** Low walls, hedges and plinths (not ramps): the fill may build right up to them. */
+const isLow = (p: BlockoutPrim): boolean => p.shape !== 'ramp' && primTop(p) <= FILL.lowTop;
+const HALF_INDEX = indexPrims(DISTRICT_PRIMS.filter((p) => !isLow(p)));
+const LOW_INDEX = indexPrims(DISTRICT_PRIMS.filter(isLow));
 
 /** District ground for the fill: inside the lens, this far from the mid lane's line and from a side lane's path (clear
  * of their frontage, its alleys and baffles). */
-const DISTRICT = { mid: 28, side: 24 } as const;
+const DISTRICT = { mid: 26, side: 20 } as const;
 /** What the fill keeps clear of: camp clearings, small anchors (Nests, interactables, climbs, ambush spots), shops
  * (beyond their radius) and towers. */
-const KEEP = { camp: 9, small: 2, shop: 2, tower: 8 } as const;
+const KEEP = { camp: 9, small: 2, shop: 2, tower: 8, gate: 5, landing: 3, terraceEdge: 1 } as const;
 function fromPath(path: readonly Vec3[], x: number, z: number): number {
   const q = pointOnPath(path, projectOnPath(path, v(x, 0, z)));
   return dmath.hypot(q.x - x, q.z - z);
 }
+/** Streets the fill leaves open (|x| and z), so the foot routes across the districts keep their length: south of the
+ * gardens' first room, from the mid frontage's alley to the mound. */
+const STREETS: readonly { readonly x: readonly [number, number]; readonly z: readonly [number, number] }[] = [{ x: [26, 62], z: [-67, -61] }];
+/** Nav along each street's centre line, both sides. */
+const STREET_STEP = 8;
+const streetNav = STREETS.flatMap((s) => [-1, 1].flatMap((sx) => Array.from({ length: Math.floor((s.x[1] - s.x[0]) / STREET_STEP) + 1 },
+  (_, i) => v(sx * (s.x[0] + i * STREET_STEP), 0, (s.z[0] + s.z[1]) / 2))));
 const district = (x: number, z: number): boolean =>
-  Math.abs(x) >= DISTRICT.mid && Math.abs(x) < -laneX(z) && fromPath(x < 0 ? WEST_PATH : EAST_PATH, x, z) >= DISTRICT.side;
+  Math.abs(x) >= DISTRICT.mid && Math.abs(x) < -laneX(z) && fromPath(x < 0 ? WEST_PATH : EAST_PATH, x, z) >= DISTRICT.side
+  && !STREETS.some((s) => Math.abs(x) >= s.x[0] && Math.abs(x) <= s.x[1] && z >= s.z[0] && z <= s.z[1]);
 const keepOf = (p: SpecPart): Keep[] => [
   ...p.thickets.map((t) => ({ pos: t.pos, r: KEEP.camp })),
   ...[...p.nests, ...(p.interactables ?? []), ...p.botSpots].map((a) => ({ pos: a.pos, r: KEEP.small })),
@@ -549,8 +561,20 @@ const keep: Keep[] = [
   ...keepOf(WORKS.part), ...keepOf(GARDENS.part),
   ...[...stalls, ...DENS].map((s) => ({ pos: s.pos, r: s.radius + KEEP.shop })),
   ...towers.map((t) => ({ pos: t.pos, r: KEEP.tower })),
+  ...GARDENS.gates.map((pos) => ({ pos, r: KEEP.gate })),
+  ...TERRACE.landings.map((pos) => ({ pos, r: KEEP.landing })),
+  // The districts' own nav points are trusted, so nothing is built over them.
+  ...[...WORKS.part.nav, ...GARDENS.part.nav].map((pos) => ({ pos, r: KEEP.small })),
 ];
-const FILLED = ([-1, 1] as const).map((sx) => fill(sx, district, HALF_INDEX, keep));
+const onTerrace = (x: number, z: number): boolean => {
+  const e = KEEP.terraceEdge;
+  return x >= TERRACE.x[0] + e && x <= TERRACE.x[1] - e && z >= TERRACE.z[0] + e && z <= TERRACE.z[1] - e;
+};
+const FILLED = [
+  ...([-1, 1] as const).map((sx) => fill(sx, sx > 0 ? 'east' : 'west', FILL, district, HALF_INDEX, LOW_INDEX, keep)),
+  // The abbey's ranges on its lower terrace, round the upper one.
+  fill(1, 'abbey', TERRACE, onTerrace, HALF_INDEX, LOW_INDEX, keep),
+];
 const FILL_PRIMS = FILLED.flatMap((f) => f.prims);
 /** Everything solid in the half, for keeping the open-ground grid out of buildings. */
 const FULL_INDEX = indexPrims([...HALF_PRIMS, ...WORKS.part.prims, ...GARDENS.part.prims, ...FILL_PRIMS]);
@@ -573,7 +597,7 @@ export const REWORK_SPEC: MapSpec = {
       nav: [
         v(-40, 0, -192), v(0, 0, -190), v(40, 0, -192), v(-24, 0, -210), v(24, 0, -210),
         v(-14, -10, -14), v(14, -10, -14), v(0, -10, -16),
-        ...openGrid().filter((p) => standAt(FULL_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
+        ...[...openGrid(), ...streetNav].filter((p) => standAt(FULL_INDEX, p.x, p.z, p.y + 0.5, NAV.nodeClearance) === 0),
         ...baseGrid, ...galleryNav, ...bridgeNav,
       ],
       nests: [{ ...at(-14, -10, -8), variant: 'twig' }, { ...at(14, -10, -8), variant: 'twig' }],
@@ -606,3 +630,4 @@ export const REWORK_SPEC: MapSpec = {
     hollow: { centre: v(0, H.floor, 0), radius: H.r, floorY: H.floor },
   },
 };
+

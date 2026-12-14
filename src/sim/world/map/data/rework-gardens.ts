@@ -30,6 +30,8 @@ const SIDE_WALK = { depth: 6, low: WALK.h, drop: 9, material: 'stone' } as const
 /** The abbey mound: lower and upper terraces [x0, x1, z0, z1, top], the tower on top. */
 const LOWER = [60, 104, -110, -60, 2] as const;
 const UPPER = [76, 100, -100, -70, 4.5] as const;
+/** The lower terrace, for the abbey's ranges on it (the fill): its extent, top, and the ramps' landings to keep clear. */
+export const TERRACE = { x: [LOWER[0], LOWER[1]], z: [LOWER[2], LOWER[3]], y0: LOWER[4], landings: [v(87, 0, LOWER[2] + 2), v(69, 0, LOWER[3] - 2)] } as const;
 const TOWER = { x: 90, z: -85, half: 3, top: 24, pinnacle: { r: 0.5, h: 4 }, canopy: { half: 6, thick: 0.4 } } as const;
 
 /** Garden rooms: hedge walls round [x0, x1, z0, z1], a gate in two opposite walls, offset so the path zig-zags. */
@@ -45,8 +47,9 @@ const ROOMS: readonly { readonly box: readonly [number, number, number, number];
 const SHEDS: readonly (readonly [number, number, number, number, number])[] = [
   [44, 50, -148, -142, 4], [46, 52, -46, -40, 4], [134, 140, -56, -50, 4], [68, 74, -126, -120, 4], [106, 114, -56, -48, 6],
 ];
-/** The orchard: trunks in rows between the mound and the band, crowns above head height that nothing collides with. */
-const ORCHARD = { x0: 64, x1: 104, z0: -48, z1: -40, step: 8, trunk: 0.4, trunkH: 3.5, crown: 2.5, crownTop: 6 } as const;
+/** The orchard: trunks in rows round the toads' camp between the mound and the band, crowns above head height that
+ * nothing collides with. Its west end is built up (the fill). */
+const ORCHARD = { x0: 80, x1: 104, z0: -48, z1: -40, step: 8, trunk: 0.4, trunkH: 3.5, crown: 2.5, crownTop: 6 } as const;
 
 const thickets: ThicketAnchor[] = [
   { ...at(88, UPPER[4], -76), tier: 3, family: 'badgers' },
@@ -112,7 +115,7 @@ function room(box: readonly [number, number, number, number], gates: readonly (r
 }
 
 /** Dawn's east districts. `avoid` lists the east lane's stall and lookout (arc length, radius); its frontage stops at stopZ. */
-export function gardens(east: readonly Vec3[], half: { mid: number; side: number }, avoid: readonly (readonly [number, number])[], stopZ: number): { part: SpecPart; tops: { dawn: BlockoutPrim[]; dusk: BlockoutPrim[] } } {
+export function gardens(east: readonly Vec3[], half: { mid: number; side: number }, avoid: readonly (readonly [number, number])[], stopZ: number): { part: SpecPart; tops: { dawn: BlockoutPrim[]; dusk: BlockoutPrim[] }; gates: Vec3[] } {
   const face = half.mid + WALK.gap;
   const back = face + WALK.depth;
   // The walk's lengths, dressed (doors and windows on the lane face and the back), not plain walls.
@@ -166,5 +169,7 @@ export function gardens(east: readonly Vec3[], half: { mid: number; side: number
       botSpots: thickets.filter((t) => t.tier === 1).map((t) => ({ kind: 'ambush' as const, pos: v(t.pos.x, 0, t.pos.z + 6) })),
     })),
     tops: { dawn, dusk },
+    // The garden rooms' gates, for the fill to keep clear.
+    gates: ROOMS.flatMap(({ box: [x0, x1, z0, z1], gates }) => gates.map(([s, c]) => (s === 'n' ? v(c, 0, z1) : s === 's' ? v(c, 0, z0) : s === 'w' ? v(x0, 0, c) : v(x1, 0, c)))),
   };
 }
