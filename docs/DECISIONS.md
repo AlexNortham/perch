@@ -3751,8 +3751,8 @@ quarters are one layout, so the map reads as derivative. The user left the scale
   - Beyond each side lane's gallery is a 10 m strip of side rooms under a 7 m roof that widens the gallery. Dividers
     every 12 m make alcoves open to the lane, and every third alcove has a front wall with a door.
   - The 16 m boundary stands behind the strip.
-  - The ground outside the lens and beside the bases is built up with unreachable blocks of 12–20 m, so it reads as
-    rooftops rather than empty squares.
+  - The ground outside the lens and beside the bases is a town backdrop, not a grid of squares. Each 24 m cell holds
+    one, two or four unreachable buildings of 12–23 m, with gables, flat roofs or a set-back top storey.
 - **No plain walls, no wall across the lane:**
   - The fill's solid blocks and both mid-lane frontages carry Building records and facade marks, so the client draws
     doors and windows on their lane faces and backs.

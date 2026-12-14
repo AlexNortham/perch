@@ -15,6 +15,7 @@ import { indexPrims, primTop, standAt } from '../geometry';
 import { NAV } from './traversal';
 import { works } from './rework-works';
 import { TERRACE, gardens } from './rework-gardens';
+import { gable, rect } from './interiors';
 import { FILL, fill, type Keep } from './rework-fill';
 
 const PI = Math.PI;
@@ -167,10 +168,28 @@ const groundHalf: BlockoutPrim[] = [
 ];
 
 /**
- * The ground beyond the playable lens and beside the bases, built up as rooftops rather than left empty: blocks on a
- * grid, of varied heights, wherever a whole cell lies outside the base and beyond the side lanes' boundary.
+ * The ground beyond the playable lens and beside the bases, built up as a town backdrop rather than left empty: in each
+ * 24 m cell wholly outside the base and beyond the side lanes' boundary, one, two or four buildings of varied height,
+ * with gables, flat roofs or a storey set back on top. Nothing here is reachable (the 16 m boundary stands between).
  */
-const MASS = { cell: 24, inset: 1, heights: [12, 16, 20], clear: FRONT.gap + FRONT.depth + 1 } as const;
+const MASS = {
+  cell: 24, inset: 1, heights: [12, 14, 17, 20, 23], clear: FRONT.gap + FRONT.depth + 1,
+  /** Where a cell splits into two lots, and how far a set-back top storey steps in, how tall it is. */
+  split: 10, setback: 3, top: 3,
+  /** Hash multipliers that vary the lots from cell to cell. */
+  hash: [7, 11, 5],
+} as const;
+/** The lots of a cell spanning [x0, x1] × [z0, z1]: whole, split in x or z, or in four, by its hash k. */
+function lots(x0: number, x1: number, z0: number, z1: number, k: number): [number, number, number, number][] {
+  const xm = x0 + MASS.split + (k % 2) * (x1 - x0 - 2 * MASS.split);
+  const zm = z0 + MASS.split + ((k >> 1) % 2) * (z1 - z0 - 2 * MASS.split);
+  switch (k % 4) {
+    case 1: return [[x0, xm, z0, z1], [xm, x1, z0, z1]];
+    case 2: return [[x0, x1, z0, zm], [x0, x1, zm, z1]];
+    case 3: return [[x0, xm, z0, zm], [xm, x1, z0, zm], [x0, xm, zm, z1], [xm, x1, zm, z1]];
+    default: return [[x0, x1, z0, z1]];
+  }
+}
 function beyond(x: number, z: number): boolean {
   if (z < -B.z || z > 0 || (Math.abs(x) <= BASE.halfX + 2 && z >= BASE.backZ)) return false;
   if (z < BASE.gateZ) return true;
@@ -182,8 +201,19 @@ for (let i = 0; -B.x + i * MASS.cell < B.x; i++) {
     const [x0, z0] = [-B.x + i * MASS.cell, -B.z + j * MASS.cell];
     const [x1, z1] = [Math.min(B.x, x0 + MASS.cell), Math.min(0, z0 + MASS.cell)];
     if (![[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]].every(([x, z]) => beyond(x!, z!))) continue;
-    const h = MASS.heights[(2 * i + j) % MASS.heights.length]!;
-    mass.push(block(x0 + MASS.inset, x1 - MASS.inset, z0 + MASS.inset, z1 - MASS.inset, 0, h, (i + j) % 2 ? 'brick' : 'stone'));
+    const [a, b, c] = MASS.hash;
+    const k = a * i + b * j + ((i * j) % c);
+    lots(x0, x1, z0, z1, k).forEach(([lx0, lx1, lz0, lz1], n) => {
+      const r = rect(lx0 + MASS.inset, lx1 - MASS.inset, lz0 + MASS.inset, lz1 - MASS.inset);
+      const h = MASS.heights[(k + 3 * n) % MASS.heights.length]!;
+      mass.push(block(r.x0, r.x1, r.z0, r.z1, 0, h, (k + n) % 2 ? 'brick' : 'stone'));
+      const roof = (k + n) % 3;
+      if (roof === 0) mass.push(...gable(r, h, 'gable'));
+      else if (roof === 1) {
+        const s = MASS.setback;
+        mass.push(block(r.x0 + s, r.x1 - s, r.z0 + s, r.z1 - s, h, h + MASS.top, 'stone'));
+      }
+    });
   }
 }
 
