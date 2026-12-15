@@ -55,7 +55,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     for (const s of map.spawns) expect(ground(s.pos.x, s.pos.z)).toBe(RING_Y.base);
   });
 
-  it('terraces the ground at the brief\'s heights (13.3): plateau +10, lowlands +6, flanks +7.7, arm +0.5, crossing +3.5', () => {
+  it('terraces the ground at the brief\'s heights (13.3): plateau +10, lowlands +6, flanks +7.8, arm +0.5, crossing +3.5', () => {
     expect(ground(-60, -130)).toBe(RING_Y.plateau);
     expect(ground(210, -60)).toBe(RING_Y.low);
     expect(ground(-180, -60)).toBe(RING_Y.low);

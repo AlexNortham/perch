@@ -5,7 +5,7 @@ import { carve, OPEN, turnRect } from './data/carve';
 import { rect, type Rect } from './data/interiors';
 import { ringSpec, RING_R } from './data/ring';
 import {
-  ARENA, armSteps, CELLARS, CORRIDOR, DEN, HATCH, PLAZA, STAIR_HOUSES, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, type RingFlags,
+  ARENA, armSteps, CELLARS, CORRIDOR, DEEP_LINES, DEN, HATCH, PLAZA, SHALLOW, SHALLOW_Y, shallowPits, STAIR_HOUSES, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, type RingFlags,
 } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { columnClear, indexPrims, standAt, surfacesAt, type PrimIndex } from './geometry';
@@ -23,7 +23,7 @@ const within = (rs: readonly Rect[], x: number, z: number) => rs.some((r) => x >
  * surface no more than `mantle` above the feet (steps of 1 m walk, higher ones mantle) and dropping onto any below,
  * with a hero's headroom all the way. `blocked` cells are walls. Returns the heights reached in each cell.
  */
-function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z: number) => boolean, mantle = REACH.jumpMantle): Map<string, number[]> {
+function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z: number) => boolean, mantle: number = REACH.jumpMantle): Map<string, number[]> {
   const H = REACH.heroHeight;
   const surf = new Map<string, number[]>();
   const surfaces = (x: number, z: number) => {
@@ -229,5 +229,60 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     const rope = map.climbs.find((k) => Math.abs(k.bottom.x - WALK_IN.shaft.x1) < 1 && Math.abs(k.bottom.z + 78) < 1);
     expect(rope && [rope.bottom.y, rope.top.y]).toEqual([RING_Y.cellar, RING_Y.plateau]);
     expect((map.buildings ?? []).filter((b) => b.archetype === 'stair-house')).toHaveLength(8);
+  });
+
+  it('26: drops into each shallow passage from the street by either pit and mantles out, under a roof of town', () => {
+    for (const r of twin(SHALLOW)) {
+      const mid = { x: Math.round((r.x0 + r.x1) / 2), z: Math.round((r.z0 + r.z1) / 2) };
+      const region = rect(r.x0 - 16, r.x1 + 16, r.z0 - 16, r.z1 + 16);
+      const down = (k: Map<string, number[]>) => (k.get(`${mid.x},${mid.z}`) ?? []).some((y) => Math.abs(y - SHALLOW_Y.floor) < 0.01);
+      const pits = shallowPits(r);
+      for (const p of pits) {
+        const c = { x: Math.round((p.x0 + p.x1) / 2), z: Math.round((p.z0 + p.z1) / 2) };
+        expect(columnClear(index, c.x, c.z, RING_Y.flank + 0.05, 60), `pit ${JSON.stringify(p)} open to the sky`).toBe(true);
+        // In from the town beside this pit (any side but the passage's), the other pit shut: drops and mantles alone.
+        const other = pits.filter((q) => q !== p);
+        const starts = [[5, 0], [-5, 0], [0, 5], [0, -5]].map(([dx, dz]) => ({ x: c.x + dx!, y: RING_Y.plateau, z: c.z + dz! }))
+          .filter((s) => !within([r], s.x, s.z) && surfacesAt(index, s.x, s.z).some((y) => Math.abs(y - RING_Y.plateau) < 0.6));
+        expect(starts.some((s) => down(walk(index, s, region, (x, z) => within(other, x, z), REACH.mantleMax))), `in by ${JSON.stringify(p)}`).toBe(true);
+      }
+      const out = walk(index, { ...mid, y: SHALLOW_Y.floor }, region, () => false, REACH.mantleMax);
+      expect(highest(out), JSON.stringify(r)).toBeGreaterThanOrEqual(RING_Y.plateau);
+      expect(surfacesAt(index, mid.x, mid.z)[0], 'roofed').toBeGreaterThanOrEqual(RING_Y.plateau);
+      expect(layerAt(map, { ...mid, y: SHALLOW_Y.floor + 1 })).toBe('under');
+    }
+  });
+
+  it('5: closes the deep lines: no walk or mantle reaches their floor; only the flagged crawl gaps (<1 m) open them', () => {
+    const region = rect(-200, 200, -100, 100);
+    const isDeep = (x: number, z: number, y: number) => layerAt(map, { x, y: y + 0.5, z }) === 'deep';
+    for (const m of [map, buildMap(ringSpec({ ...RING_FLAGS, crawlGaps: true } satisfies RingFlags))]) {
+      const reached = walk(indexPrims(m.prims), street, region, () => false);
+      for (const [k, ys] of reached) {
+        const [x, z] = k.split(',').map(Number) as [number, number];
+        for (const y of ys) expect(isDeep(x, z, y), `${k} at ${y}`).toBe(false);
+      }
+    }
+    const flagged = indexPrims(buildMap(ringSpec({ ...RING_FLAGS, crawlGaps: true })).prims);
+    for (const g of twin(DEEP_LINES.gaps)) {
+      const x = (g.x0 + g.x1) / 2;
+      const z = (g.z0 + g.z1) / 2;
+      expect(columnClear(index, x, z, RING_Y.cellar + 0.05, RING_Y.cellar + 0.7)).toBe(false);
+      expect(columnClear(flagged, x, z, RING_Y.cellar + 0.05, RING_Y.cellar + 0.7)).toBe(true);
+      expect(columnClear(flagged, x, z, RING_Y.cellar + 0.05, RING_Y.cellar + 1)).toBe(false);
+    }
+  });
+
+  it('21: bars the gallery\'s arches: sight and shots pass between the arena and the deep line, heroes do not', () => {
+    const sight = indexPrims(map.prims.filter((p) => p.solid && p.blocks !== 'movement').map((p) => ({ ...p, blocks: undefined })));
+    for (const a of twin(DEEP_LINES.arches)) {
+      const x = (a.x0 + a.x1) / 2;
+      const [from, to] = a.z1 < 0 ? [a.z1 + 1.25, -44] : [a.z0 - 1.25, 44];
+      const line = Array.from({ length: Math.round(Math.abs(to - from) * 4) + 1 }, (_, i) => from + Math.sign(to - from) * i * 0.25);
+      expect(line.every((z) => columnClear(sight, x, z, RING_Y.deep + 1.3, RING_Y.deep + 1.7)), `sight ${x}`).toBe(true);
+      expect(line.every((z) => columnClear(index, x, z, RING_Y.deep + 1.3, RING_Y.deep + 1.7)), `bars ${x}`).toBe(false);
+      expect(layerAt(map, { x, y: RING_Y.deep + 1, z: (a.z0 + a.z1) / 2 })).toBe('deep');
+    }
+    expect(layerAt(map, { x: 0, y: RING_Y.deep + 1, z: -44 })).toBe('deep');
   });
 });

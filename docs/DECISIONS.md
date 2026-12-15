@@ -3945,3 +3945,22 @@ layer tags 'under' for every cellar, passage, stair well and shaft.
 **Departures:** one floor height (−3) for cellars and passages, not −3 and −2.5 (a 0.5 m kerb can be neither stepped
 nor mantled). The concourse has no gate or side stair; the big cellar's second stair from the flank serves instead.
 District D's first street moved from z 56 to z 48 so the district stays 40% built once the band is kept clear.
+
+### D-LEVEL-023 · 15/12/2026 — The ring's middle, stage (c): shallow passages and the sealed deep lines
+**Context:** build brief 13.4 #21, #26 and #27, and check 5 of 13.6; 13.8 pick 1 (deep lines sealed and sight-only,
+crawl gaps behind a flag). The EP set the hero mantle cap at 2.4 m, to be kept with about 0.2 m of margin.
+**Decision:** four shallow passages in copy A (eight with twins), each 4 m wide under a block of the town, floor +5.6
+under a 0.2 m crust, with an open 4 m pit at each end, floor +7.8, set in a street: a 2.2 m drop in from the town and
+2.2 m down to the passage, and two 2.2 m mantles out. The flank terraces move from +7.7 to +7.8 for the same margin.
+Deep lines, carved with the other voids: a gallery at −15.5 (x −36 to 23, z −52 to −36) with three arches at x −16, 0
+and 16 into the arena's −15 terrace, each barred by a movement-only grille (sight and shots pass, heroes don't); a tube
+from the gallery's east end through (51, −44) and (51, −30), rising to −3 over its last 39 m and ending 4 m short of the
+big cellar; and a short tube west from the gallery, rising to −3 and ending 3 m short of the small cellar. The ends are
+rock; `RING_FLAGS.crawlGaps` cuts a 0.8 m high gap through each. Layer volumes tag every deep line 'deep' (listed
+first) and the shallow passages 'under'. Tests: each passage entered by either pit and left by mantles alone, roofed;
+no walk or mantle reaches a deep floor with the gaps shut or open (0.8 m is no headroom for a standing hero); the bars
+pass sight and stop movement.
+**Departures:** the tube runs on straight legs (no diagonal) and rises over 39 m, not about 90 m; the short tube rises
+to its cellar instead of staying level. The shallow passages share one height instead of the brief's −3.5 to +10
+range, and sit under today's generated blocks, to be aligned when the districts are rebuilt. No crawl mechanic exists
+yet, so the gaps only open sight. The arena's rim nav grid skips the arches (its points would snap through the rim).

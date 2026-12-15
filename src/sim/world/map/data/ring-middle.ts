@@ -23,7 +23,7 @@ import { at, block, column, joinParts, part, ramp, v, vine } from './kit';
 export const RING_DEEP = -30;
 /** Heights (13.3, not scaled). */
 export const RING_Y = {
-  base: 17, plateau: 10, low: 6, flank: 7.7, crossing: 3.5, arm: 0.5, plaza: -1.5, hall: 6.5, inner: -1.5,
+  base: 17, plateau: 10, low: 6, flank: 7.8, crossing: 3.5, arm: 0.5, plaza: -1.5, hall: 6.5, inner: -1.5,
   rim: -12, ring: -15, floor: -18, vault: -10, arenaRoof: -4, cellar: -3, passage: -2.5, deep: -15.5,
   bridge: 8.5, walkway: 10, perch: 23, crown: 17.5,
 } as const;
@@ -103,8 +103,41 @@ export const HATCH = rect(112, 116, 38, 42);
 export const DEN = { x: 107, z: 31, radius: 4 } as const;
 export const PADS = [[98, -76], [107, 49]] as const;
 const PAD = { r: 2.5, h: 0.1 } as const;
-/** Ground the districts keep off beyond the band: copy A's walk-in houses (twins by turnRect), with a margin. */
-export const RESERVED: readonly Rect[] = [WALK_IN.house, WALK_IN.hall].map((r) => rect(r.x0 - 2, r.x1 + 2, r.z0 - 2, r.z1 + 2));
+/**
+ * Shallow passages (stage c, #26): covered ways under the town, 4 m wide and 4.2 m high (floor +5.6 under a 0.2 m crust
+ * of the +10 ground). Each end is an open pit in a street with its floor at +7.8: a 2.2 m drop in from the town, then
+ * 2.2 m down to the passage; out by two 2.2 m mantles (0.2 m inside the 2.4 m cap). Each runs under a block from one
+ * street to the next. Copy A's four, eight with twins.
+ */
+export const SHALLOW_Y = { floor: 5.6, ceiling: 9.8, pit: RING_Y.flank, pitLen: 4 } as const;
+export const SHALLOW: readonly Rect[] = [rect(94, 98, -97, -67), rect(20, 40, -76, -72), rect(121, 125, 50, 94), rect(42, 83, 112, 116)];
+export const shallowPits = (r: Rect): Rect[] => {
+  const L = SHALLOW_Y.pitLen;
+  return r.x1 - r.x0 > r.z1 - r.z0
+    ? [rect(r.x0 - L, r.x0, r.z0, r.z1), rect(r.x1, r.x1 + L, r.z0, r.z1)]
+    : [rect(r.x0, r.x1, r.z0 - L, r.z0), rect(r.x0, r.x1, r.z1, r.z1 + L)];
+};
+/**
+ * Deep lines (stage c, #27): sealed, sight only (13.8 pick 1). A gallery beside the arena at −15.5 with three barred
+ * arches into the arena's ring terrace, a tube from its east end rising to −3 by the big cellar, and a short tube from
+ * its west end rising to the small cellar. Each tube ends in rock; `crawlGaps` opens a gap under 1 m high there.
+ */
+const DEEP_HEAD = 4;
+export const DEEP_LINES = {
+  gallery: rect(-36, 23, -52, -36),
+  arches: [rect(-17.5, -14.5, -36, -15), rect(-1.5, 1.5, -36, -19), rect(14.5, 17.5, -36, -15)],
+  tube: [rect(23, 53, -46, -42), rect(49, 53, -46, -28)],
+  rise: rect(53, 92, -32, -28),
+  short: rect(-60, -36, -44, -40),
+  shortRise: rect(-87, -60, -44, -40),
+  gaps: [rect(92, 96, -31, -29), rect(-90, -87, -43, -41)],
+} as const;
+const CRAWL = 0.8;
+/** Ground the districts keep off beyond the band: copy A's walk-in houses and shallow pits (twins by turnRect). */
+export const RESERVED: readonly Rect[] = [
+  ...[WALK_IN.house, WALK_IN.hall].map((r) => rect(r.x0 - 2, r.x1 + 2, r.z0 - 2, r.z1 + 2)),
+  ...SHALLOW.flatMap(shallowPits).map((r) => rect(r.x0 - 1, r.x1 + 1, r.z0 - 1, r.z1 + 1)),
+];
 
 const rampY = (x: number): number => RING_Y.rim + ((x - CORRIDOR.x0) * (RING_Y.arm - RING_Y.rim)) / (CORRIDOR.x1 - CORRIDOR.x0);
 const r1 = (a: number): number => Math.round(a * 10) / 10;
@@ -138,6 +171,17 @@ function tier(k: number, inset = 0): Rect[] {
 const inside = (r: Rect, x: number, z: number) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 const overlaps = (a: Rect, b: Rect) => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
 const v2 = (r: Rect, floor: number, ceiling: number, material?: Void['material']): Void => ({ r, floor, ceiling, ...(material ? { material } : {}) });
+
+/** A rising tube in three sections, each with its floor's height at its high end: from −15.5 up to −3 toward `up`. Lengths are multiples of 3, so every cut lands on a whole metre. */
+function tubeSections(r: Rect, up: 'e' | 'w'): [Rect, number][] {
+  const n = 3;
+  const w = (r.x1 - r.x0) / n;
+  return Array.from({ length: n }, (_, i) => {
+    const s = rect(r.x0 + w * i, r.x0 + w * (i + 1), r.z0, r.z1);
+    const t = up === 'e' ? (i + 1) / n : (n - i) / n;
+    return [s, RING_Y.deep + (RING_Y.cellar - RING_Y.deep) * t];
+  });
+}
 
 /** Copy A's voids (13.2 item 4: the one list carved before the half-turn). */
 function voids(flags: RingFlags): Void[] {
@@ -179,6 +223,18 @@ function voids(flags: RingFlags): Void[] {
     v2(STAIR_HOUSES.main.stair, Y.cellar, OPEN, 'stone'),
     v2(STAIR_HOUSES.den.stair, Y.cellar, OPEN, 'stone'),
     v2(HATCH, Y.cellar, OPEN, 'stone'),
+    // Shallow passages and their pits (stage c).
+    ...SHALLOW.map((r) => v2(r, SHALLOW_Y.floor, SHALLOW_Y.ceiling, 'stone')),
+    ...SHALLOW.flatMap(shallowPits).map((r) => v2(r, SHALLOW_Y.pit, OPEN, 'stone')),
+    // Deep lines (stage c): the gallery, its barred arches, the tubes (ceilings stepped over their rising floors), and
+    // the crawl gaps only when flagged.
+    v2(DEEP_LINES.gallery, Y.deep, Y.deep + DEEP_HEAD, 'stone'),
+    ...DEEP_LINES.arches.map((r) => v2(r, Y.deep, Y.rim - 0.5, 'stone')),
+    ...DEEP_LINES.tube.map((r) => v2(r, Y.deep, Y.deep + DEEP_HEAD, 'stone')),
+    v2(DEEP_LINES.short, Y.deep, Y.deep + DEEP_HEAD, 'stone'),
+    ...tubeSections(DEEP_LINES.rise, 'e').map(([r, top]) => v2(r, Y.deep, r1(top + DEEP_HEAD), 'stone')),
+    ...tubeSections(DEEP_LINES.shortRise, 'w').map(([r, top]) => v2(r, Y.deep, r1(top + DEEP_HEAD), 'stone')),
+    ...(flags.crawlGaps ? DEEP_LINES.gaps.map((r) => v2(r, Y.cellar, Y.cellar + CRAWL, 'stone')) : []),
   ];
 }
 
@@ -246,6 +302,10 @@ function fills(): { ground: BlockoutPrim[]; rest: BlockoutPrim[] } {
       ramp(STAIR_HOUSES.main.stair.x0, STAIR_HOUSES.main.stair.x1, STAIR_HOUSES.main.stair.z0 + 2, STAIR_HOUSES.main.stair.z1, Y.cellar, Y.flank, 'n', 'stone'),
       ramp(STAIR_HOUSES.den.stair.x0, STAIR_HOUSES.den.stair.x1, STAIR_HOUSES.den.stair.z0, STAIR_HOUSES.den.stair.z1, Y.cellar, Y.flank, 'w', 'stone'),
       ...PADS.map(([x, z]) => column(x, z, PAD.r, Y.cellar, Y.cellar + PAD.h, 'stone')),
+      // The deep tubes' rising floors, and bars across the gallery's arches where they meet the ring terrace.
+      ramp(DEEP_LINES.rise.x0, DEEP_LINES.rise.x1, DEEP_LINES.rise.z0, DEEP_LINES.rise.z1, Y.deep, Y.cellar, 'e', 'stone'),
+      ramp(DEEP_LINES.shortRise.x0, DEEP_LINES.shortRise.x1, DEEP_LINES.shortRise.z0, DEEP_LINES.shortRise.z1, Y.deep, Y.cellar, 'w', 'stone'),
+      ...DEEP_LINES.arches.map((r) => ({ ...block(r.x0, r.x1, r.z1 - 0.4, r.z1, Y.deep, Y.rim - 0.5, 'metal'), blocks: 'movement' as const })),
     ],
   };
 }
@@ -280,7 +340,9 @@ function navPoints(): Vec3[] {
   for (const z of [-4, 5, 14]) points.push(v(159, over(Y.plaza), z), v(185, over(Y.crossing), z));
   for (const x of [-30, -18, -6, 6, 18, 30]) for (const z of [-18, -6, 6, 18]) if (Math.abs(x) < 26 || Math.abs(z) < 20) points.push(v(x, over(Y.hall), z));
   for (const x of [-20, -8, 4, 16]) for (const z of [-24, -12, 0, 12, 24]) points.push(v(x, over(Y.inner), z));
-  for (let x = -24; x <= 24; x += 8) for (let z = -24; z <= 24; z += 8) points.push(v(x, Y.rim + 0.3, z));
+  // The arena's rim, gridded; no node over the deep line's arches (it would snap through the rim into them).
+  const arches = [...DEEP_LINES.arches, ...DEEP_LINES.arches.map(turnRect)].map((r) => rect(r.x0 - 2, r.x1 + 2, r.z0 - 2, r.z1 + 2));
+  for (let x = -24; x <= 24; x += 8) for (let z = -24; z <= 24; z += 8) if (!arches.some((r) => inside(r, x, z))) points.push(v(x, Y.rim + 0.3, z));
   for (const x of [37, 51, 65]) points.push(v(x, over(rampY(x)), CORRIDOR.z0 + 6));
   points.push(v(24, over(Y.vault), -31), v(26, over(Y.ring), -1), v(16, over(Y.floor + 1.4), -1));
   points.push(v(PERCH.x, over(Y.perch), -7), v(PERCH.x, over(Y.perch), 15));
@@ -290,6 +352,12 @@ function navPoints(): Vec3[] {
     for (let x = r.x0 + 2; x < r.x1; x += 8) for (let z = r.z0 + 2; z < r.z1; z += 8) points.push(v(x, over(Y.cellar), z));
   };
   [CELLARS.main, CELLARS.concourse, CELLARS.small, WALK_IN.passage, CELLARS.link, WALK_IN.on].forEach(cellar);
+  for (const r of SHALLOW) {
+    const along = r.x1 - r.x0 > r.z1 - r.z0;
+    const [a, b] = along ? [r.x0, r.x1] : [r.z0, r.z1];
+    for (let s = a + 2; s < b; s += 8) points.push(along ? v(s, over(SHALLOW_Y.floor), (r.z0 + r.z1) / 2) : v((r.x0 + r.x1) / 2, over(SHALLOW_Y.floor), s));
+    for (const p of shallowPits(r)) points.push(v((p.x0 + p.x1) / 2, over(SHALLOW_Y.pit), (p.z0 + p.z1) / 2));
+  }
   for (const [x, z] of PADS) points.push(v(x, over(Y.cellar + PAD.h), z));
   points.push(v(DEN.x, over(Y.cellar), DEN.z), v(WALK_IN.shaft.x0 + 1, over(Y.cellar), -78), v(HATCH.x0 + 2, over(Y.cellar), HATCH.z0 + 2));
   return points;
@@ -298,13 +366,20 @@ function navPoints(): Vec3[] {
 /** Layer volumes (D-AI-020, axis-aligned, floor to ceiling; the first holding a point wins): copy A, turned below. */
 function layers(): { layer: MapLayer; r: Rect; y0: number; y1: number }[] {
   const Y = RING_Y;
+  const D = DEEP_LINES;
+  const deep = (r: Rect, y1: number) => ({ layer: 'deep' as const, r, y0: Y.deep, y1 });
   return [
+    // Deep first: the arches run under the arena's rim, inside its 'under' box.
+    deep(D.gallery, Y.deep + DEEP_HEAD), ...D.arches.map((r) => deep(r, Y.rim - 0.5)), ...D.tube.map((r) => deep(r, Y.deep + DEEP_HEAD)),
+    deep(D.short, Y.deep + DEEP_HEAD), deep(rect(D.rise.x0, D.gaps[0]!.x1, D.rise.z0, D.rise.z1), Y.cellar + DEEP_HEAD),
+    deep(rect(D.gaps[1]!.x0, D.shortRise.x1, D.shortRise.z0, D.shortRise.z1), Y.cellar + DEEP_HEAD),
     { layer: 'under', r: rect(-ARENA.rim[0] - 1, ARENA.rim[0] + 1, VAULT.z0, -VAULT.z0), y0: Y.floor, y1: Y.arenaRoof },
     { layer: 'under', r: rect(CORRIDOR.x0, CORRIDOR.x1, CORRIDOR.z0, CORRIDOR.z1), y0: Y.rim, y1: Y.arm + CORRIDOR_HEAD },
     { layer: 'under', r: rect(INNER.x0, INNER_STAIR.x1, INNER.z0, INNER.z1), y0: Y.inner, y1: Y.hall - 1 },
     { layer: 'under', r: SHAFT, y0: Y.vault, y1: Y.plateau },
     ...[CELLARS.main, CELLARS.link, CELLARS.concourse, CELLARS.small, WALK_IN.passage, WALK_IN.on, WALK_IN.shaft].map((r) => ({ layer: 'under' as const, r, y0: Y.cellar, y1: PASSAGE_CEIL })),
     ...[STAIR_HOUSES.main.stair, STAIR_HOUSES.den.stair, WALK_IN.stair, HATCH].map((r) => ({ layer: 'under' as const, r, y0: Y.cellar, y1: Y.cellar + 4 })),
+    ...SHALLOW.map((r) => ({ layer: 'under' as const, r, y0: SHALLOW_Y.floor, y1: SHALLOW_Y.ceiling })),
   ];
 }
 
@@ -337,6 +412,23 @@ const toHalf = (p: BlockoutPrim): BlockoutPrim => (p.centre.z > 0 ? mirrorPrim(p
 const climbToHalf = (c: ClimbSpec): ClimbSpec => (c.z > 0 ? TURN.climb(c) : c);
 const springToHalf = (s: Spring): Spring => (s.pad.z > 0 ? { ...s, pad: turnV(s.pad), land: turnV(s.land) } : s);
 
+/** Does the prim's footprint (a turned rectangle or a circle) overlap the rectangle? Separating axes. */
+function footprintHits(p: BlockoutPrim, r: Rect): boolean {
+  if (p.shape === 'cylinder') {
+    const dx = p.centre.x - Math.max(r.x0, Math.min(r.x1, p.centre.x));
+    const dz = p.centre.z - Math.max(r.z0, Math.min(r.z1, p.centre.z));
+    return dx * dx + dz * dz < p.radius * p.radius;
+  }
+  const c = dmath.cos(p.yaw);
+  const s = dmath.sin(p.yaw);
+  const corners = [[r.x0, r.z0], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z1]] as const;
+  return [[1, 0], [0, 1], [c, -s], [s, c]].every(([ax, az]) => {
+    const proj = corners.map(([x, z]) => x * ax! + z * az!);
+    const mid = p.centre.x * ax! + p.centre.z * az!;
+    const half = (p.size.x / 2) * Math.abs(c * ax! - s * az!) + (p.size.z / 2) * Math.abs(s * ax! + c * az!);
+    return Math.min(...proj) < mid + half - 1e-6 && Math.max(...proj) > mid - half + 1e-6;
+  });
+}
 /** A prim's plan rectangle and height span (its bounding box). */
 function boundsOf(p: BlockoutPrim): { r: Rect; y0: number; y1: number } {
   if (p.shape === 'cylinder') {
@@ -368,7 +460,7 @@ export interface Middle {
  * The middle, carved: `terrain` is Dawn's half of the terraces (plateau and lowlands). Its axis-aligned boxes that a
  * void reaches are carved with the middle band; the rest (curved rims, slopes) must stay clear of every void.
  */
-export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING_FLAGS): Middle {
+export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING_FLAGS, avoid: readonly BlockoutPrim[] = []): Middle {
   const authored = voids(flags);
   const all = [...authored, ...authored.map(turnVoid)];
   const reached = (r: Rect) => all.some((q) => overlaps(q.r, r));
@@ -379,9 +471,9 @@ export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING
     if (s && reached(s.r)) carved.push(s);
     else kept.push(p);
   }
-  for (const p of kept) {
+  for (const p of [...kept, ...avoid]) {
     const b = boundsOf(p);
-    const hit = all.find((q) => overlaps(q.r, b.r) && q.floor < b.y1 && q.ceiling > b.y0);
+    const hit = all.find((q) => overlaps(q.r, b.r) && q.floor < b.y1 && q.ceiling > b.y0 && footprintHits(p, q.r));
     if (hit) throw new Error(`ring middle: void ${JSON.stringify(hit.r)} cuts an uncarved prim at ${JSON.stringify(p.centre)}`);
   }
   const ground = carve(carved, all, rect(-Infinity, Infinity, -Infinity, 0));

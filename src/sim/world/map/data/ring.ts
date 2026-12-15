@@ -211,7 +211,7 @@ const skirts: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
 // Lanes and towers
 // ---------------------------------------------------------------------------------------------------------------
 
-const MIDDLE = middle(TERRAIN, RING_FLAGS);
+const MIDDLE = middle(TERRAIN, RING_FLAGS, terrace);
 /** The ground lanes stand on, both halves (no roofs, decks or bridges). */
 const GROUND_INDEX = indexPrims([...MIDDLE.ground, ...terrace]);
 /** The hall's footprint: the lane runs under its roof, so the lane's ground there is read below the roof. */
@@ -356,7 +356,7 @@ export const BUILT = DISTRICTS.map((d) => district(d, footprint(d.seed)));
 
 /** The ring's spec with the given flags (RING_FLAGS by default: vault ropes and crawl gaps off). */
 export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
-  const mid = flags === RING_FLAGS ? MIDDLE : middle(TERRAIN, flags);
+  const mid = flags === RING_FLAGS ? MIDDLE : middle(TERRAIN, flags, terrace);
   return {
     id: 'main',
     name: 'Old Mossmarket (ring)',
