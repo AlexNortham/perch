@@ -121,14 +121,15 @@ function run(ax: number, az: number, bx: number, bz: number, y0: number, y1: num
   return slab((ax + bx) / 2, (az + bz) / 2, len, width, y0, y1, dmath.atan2(-(bz - az) / len, (bx - ax) / len), material);
 }
 
-/** Review 2 #8: a silo's drum has 16 sides (12 or more reads round) and walls this thick; its door is this tall. */
-const SILO = { sides: 16, wall: 0.5, door: 2.8 } as const;
+/** Review 2 #8: a silo's drum has 12 sides (12 or more reads round; the GDD §6.12 prim budget, D-LEVEL-028) and walls
+ * this thick; its door is this tall. */
+const SILO = { sides: 12, wall: 0.5, door: 2.8 } as const;
 /** A grain sack stack's tiers (m): the lower, and the upper set in from its edges. */
 const SACKS = { lower: 0.6, upper: 0.5, inset: 0.3 } as const;
 /** A loading crane's post (square, m), and the hanging load's size and height over the ground. */
 const CRANE = { post: 0.5, jib: 0.4, rope: 0.06, load: [1.2, 0.8], hang: 3.5 } as const;
-/** The threshing floor's kerb: blocks round its edge, this high and wide (decoration). */
-const KERB = { blocks: 16, h: 0.3, w: 0.4 } as const;
+/** The threshing floor's kerb: blocks round its edge (8, the prim budget, D-LEVEL-028), this high and wide (decoration). */
+const KERB = { blocks: 8, h: 0.3, w: 0.4 } as const;
 /** A glasshouse roof's iron ribs: about this far apart, this wide, standing this proud of the glass. */
 const RIB = { every: 2.75, w: 0.16, proud: 0.1 } as const;
 const FACE_ANGLE: Readonly<Record<Face, number>> = { e: 0, n: Math.PI / 2, w: Math.PI, s: (3 * Math.PI) / 2 };
@@ -149,7 +150,7 @@ function drum(x: number, z: number, r: number, n: number, thick: number, y0: num
   });
 }
 
-/** A round silo (review 2 #8): a 16-sided stone drum with a door on `face`, under an iron cap. */
+/** A round silo (review 2 #8): a 12-sided stone drum with a door on `face`, under an iron cap. */
 function silo([x, z, r, top, face]: DistrictPlan['silos'][number]): BlockoutPrim[] {
   return [
     ...drum(x, z, r, SILO.sides, SILO.wall, DISTRICT_Y, top, 'stone', FACE_ANGLE[face], DISTRICT_Y + SILO.door),

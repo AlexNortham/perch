@@ -4125,6 +4125,49 @@ cover would save about 50 more); per quarter the districts hold 360 to 430 (a 2F
 18 prims). The cellar share stays short of the brief. Soul machines still wait on the user's ruling. Visual checks of the silos
 and the glass roof are still to be made in the client.
 
+### D-LEVEL-028 · 15/12/2026 — Ring v2: the base as a rectangle with step-ups, the v2 district layouts, the prim budget
+**Context:** the ring goes live as the default in this release. The planners redrew the ground
+(out/reference/districts/v2/ground-v2) and the four district layouts (layout-AC-v2, layout-BD-v2; check-v2.mjs 0 of 80
+failing). The added buildings were B 15 to 16, C 26 to 28 and D 23 to 27. The EP asked for 600 prims or fewer a quarter (GDD §6.12),
+cut in this order: second storeys off buildings that are no route, farm or roof link; then merge neighbours; then cut
+only where spacing makes a building redundant. Roofed 50% or more, off-lane sightlines of 45 m or less, twin counts,
+twin overlap under 0.5, farm areas and the safe band could not be loosened. Three updrafts.test cases failed under
+PERCH_MAP=ring.
+**Decision:**
+1. Ground: the slope fan is gone. The base is one +17 block, a rectangle x -22..90.5, with its front at z -147 (73 m
+   ahead of the Patron), running out to the bounds. Each of the three lane entrances has a step-up: 17 to 13 over 6 m,
+   a 1 m landing, then 13 to 10 over 5 m (about 34°). Lane paths break at the step edges so the path follows the
+   ground. The plateau outline, the Wardens, the Patron, the shrines, the vents and the spawn tier are unchanged.
+   Within 121 m of either Patron, district ground keeps 4 m off the base, the steps and the lanes. Footprints match
+   ground-v2: A 11,572, B 11,544, C 18,520 and D 18,516 m².
+2. updrafts.test is map-agnostic: the evenness tolerance allows for the ring's uneven lane halves, the pinewood
+   crossing comes from the lane path, and riders and the hurt rider are checked against the cable and path heights.
+3. Layouts: PLANS (ring-plans.ts) are the v2 `plan` entries plus the port's changes from out/probe/v2cuts.mjs:
+   - 20 second storeys dropped (a2e, a6e, a10, a11, b10, b12, c-e4, c-m1-a, c-m2-a, c-m2-b, c-n1, d-e1-a, d-t4,
+     d-nw1, d-nw4, d-nw5, d-w4, d-w5, d-w6, d-t6). What stood upstairs comes down. b3 and c-e5 keep theirs: they carry
+     a reach and flat-roof routes.
+   - 41 ivy curtains in doors (A 7, B 9, C 14, D 11). On the built map, every long ray ran through
+     aligned doors.
+   - One street screen in B (x -100..-94, z 90) on the 48 m street between b6, b7 and b10.
+   - Five ground doors opened into another building's wall. c-e5 e -99.5 moves to -86.5, c-r2 n to -137, d-w3 n to
+     17, c-m2-a e to -117.8 and c-n2 s to -37.
+   - The two party doors (b7/b11 and c-e5/c-e6) stay. b7 n -77 and b11 s -60 are new, so that each side of a party
+     door has a way out within 12 m (the door test).
+4. Silo drums are 12-sided (were 16; 12 or more reads round) and the threshing kerb has 8 blocks (was 16).
+5. Built test on the planner's open point: a11 no longer shields the Orchard's east gate (x 148.5..151.5). At eye
+   height, the longest ray from the gate is 40 m (west, along the Orchard wall). Toward the pinewood lane, every ray is
+   under 30 m. No screen added.
+**Prims:** 2,878 solid (of 3,000), 2,946 in all. Per quarter: A 714, B 751, C 739, D 682. The districts hold 306,
+340, 460 and 406; the rest (band, base, mid ground, rim) holds 408, 411, 279 and 276.
+**Departure:** 600 a quarter is not reachable within the brief. A needs 114 fewer, B 151, C 139 and D 82. A storey
+drop saves about 3.5 prims. Above 50% roofed, the slack left is A 227 m², B 1,426, C 2,695 and D 563. That allows about
+0, 4, 8 and 3 more drops, and the 2F buildings left are mostly routes, farms or roof links. The four clean merges
+(c-m1-a+c-m2-a, c-m1-b+c-m2-b, c-w1+c-w2, d-ne1+d-ne2) save about 5 each. All levers together give about 3, 14, 43 and
+15 against those needs. Roofed share now: A 50.6%, B 53.2%, C 54.0%, D 50.9%. The quarter check still fails; the EP
+decides.
+**Tests:** the ring suites pass under PERCH_MAP=ring except the quarter budget. These include the built-map sightline
+test (no ray over 45 m), doors, floors, roofs on nav, farms and twin counts. The default suite passes.
+
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.
