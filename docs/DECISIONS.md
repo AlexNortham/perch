@@ -4013,6 +4013,8 @@ was 246–270 ms against its 250 ms budget, with more floors to come; e2e/audio.
 3. **The audio cue test pins the classic map.** Its room, Spring and ivy-curtain cues need hides, the Cellar Run, Dens,
    Springs and curtains; the reworked default (D-LEVEL-016) has none. The spec builds MAIN_SPEC and bundles the page's
    audio with VITE_PERCH_MAP=classic, so both see the same map. The cues still work on any map that has the feature.
+   Behind that load failure, e2e/play.spec.ts's Riverbank Updraft walk still took the classic route (round the Patron's
+   dais at z −122): it now walks the rework's, down the Roost's western ramp clear of the Shrine.
 **Left:** a jump-gap walk can still pass through a wall too tall to mantle when the street resumes past it within a
 dash-jump (over a cellar under the wall), and mantles are not checked for headroom over the start. No node is in the
 deep lines, so the mantles past their bars that the Level Designer reported are not in the graph.
