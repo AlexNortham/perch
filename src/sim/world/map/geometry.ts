@@ -182,26 +182,32 @@ export function standAt(index: PrimIndex, x: number, z: number, maxY: number, ra
 /** Every surface at (x, z) a hero can stand on, highest first. */
 export function surfacesAt(index: PrimIndex, x: number, z: number): number[] {
   // The prims over (x, z) once, then each top against them: what columnClear(…, radius 0) checks, without finding the
-  // footprints again per top (the nav build samples this every half metre of every link). Scratch is reused: pure
-  // and single-threaded.
-  bottoms.length = 0;
-  tops.length = 0;
+  // footprints again per top. The nav build samples this every half metre of every candidate link, so it allocates
+  // only the answer, and one prim (most points) needs no checks. Scratch is reused: pure and single-threaded.
+  let n = 0;
   for (const s of index.near(x, z)) {
     const lz = localZ(s, x, z, 0);
     if (Number.isNaN(lz)) continue;
-    bottoms.push(s.bottom);
-    tops.push(surface(s, lz));
+    bottoms[n] = s.bottom;
+    tops[n++] = surface(s, lz);
   }
+  if (n < 2) return n === 0 ? [] : [tops[0]!];
   const out: number[] = [];
-  for (const top of tops) {
+  for (let i = 0; i < n; i++) {
+    const top = tops[i]!;
     if (out.includes(top)) continue;
     const y0 = top + SKIN;
     const y1 = top + REACH.heroHeight;
     let clear = true;
-    for (let k = 0; k < tops.length && clear; k++) clear = bottoms[k]! >= y1 || tops[k]! <= y0;
-    if (clear) out.push(top);
+    for (let k = 0; k < n && clear; k++) clear = bottoms[k]! >= y1 || tops[k]! <= y0;
+    if (!clear) continue;
+    // Into place, highest first (a sort with a comparator costs more than the rest for two to four values).
+    let at = out.length;
+    out.push(top);
+    for (; at > 0 && out[at - 1]! < top; at--) out[at] = out[at - 1]!;
+    out[at] = top;
   }
-  return out.sort((a, b) => b - a);
+  return out;
 }
 const bottoms: number[] = [];
 const tops: number[] = [];

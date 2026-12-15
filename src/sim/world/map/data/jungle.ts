@@ -10,7 +10,7 @@
  */
 import type { BlockoutPrim, InteractableAnchor, NestAnchor, ThicketAnchor, Vec3 } from '../../../core/contracts';
 import type { PropAnchor, PropKind } from '../dressing';
-import type { SpecPart } from './kit';
+import type { Side, SpecPart } from './kit';
 import { at, block, chimney, column, extend, joinParts, part, patchDress, ramp, slab, stilts, v, vine, yard } from './kit';
 import type { Rect } from './interiors';
 import { carve, fill, ladderClimb, rect, shell, slabOf, stairDress, stairPrim, volumeOf } from './interiors';
@@ -408,10 +408,11 @@ function marketHall(): SpecPart {
 // Hides (GDD §6.8): 3 × 6 m sheds, 3.2 m tall, ivy in the door, a slit band to watch through
 // ---------------------------------------------------------------------------------------------------------------
 
-function hide(id: string, zone: string, r: Rect, door: { face: 'w' | 'e'; at: number }, slit: { face: 'n' | 'e'; at: number; w: number }): SpecPart {
+/** A Hide on ground at `y` (the quarter's at 0; the ring's districts reuse it at +10). */
+export function hide(id: string, zone: string, r: Rect, door: { face: Side; at: number }, slit: { face: Side; at: number; w: number }, y = 0): SpecPart {
   const h = shell({
     id, archetype: 'hide', zone, style: 'woven-reed', nestCrown: false,
-    x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, floors: [0], top: 3.2, roof: 'flat', parapet: [], material: 'wood',
+    x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, floors: [y], top: y + 3.2, roof: 'flat', parapet: [], material: 'wood',
     gaps: [
       { face: door.face, storey: 0, at: door.at, kind: 'door', w: 2, h: 2.8, curtain: true },
       { face: slit.face, storey: 0, at: slit.at, kind: 'slit', w: slit.w },

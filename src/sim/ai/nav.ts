@@ -103,7 +103,7 @@ function buildNav(map: MapData): Nav {
     const b = nodes[l.to]!;
     to[k] = l.to;
     len[k] = through(a, b) ? Infinity
-      : l.teleporter !== undefined ? TELEPORT.channelS * NAV.channelMps : dmath.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      : l.teleporter !== undefined ? (map.teleporters?.[l.teleporter]?.channelS ?? TELEPORT.channelS) * NAV.channelMps : dmath.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
     pad[k] = l.teleporter !== undefined ? 1 : 0;
     kind[k] = KINDS.indexOf(l.kind);
   }

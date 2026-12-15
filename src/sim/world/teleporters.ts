@@ -1,5 +1,5 @@
 /**
- * Teleporter pads (D-LEVEL-019): a living hero who stands on a pad for TELEPORT.channelS arrives on its pair. Leaving
+ * Teleporter pads (D-LEVEL-019): a living hero who stands on a pad for its channelS (default TELEPORT.channelS) arrives on its pair. Leaving
  * the pad, or dying, cancels the channel; a hero who arrives must step off before the pair will take them back.
  */
 import type { EntityId, Hasher, SimContext } from '../core/contracts';
@@ -14,7 +14,7 @@ type Channel = { readonly pad: number; readonly since: number | null };
 export function createTeleporters(ctx: SimContext) {
   const pads = ctx.map.teleporters ?? [];
   const on = new Map<EntityId, Channel>();
-  const channel = ticks(TELEPORT.channelS);
+  const channel = pads.map((p) => ticks(p.channelS ?? TELEPORT.channelS));
   return {
     update() {
       if (pads.length === 0) return;
@@ -25,7 +25,7 @@ export function createTeleporters(ctx: SimContext) {
         const c = on.get(h.id);
         if (pad < 0) on.delete(h.id);
         else if (!c || c.pad !== pad) on.set(h.id, { pad, since: now });
-        else if (c.since !== null && now - c.since >= channel) {
+        else if (c.since !== null && now - c.since >= channel[pad]!) {
           const to = pads[pads[pad]!.pair]!;
           ctx.effects.apply({ kind: 'teleport', to: 'point', face: 'keep' }, { entity: h.id, point: { ...to.pos }, dir: UP },
             worldCause(h.id, h.team, pads[pad]!.pos, 'objective'));

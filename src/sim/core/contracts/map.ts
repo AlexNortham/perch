@@ -19,7 +19,7 @@ export type MapId = 'main' | 'arena';
 
 /**
  * Stacked floors (D-AI-020): 'street' is the ground and everything above it (halls, roofs, the hall lane); 'under' the
- * cellars, passages and inner level below the streets; 'deep' the deep lines and the boss arena. Bots tag nav nodes
+ * cellars, walk-in passages, the hall's inner level and the boss arena with its ramps; 'deep' the sealed deep lines. Bots tag nav nodes
  * with it and the minimap shows it. Read it with layerAt (src/sim/world/map/layers.ts).
  */
 export type MapLayer = 'street' | 'under' | 'deep';
@@ -298,6 +298,8 @@ export interface Teleporter {
   readonly radius: number;
   /** Index of the pad it leads to, in MapData.teleporters. */
   readonly pair: number;
+  /** Seconds on the pad before it sends you (default TELEPORT.channelS; the ring's are 4 s, D-LEVEL-024). */
+  readonly channelS?: number;
 }
 
 /** Bot hints (GDD §6.7): safe spots behind towers and ambush spots near Thickets. */

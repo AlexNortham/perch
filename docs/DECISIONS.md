@@ -3994,6 +3994,55 @@ pass sight and stop movement.
 to its cellar instead of staying level. The shallow passages share one height instead of the brief's −3.5 to +10
 range, and sit under today's generated blocks, to be aligned when the districts are rebuilt. No crawl mechanic exists
 yet, so the gaps only open sight. The arena's rim nav grid skips the arches (its points would snap through the rim).
+### D-LEVEL-024 · 15/12/2026 — The ring's middle after review 1: no pits, band rewards, ramps, steps, rope houses
+**Context:** map review 1 (agent findings, "Fix now" 1 to 8), as the EP ruled them: no pits anywhere; the band's
+rewards in the middle; no 6 m cliff at the crossings; reach checked at the real 2.4 m mantle; the pads at the reference's
+channel time.
+**Decision:** the shallow passages lose their pits and become roofed ways through blocks (`SHALLOW`, copy A): three
+galleries, floor +12.2 on a stone plinth over a +10 street, in by a 2.2 m mantle through an arch in either end face and
+out by a 2.2 m drop (the Undercroft, x 94 to 98, z −78 to −66, through the Concourse Gate; the Pend, moved off the mid
+lane to x 28 to 44, z −62 to −58, between the Lane Watch and the Toll House; the Glasshouse, x 42 to 83, z 112 to 116),
+and one flank pend, floor +10, from the flank's edge (a 2.2 m mantle from +7.8) north to z 94. Districts keep 1 m off
+their sides and 2 m off their ends. The band gets two weak (tier-1) camps per flock at |z| 31, beside the mid lane's
+cut and beside the side lane on the crossing, and three vaults per flock (tier-3 camps in small roofed houses): on the
+hall's flank (−60, −26, +10) and at the arm's two ends (162, −32 and 157, 33, +7.8); the districts' tier-1 camps go.
+The flank ramps down to the crossings either side of the covered street (x 178 to 190, about 20°). Four 1.5 m step
+blocks per wall of the arena's bowl (floor to ring, ring to rim). The perch ropes start on the +17 floor of a
+three-floor rope house on each bank (stairs inside). The big cellar grows to x 96 to 160, z −40 to −16; the hall's cut
+ends at |z| 36 (a 16° ramp; the mid lane gets a corner at its lip); four walkway pillar pairs (x 192, 207, 220, 232,
+clear of the lane edges). Pads move to (96, −65) and (100, 47), each in a 7 m roofed booth, and channel for 4 s:
+`Teleporter.channelS` (optional; the default stays `TELEPORT.channelS`), which the bots' path costs read too. A nav
+point leads the centre's waypoints at every camp and shop.
+**Tests:** an allow-list for open-sky voids; voids and passages at least half width + 2 m off every lane (the cut and
+the crossing ramps excepted); each passage roofed and entered at either end by a mantle of 2.4 m or less; check 16;
+the riverbank cable 15 m or more over the hall's lane; the ramps; the steps; the rope houses; a nav node within 1 m of
+every camp and shop; reach walks at 2.4 m (closure walks keep 3.6 m).
+**Departures:** the old district generator's density floor drops to 37% until the districts are ported (the passages'
+blocks take its ground). The vaults hold no soul machines (MapData has no such kind).
+### D-LEVEL-025 · 15/12/2026 — The ring's districts ported from the step plans
+**Context:** map review 1, part 2: replace the detached-box districts with the paper plans (`out/reference/districts`
+layout-AB and layout-CD, which pass the planners' 64 checks), ported rather than redesigned, and make the twins less
+alike (overlap of each district's buildings with its twin's half-turn image under 0.5).
+**Decision:** `data/ring-plans.ts` is generated from the plans (a converter outside the repo) and `ring-districts.ts`
+builds it: joined roofed blocks as shells (flat, gable or steep roofs; open roofs as a slab on posts), party doors where
+blocks join, stairs, ropes indoors through 2 x 2 m hatches, vents as springs with fixed landings, heals as berries,
+walls, sight screens, canopies, trees, planks and ladders, and the jungle kit's hide sheds (`hide`, now with a floor
+height). Four farm areas (Orchard, Granary, Rookery, Aviary), each 3 camps and 24 crates at normal pay, themed, with no
+marker and no rules of their own. Where part 1's passages run through a planned building it is cut and pieces under
+5 m dropped, and the passages keep district ground 2 m off their ends only (the 1 m off their sides goes: the blocks are
+the passages' walls); the plans' tier-1 camps go (the band owns them). The Strongroom gets a shaft and rope down to the Den.
+Twins: some of B's and D's buildings move a few metres, and D's west and middle (the Lamp Store, Signal House, Seed
+Exchange, Lens Works, Glass Market and the Ironworks' east piece) are re-cut on a new grid of ten smaller joined
+blocks; items stay where they were (indoors where a new block stands), the ropes and two vent landings move to the
+new tall blocks, and two vent pads move to open ground. Canvases cross the streets where the changes opened a line
+over 45 m. Roofed share (ground, upper floors and walkable roofs) A 53.5%, B 56.3%, C 58.7%, D 53.8%; longest
+sightline 42, 43, 44, 44 m; overlap A/B 0.465, C/D 0.457.
+**Tests:** `ring.test.ts` runs the district checks on the plans over the real footprints: twin counts (camps by tier,
+vaults, crates, heals, stalls), roofed 50% or more, sightlines 45 m or less, buildings on their ground and clear of
+the passages and houses with a door or a job, the farm counts, 6 or 7 safe-band camps per flock, overlap under 0.5.
+**Departures:** round silos are built square; the plans' stairs down and soul machines are not built; four stairs of B.s
+three granary buildings that fell outside their walls are dropped; seven hide sheds that had no room at their planned spot
+stand up to 21 m away in the same district; the pads stay where part 1 put them.
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.
@@ -4011,3 +4060,34 @@ walls with 5 m headroom; 3 m / 3.5 m x 3 m is the floor, not a target.
 **Decision:** the user: "minimap should not change based on what level you are on." The underground minimap views built
 for brief 13.2 item 2 (three views keyed to `layerAt`, surface veil, per-layer floors) were reverted. The minimap and the big
 map stay one view on every layer. The layer contract (`MapLayer`, `layerVolumes`, `layerAt`) stays: bots use it.
+
+### D-AI-021 · 15/12/2026 — Drops need a way down; the nav build twice as fast; the audio cues test on the classic map
+**Context:** the Level Designer counted 245 drop links through solid ground on the ring (stage c); the ring's nav build
+was 246–270 ms against its 250 ms budget, with more floors to come; e2e/audio.spec.ts failed at load on the default map.
+**Decision:**
+1. **A drop needs a way down.** Where a walk's level stops at a wall too tall to mantle, the highest surface in reach
+   under the wall could be a cellar below the street: the profile called that a drop. A drop now needs the column at
+   that sample open from the landing to a hero's height over the ledge, or there is no link. An updraft station links
+   to the ground it is over (the highest surface under it), not the lane's ground under the hall's perch or a roof.
+   Ring: 179 drops with no open column → 2 (both a walk down a ramp, then a short drop down an open column); spaces
+   with no way in lose their nodes through the existing both-ways pruning (no node in the sealed deep lines). Classic
+   and rework graphs are unchanged.
+2. **Build time, same graph.** surfacesAt allocates only its answer, answers one prim without checks and orders by
+   insertion; the profile walk uses plain loops; neighbour lists are Int32Arrays; grid keys are numbers. Graphs hashed
+   identical on classic, rework and ring. Ring with stages (a) and (b): fastest of 20 builds 261 → 113 ms. A check that
+   skipped profiles for floor-over-floor pairs from the prims was exact but cost more than it saved: dropped.
+3. **The audio cue test pins the classic map.** Its room, Spring and ivy-curtain cues need hides, the Cellar Run, Dens,
+   Springs and curtains; the reworked default (D-LEVEL-016) has none. The spec builds MAIN_SPEC and bundles the page's
+   audio with VITE_PERCH_MAP=classic, so both see the same map. The cues still work on any map that has the feature.
+   Behind that load failure, e2e/play.spec.ts's Riverbank Updraft walk still took the classic route (round the Patron's
+   dais at z −122): it now walks the rework's, down the Roost's western ramp clear of the Shrine.
+4. **The victory replay's other-lanes check names no tier.** On the rework the seed-1 replay ends at 23:04. The Shrines
+   fall at 20:05 and 20:44; rallied Dawn fledglings (D-SYS-021) first hit the Hedgerow and Pinewood Hawks at 21:21 and
+   22:06, which no one had touched before, and fell both by 23:00. That is the rule working: no Dusk bird defends. So
+   e2e/result.spec.ts now checks that every Dawn structure stands and each other lane keeps a Dusk structure (their
+   Herons and Wardens stand), not that a Hawk does. No bots play the replay, so nav plays no part. The dead-bird
+   countdown test reads the portrait, countdown and tick in one snapshot and waits two sim seconds, not 2.2 wall
+   seconds: a respawn between separate reads removed the countdown and timed the read out.
+**Left:** a jump-gap walk can still pass through a wall too tall to mantle when the street resumes past it within a
+dash-jump (over a cellar under the wall), and mantles are not checked for headroom over the start. No node is in the
+deep lines, so the mantles past their bars that the Level Designer reported are not in the graph.
