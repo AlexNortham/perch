@@ -45,23 +45,10 @@ export const RING_LANE = { mid: 9.5, side: 6.5 } as const;
  */
 type Kind = 'cliff' | 'slope' | 'hidden';
 type Corner = readonly [number, number, Kind];
+/** The wall's outer face, which is also the bounds (a square of this half-size). */
 const RA = RING_R + WALL.thick;
-const DEG = PI / 180;
-/** The wall's corner at z on the side sx, and its angle (degrees, 0 = +z, 90 = +x). */
+/** The wall's outer face at z on the side sx. */
 const wallX = (sx: number, z: number): number => sx * Math.sqrt(RA * RA - z * z);
-const wallDeg = (sx: number, z: number): number => dmath.atan2(wallX(sx, z), z) / DEG;
-/** Corners along the wall from z0 to z1 on the side sx, at most ARC_STEP° apart, the first of kind k. */
-const ARC_STEP = 7.5;
-function arc(sx: number, z0: number, z1: number, k: Kind, sx1 = sx): Corner[] {
-  const a0 = wallDeg(sx, z0);
-  let a1 = wallDeg(sx1, z1);
-  if (sx !== sx1 && a1 < a0) a1 += 360;
-  const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / ARC_STEP));
-  return Array.from({ length: n }, (_, i) => {
-    const a = (a0 + ((a1 - a0) * i) / n) * DEG;
-    return [RA * dmath.sin(a), RA * dmath.cos(a), i === 0 ? k : 'cliff'] as const;
-  });
-}
 
 /**
  * The plateau (+10). It meets the middle band along z = −45 (hidden: the band carries on at +10) and slopes down to
@@ -69,13 +56,19 @@ function arc(sx: number, z0: number, z1: number, k: Kind, sx1 = sx): Corner[] {
  */
 const PLATEAU: readonly Corner[] = [
   [-150, -MID_Z, 'hidden'], [172, -MID_Z, 'slope'], [172, -100, 'slope'], [188, -112, 'slope'], [206, -118, 'slope'],
-  ...arc(1, -118, -122, 'cliff', -1),
+  // Under the wall and out to the bounds' corners: nothing to rim along the wall, and no skirt beyond it (the GDD §6.12
+  // prim budget, D-LEVEL-027).
+  [wallX(1, -118), -118, 'hidden'], [RA, -118, 'hidden'], [RA, -RA, 'hidden'], [-RA, -RA, 'hidden'], [-RA, -122, 'hidden'],
+  [wallX(-1, -122), -122, 'cliff'],
   [-200, -120, 'slope'], [-180, -114, 'slope'], [-162, -102, 'slope'], [-150, -84, 'slope'],
 ];
-/** The outer Hawks' lowlands (+6): against the band's crossing slopes at z = −45, the rest under the plateau. */
+/**
+ * The outer Hawks' lowlands (+6): against the band's crossing slopes at z = −45, out under the wall to the bounds, the
+ * rest under the plateau.
+ */
 const LOWLANDS: readonly (readonly Corner[])[] = [
-  [[140, -MID_Z, 'hidden'], ...arc(1, -MID_Z, -170, 'cliff'), [wallX(1, -170), -170, 'hidden'], [140, -170, 'hidden']],
-  [[-120, -MID_Z, 'hidden'], ...arc(-1, -MID_Z, -170, 'cliff'), [wallX(-1, -170), -170, 'hidden'], [-120, -170, 'hidden']],
+  [[140, -MID_Z, 'hidden'], [RA, -MID_Z, 'hidden'], [RA, -170, 'hidden'], [140, -170, 'hidden']],
+  [[-120, -MID_Z, 'hidden'], [-RA, -MID_Z, 'hidden'], [-RA, -170, 'hidden'], [-120, -170, 'hidden']],
 ];
 
 /** Flat rims this deep line each outline inside; the fill between them is cut in strips this tall. */
@@ -186,27 +179,6 @@ const wall: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
   return {
     shape: 'box' as const, material: 'stone' as const, solid: true, yaw: a,
     centre: v(r * dmath.sin(a), (DEEP + WALL.top) / 2, r * dmath.cos(a)), size: v(len, WALL.top - DEEP, WALL.thick),
-  };
-});
-
-/**
- * The corners between the wall and the square bounds (the backdrop floor's hole is the bounds): a grass skirt outside
- * each wall segment out to the bounds, just under the backdrop floor so the two never fight where they overlap. Each
- * box covers its segment's whole wedge out to where the wedge's farther edge meets the bounds (the corners, at 45°, fall
- * on segment edges since the segment count is a multiple of 8), so the skirts leave no gap.
- */
-const SKIRT = { top: -0.35, margin: 1 } as const;
-const skirts: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
-  const h = PI / WALL.segments;
-  const a = (2 * i + 1) * h;
-  const reach = (t: number) => (RING_R + WALL.thick) / Math.max(Math.abs(dmath.sin(t)), Math.abs(dmath.cos(t)));
-  const r0 = RING_R + WALL.thick / 2;
-  const r1 = Math.max(reach(a - h), reach(a + h)) + SKIRT.margin;
-  const r = (r0 + r1) / 2;
-  return {
-    shape: 'box' as const, material: 'grass' as const, solid: true, yaw: a,
-    centre: v(r * dmath.sin(a), (DEEP + SKIRT.top) / 2, r * dmath.cos(a)),
-    size: v(2 * r1 * dmath.tan(h) + SKIRT.margin, SKIRT.top - DEEP, r1 - r0),
   };
 });
 
@@ -403,7 +375,7 @@ function settle<T extends { readonly pos: Vec3 }>(idx: PrimIndex, a: T): T {
 }
 const halfPrims = [...MIDDLE.half.prims, ...(MIDDLE.half.fabric ?? []), ...terrace];
 const SETTLE_INDEX = indexPrims([...halfPrims, ...halfPrims.map((p) => mirrorPrim(p, TURN)),
-  ...RAW_BUILT.flatMap((b) => [...b.part.prims, ...(b.part.fabric ?? [])]), ...wall, ...skirts]);
+  ...RAW_BUILT.flatMap((b) => [...b.part.prims, ...(b.part.fabric ?? [])]), ...wall]);
 /** A part with its boxes joined where they meet face to face (the GDD §6.12 prim budget, D-LEVEL-027). */
 const tidy = (p: SpecPart): SpecPart => ({ ...p, prims: mergeBoxes(p.prims), fabric: mergeBoxes(p.fabric ?? []) });
 
@@ -437,7 +409,7 @@ export const BASE_VENTS = [
   { pad: [85, -195], land: [114, -167], from: [53, -233] },
   { pad: [-16, -195], land: [-52, -186.5], from: [17, -233] },
 ] as const;
-const GALLERY = { w: 5, plat: 3, post: 0.35, postEvery: 8, apexUp: 6, padR: 1.5 } as const;
+const GALLERY = { w: 5, plat: 3, post: 0.35, postEvery: 16, apexUp: 6, padR: 1.5 } as const;
 const SHRINE_SPOTS = [-1, 1].map((sx) => [B.x + sx * 30, B.z - 8] as const);
 
 function gallery({ pad: [px, pz], land: [lx, lz], from: [fx, fz] }: (typeof BASE_VENTS)[number]): SpecPart {
@@ -539,7 +511,7 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
       ],
     },
     centre: {
-      ...joinParts(part({ nav: anchors }), ...BUILT.map((d) => d.part), part({ prims: [...wall, ...skirts] })),
+      ...joinParts(part({ nav: anchors }), ...BUILT.map((d) => d.part), part({ prims: wall })),
       shops: BUILT.flatMap((d) => d.shops),
       runeSpots: mid.runeSpots,
       eggPerches: mid.eggPerches,

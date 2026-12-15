@@ -9,6 +9,7 @@ import { Vector3 } from 'three';
 import type { BlockoutPrim, CylinderPrim, Vec3 } from '../../../../sim/core/contracts';
 import type { PropAnchor } from '../../../../sim/core/contracts';
 import { CAMP_CLEAR } from '../constants';
+import { crownOf } from '../../constants';
 import type { Band } from '../constants';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
@@ -28,12 +29,21 @@ function m(w: World, band: Band, x: number, z: number, pass: Pass = 'opaque', gr
 
 export function dressNature(w: World): void {
   const crowns = w.map.prims.map((q, i) => [q, i] as const).filter(([q]) => q.shape === 'cylinder' && q.material === 'foliage' && !q.solid);
+  // A trunk with no crown prim over it and open air on top (not a stilt under a deck, not a giant) gets the blockout's
+  // crown: the ring's trees carry none (the GDD §6.12 prim budget, D-LEVEL-027).
+  const bare = (q: CylinderPrim): boolean => {
+    const top = q.centre.y + q.height / 2;
+    return q.radius < 4
+      && !crowns.some(([f]) => f.shape === 'cylinder' && Math.hypot(f.centre.x - q.centre.x, f.centre.z - q.centre.z) < f.radius && f.centre.y + f.height / 2 > top)
+      && !w.map.prims.some((p) => p !== q && p.solid && inPrim(p, { x: q.centre.x, y: top + 0.2, z: q.centre.z }));
+  };
   w.map.prims.forEach((q, i) => {
     if (w.covered.has(i)) return;
     if (q.material === 'trunk') {
       if (q.shape === 'cylinder') {
         trunk(w, q, i);
         w.covered.add(i);
+        if (bare(q)) crown(w, crownOf(q), i);
       } else barkBox(w, q, i);
     } else if (q.material === 'foliage' && q.shape === 'box' && q.solid && !q.blocks) {
       hedge(w, q, i);

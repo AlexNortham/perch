@@ -4106,8 +4106,12 @@ Then the bot agent: on seed 3 a fledgling dropped off a cable onto a Dawn Warden
 11. Prim budget (GDD §6.12): the carve merges each piece on its own, not whole columns; the ring's half and each
    district then join boxes of one material that meet face to face, and cover each plane's boxes again (a wall's piers
    and lintels, a floor's slabs) where that takes fewer. A face with a parapet now rises to the parapet's top in one
-   wall, with the roof slab inside it (the shell, on every map). The space filled is unchanged. Solid prims fall from
-   4,439 to 2,936 (of 3,000); a quarter holds 693 to 773.
+   wall, with the roof slab inside it (the shell: the ring and the opt-in classic map; the default map builds no shells
+   and is unchanged, prims and nav alike). The space filled is unchanged. Then three cuts out of sight: the terraces and
+   the crossings run on under the wall to the bounds, so no rims line the wall and the 48 grass skirts go; the base
+   galleries' posts stand 16 m apart (were 8); district trees are trunks only, and the renderer crowns a bare trunk
+   (the blockout already did; the dressing now does too, except stilts under a deck). Solid prims fall from 4,439 to
+   2,778 (of 3,000); a quarter holds 660 to 715.
 12. The deep arches' movement filler is 1 m deep (was 0.5): the nav's 0.5 m samples stepped over it and put eight
    nodes in the sealed deep lines (nav.test, from item 1).
 **Tests:** the ring map tests run under PERCH_MAP=ring in every check; new ones for the yard camp, roofs on nav, door
@@ -4115,10 +4119,10 @@ clearance (more than 200 doors), sightlines (45 m), the farms (silos 12-sided or
 threshing floor, crane, glass roof), cable dismounts (stations and cable ends, dropped or jumped off, land in no
 structure; fledgling drops on the lane's stretch land 1 m clear of every structure, 4 m clear of Wardens and Shrines),
 band hides, the flank flight and the cellar share.
-**Departures:** the ring meets the 3,000 solid prims but not 600 a quarter (693 to 773), and that check still fails.
-Merging is near its limit (a 3D cover would save about 50 more). Per quarter the districts hold 380 to 440 (a 2F
-building with three doors is about 18 prims), the band about 240 and a base 70 to 100, so the rest needs design
-cuts. The cellar share stays short of the brief. Soul machines still wait on the user's ruling. Visual checks of the silos
+**Departures:** the ring meets the 3,000 solid prims but not 600 a quarter (660 to 715), and that check still fails:
+the EP moves the rest to the v2 port (D-LEVEL-028), which goes live with this map. Merging is near its limit (a 3D
+cover would save about 50 more); per quarter the districts hold 360 to 430 (a 2F building with three doors is about
+18 prims). The cellar share stays short of the brief. Soul machines still wait on the user's ruling. Visual checks of the silos
 and the glass roof are still to be made in the client.
 
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change

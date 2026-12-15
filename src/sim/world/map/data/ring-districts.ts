@@ -338,7 +338,8 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
     ...p.screens.map(([x0, x1, z0, z1, h]): BlockoutPrim => ({ ...block(x0, x1, z0, z1, DISTRICT_Y, DISTRICT_Y + h, 'wood'), blocks: 'sight' })),
     ...p.canopies.flatMap(([x0, x1, z0, z1, top]) => [block(x0, x1, z0, z1, top - 0.3, top, 'wood'),
       ...[[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => column(x! + (x === x0 ? POST : -POST), z! + (z === z0 ? POST : -POST), POST, DISTRICT_Y, top - 0.3, 'wood'))]),
-    ...p.trees.flatMap(([x, z, tr, ttop, cr, c0, c1]) => [column(x, z, tr, DISTRICT_Y, ttop, 'trunk'), { ...column(x, z, cr, c0, c1, 'foliage'), solid: false }]),
+    // Trunks only: the renderer crowns a bare trunk (the GDD §6.12 prim budget, D-LEVEL-027; the plans' crown sizes go unused).
+    ...p.trees.map(([x, z, tr, ttop]) => column(x, z, tr, DISTRICT_Y, ttop, 'trunk')),
     ...p.discs.flatMap(([x, z, rad]) => [column(x, z, rad, DISTRICT_Y - 0.2, DISTRICT_Y + 0.1, 'stone'),
       ...drum(x, z, rad, KERB.blocks, KERB.w, DISTRICT_Y + 0.1, DISTRICT_Y + 0.1 + KERB.h, 'stone').map((q): BlockoutPrim => ({ ...q, solid: false }))]),
     ...p.silos.flatMap(silo),

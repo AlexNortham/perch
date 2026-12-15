@@ -51,8 +51,11 @@ export const PLAZA = rect(150, 168, -8, 18);
 export const RISE = rect(168, 180, -8, 18);
 export const COVERED = rect(180, 190, -8, 18);
 export const CROSS_X = 190;
-/** The crossing's flat street (|z| < flat) and the slopes up to the lowlands (+6) at |z| = MID_Z. */
-const CROSSING = { flat: 27, wall: 247 } as const;
+/**
+ * The crossing's flat street (|z| < flat) and the slopes up to the lowlands (+6) at |z| = MID_Z; it runs on under the
+ * wall to the bounds.
+ */
+const CROSSING = { flat: 27, wall: 249 } as const;
 /** Stairs A and B out of the arm (#8): 6 m wide, 15 m runs. */
 export const STAIR_A = rect(83, 89, -26, -9);
 export const STAIR_B = rect(135, 141, 11, 28);

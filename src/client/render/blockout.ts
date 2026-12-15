@@ -34,7 +34,7 @@ import { runNow } from '../app/stages';
 import { bakeAO, compactGeometry, paint, retarget } from './materials';
 import type { MaterialId, MaterialLibrary, PaintOptions } from './materials';
 import { chamferBox, column, leafClump, stairs, trunk, tube, wedge } from './shapes';
-import { ART, BACKDROP, CELL, SHADOW_PROXY_SIDES, CHIMNEY_RADIUS, LANE_ART, SHOP_ART, STATION_ART, SUN, UPDRAFT_HEIGHT, VINE_ART } from './constants';
+import { ART, BACKDROP, crownOf, CELL, SHADOW_PROXY_SIDES, CHIMNEY_RADIUS, LANE_ART, SHOP_ART, STATION_ART, SUN, UPDRAFT_HEIGHT, VINE_ART } from './constants';
 import { SHIMMER_FRAGMENT, SHIMMER_VERTEX } from './shimmer';
 import { RIDE } from './rigs/ride';
 
@@ -339,10 +339,7 @@ function cylinderPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'cylinder' }, i: numb
     put(ctx, trunk(p.radius, p.height, i).translate(base.x, base.y, base.z), 'bark', { uv: 'cylinder', seed: i });
     const top = p.centre.y + p.height / 2;
     const covered = ctx.foliage.some((f) => f.shape === 'cylinder' && Math.hypot(f.centre.x - p.centre.x, f.centre.z - p.centre.z) < f.radius && f.centre.y + f.height / 2 > top);
-    if (!covered) {
-      const r = p.radius * ART.crownOfTrunk;
-      canopy(ctx, { ...p, material: 'foliage', solid: false, radius: r, height: r * ART.crownHeight, centre: { x: p.centre.x, y: top + r * ART.crownLift, z: p.centre.z } }, i);
-    }
+    if (!covered) canopy(ctx, crownOf(p), i);
     return;
   }
   if (p.material === 'foliage') {
