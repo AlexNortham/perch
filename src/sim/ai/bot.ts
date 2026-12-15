@@ -562,9 +562,12 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       return;
     }
     // Fight (D-AI-017): an enemy hero within FIGHT.engageM, the fight score at least FIGHT.engageScore with something pressing
-    // (an objective, a hit on this bot), FIGHT.favourScore with only an ally close; alone, only a kill to finish.
+    // (an objective, a hit on this bot), FIGHT.favourScore with only an ally close, or an ally's fight it joins (joinable
+    // weighed it with this bot in it) within FIGHT.engageM; alone, only a kill to finish.
     // Committed to an open enemy base, only an enemy this close stops the walk; others are shot on the way (siegeOn).
-    const engage = prey !== null && (finishing || (score >= FIGHT.engageScore && pressing(prey.pos)) || (backed && score >= FIGHT.favourScore));
+    const fray = hp >= FIGHT.joinHp ? joinable(foes, friends) : null;
+    const joins = fray !== null && flat(fray.pos, h.pos) <= FIGHT.engageM;
+    const engage = prey !== null && (finishing || joins || (score >= FIGHT.engageScore && pressing(prey.pos)) || (backed && score >= FIGHT.favourScore));
     if (prey && engage && !(atBase && flat(prey.pos, h.pos) > FIGHT.siegeEngageM)) {
       mode = 'fight';
       strafe = d.strafe;
@@ -638,8 +641,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     }
     // Objectives: the Egg, runes, Embers and the Roc.
     if (objectives(foes, friends, eggEntity, false)) return;
-    // Join a fight (GDD §11.3, D-AI-017): a healthy bot answers an ally's fight it can reach in time and swing.
-    const fray = hp >= FIGHT.joinHp ? joinable(foes, friends) : null;
+    // Join a fight (GDD §11.3, D-AI-017): a healthy bot answers an ally's fight it can reach in time and swing; it walks
+    // there, and fights once within FIGHT.engageM (above).
     if (fray) {
       mode = 'fight';
       goal = { ...fray.pos };

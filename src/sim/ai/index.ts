@@ -293,11 +293,14 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     }
   }
 
-  /** The `n` living bots of `team` nearest to p within `range`, not counting `except`. */
+  /**
+   * The `n` living bots of `team` nearest to p within `range`, not counting `except`, nor a retreating bot: a retreat
+   * comes before orders (bot.ts decide), so an order to it would sit unanswered and pass over the next bot.
+   */
   function nearestBots(team: PlayerTeam, p: Vec3, n: number, range: number, except?: EntityId): Bot[] {
     return bots
       .map((b) => ({ b, h: ctx.store.getKind(b.id, 'hero') }))
-      .filter(({ b, h }) => b.team === team && b.id !== except && h && !h.health.dead && dmath.hypot(h.pos.x - p.x, h.pos.z - p.z) <= range)
+      .filter(({ b, h }) => b.team === team && b.id !== except && b.mode() !== 'retreat' && h && !h.health.dead && dmath.hypot(h.pos.x - p.x, h.pos.z - p.z) <= range)
       .sort((x, y) => dmath.hypot(x.h!.pos.x - p.x, x.h!.pos.z - p.z) - dmath.hypot(y.h!.pos.x - p.x, y.h!.pos.z - p.z) || x.b.id - y.b.id)
       .slice(0, n)
       .map(({ b }) => b);

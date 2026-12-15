@@ -15,6 +15,7 @@ import { loadMap } from '../world/map';
 import { HOLLOW_RAMP } from '../world/map/data/main';
 import { acquire, createAim, track } from './aim';
 import { assignLanes, botsOf, pickBotHero } from './index';
+import type { Bot } from './bot';
 import { laneGeom } from './lanes';
 import { navFor } from './nav';
 import { choosePurchase, exp, nextUpgrade, softmaxPick } from './shop';
@@ -204,6 +205,66 @@ describe('D-AI-017 farm first: no fight without something at stake', () => {
     };
     expect(await fights(false)).toBe(false);
     expect(await fights(true)).toBe(true);
+  });
+
+  it('a bot joining an ally\'s fight shoots the enemy once there, though the ally is beyond FIGHT.allyM and nothing else is at stake', async () => {
+    const sim = await createSim({ seed: 3, map: 'arena', roster: [
+      { team: 'dawn', hero: 'owl', controller: 'hard' },
+      { team: 'dawn', hero: 'kingfisher', controller: 'dummy' },
+      { team: 'dusk', hero: 'flamingo', controller: 'dummy' },
+    ] });
+    const [, ally, foe] = sim.ctx.store.list('hero') as [HeroEntity, HeroEntity, HeroEntity];
+    const cause = (h: HeroEntity) => ({ source: h.id, team: h.team, via: 'weapon' as const, ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...h.pos } });
+    const put = (h: HeroEntity, at: { x: number; y: number; z: number }) =>
+      sim.ctx.effects.apply({ kind: 'teleport', to: 'point', face: 'keep' }, { entity: h.id, point: at, dir: { x: 0, y: 0, z: 1 } }, cause(h));
+    // The bot at its spawn (-7.5, -15): the enemy 26 m off, the ally 25 m past it (51 m from the bot), trading hits.
+    put(foe, { x: 0, y: 0, z: 10 });
+    put(ally, { x: 0, y: 0, z: 35 });
+    sim.step();
+    const bot = botsOf(sim.ctx)[0]!;
+    let shotAt = false;
+    for (let i = 0; i < 5 * 60 && !shotAt; i++) {
+      if (i % 60 === 0) {
+        sim.ctx.effects.apply({ kind: 'damage', amount: 1, type: 'talon' }, { entity: ally.id, point: { ...ally.pos }, dir: { x: 0, y: 0, z: 1 } }, cause(foe));
+        ally.health.hp = ally.stats.final.maxHealth;
+      }
+      sim.step();
+      sim.drainEvents();
+      shotAt = bot.debug().target === foe.id;
+    }
+    expect(shotAt).toBe(true);
+  });
+});
+
+describe('D-AI-017 defence orders go to a bot that can answer', () => {
+  it('a lone attacker on a tower draws the nearest bot that isn\'t retreating', async () => {
+    const sim = await createSim({ seed: 3, map: 'main', options: { prematchS: 0 }, roster: [
+      { team: 'dawn', hero: 'shrike', controller: 'hard' },
+      { team: 'dawn', hero: 'owl', controller: 'hard' },
+      { team: 'dusk', hero: 'lyrebird', controller: 'dummy' },
+    ] });
+    const [low, healthy, foe] = sim.ctx.store.list('hero') as [HeroEntity, HeroEntity, HeroEntity];
+    const cause = (h: HeroEntity) => ({ source: h.id, team: h.team, via: 'weapon' as const, ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...h.pos } });
+    const put = (h: HeroEntity, at: { x: number; y: number; z: number }) =>
+      sim.ctx.effects.apply({ kind: 'teleport', to: 'point', face: 'keep' }, { entity: h.id, point: at, dir: { x: 0, y: 0, z: 1 } }, cause(h));
+    // Riverbank's Dawn Hawk at (0, -40): the retreating bot 8 m from it, the healthy one 40 m back (55 m from the attacker,
+    // beyond FIGHT.engageM), the attacker 15 m out, inside the Hawk's range gate.
+    const hawk = sim.ctx.store.list('structure').find((s) => s.team === 'dawn' && s.structure.type === 'hawk' && s.structure.lane === 'riverbank')!;
+    put(low, { x: hawk.pos.x + 4, y: 0, z: hawk.pos.z - 8 });
+    put(healthy, { x: hawk.pos.x + 4, y: 0, z: hawk.pos.z - 40 });
+    put(foe, { x: hawk.pos.x + 4, y: 0, z: hawk.pos.z + 15 });
+    low.health.hp = low.stats.final.maxHealth * 0.1;
+    sim.step();
+    const [lowBot, healthyBot] = botsOf(sim.ctx) as [Bot, Bot];
+    let answered = false;
+    for (let i = 0; i < 3 * 60 && !answered; i++) {
+      if (i % 30 === 0) sim.ctx.effects.apply({ kind: 'damage', amount: 1, type: 'talon' }, { entity: hawk.id, point: { ...hawk.pos }, dir: { x: 0, y: 0, z: 1 } }, cause(foe));
+      sim.step();
+      sim.drainEvents();
+      answered = healthyBot.mode() === 'defend';
+    }
+    expect(lowBot.mode(), 'the nearest bot is retreating').toBe('retreat');
+    expect(answered, 'the next nearest answers').toBe(true);
   });
 });
 
