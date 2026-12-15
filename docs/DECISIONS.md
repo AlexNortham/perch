@@ -4209,6 +4209,41 @@ maps have about the same number of fledglings (default 36, ring 37).
 blockout test covers the far LOD. 4 ring sims: 4 completed, 0 stuck. Frame time could not be measured again after the
 camera grid: the laptop went onto battery and Edge was held at 30 Hz.
 
+### D-LEVEL-030 · 15/12/2026 — Ring render cost, visual LOD only: base level with the default, B still heavier
+**Context:** after D-LEVEL-029 the ring drew 1,155k triangles a frame in B and 1,027k at the base (renderer.info, all
+passes; the default map 571k and 677k). The EP asked for about 1.3× the default with visual LOD only: no change to
+collision, nav, the playable space or the look up close. Same harness (Edge, 1080p, Medium, `?scene=match&seed=1&t=100`
+with renderCam).
+**Decision:**
+1. Blockout far LOD per 64 m cell. D-LEVEL-029 switched whole 128 m cells, and measured each cell to the bounds of its
+   pieces, so a long ground slab or wall kept far cells detailed (28 detailed cells at the base). The far version is
+   now built per 64 m cell and merged per 2 × 2 block. Each block mesh holds its cells in ring order with the index
+   written twice, so a block draws any run of its far cells in one range. A far cell left outside the run stays
+   detailed. Distance is to the cell's own square, and the reach is 40 m (`COARSE.reach = LOD.near`, was 90).
+2. Environment at Medium: band 1 reaches 50 m (was 70). Rooms' band-1 detail joins band 3 (20 m at Medium, 30 at High).
+**Visual check** (out/review-3/lod): fully detailed against the LOD at both cameras, and building b7 at 30, 60 and
+90 m, fully detailed against fully plain. Building exteriors are the environment's facades, so the blockout's plain
+version barely shows from outside. Mean pixel difference is 0.8 to 0.9 out of 255 in B and 0.3 to 0.5 at the base,
+with under 1% of pixels changed by more than 16. A 90 m reach measures the same (0.93), so this is the noise of
+moving units.
+**Result:**
+- Triangles: ring B 927k (map 107k, environment 579k), base 677k (map 97k, environment 329k). The default drops too,
+  to 548k and 634k. The ratio is 1.69× in B and 1.07× at the base (1.62× and 1.00× against the old default).
+- Map draw calls: ring 27 and 28, default 23 and 24.
+- Frame time, 3 alternating pairs on mains power:
+  - B: ring mean 13.9 to 14.2 ms against default 11.5 to 12.4. p95 25 against 16.8; over 20 ms, 6 to 9% against 2 to 3%.
+    JS per frame: ring 9.1 to 10.4 ms, default 8.7 to 9.8.
+  - Base: ring 12.2 to 13.8 ms against 11.0 to 11.8. p95 17 to 25 against 16.8; over 20 ms, 4 to 7% against 2%.
+  - An earlier set, taken while the laptop charged from 16%, varied too much to use (ring B 15.7 to 19.1).
+- Not level yet. B's camera stands among quarter B's buildings: the environment's opaque pass is 369k against 148k,
+  mostly facade, objective and room detail within 50 m. That is the close look this decision keeps. Left as levers:
+  - a far crown for trees (about 20k in B);
+  - a far version of band-2 facades;
+  - the nav route cost in src/sim/ai (another agent).
+**Tests:** a blockout test checks that each 64 m cell draws once: detailed within the reach, plain beyond, and never
+both. tsc, lint and `npm test` pass. The ring suites fail only the quarter budget. Under PERCH_MAP=ring the collision
+audit and two structure tests also fail, with the same counts at 6c815eb. 4 ring sims: 4 completed, 0 stuck, same hashes.
+
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

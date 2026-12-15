@@ -689,7 +689,7 @@ export function* blockoutSteps(map: MapData, lib: MaterialLibrary): Generator<un
     yield;
   }
   // The detailed layer, then its far version (D-LEVEL-029) from the same pieces in plain shapes.
-  const coarse: Ctx = { ...ctx, batch: new CellBatch(CELL.size * COARSE.ratio, { shadowProxies: true, coarse: true }), low: true, coarse: true };
+  const coarse: Ctx = { ...ctx, batch: new CellBatch(CELL.size, { shadowProxies: true, coarse: true }), low: true, coarse: true };
   const layers: Group[] = [];
   for (const c of [ctx, coarse]) {
     for (let i = 0; i < map.prims.length; i++) {
@@ -709,7 +709,7 @@ export function* blockoutSteps(map: MapData, lib: MaterialLibrary): Generator<un
     layers.push(yield* c.batch.buildSteps(lib, c.coarse ? 'coarse' : 'map'));
   }
   const [mapRoot = new Group(), coarseRoot = new Group()] = layers;
-  prepareLod(coarseRoot, COARSE.ratio);
+  prepareLod(coarseRoot);
   root.add(mapRoot, coarseRoot);
   const shimmer = chimneys(map);
   if (shimmer) root.add(shimmer);

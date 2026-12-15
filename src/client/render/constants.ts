@@ -139,10 +139,10 @@ export const CELL = { size: 64, aoReach: 1.5, aoVoxel: 0.75 } as const;
 /** §11.4 distance bands and the 10 % hysteresis on every LOD switch. */
 export const LOD = { near: 40, mid: 90, hysteresis: 0.1 } as const;
 /**
- * The map layer's far LOD (D-LEVEL-029): cells `ratio` × CELL.size wide whose nearest point is beyond `reach` draw
- * a plain version (no bevels, trims, contact loops or subdivision; columns of `sides`), one draw call per kind.
+ * The map layer's far LOD (D-LEVEL-029/030): cells whose nearest point is beyond `reach` draw a plain version (no
+ * bevels, trims, contact loops or subdivision; columns of `sides`), one draw call per 2 × 2 block and kind.
  */
-export const COARSE = { ratio: 2, reach: LOD.mid, sides: 8 } as const;
+export const COARSE = { reach: LOD.near, sides: 8 } as const;
 
 /** Shape builders (shapes.ts). */
 export const SHAPE = {
