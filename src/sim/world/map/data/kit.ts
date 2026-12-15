@@ -4,7 +4,7 @@
  */
 import type {
   Anchor, BlockoutPrim, BoxPrim, BotSpot, BoxVolume, Building, CylinderPrim, InteractableAnchor, JungleZone, LaneId,
-  MapId, MaterialTag, NavLinkKind, NestAnchor, Opening, RampPrim, Room, ShopAnchor, Spring, StructureAnchor, Team,
+  MapData, MapId, MaterialTag, NavLinkKind, NestAnchor, Opening, RampPrim, Room, ShopAnchor, Spring, StructureAnchor, Team,
   Teleporter, ThicketAnchor, Vec3,
 } from '../../../core/contracts';
 import type { BuildingDress, PropAnchor } from '../dressing';
@@ -197,6 +197,8 @@ export interface MapSpec {
    * content that is not its own image (the ring's four unique districts, D-LEVEL-019).
    */
   readonly navWhole?: boolean;
+  /** MapData.layerVolumes: the stacked-floor layers (D-AI-020), whole map (not mirrored). */
+  readonly layerVolumes?: MapData['layerVolumes'];
   /** MapData.nestValue: each Nest's sprig as a fraction of its usual value. */
   readonly nestValue?: number;
 }

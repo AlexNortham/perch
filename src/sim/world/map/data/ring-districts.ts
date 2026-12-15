@@ -438,7 +438,7 @@ const C: DistrictSpec = {
 /** D (Dusk, +x): rich. East-west terraces on a tight grid, two plazas toward the skybridge. */
 const D: DistrictSpec = {
   id: 'district-d', team: 'dusk', kit: 'rich', seed: [70, 80], area: [-30, 175, 30, 185], rows: 'x',
-  zStreets: [[56, 6], [96, 7], [136, 6]], xStreets: [[40, 6], [85, 7], [130, 6]],
+  zStreets: [[48, 6], [96, 7], [136, 6]], xStreets: [[40, 6], [85, 7], [130, 6]],
   widths: [20, 14, 16, 24, 12], storeys: [3, 1, 2, 1, 2, 3], depth: 15, alley: 3,
   plazas: [[89, 112, 100, 120], [44, 64, 60, 76]],
   wall: [8, 13, 60, 84], sight: [118, 140, 140, 145],

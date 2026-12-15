@@ -3,6 +3,7 @@ import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath } from './build';
 import { BUILT, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
 import { DISTRICTS, KITS } from './data/ring-districts';
+import { MID_Z, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
@@ -54,15 +55,18 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     for (const s of map.spawns) expect(ground(s.pos.x, s.pos.z)).toBe(RING_Y.base);
   });
 
-  it('terraces the ground at the study heights: plateau +10, lowlands +6, trench +3 to −5, pit −18', () => {
+  it('terraces the ground at the brief\'s heights (13.3): plateau +10, lowlands +6, flanks +7.8, arm +0.5, crossing +3.5', () => {
     expect(ground(-60, -130)).toBe(RING_Y.plateau);
     expect(ground(210, -60)).toBe(RING_Y.low);
     expect(ground(-180, -60)).toBe(RING_Y.low);
-    expect(ground(200, 0)).toBe(RING_Y.trough);
-    expect(ground(60, 0)).toBe(RING_Y.trench);
-    expect(ground(10, -20)).toBe(RING_Y.pit);
-    expect(ground(0, 0)).toBe(RING_Y.cross);
-    expect(ground(108, 0, RING_Y.sky + 1)).toBe(RING_Y.sky);
+    expect(ground(215, -15, RING_Y.crossing + 1)).toBe(RING_Y.crossing);
+    expect(ground(120, -30)).toBeCloseTo(RING_Y.flank, 6);
+    expect(ground(-120, 30)).toBeCloseTo(RING_Y.flank, 6);
+    expect(ground(110, 1, RING_Y.arm + 1)).toBe(RING_Y.arm);
+    expect(ground(160, 5)).toBe(RING_Y.plaza);
+    expect(ground(0, -10, RING_Y.hall + 1)).toBe(RING_Y.hall);
+    expect(ground(0, 0, RING_Y.floor + 1)).toBe(RING_Y.floor);
+    expect(ground(108, 4, RING_Y.perch + 1)).toBe(RING_Y.perch);
     expect(ground(60, -40)).toBe(RING_Y.plateau);
   });
 
@@ -75,7 +79,8 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       const ys: number[] = [];
       for (let s = 0; s <= len; s += 1) {
         const p = pointOnPath(l.path, s);
-        ys.push(ground(p.x, p.z) ?? Number.NaN);
+        // Read under the path, not on the hall roof or the crossing walkway over it.
+        ys.push(ground(p.x, p.z, p.y + 1) ?? Number.NaN);
       }
       const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i]!));
       expect(Math.max(...steps), l.id).toBeLessThanOrEqual(REACH.step);
@@ -181,13 +186,15 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       for (let k = 0; k < cells.length; k++) {
         const [x, z] = cells[k]!;
         for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]] as const) {
-          if (seen.has(key(a, b)) || ground(a, b, RING_Y.plateau + 0.5) !== RING_Y.plateau || !offLanes(a, b) || !offBases(a, b)) continue;
+          if (seen.has(key(a, b)) || Math.abs(b) < MID_Z || ground(a, b, RING_Y.plateau + 0.5) !== RING_Y.plateau || !offLanes(a, b) || !offBases(a, b)) continue;
           seen.add(key(a, b));
           cells.push([a, b]);
         }
       }
       const solid = cells.filter(([x, z]) => masses.some((m) => inside(x, z, m))).length / cells.length;
-      const built = cells.filter(([x, z]) => halls.some((h) => inside(x, z, [h.x0, h.x1, h.z0, h.z1]))).length / cells.length;
+      // The middle's walk-in houses (D-LEVEL-021) stand on district ground and are enterable: they count as built.
+      const houses = [WALK_IN.house, WALK_IN.hall].flatMap((r) => [[r.x0, r.x1, r.z0, r.z1], [-r.x1, -r.x0, -r.z1, -r.z0]]);
+      const built = cells.filter(([x, z]) => halls.some((h) => inside(x, z, [h.x0, h.x1, h.z0, h.z1])) || houses.some((r) => inside(x, z, r))).length / cells.length;
       expect(built, d.id).toBeGreaterThanOrEqual(0.4);
       expect(built, d.id).toBeLessThanOrEqual(0.5);
       expect(solid, d.id).toBeLessThan(0.03);
