@@ -4312,3 +4312,13 @@ Riverbank stayed near 11 a side (68 alive in all). A 20 m ramp only moved the pi
    (range 24.1–38.9 → 23.8–37.9). Without the change, seeds 1 and 2 reproduce the old hashes, so the change alone
    accounts for the difference. The 20-seed release matches at the final gate check balance and match length on both
    maps.
+4. **A rider drops only over its lane's floor** (src/sim/world/updrafts.ts). The units over the ring's hall lane had
+   ridden the Riverbank cable (y 22, along x 0 from z −45 to 45) and dropped onto the roof tiers (14.4 to 17.5 m) at
+   their drop point. Units have no colliders, so none had stood on another. A rider now leaves the cable, at its drop
+   point or when hurt, stunned or rooted, only where it is within its lane's half-width and the ground under it is
+   within 1 m of the lane's height there. Anywhere else it rides on to the next such point, never past the far end.
+   Heroes are unaffected. On the default map this also stops drops onto a tower's top (the Pinewood Hawk and Heron
+   under that cable) and onto the plank walkway over the Hedgerow (y 7). Default seeds 1 to 6: seeds 1 and 4 unchanged,
+   0 stuck; dawn 2 / dusk 4 → 3 / 3; mean match 27.3 → 25.4 min. Ring seeds 1 to 6: 0 stuck; dusk 5 / dawn 1 → 4 / 2;
+   mean match 29.9 → 32.4 min. src/sim/world/updrafts.ring.test.ts checks that a rider whose drop point is over the roof
+   lands on the lane. It fails without the rule: the rider lands on the crown at 17.5.

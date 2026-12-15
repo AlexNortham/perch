@@ -8,12 +8,15 @@
  *
  * Fledglings also ride: a new fledgling boards its lane's cable at the gate and rides its flock's stretches to just
  * short of the front at the reference's zipline speed, then drops and marches on. Damage, a stun or a root drops it early, as a shot-down trooper does
- * in the reference. Heroes' riding is in physics (controller.ts).
+ * in the reference. It drops only over its lane's floor (within the lane's half-width, on ground at the lane's height
+ * there), so never onto the ring's hall roof under the Riverbank cable: elsewhere it rides on to the next such point.
+ * Heroes' riding is in physics (controller.ts).
  */
 import { PLAYER_TEAMS } from '../core/contracts';
 import type { LaneId, PlayerTeam, SimContext, UnitEntity, Vec3 } from '../core/contracts';
 import { TICK_SECONDS } from '../data/core';
 import { UPDRAFT_CLAIM } from '../data/world';
+import { laneGeom } from '../ai/lanes';
 import { arcLengthAt, makeLine, ownedTo, pointOnLine, projectFlat, segmentCount } from '../core/updrafts';
 import type { Line } from '../core/updrafts';
 import * as dmath from '../core/dmath';
@@ -42,6 +45,8 @@ export interface UpdraftClaims {
 }
 
 const BITS: Readonly<Record<PlayerTeam, number>> = { dawn: 1, dusk: 2 };
+/** Ground within this of the lane's height at that point is the lane's floor (the hall roof's lowest tier is 3.9 m up). */
+const FLOOR_M = 1;
 
 export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
   const { map, objectives } = ctx;
@@ -49,6 +54,19 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
   const on = !!ctx.config.options.waves && !!ctx.config.options.structures && lines.length > 0;
   const lineOf = new Map<LaneId, number>(map.updrafts.map((u, i) => [u.lane, i]));
   const seg = UPDRAFT_CLAIM.segmentM;
+  const geoms = map.updrafts.map((u) => {
+    const lane = map.lanes.find((l) => l.id === u.lane);
+    return lane ? laneGeom(lane) : undefined;
+  });
+  /** Whether the ground under a rider at p (feet) on cable i is its lane's floor: where it may drop. */
+  const overFloor = (i: number, p: Vec3): boolean => {
+    const g = geoms[i];
+    if (!g) return true;
+    const at = g.project(p);
+    if (at.off > g.halfWidth) return false;
+    const y = ctx.physics.groundHeight(p.x, p.z, p.y);
+    return y !== null && Math.abs(y - g.at(at.s).y) <= FLOOR_M;
+  };
   /** Per cable and flock: which way it rides out from its own end (+1 from the first point). */
   const out = lines.map((line) => {
     const home = (team: PlayerTeam): Vec3 | undefined => map.spawns.find((s) => s.team === team)?.pos;
@@ -163,6 +181,13 @@ export function createUpdraftClaims(ctx: SimContext): UpdraftClaims {
       const to = owners ? dropAt(owners, line, r.s, r.dir, e.team as PlayerTeam) : r.s;
       const left = r.dir * (to - r.s);
       if (left <= 0 || e.health.hp < r.hp || cond.has('stunned') || cond.has('rooted')) {
+        // Not over its lane's floor (a roof under the cable): it rides on to where it is, never past the far end.
+        const end = r.dir > 0 ? line.length : 0;
+        if (r.s !== end && !overFloor(r.line, e.pos)) {
+          r.s = r.dir > 0 ? Math.min(end, r.s + r.speed * TICK_SECONDS) : Math.max(end, r.s - r.speed * TICK_SECONDS);
+          place(e, r, line);
+          return true;
+        }
         e.unit.updraft = null;
         e.vel.x = 0;
         e.vel.y = 0;
