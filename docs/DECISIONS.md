@@ -3927,3 +3927,21 @@ gatehouse), and its walkway (x 190 to 232) carries no objective (we have no rift
 12 m ramp (−1.5 to +3.5). The perch ropes climb posts on the flanks (+7.7 to +23) until the flank buildings exist.
 The shaft moved 2 m to (21, −32) so that it stays clear of the inner level. Lane ziplines (pick 5) already exist as
 the Updraft cables, ridden only to the rider's own front (D-SYS-018, D-SYS-023), so nothing was built for them.
+
+### D-LEVEL-022 · 15/12/2026 — The ring's middle, stage (b): cellars, Dens, teleporter pads and the walk-in passages
+**Context:** build brief 13.4 #22 to #25: four cellars entered by stairs inside buildings, the Dens as neutral shops
+reached by a stair and an open hatch (never a lane door), four pads paired within each half, and the walk-in passage
+pattern (stairs in, rope out).
+**Decision:** carved with the stage (a) voids, all at −3, rooms 4 m high and passages 5 m (the camera test piece's
+sizes). Copy A holds Dawn's big cellar (a main room under the south flank, a link, and a concourse under the town with
+Dawn's first pad) and Dusk's small cellar (the Den at (107, −3, 31) and Dusk's first pad); the twins give the rest.
+The walk-in passage runs from a stair house in the town (x 48 to 60, z −80 to −54) down a stair, 40 m east under the
+district to the concourse, and on to a 4 m shaft whose rope rises into a large hall (x 116 to 140, z −92 to −70). The big
+cellar's second stair house and the Den's stair house stand on the flanks; the Den's hatch is a 4 m shaft open to the
+sky with a ladder. Pads pair within each half: Dawn's (98, −76) with (−107, −49). The four stair houses are enterable
+shells with doors by each stair's top; districts keep off the two in the town, and the density test counts them as
+built. Tests: pads paired, the Den reached only by its stair or hatch, the big cellar sealed but for its two stairs,
+layer tags 'under' for every cellar, passage, stair well and shaft.
+**Departures:** one floor height (−3) for cellars and passages, not −3 and −2.5 (a 0.5 m kerb can be neither stepped
+nor mantled). The concourse has no gate or side stair; the big cellar's second stair from the flank serves instead.
+District D's first street moved from z 56 to z 48 so the district stays 40% built once the band is kept clear.

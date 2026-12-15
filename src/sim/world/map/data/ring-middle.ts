@@ -10,13 +10,14 @@
  *
  * Frame (13.1): x = −1.076 × Z_ref, z = 1.076 × X_ref; heights not scaled.
  */
-import type { BlockoutPrim, MapLayer, Spring, Vec3 } from '../../../core/contracts';
+import type { Anchor, BlockoutPrim, MapLayer, ShopAnchor, Spring, Teleporter, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import { mirrorPrim, TURN } from '../build';
 import { carve, OPEN, solidOf, turnRect, turnVoid, type Solid, type Void } from './carve';
-import { rect, type Rect } from './interiors';
+import { rect, shell, type Rect, type ShellSpec } from './interiors';
 import type { ClimbSpec, SpecPart } from './kit';
-import { at, block, column, part, ramp, v, vine } from './kit';
+import { mirrorPart } from './kit';
+import { at, block, column, joinParts, part, ramp, v, vine } from './kit';
 
 /** Bottom of every ground mass. */
 export const RING_DEEP = -30;
@@ -70,6 +71,40 @@ export const LANE_CUT = rect(-HALL.cutHalf, HALL.cutHalf, -HALL.cut, -HALL.lane)
 export const PERCH = { x: 108, z: 4, half: 5, posts: [-15, 23], post: 1.5 } as const;
 /** The walkway over the crossing (#12): x 190 to 232, 6 m wide, pillars either side of the lane. */
 const WALKWAY = { x0: CROSS_X, x1: 232, half: 3, pillars: [199, 225], stair: 13 } as const;
+
+/**
+ * The underground (stage b, #22 to #25), all at −3 (one floor, so no 0.5 m kerbs): copy A holds Dawn's big cellar
+ * (x 82 to 160, z −80 to −14 in the brief) and Dusk's small one (its twin is Dawn's). Rooms have 4 m ceilings,
+ * passages 5 m (the camera test piece's sizes).
+ */
+const CELLAR_CEIL = RING_Y.cellar + 4;
+const PASSAGE_CEIL = RING_Y.cellar + 5;
+export const CELLARS = {
+  /** The big cellar: a main room under the south flank, linked to the concourse under the town. */
+  main: rect(96, 132, -40, -22),
+  link: rect(100, 105, -58, -40),
+  concourse: rect(92, 114, -80, -58),
+  /** The small cellar, the Den's, under the north flank. */
+  small: rect(90, 120, 26, 52),
+} as const;
+/** The walk-in passage (#23): a stair house in the town, its stair, the tiled passage east to the concourse, and on
+ * past it to a rope shaft up into a large hall. */
+export const WALK_IN = {
+  house: rect(48, 60, -80, -54), stair: rect(51, 57, -80, -58), passage: rect(51, 92, -80, -76),
+  on: rect(114, 120, -80, -76), shaft: rect(120, 124, -80, -76), hall: rect(116, 140, -92, -70),
+} as const;
+/** The big cellar's stair house on the south flank, and the Den's on the north flank with its open hatch shaft. */
+export const STAIR_HOUSES = {
+  main: { house: rect(130, 140, -40, -18), stair: rect(132, 138, -40, -22) },
+  den: { house: rect(72, 92, 26, 40), stair: rect(74, 90, 30, 36) },
+} as const;
+export const HATCH = rect(112, 116, 38, 42);
+/** The Den (#24, neutral) and copy A's two teleporter pads (#25): the concourse's (Dawn) and the small cellar's (Dusk). */
+export const DEN = { x: 107, z: 31, radius: 4 } as const;
+export const PADS = [[98, -76], [107, 49]] as const;
+const PAD = { r: 2.5, h: 0.1 } as const;
+/** Ground the districts keep off beyond the band: copy A's walk-in houses (twins by turnRect), with a margin. */
+export const RESERVED: readonly Rect[] = [WALK_IN.house, WALK_IN.hall].map((r) => rect(r.x0 - 2, r.x1 + 2, r.z0 - 2, r.z1 + 2));
 
 const rampY = (x: number): number => RING_Y.rim + ((x - CORRIDOR.x0) * (RING_Y.arm - RING_Y.rim)) / (CORRIDOR.x1 - CORRIDOR.x0);
 const r1 = (a: number): number => Math.round(a * 10) / 10;
@@ -132,6 +167,18 @@ function voids(flags: RingFlags): Void[] {
     v2(CHANNEL, Y.floor, Y.arenaRoof, 'stone'),
     v2(VAULT, Y.vault, Y.arenaRoof, 'stone'),
     v2(SHAFT, Y.vault, flags.vaultRopes ? OPEN : Y.plateau, 'stone'),
+    // The underground (stage b): cellars, the walk-in passage and its stairs and shaft, the Den's stair and hatch.
+    v2(CELLARS.main, Y.cellar, CELLAR_CEIL, 'stone'),
+    v2(CELLARS.link, Y.cellar, PASSAGE_CEIL, 'stone'),
+    v2(CELLARS.concourse, Y.cellar, CELLAR_CEIL, 'stone'),
+    v2(CELLARS.small, Y.cellar, CELLAR_CEIL, 'stone'),
+    v2(WALK_IN.stair, Y.cellar, OPEN, 'stone'),
+    v2(WALK_IN.passage, Y.cellar, PASSAGE_CEIL, 'stone'),
+    v2(WALK_IN.on, Y.cellar, PASSAGE_CEIL, 'stone'),
+    v2(WALK_IN.shaft, Y.cellar, OPEN, 'stone'),
+    v2(STAIR_HOUSES.main.stair, Y.cellar, OPEN, 'stone'),
+    v2(STAIR_HOUSES.den.stair, Y.cellar, OPEN, 'stone'),
+    v2(HATCH, Y.cellar, OPEN, 'stone'),
   ];
 }
 
@@ -194,6 +241,11 @@ function fills(): { ground: BlockoutPrim[]; rest: BlockoutPrim[] } {
       block(WALKWAY.x0, WALKWAY.x1, -WALKWAY.half, WALKWAY.half, Y.walkway - SLAB, Y.walkway, 'wood'),
       ...WALKWAY.pillars.flatMap((x) => [-2.2, 2.2].map((z) => column(x, z, 0.6, Y.crossing, Y.walkway - SLAB, 'stone'))),
       ramp(WALKWAY.x1 - 6, WALKWAY.x1, WALKWAY.half, WALKWAY.half + WALKWAY.stair, Y.crossing, Y.walkway, 's', 'wood'),
+      // The underground's stairs (30 to 34°) and the teleporter pads.
+      ramp(WALK_IN.stair.x0, WALK_IN.stair.x1, WALK_IN.stair.z0 + 2, WALK_IN.stair.z1, Y.cellar, Y.plateau, 'n', 'stone'),
+      ramp(STAIR_HOUSES.main.stair.x0, STAIR_HOUSES.main.stair.x1, STAIR_HOUSES.main.stair.z0 + 2, STAIR_HOUSES.main.stair.z1, Y.cellar, Y.flank, 'n', 'stone'),
+      ramp(STAIR_HOUSES.den.stair.x0, STAIR_HOUSES.den.stair.x1, STAIR_HOUSES.den.stair.z0, STAIR_HOUSES.den.stair.z1, Y.cellar, Y.flank, 'w', 'stone'),
+      ...PADS.map(([x, z]) => column(x, z, PAD.r, Y.cellar, Y.cellar + PAD.h, 'stone')),
     ],
   };
 }
@@ -208,6 +260,9 @@ function climbsAndVents(flags: RingFlags): { climbs: ClimbSpec[]; springs: Sprin
       vine(P.x, south - P.post, RING_Y.perch, 0, 1, RING_Y.flank),
       vine(P.x, north + P.post, RING_Y.perch, 0, -1, RING_Y.flank),
       ...(flags.vaultRopes ? [vine((SHAFT.x0 + SHAFT.x1) / 2, SHAFT.z0, RING_Y.plateau, 0, -1, RING_Y.vault)] : []),
+      // The walk-in passage's way out: a rope up the shaft into the large hall; the Den's hatch ladder.
+      vine(WALK_IN.shaft.x1, (WALK_IN.shaft.z0 + WALK_IN.shaft.z1) / 2, RING_Y.plateau, 1, 0, RING_Y.cellar),
+      { kind: 'ladder', x: (HATCH.x0 + HATCH.x1) / 2, z: HATCH.z1, floor: RING_Y.cellar, roof: RING_Y.flank, inX: 0, inZ: 1 },
     ],
     springs: [
       { pad: v(167, RING_Y.flank, -19), radius: 1.5, land: land(-2), apexY: RING_Y.perch + 4 },
@@ -231,6 +286,12 @@ function navPoints(): Vec3[] {
   points.push(v(PERCH.x, over(Y.perch), -7), v(PERCH.x, over(Y.perch), 15));
   points.push(v(100, over(Y.bridge), 0), v(128, over(Y.bridge), 3));
   for (const x of [196, 212, 228]) points.push(v(x, over(Y.walkway), 0));
+  const cellar = (r: Rect) => {
+    for (let x = r.x0 + 2; x < r.x1; x += 8) for (let z = r.z0 + 2; z < r.z1; z += 8) points.push(v(x, over(Y.cellar), z));
+  };
+  [CELLARS.main, CELLARS.concourse, CELLARS.small, WALK_IN.passage, CELLARS.link, WALK_IN.on].forEach(cellar);
+  for (const [x, z] of PADS) points.push(v(x, over(Y.cellar + PAD.h), z));
+  points.push(v(DEN.x, over(Y.cellar), DEN.z), v(WALK_IN.shaft.x0 + 1, over(Y.cellar), -78), v(HATCH.x0 + 2, over(Y.cellar), HATCH.z0 + 2));
   return points;
 }
 
@@ -242,8 +303,33 @@ function layers(): { layer: MapLayer; r: Rect; y0: number; y1: number }[] {
     { layer: 'under', r: rect(CORRIDOR.x0, CORRIDOR.x1, CORRIDOR.z0, CORRIDOR.z1), y0: Y.rim, y1: Y.arm + CORRIDOR_HEAD },
     { layer: 'under', r: rect(INNER.x0, INNER_STAIR.x1, INNER.z0, INNER.z1), y0: Y.inner, y1: Y.hall - 1 },
     { layer: 'under', r: SHAFT, y0: Y.vault, y1: Y.plateau },
+    ...[CELLARS.main, CELLARS.link, CELLARS.concourse, CELLARS.small, WALK_IN.passage, WALK_IN.on, WALK_IN.shaft].map((r) => ({ layer: 'under' as const, r, y0: Y.cellar, y1: PASSAGE_CEIL })),
+    ...[STAIR_HOUSES.main.stair, STAIR_HOUSES.den.stair, WALK_IN.stair, HATCH].map((r) => ({ layer: 'under' as const, r, y0: Y.cellar, y1: Y.cellar + 4 })),
   ];
 }
+
+/**
+ * Copy A's buildings over the underground (each enterable, each with a job): the walk-in stair house and the large
+ * hall the passage's rope rises into, and the stair houses of the big cellar and the Den. Doors stand by each stair's
+ * top. The Den has no lane door: its stair house stands on the flank, and its hatch is open to the sky (#24).
+ */
+function houses(): SpecPart[] {
+  const house = (id: string, r: Rect, floor: number, height: number, gaps: ShellSpec['gaps']) => shell({
+    id, archetype: 'stair-house', zone: 'middle', style: 'market-stone', material: 'stone',
+    x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, floors: [floor], top: floor + height, roof: 'flat', gaps,
+  });
+  const door = (face: 'n' | 's' | 'e' | 'w', at: number, kind: 'door' | 'loading' = 'door') => ({ face, storey: 0, at, kind });
+  return [
+    house('ring-walk-in-stair', WALK_IN.house, RING_Y.plateau, 5, [door('n', 54), door('w', -57)]),
+    house('ring-walk-in-hall', WALK_IN.hall, RING_Y.plateau, 8, [door('e', -81, 'loading'), door('s', 128, 'loading'), door('n', 134)]),
+    house('ring-cellar-stair', STAIR_HOUSES.main.house, RING_Y.flank, 5, [door('n', 135), door('e', -21)]),
+    house('ring-den-stair', STAIR_HOUSES.den.house, RING_Y.flank, 5, [door('n', 77), door('s', 77)]),
+  ];
+}
+/** A part turned half a turn, names and teams kept (copy A's pieces on Dusk's side go into Dawn's half turned). */
+const turnPart = (p: SpecPart): SpecPart => mirrorPart(p, {
+  v: TURN.v, yaw: TURN.yaw, prim: (q) => mirrorPrim(q, TURN), climb: TURN.climb, name: (id) => `${id}-w`, flips: false,
+});
 
 const turnV = (p: Vec3): Vec3 => TURN.v(p);
 /** Copy A content in Dawn's half: what stands on Dusk's side (z > 0) goes in turned, and build.ts turns it back. */
@@ -269,9 +355,13 @@ export interface Middle {
   /** The prims lanes stand on (both halves): carved ground and the lane ramps; no roofs, decks or bridges. */
   readonly ground: readonly BlockoutPrim[];
   readonly layerVolumes: readonly { readonly layer: MapLayer; readonly min: Vec3; readonly max: Vec3 }[];
-  readonly runeSpots: ReturnType<typeof at>[];
-  readonly eggPerches: ReturnType<typeof at>[];
+  readonly runeSpots: Anchor[];
+  readonly eggPerches: Anchor[];
   readonly hollow: { readonly centre: Vec3; readonly radius: number; readonly floorY: number };
+  /** The four pads, each pair within one half: Dawn's (concourse, small cellar), then Dusk's. */
+  readonly teleporters: Teleporter[];
+  /** Dawn's half's Den (neutral; build.ts gives Dusk its twin). */
+  readonly den: Omit<ShopAnchor, 'team'>;
 }
 
 /**
@@ -301,21 +391,27 @@ export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING
   const volumes = layers().flatMap((l) => [l, { ...l, r: turnRect(l.r) }]).map((l) => ({
     layer: l.layer, min: v(l.r.x0, l.y0, l.r.z0), max: v(l.r.x1, l.y1, l.r.z1),
   }));
+  const padY = RING_Y.cellar + PAD.h;
+  const [[ax, az], [bx, bz]] = PADS;
+  // Dawn's pair: copy A's concourse pad and the twin of copy A's small-cellar pad; Dusk's: the other two.
+  const pads = [v(ax, padY, az), v(-bx, padY, -bz), v(bx, padY, bz), v(-ax, padY, -az)];
   return {
-    half: part({
+    half: joinParts(part({
       prims: [...dawnGround, ...rest.map(toHalf)],
       climbs: climbs.map(climbToHalf),
       springs: springs.map(springToHalf),
       nav: navPoints().map((p) => (p.z > 0 ? turnV(p) : p)),
-    }),
+    }), ...houses().map((h) => ((h.buildings?.[0]?.footprint.centre.z ?? 0) > 0 ? turnPart(h) : h))),
     ground: [...dawnGround, ...dawnGround.map((p) => mirrorPrim(p, TURN))],
     layerVolumes: volumes,
     runeSpots: [at(PERCH.x, RING_Y.perch, PERCH.z, -Math.PI / 2), at(-PERCH.x, RING_Y.perch, -PERCH.z, Math.PI / 2)],
     eggPerches: [at(185, RING_Y.crossing, 5, -Math.PI / 2), at(-185, RING_Y.crossing, -5, Math.PI / 2)],
     hollow: { centre: v(0, RING_Y.floor, 0), radius: 26, floorY: RING_Y.floor },
+    teleporters: pads.map((pos, k) => ({ pos, radius: PAD.r, pair: k ^ 1 })),
+    den: { kind: 'stall', pos: v(-DEN.x, RING_Y.cellar, -DEN.z), yaw: 0, radius: DEN.radius, neutral: true },
   };
 }
 
-/** Is (x, z) in the middle's reserved ground (the band, and later the stair houses and hatches): no district there. */
-export const inMiddle = (x: number, z: number): boolean => Math.abs(z) < MID_Z;
-export { inside as insideRect };
+/** Is (x, z) ground the middle keeps (the band, and the walk-in houses beyond it): no district there. */
+export const inMiddle = (x: number, z: number): boolean =>
+  Math.abs(z) < MID_Z || [...RESERVED, ...RESERVED.map(turnRect)].some((r) => inside(r, x, z));

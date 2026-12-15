@@ -377,6 +377,7 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
       shops: [
         { kind: 'roost', pos: v(B.x, RING_Y.base, B.spawnZ), yaw: 0, radius: 10 },
         { kind: 'stall', pos: v(HALL_SHOP.x, RING_Y.plateau, HALL_SHOP.z), yaw: 0, radius: HALL_SHOP.radius },
+        mid.den,
       ],
       structures: [
         { type: 'patron', lane: null, pos: v(B.x, RING_Y.base, B.patronZ), yaw: 0 },
@@ -392,6 +393,7 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
       runeSpots: mid.runeSpots,
       eggPerches: mid.eggPerches,
       hollow: mid.hollow,
+      teleporters: mid.teleporters,
     },
   };
 }

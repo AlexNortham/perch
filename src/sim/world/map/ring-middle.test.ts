@@ -5,7 +5,7 @@ import { carve, OPEN, turnRect } from './data/carve';
 import { rect, type Rect } from './data/interiors';
 import { ringSpec, RING_R } from './data/ring';
 import {
-  ARENA, armSteps, CORRIDOR, PLAZA, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, type RingFlags,
+  ARENA, armSteps, CELLARS, CORRIDOR, DEN, HATCH, PLAZA, STAIR_HOUSES, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, type RingFlags,
 } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { columnClear, indexPrims, standAt, surfacesAt, type PrimIndex } from './geometry';
@@ -114,7 +114,8 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
 
   it('3: lets no pit creep: open-sky floor below +2 only in the arms, their stairs, plazas and rises', () => {
     // The stairs out of each arm are cut from its floor up into the flanks: their lower runs count as the arm.
-    const low = twin([...armSteps(), PLAZA, RISE, STAIR_A, STAIR_B]);
+    // The Den's hatch (a 4 m square shaft open to the sky, #24) is no pit either.
+    const low = twin([...armSteps(), PLAZA, RISE, STAIR_A, STAIR_B, HATCH]);
     for (let x = -RING_R; x <= RING_R; x += 2) {
       for (let z = -RING_R; z <= RING_R; z += 2) {
         if (x * x + z * z > (RING_R - 2) ** 2 || within(low, x, z)) continue;
@@ -189,5 +190,44 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
       { x: 0, y: RING_Y.floor, z: 0 }, { x: -8, y: RING_Y.inner, z: 0 }, { x: 108, y: RING_Y.arm, z: armZ(108) },
       { x: -159, y: RING_Y.plaza, z: -5 }, { x: 185, y: RING_Y.crossing, z: 5 }, { x: 0, y: RING_Y.hall, z: 0 },
     ]) expect(near(map, p), JSON.stringify(p)).toBe(true);
+  });
+
+  it('pairs the four teleporter pads within each half, each on a cellar floor at −3 (#25)', () => {
+    const pads = map.teleporters ?? [];
+    expect(pads).toHaveLength(4);
+    pads.forEach((p, k) => {
+      const other = pads[p.pair]!;
+      expect(other.pair).toBe(k);
+      expect(Math.sign(other.pos.z)).toBe(Math.sign(p.pos.z));
+      expect(standAt(index, p.pos.x, p.pos.z, p.pos.y + 0.3)).toBeCloseTo(p.pos.y, 6);
+      expect(layerAt(map, p.pos)).toBe('under');
+    });
+  });
+
+  it('15: reaches each Den by its stair house or its open hatch, never by a door on a lane (#24)', () => {
+    const dens = map.shops.filter((s) => s.neutral);
+    expect(dens.map((d) => `${d.pos.x},${d.pos.y},${d.pos.z}`).sort()).toEqual([`${-DEN.x},${RING_Y.cellar},${-DEN.z}`, `${DEN.x},${RING_Y.cellar},${DEN.z}`].sort());
+    const region = rect(60, 135, 10, 60);
+    const den = (r: Map<string, number[]>) => (r.get(`${DEN.x},${DEN.z}`) ?? []).includes(RING_Y.cellar);
+    const flank = { x: 100, y: RING_Y.flank, z: 20 };
+    expect(den(walk(index, flank, region, () => false))).toBe(true);
+    expect(den(walk(index, flank, region, (x, z) => within([HATCH], x, z)))).toBe(true);
+    expect(den(walk(index, flank, region, (x, z) => within([STAIR_HOUSES.den.stair], x, z)))).toBe(true);
+    expect(den(walk(index, flank, region, (x, z) => within([HATCH, STAIR_HOUSES.den.stair], x, z)))).toBe(false);
+    expect(map.climbs.some((c) => c.kind === 'ladder' && c.bottom.y === RING_Y.cellar && c.top.y === RING_Y.flank)).toBe(true);
+  });
+
+  it('walks in to the big cellar by stairs inside buildings and out by the rope into the large hall (#22, #23)', () => {
+    const region = rect(40, 150, -95, -15);
+    const at = (r: Map<string, number[]>, x: number, z: number) => (r.get(`${x},${z}`) ?? []).includes(RING_Y.cellar);
+    const town = { x: 54, y: RING_Y.plateau, z: -50 };
+    const c = CELLARS.concourse;
+    expect(at(walk(index, town, region, () => false), (c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)).toBe(true);
+    // With both stairs shut, the cellar is sealed (the rope is the only other way, and it is a climb).
+    const shut = walk(index, town, region, (x, z) => within([WALK_IN.stair, STAIR_HOUSES.main.stair, WALK_IN.shaft], x, z));
+    expect(at(shut, (c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)).toBe(false);
+    const rope = map.climbs.find((k) => Math.abs(k.bottom.x - WALK_IN.shaft.x1) < 1 && Math.abs(k.bottom.z + 78) < 1);
+    expect(rope && [rope.bottom.y, rope.top.y]).toEqual([RING_Y.cellar, RING_Y.plateau]);
+    expect((map.buildings ?? []).filter((b) => b.archetype === 'stair-house')).toHaveLength(8);
   });
 });
