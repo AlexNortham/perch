@@ -27,8 +27,8 @@ const VENT = { radius: 1.5, over: 4 } as const;
 
 /** The two kits (study §9): camps by tier (vaults are tier-3 camps indoors), shops, vents, ropes, pickups, crates. */
 export const KITS = {
-  plain: { camps: { 1: 1, 2: 8, 3: 2 }, vaults: 2, shops: 2, vents: 3, ropes: 5, berries: 5, crates: 120 },
-  rich: { camps: { 1: 1, 2: 5, 3: 4 }, vaults: 4, shops: 3, vents: 6, ropes: 3, berries: 5, crates: 120 },
+  plain: { camps: { 1: 0, 2: 8, 3: 2 }, vaults: 2, shops: 2, vents: 3, ropes: 5, berries: 5, crates: 120 },
+  rich: { camps: { 1: 0, 2: 5, 3: 4 }, vaults: 4, shops: 3, vents: 6, ropes: 3, berries: 5, crates: 120 },
 } as const;
 /**
  * One crate in this many is a woven (tough) nest (study §7: about 15 to 20 tough to 100 wood); three per district hold

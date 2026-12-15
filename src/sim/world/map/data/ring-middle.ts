@@ -51,7 +51,7 @@ const CROSSING = { flat: 27, wall: 247 } as const;
 export const STAIR_A = rect(83, 89, -26, -9);
 export const STAIR_B = rect(135, 141, 11, 28);
 /** The hall (#13 to #17): a cross of two rectangles; its roof steps in 5 m a tier. */
-export const HALL = { long: [26, 34], short: [36, 20], wall: 0.5, tier: 5, lane: 24, cut: 48, cutHalf: 10.5 } as const;
+export const HALL = { long: [26, 34], short: [36, 20], wall: 0.5, tier: 5, lane: 24, cut: 36, cutHalf: 10.5 } as const;
 const ROOF_H = [10.4, 12.4, 14.4, 16.4, RING_Y.crown] as const;
 const SLAB = 0.5;
 export const INNER = rect(-25.5, 25.5, -29.5, 29.5);
@@ -69,8 +69,31 @@ export const SHAFT = rect(19, 23, -34, -30);
 export const LANE_CUT = rect(-HALL.cutHalf, HALL.cutHalf, -HALL.cut, -HALL.lane);
 /** The buff perch (#29) over the arm, its two rope posts on the flanks and their gangways. */
 export const PERCH = { x: 108, z: 4, half: 5, posts: [-15, 23], post: 1.5 } as const;
+/** Each rope post stands in a two-storey rope house on its bank (ruling 12): stairs up to a +17 floor, where the rope
+ * starts, rising through a roof hole beside the post. */
+const ROPE_FLOOR = 17;
+export const ROPE_HOUSES = [rect(104, 113, -25, -11), rect(104, 113, 19, 33)] as const;
+/**
+ * The band's rewards (#36, #37, check 16), copy A: a weak camp beside the mid lane's cut and one beside the side lane on
+ * the crossing; vaults (tier-3 camps indoors) on the hall's flank and at the arm's two ends. Twins give the other half.
+ */
+export const REWARDS = [
+  { x: 30, z: -31, y: RING_Y.plateau, tier: 1 },
+  { x: 198, z: -31, y: 4.1, tier: 1 },
+] as const;
+export const VAULTS = [
+  { id: 'ring-vault-hall', r: rect(-66, -54, -32, -20), floor: RING_Y.plateau },
+  { id: 'ring-vault-arm-s', r: rect(156, 168, -38, -26), floor: RING_Y.flank },
+  { id: 'ring-vault-arm-n', r: rect(151, 163, 27, 39), floor: RING_Y.flank },
+] as const;
 /** The walkway over the crossing (#12): x 190 to 232, 6 m wide, pillars either side of the lane. */
-const WALKWAY = { x0: CROSS_X, x1: 232, half: 3, pillars: [199, 225], stair: 13 } as const;
+const WALKWAY = { x0: CROSS_X, x1: 232, half: 3, pillars: [192, 207, 220, 232], stair: 13 } as const;
+/** The flank's ramps down to the crossing (x 178 to 190, about 20°), either side of the covered street; the outer
+ * ramp ends at the crossing slope's mean height. */
+export const CROSS_RAMPS = [
+  { r: rect(178, 190, -27, -8), low: RING_Y.crossing }, { r: rect(178, 190, -40, -27), low: 4.4 },
+  { r: rect(178, 190, 18, 27), low: RING_Y.crossing }, { r: rect(178, 190, 27, 44), low: 4.6 },
+] as const;
 
 /**
  * The underground (stage b, #22 to #25), all at −3 (one floor, so no 0.5 m kerbs): copy A holds Dawn's big cellar
@@ -81,7 +104,7 @@ const CELLAR_CEIL = RING_Y.cellar + 4;
 const PASSAGE_CEIL = RING_Y.cellar + 5;
 export const CELLARS = {
   /** The big cellar: a main room under the south flank, linked to the concourse under the town. */
-  main: rect(96, 132, -40, -22),
+  main: rect(96, 160, -40, -16),
   link: rect(100, 105, -58, -40),
   concourse: rect(92, 114, -80, -58),
   /** The small cellar, the Den's, under the north flank. */
@@ -101,22 +124,21 @@ export const STAIR_HOUSES = {
 export const HATCH = rect(112, 116, 38, 42);
 /** The Den (#24, neutral) and copy A's two teleporter pads (#25): the concourse's (Dawn) and the small cellar's (Dusk). */
 export const DEN = { x: 107, z: 31, radius: 4 } as const;
-export const PADS = [[98, -76], [107, 49]] as const;
-const PAD = { r: 2.5, h: 0.1 } as const;
+export const PADS = [[96, -65], [100, 47]] as const;
+/** Pads sit in small roofed booths (7 m square, 2.5 m inside), and channel for 4 s on the ring (#25, the reference's). */
+const PAD = { r: 2.5, h: 0.1, booth: 3.5, boothTop: 0, channelS: 4 } as const;
 /**
- * Shallow passages (stage c, #26): covered ways under the town, 4 m wide and 4.2 m high (floor +5.6 under a 0.2 m crust
- * of the +10 ground). Each end is an open pit in a street with its floor at +7.8: a 2.2 m drop in from the town, then
- * 2.2 m down to the passage; out by two 2.2 m mantles (0.2 m inside the 2.4 m cap). Each runs under a block from one
- * street to the next. Copy A's four, eight with twins.
+ * Shallow passages (#26, D-LEVEL-024): roofed ways through blocks, 4 m wide, no pits. A gallery's floor is +12.2 on a
+ * +10 street: in by one 2.2 m mantle through an arch in either end face, out by a 2.2 m drop. A flank pend's floor is
+ * the street's (+10), its south face on the flank's edge: in by a 2.2 m mantle from the flank (+7.8), out by walking.
  */
-export const SHALLOW_Y = { floor: 5.6, ceiling: 9.8, pit: RING_Y.flank, pitLen: 4 } as const;
-export const SHALLOW: readonly Rect[] = [rect(94, 98, -97, -67), rect(20, 40, -76, -72), rect(121, 125, 50, 94), rect(42, 83, 112, 116)];
-export const shallowPits = (r: Rect): Rect[] => {
-  const L = SHALLOW_Y.pitLen;
-  return r.x1 - r.x0 > r.z1 - r.z0
-    ? [rect(r.x0 - L, r.x0, r.z0, r.z1), rect(r.x1, r.x1 + L, r.z0, r.z1)]
-    : [rect(r.x0, r.x1, r.z0 - L, r.z0), rect(r.x0, r.x1, r.z1, r.z1 + L)];
-};
+export const SHALLOW_Y = { gallery: 12.2, pend: RING_Y.plateau, head: 3.6 } as const;
+export const SHALLOW: readonly { readonly id: string; readonly r: Rect; readonly floor: number }[] = [
+  { id: 'undercroft', r: rect(94, 98, -78, -66), floor: SHALLOW_Y.gallery },
+  { id: 'pend', r: rect(28, 44, -62, -58), floor: SHALLOW_Y.gallery },
+  { id: 'flank-pend', r: rect(121, 125, FLANK.z1, 94), floor: SHALLOW_Y.pend },
+  { id: 'glasshouse', r: rect(42, 83, 112, 116), floor: SHALLOW_Y.gallery },
+];
 /**
  * Deep lines (stage c, #27): sealed, sight only (13.8 pick 1). A gallery beside the arena at −15.5 with three barred
  * arches into the arena's ring terrace, a tube from its east end rising to −3 by the big cellar, and a short tube from
@@ -133,10 +155,11 @@ export const DEEP_LINES = {
   gaps: [rect(92, 96, -31, -29), rect(-90, -87, -43, -41)],
 } as const;
 const CRAWL = 0.8;
-/** Ground the districts keep off beyond the band: copy A's walk-in houses and shallow pits (twins by turnRect). */
+/** Ground the districts keep off beyond the band: copy A's walk-in houses, and the shallow passages with a street
+ * apron at each end (twins by turnRect). */
 export const RESERVED: readonly Rect[] = [
   ...[WALK_IN.house, WALK_IN.hall].map((r) => rect(r.x0 - 2, r.x1 + 2, r.z0 - 2, r.z1 + 2)),
-  ...SHALLOW.flatMap(shallowPits).map((r) => rect(r.x0 - 1, r.x1 + 1, r.z0 - 1, r.z1 + 1)),
+  ...SHALLOW.map(({ r }) => (r.x1 - r.x0 > r.z1 - r.z0 ? rect(r.x0 - 2, r.x1 + 2, r.z0 - 1, r.z1 + 1) : rect(r.x0 - 1, r.x1 + 1, r.z0 - 2, r.z1 + 2))),
 ];
 
 const rampY = (x: number): number => RING_Y.rim + ((x - CORRIDOR.x0) * (RING_Y.arm - RING_Y.rim)) / (CORRIDOR.x1 - CORRIDOR.x0);
@@ -184,7 +207,7 @@ function tubeSections(r: Rect, up: 'e' | 'w'): [Rect, number][] {
 }
 
 /** Copy A's voids (13.2 item 4: the one list carved before the half-turn). */
-function voids(flags: RingFlags): Void[] {
+export function middleVoids(flags: RingFlags): Void[] {
   const Y = RING_Y;
   const sections = [30, 44, 58, 72];
   return [
@@ -196,6 +219,7 @@ function voids(flags: RingFlags): Void[] {
     v2(COVERED, Y.crossing, 9, 'road'),
     v2(STAIR_A, Y.arm, OPEN, 'stone'),
     v2(STAIR_B, Y.arm, OPEN, 'stone'),
+    ...CROSS_RAMPS.map(({ r }) => v2(r, Y.crossing, OPEN, 'road')),
     // The hall: its lane level under the stepped roof (each tier's ceiling a slab below its top), the lane's cut, the
     // inner level and its stair.
     ...ROOF_H.flatMap((h, k) => tier(k, HALL.wall).map((r) => rect(r.x0, r.x1, Math.max(r.z0, -HALL.lane), Math.min(r.z1, HALL.lane)))
@@ -223,9 +247,6 @@ function voids(flags: RingFlags): Void[] {
     v2(STAIR_HOUSES.main.stair, Y.cellar, OPEN, 'stone'),
     v2(STAIR_HOUSES.den.stair, Y.cellar, OPEN, 'stone'),
     v2(HATCH, Y.cellar, OPEN, 'stone'),
-    // Shallow passages and their pits (stage c).
-    ...SHALLOW.map((r) => v2(r, SHALLOW_Y.floor, SHALLOW_Y.ceiling, 'stone')),
-    ...SHALLOW.flatMap(shallowPits).map((r) => v2(r, SHALLOW_Y.pit, OPEN, 'stone')),
     // Deep lines (stage c): the gallery, its barred arches, the tubes (ceilings stepped over their rising floors), and
     // the crawl gaps only when flagged.
     v2(DEEP_LINES.gallery, Y.deep, Y.deep + DEEP_HEAD, 'stone'),
@@ -273,6 +294,8 @@ function fills(): { ground: BlockoutPrim[]; rest: BlockoutPrim[] } {
       ramp(STAIR_B.x0, STAIR_B.x1, STAIR_B.z1 - 15, STAIR_B.z1, Y.arm, Y.flank, 'n', 'stone'),
       ramp(PLAZA.x0, PLAZA.x0 + 6, PLAZA.z0, PLAZA.z1, Y.plaza, Y.arm, 'w', 'stone'),
       ramp(RISE.x0, RISE.x1, RISE.z0, RISE.z1, Y.plaza, Y.crossing, 'e', 'stone'),
+      // The flank's ramps down to the crossing.
+      ...CROSS_RAMPS.map(({ r, low }) => ramp(r.x0, r.x1, r.z0, r.z1, low, Y.flank, 'w', 'road')),
       // Two bridges over the arm (#9): a 6 m footbridge and a 14 m deck.
       ...bridge(97, 103, s0, s1),
       ...bridge(121, 135, d0, d1),
@@ -281,6 +304,10 @@ function fills(): { ground: BlockoutPrim[]; rest: BlockoutPrim[] } {
       block(22, 30, CHANNEL.z0, CHANNEL.z1, Y.floor, Y.ring, 'stone'),
       ramp(22, 30, CHANNEL.z0, CHANNEL.z1, Y.ring, Y.rim, 'e', 'stone'),
       ramp(11, 22, CHANNEL.z0, CHANNEL.z1, Y.floor, Y.ring, 'e', 'stone'),
+      // 1.5 m step blocks against the bowl's walls (floor to ring, ring to rim), either side of the channel, clear of
+      // the deep line's arches: ways up without the ramp, and cover.
+      ...[rect(8.5, 10.5, 5.2, 7.3), rect(6.3, 8.3, -9.8, -7.6)].map((r) => block(r.x0, r.x1, r.z0, r.z1, Y.floor, Y.floor + 1.5, 'stone')),
+      ...[rect(19.2, 21.2, 8.5, 11.5), rect(19.2, 21.2, -11.5, -8.5)].map((r) => block(r.x0, r.x1, r.z0, r.z1, Y.ring, Y.ring + 1.5, 'stone')),
       // Cistern columns on the ring terrace: cover in the bowl, holding up its roof.
       ...[[0, -15], [17, -11], [17, 11]].map(([x, z]) => column(x!, z!, 1.5, Y.ring, Y.arenaRoof, 'stone')),
       // The inner level's stair, down from the hall lane.
@@ -322,8 +349,8 @@ function climbsAndVents(flags: RingFlags): { climbs: ClimbSpec[]; springs: Sprin
   const land = (dx: number) => v(P.x + dx, RING_Y.perch, P.z + dx);
   return {
     climbs: [
-      vine(P.x, south - P.post, RING_Y.perch, 0, 1, RING_Y.flank),
-      vine(P.x, north + P.post, RING_Y.perch, 0, -1, RING_Y.flank),
+      vine(P.x, south - P.post, RING_Y.perch, 0, 1, ROPE_FLOOR),
+      vine(P.x, north + P.post, RING_Y.perch, 0, -1, ROPE_FLOOR),
       ...(flags.vaultRopes ? [vine((SHAFT.x0 + SHAFT.x1) / 2, SHAFT.z0, RING_Y.plateau, 0, -1, RING_Y.vault)] : []),
       // The walk-in passage's way out: a rope up the shaft into the large hall; the Den's hatch ladder.
       vine(WALK_IN.shaft.x1, (WALK_IN.shaft.z0 + WALK_IN.shaft.z1) / 2, RING_Y.plateau, 1, 0, RING_Y.cellar),
@@ -357,12 +384,13 @@ function navPoints(): Vec3[] {
     for (let x = r.x0 + 2; x < r.x1; x += 8) for (let z = r.z0 + 2; z < r.z1; z += 8) points.push(v(x, over(Y.cellar), z));
   };
   [CELLARS.main, CELLARS.concourse, CELLARS.small, WALK_IN.passage, CELLARS.link, WALK_IN.on].forEach(cellar);
-  for (const r of SHALLOW) {
+  for (const { r, floor } of SHALLOW) {
     const along = r.x1 - r.x0 > r.z1 - r.z0;
     const [a, b] = along ? [r.x0, r.x1] : [r.z0, r.z1];
-    for (let s = a + 2; s < b; s += 8) points.push(along ? v(s, over(SHALLOW_Y.floor), (r.z0 + r.z1) / 2) : v((r.x0 + r.x1) / 2, over(SHALLOW_Y.floor), s));
-    for (const p of shallowPits(r)) points.push(v((p.x0 + p.x1) / 2, over(SHALLOW_Y.pit), (p.z0 + p.z1) / 2));
+    for (let s = a + 2; s < b; s += 8) points.push(along ? v(s, over(floor), (r.z0 + r.z1) / 2) : v((r.x0 + r.x1) / 2, over(floor), s));
   }
+  for (const z of [-30, -18, 22, 36]) points.push(v(184, over(5.6), z));
+  for (const [x, z] of [[9.5, 6.2], [7.3, -8.7], [20.2, 10], [20.2, -10]] as const) points.push(v(x, over(x > 15 ? Y.ring + 1.5 : Y.floor + 1.5), z));
   for (const [x, z] of PADS) points.push(v(x, over(Y.cellar + PAD.h), z));
   points.push(v(DEN.x, over(Y.cellar), DEN.z), v(WALK_IN.shaft.x0 + 1, over(Y.cellar), -78), v(HATCH.x0 + 2, over(Y.cellar), HATCH.z0 + 2));
   return points;
@@ -384,26 +412,63 @@ function layers(): { layer: MapLayer; r: Rect; y0: number; y1: number }[] {
     { layer: 'under', r: SHAFT, y0: Y.vault, y1: Y.plateau },
     ...[CELLARS.main, CELLARS.link, CELLARS.concourse, CELLARS.small, WALK_IN.passage, WALK_IN.on, WALK_IN.shaft].map((r) => ({ layer: 'under' as const, r, y0: Y.cellar, y1: PASSAGE_CEIL })),
     ...[STAIR_HOUSES.main.stair, STAIR_HOUSES.den.stair, WALK_IN.stair, HATCH].map((r) => ({ layer: 'under' as const, r, y0: Y.cellar, y1: Y.cellar + 4 })),
-    ...SHALLOW.map((r) => ({ layer: 'under' as const, r, y0: SHALLOW_Y.floor, y1: SHALLOW_Y.ceiling })),
   ];
 }
 
 /**
- * Copy A's buildings over the underground (each enterable, each with a job): the walk-in stair house and the large
- * hall the passage's rope rises into, and the stair houses of the big cellar and the Den. Doors stand by each stair's
- * top. The Den has no lane door: its stair house stands on the flank, and its hatch is open to the sky (#24).
+ * Copy A's buildings (each enterable, each with a job): the walk-in stair house and the large hall the passage's rope
+ * rises into; the stair houses of the big cellar and the Den (the Den has no lane door: its stair house stands on the
+ * flank, and its hatch is open to the sky, #24); the perch's rope houses; the vaults; the pads' booths; the shallow
+ * passages. Doors stand by each stair's top.
  */
 function houses(): SpecPart[] {
-  const house = (id: string, r: Rect, floor: number, height: number, gaps: ShellSpec['gaps']) => shell({
-    id, archetype: 'stair-house', zone: 'middle', style: 'market-stone', material: 'stone',
-    x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, floors: [floor], top: floor + height, roof: 'flat', gaps,
+  type Spec = Omit<ShellSpec, 'id' | 'archetype' | 'zone' | 'style' | 'material' | 'roof' | 'x0' | 'x1' | 'z0' | 'z1'>;
+  const house = (id: string, archetype: string, r: Rect, spec: Spec) => shell({
+    id, archetype, zone: 'middle', style: 'market-stone', material: 'stone', roof: 'flat', x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1, ...spec,
   });
-  const door = (face: 'n' | 's' | 'e' | 'w', at: number, kind: 'door' | 'loading' = 'door') => ({ face, storey: 0, at, kind });
+  const plain = (id: string, r: Rect, floor: number, height: number, gaps: ShellSpec['gaps']) => house(id, 'stair-house', r, { floors: [floor], top: floor + height, gaps });
+  const door = (face: 'n' | 's' | 'e' | 'w', at: number, kind: 'door' | 'loading' | 'arch' = 'door', storey = 0) => ({ face, storey, at, kind });
+  const P = PERCH;
+  const rope = (r: Rect, k: number) => {
+    // The south house (k 0) climbs its stairs north from its back wall; the north house, south. Both stop short of the
+    // post, whose face toward the back wall carries the rope.
+    const south = k === 0;
+    const [zs, ze] = south ? [r.z0 + 0.5, r.z0 + 8.5] : [r.z1 - 8.5, r.z1 - 0.5];
+    const up = south ? 'n' as const : 's' as const;
+    const post = P.posts[k]! + (south ? -P.post : P.post);
+    return house(`ring-rope-house-${south ? 's' : 'n'}`, 'rope-house', r, {
+      floors: [RING_Y.flank, 12.4, ROPE_FLOOR], top: ROPE_FLOOR + 4.4,
+      gaps: [door(south ? 'n' : 's', 111), door('w', (r.z0 + r.z1) / 2)],
+      stairs: [{ r: rect(110, 112.4, zs, ze), storey: 0, up }, { r: rect(104.6, 107, zs, ze), storey: 1, up }],
+      holes: [{ storey: 'roof', r: south ? rect(P.x - P.post, P.x + P.post, post - 2, post) : rect(P.x - P.post, P.x + P.post, post, post + 2), kind: 'void' }],
+    });
+  };
+  const vault = (id: string, r: Rect, floor: number): SpecPart => {
+    const x = (r.x0 + r.x1) / 2;
+    const z = (r.z0 + r.z1) / 2;
+    const p = house(id, 'vault', r, { floors: [floor], top: floor + 5.4, gaps: [door('n', x), door('s', x), door('e', z)] });
+    return { ...p, thickets: [{ pos: v(x, floor, z), yaw: 0, tier: 3, building: 0, storey: 0 }] };
+  };
+  const booth = ([x, z]: readonly [number, number], k: number) => house(`ring-pad-booth-${k}`, 'pad-booth',
+    rect(x - PAD.booth, x + PAD.booth, z - PAD.booth, z + PAD.booth),
+    { floors: [RING_Y.cellar], top: PAD.boothTop, gaps: [k === 0 ? door('e', z, 'arch') : door('s', x, 'arch')] });
+  const passage = ({ id, r, floor }: (typeof SHALLOW)[number]): SpecPart => {
+    const along = r.x1 - r.x0 > r.z1 - r.z0;
+    const [lo, hi] = along ? ['w', 'e'] as const : ['s', 'n'] as const;
+    const mid = along ? (r.z0 + r.z1) / 2 : (r.x0 + r.x1) / 2;
+    const p = house(`ring-passage-${id}`, 'passage', r, { floors: [floor], top: floor + SHALLOW_Y.head + SLAB, gaps: [door(lo, mid, 'arch'), door(hi, mid, 'arch')] });
+    // A gallery stands on a plinth up to its floor slab: the 2.2 m faces under its end arches are the mantles in.
+    return floor > RING_Y.plateau ? { ...p, prims: [...p.prims, block(r.x0, r.x1, r.z0, r.z1, RING_Y.plateau, floor, 'stone')] } : p;
+  };
   return [
-    house('ring-walk-in-stair', WALK_IN.house, RING_Y.plateau, 5, [door('n', 54), door('w', -57)]),
-    house('ring-walk-in-hall', WALK_IN.hall, RING_Y.plateau, 8, [door('e', -81, 'loading'), door('s', 128, 'loading'), door('n', 134)]),
-    house('ring-cellar-stair', STAIR_HOUSES.main.house, RING_Y.flank, 5, [door('n', 135), door('e', -21)]),
-    house('ring-den-stair', STAIR_HOUSES.den.house, RING_Y.flank, 5, [door('n', 77), door('s', 77)]),
+    plain('ring-walk-in-stair', WALK_IN.house, RING_Y.plateau, 5, [door('n', 54), door('w', -57)]),
+    house('ring-walk-in-hall', 'stair-house', WALK_IN.hall, { floors: [RING_Y.plateau], top: RING_Y.plateau + 8, gaps: [door('e', -81, 'loading'), door('s', 128, 'loading'), door('n', 134)] }),
+    plain('ring-cellar-stair', STAIR_HOUSES.main.house, RING_Y.flank, 5, [door('n', 135), door('e', -21)]),
+    plain('ring-den-stair', STAIR_HOUSES.den.house, RING_Y.flank, 5, [door('n', 77), door('s', 77)]),
+    ...ROPE_HOUSES.map(rope),
+    ...VAULTS.map(({ id, r, floor }) => vault(id, r, floor)),
+    ...PADS.map(booth),
+    ...SHALLOW.map(passage),
   ];
 }
 /** A part turned half a turn, names and teams kept (copy A's pieces on Dusk's side go into Dawn's half turned). */
@@ -466,7 +531,7 @@ export interface Middle {
  * void reaches are carved with the middle band; the rest (curved rims, slopes) must stay clear of every void.
  */
 export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING_FLAGS, avoid: readonly BlockoutPrim[] = []): Middle {
-  const authored = voids(flags);
+  const authored = middleVoids(flags);
   const all = [...authored, ...authored.map(turnVoid)];
   const reached = (r: Rect) => all.some((q) => overlaps(q.r, r));
   const carved: Solid[] = [...solids()];
@@ -498,13 +563,14 @@ export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING
       climbs: climbs.map(climbToHalf),
       springs: springs.map(springToHalf),
       nav: navPoints().map((p) => (p.z > 0 ? turnV(p) : p)),
+      thickets: REWARDS.map(({ x, y, z, tier }) => ({ pos: v(x, y, z), yaw: 0, tier })),
     }), ...houses().map((h) => ((h.buildings?.[0]?.footprint.centre.z ?? 0) > 0 ? turnPart(h) : h))),
     ground: [...dawnGround, ...dawnGround.map((p) => mirrorPrim(p, TURN))],
     layerVolumes: volumes,
     runeSpots: [at(PERCH.x, RING_Y.perch, PERCH.z, -Math.PI / 2), at(-PERCH.x, RING_Y.perch, -PERCH.z, Math.PI / 2)],
     eggPerches: [at(185, RING_Y.crossing, 5, -Math.PI / 2), at(-185, RING_Y.crossing, -5, Math.PI / 2)],
     hollow: { centre: v(0, RING_Y.floor, 0), radius: 26, floorY: RING_Y.floor },
-    teleporters: pads.map((pos, k) => ({ pos, radius: PAD.r, pair: k ^ 1 })),
+    teleporters: pads.map((pos, k) => ({ pos, radius: PAD.r, pair: k ^ 1, channelS: PAD.channelS })),
     den: { kind: 'stall', pos: v(-DEN.x, RING_Y.cellar, -DEN.z), yaw: 0, radius: DEN.radius, neutral: true },
   };
 }

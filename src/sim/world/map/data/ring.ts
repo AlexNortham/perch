@@ -242,7 +242,8 @@ function lanePath(corners: readonly (readonly [number, number])[]): Vec3[] {
 /** Dawn's halves of the lanes (study §2 paths at 440 m), from the base to z = 0. The side lanes cross z = 0 at ±X0. */
 const X0 = 212;
 const PATHS: Record<LaneId, readonly (readonly [number, number])[]> = {
-  riverbank: [[35, -195], [35, -150], [35, -95], [31, -83], [22, -73], [11, -64], [3, -55], [0, -45], [0, 0]],
+  // A corner at the top of the hall's cut, so the path follows its ramp down rather than cutting under its lip.
+  riverbank: [[35, -195], [35, -150], [35, -95], [31, -83], [22, -73], [11, -64], [3, -55], [0, -45], [0, -HALL.cut], [0, 0]],
   pinewood: [[55, -202], [85, -180], [112, -170], [130, -150], [152, -134], [175, -128], [195, -110], [210, -85], [220, -65],
     [222, -50], [220, -30], [215, -12], [X0, 0]],
   // Dawn's right lane hugs the base's slope westward before it swings out (the reference's longer half).
@@ -357,6 +358,11 @@ export const BUILT = DISTRICTS.map((d) => district(d, footprint(d.seed)));
 /** The ring's spec with the given flags (RING_FLAGS by default: vault ropes and crawl gaps off). */
 export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
   const mid = flags === RING_FLAGS ? MIDDLE : middle(TERRAIN, flags, terrace);
+  // A nav point on every camp and shop (review 1), so bots path onto them, not to a node 2 m off. They lead the centre's
+  // waypoints (the first of the graph's hints), so no nearer grid point swallows them; the band's come in both halves.
+  const banded = [...mid.half.thickets.map((t) => t.pos), v(B.x, RING_Y.base, B.spawnZ), v(HALL_SHOP.x, RING_Y.plateau, HALL_SHOP.z), mid.den.pos];
+  const anchors = [...banded, ...banded.map((p) => v(-p.x, p.y, -p.z)),
+    ...BUILT.flatMap((d) => [...d.part.thickets.map((t) => t.pos), ...d.shops.map((q) => q.pos)])].map((p) => v(p.x, p.y + 0.2, p.z));
   return {
     id: 'main',
     name: 'Old Mossmarket (ring)',
@@ -388,7 +394,7 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
       ],
     },
     centre: {
-      ...joinParts(...BUILT.map((d) => d.part), part({ prims: [...wall, ...skirts] })),
+      ...joinParts(part({ nav: anchors }), ...BUILT.map((d) => d.part), part({ prims: [...wall, ...skirts] })),
       shops: BUILT.flatMap((d) => d.shops),
       runeSpots: mid.runeSpots,
       eggPerches: mid.eggPerches,

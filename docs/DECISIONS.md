@@ -3994,6 +3994,31 @@ pass sight and stop movement.
 to its cellar instead of staying level. The shallow passages share one height instead of the brief's −3.5 to +10
 range, and sit under today's generated blocks, to be aligned when the districts are rebuilt. No crawl mechanic exists
 yet, so the gaps only open sight. The arena's rim nav grid skips the arches (its points would snap through the rim).
+### D-LEVEL-024 · 15/12/2026 — The ring's middle after review 1: no pits, band rewards, ramps, steps, rope houses
+**Context:** map review 1 (agent findings, "Fix now" 1 to 8), as the EP ruled them: no pits anywhere; the band's
+rewards in the middle; no 6 m cliff at the crossings; reach checked at the real 2.4 m mantle; the pads at the reference's
+channel time.
+**Decision:** the shallow passages lose their pits and become roofed ways through blocks (`SHALLOW`, copy A): three
+galleries, floor +12.2 on a stone plinth over a +10 street, in by a 2.2 m mantle through an arch in either end face and
+out by a 2.2 m drop (the Undercroft, x 94 to 98, z −78 to −66, through the Concourse Gate; the Pend, moved off the mid
+lane to x 28 to 44, z −62 to −58, between the Lane Watch and the Toll House; the Glasshouse, x 42 to 83, z 112 to 116),
+and one flank pend, floor +10, from the flank's edge (a 2.2 m mantle from +7.8) north to z 94. Districts keep 1 m off
+their sides and 2 m off their ends. The band gets two weak (tier-1) camps per flock at |z| 31, beside the mid lane's
+cut and beside the side lane on the crossing, and three vaults per flock (tier-3 camps in small roofed houses): on the
+hall's flank (−60, −26, +10) and at the arm's two ends (162, −32 and 157, 33, +7.8); the districts' tier-1 camps go.
+The flank ramps down to the crossings either side of the covered street (x 178 to 190, about 20°). Four 1.5 m step
+blocks per wall of the arena's bowl (floor to ring, ring to rim). The perch ropes start on the +17 floor of a
+three-floor rope house on each bank (stairs inside). The big cellar grows to x 96 to 160, z −40 to −16; the hall's cut
+ends at |z| 36 (a 16° ramp; the mid lane gets a corner at its lip); four walkway pillar pairs (x 192, 207, 220, 232,
+clear of the lane edges). Pads move to (96, −65) and (100, 47), each in a 7 m roofed booth, and channel for 4 s:
+`Teleporter.channelS` (optional; the default stays `TELEPORT.channelS`), which the bots' path costs read too. A nav
+point leads the centre's waypoints at every camp and shop.
+**Tests:** an allow-list for open-sky voids; voids and passages at least half width + 2 m off every lane (the cut and
+the crossing ramps excepted); each passage roofed and entered at either end by a mantle of 2.4 m or less; check 16;
+the riverbank cable 15 m or more over the hall's lane; the ramps; the steps; the rope houses; a nav node within 1 m of
+every camp and shop; reach walks at 2.4 m (closure walks keep 3.6 m).
+**Departures:** the old district generator's density floor drops to 37% until the districts are ported (the passages'
+blocks take its ground). The vaults hold no soul machines (MapData has no such kind).
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

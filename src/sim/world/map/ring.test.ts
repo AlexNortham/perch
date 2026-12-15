@@ -3,7 +3,7 @@ import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath } from './build';
 import { BUILT, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
 import { DISTRICTS, KITS } from './data/ring-districts';
-import { MID_Z, WALK_IN } from './data/ring-middle';
+import { HALL, LANE_CUT, MID_Z, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
@@ -84,8 +84,11 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       }
       const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i]!));
       expect(Math.max(...steps), l.id).toBeLessThanOrEqual(REACH.step);
+      // The hall's cut (|z| 24 to 36, review 1) ramps the mid lane down 3.5 m at about 16°; elsewhere 9° at most.
+      const cut = (s: number) => { const p = pointOnPath(l.path, s); return Math.abs(p.x) <= LANE_CUT.x1 && Math.abs(p.z) >= HALL.lane - 5 && Math.abs(p.z) <= HALL.cut + 5; };
       const grades = ys.slice(5).map((y, i) => (Math.atan(Math.abs(y - ys[i]!) / 5) * 180) / Math.PI);
-      expect(Math.max(...grades), l.id).toBeLessThanOrEqual(9);
+      expect(Math.max(...grades.filter((_, i) => !cut(i))), l.id).toBeLessThanOrEqual(9);
+      expect(Math.max(...grades), l.id).toBeLessThanOrEqual(17);
     }
   });
 
@@ -195,7 +198,8 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       // The middle's walk-in houses (D-LEVEL-021) stand on district ground and are enterable: they count as built.
       const houses = [WALK_IN.house, WALK_IN.hall].flatMap((r) => [[r.x0, r.x1, r.z0, r.z1], [-r.x1, -r.x0, -r.z1, -r.z0]]);
       const built = cells.filter(([x, z]) => halls.some((h) => inside(x, z, [h.x0, h.x1, h.z0, h.z1])) || houses.some((r) => inside(x, z, r))).length / cells.length;
-      expect(built, d.id).toBeGreaterThanOrEqual(0.4);
+      // The shallow passages' blocks (D-LEVEL-024) take a little of A's ground until the districts are ported.
+      expect(built, d.id).toBeGreaterThanOrEqual(0.37);
       expect(built, d.id).toBeLessThanOrEqual(0.5);
       expect(solid, d.id).toBeLessThan(0.03);
     }

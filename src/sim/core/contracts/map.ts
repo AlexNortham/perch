@@ -298,6 +298,8 @@ export interface Teleporter {
   readonly radius: number;
   /** Index of the pad it leads to, in MapData.teleporters. */
   readonly pair: number;
+  /** Seconds on the pad before it sends you (default TELEPORT.channelS; the ring's are 4 s, D-LEVEL-024). */
+  readonly channelS?: number;
 }
 
 /** Bot hints (GDD §6.7): safe spots behind towers and ambush spots near Thickets. */

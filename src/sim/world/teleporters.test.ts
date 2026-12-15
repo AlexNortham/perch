@@ -11,9 +11,9 @@ const pads: Teleporter[] = [
   { pos: { x: 10, y: 0, z: 0 }, radius: 2, pair: 0 },
 ];
 
-async function fixture() {
+async function fixture(set: readonly Teleporter[] = pads) {
   const sb = await createSandbox({ map: 'arena', heroes: ['shrike'], options: { neutrals: false } });
-  const tp = createTeleporters({ ...sb.ctx, map: { ...sb.ctx.map, teleporters: pads } });
+  const tp = createTeleporters({ ...sb.ctx, map: { ...sb.ctx.map, teleporters: set } });
   const step = (n: number) => {
     for (let i = 0; i < n; i++) {
       sb.step();
@@ -49,5 +49,14 @@ describe('teleporters', () => {
     sb.place(id, { x: -10, y: 0, z: 0 });
     step(Math.floor(TELEPORT.channelS * TICK_RATE) - 2);
     expect(sb.hero(id).pos.x).toBeCloseTo(-10, 0);
+  });
+
+  it('takes a pad\'s own channel time when it has one (the ring\'s 4 s, D-LEVEL-024)', async () => {
+    const { sb, step, id } = await fixture(pads.map((p) => ({ ...p, channelS: 4 })));
+    sb.place(id, { x: -10, y: 0, z: 0 });
+    step(4 * TICK_RATE - 2);
+    expect(sb.hero(id).pos.x).toBeCloseTo(-10, 0);
+    step(4);
+    expect(sb.hero(id).pos.x).toBeCloseTo(10, 0);
   });
 });

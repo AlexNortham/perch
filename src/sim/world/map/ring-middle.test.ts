@@ -5,7 +5,7 @@ import { carve, OPEN, turnRect } from './data/carve';
 import { rect, type Rect } from './data/interiors';
 import { ringSpec, RING_R } from './data/ring';
 import {
-  ARENA, armSteps, CELLARS, CORRIDOR, DEEP_LINES, DEN, HATCH, PLAZA, SHALLOW, SHALLOW_Y, shallowPits, STAIR_HOUSES, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, type RingFlags,
+  ARENA, armSteps, CELLARS, CORRIDOR, CROSS_RAMPS, DEEP_LINES, DEN, FLANK, HALL, HATCH, LANE_CUT, PERCH, PLAZA, REWARDS, ROPE_HOUSES, SHALLOW, STAIR_HOUSES, VAULTS, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, middleVoids, type RingFlags,
 } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { columnClear, indexPrims, standAt, surfacesAt, type PrimIndex } from './geometry';
@@ -21,9 +21,10 @@ const within = (rs: readonly Rect[], x: number, z: number) => rs.some((r) => x >
 /**
  * The data mapper's walk test, ported: a flood over a 1 m grid in `region` from `start`, stepping onto any standable
  * surface no more than `mantle` above the feet (steps of 1 m walk, higher ones mantle) and dropping onto any below,
- * with a hero's headroom all the way. `blocked` cells are walls. Returns the heights reached in each cell.
+ * with a hero's headroom all the way. `blocked` cells are walls. Returns the heights reached in each cell. Reach checks
+ * use the hero's real mantle (2.4 m); closure checks pass the generous REACH.jumpMantle (3.6 m).
  */
-function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z: number) => boolean, mantle: number = REACH.jumpMantle): Map<string, number[]> {
+function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z: number) => boolean, mantle: number = REACH.mantleMax): Map<string, number[]> {
   const H = REACH.heroHeight;
   const surf = new Map<string, number[]>();
   const surfaces = (x: number, z: number) => {
@@ -128,7 +129,7 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     const ramps = twin([CORRIDOR]);
     const open = walk(index, street, MIDDLE, () => false);
     expect(lowest(open, inArena)).toBe(RING_Y.floor);
-    const shut = walk(index, street, MIDDLE, (x, z) => within(ramps, x, z));
+    const shut = walk(index, street, MIDDLE, (x, z) => within(ramps, x, z), REACH.jumpMantle);
     expect(lowest(shut, inArena)).toBeGreaterThan(RING_Y.arenaRoof);
   });
 
@@ -138,7 +139,7 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     const ramps = twin([CORRIDOR]);
     const viaShafts = walk(idx, street, MIDDLE, (x, z) => within(ramps, x, z));
     expect(lowest(viaShafts, inArena)).toBe(RING_Y.floor);
-    const sealed = walk(idx, street, MIDDLE, (x, z) => within([...ramps, ...twin([SHAFT])], x, z));
+    const sealed = walk(idx, street, MIDDLE, (x, z) => within([...ramps, ...twin([SHAFT])], x, z), REACH.jumpMantle);
     expect(lowest(sealed, inArena)).toBeGreaterThan(RING_Y.arenaRoof);
     expect(flagged.climbs.length - map.climbs.length).toBe(2);
   });
@@ -149,7 +150,7 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     const floor = { x: 110, y: RING_Y.arm, z: armZ(110) };
     const shutBut = (keep: keyof typeof exits | null) => (x: number, z: number) =>
       Object.entries(exits).some(([k, rs]) => k !== keep && within(rs, x, z));
-    expect(highest(walk(index, floor, region, shutBut(null)))).toBeLessThanOrEqual(RING_Y.arm + 0.01);
+    expect(highest(walk(index, floor, region, shutBut(null), REACH.jumpMantle))).toBeLessThanOrEqual(RING_Y.arm + 0.01);
     expect(highest(walk(index, floor, region, shutBut('a')))).toBeGreaterThanOrEqual(RING_Y.flank);
     expect(highest(walk(index, floor, region, shutBut('b')))).toBeGreaterThanOrEqual(RING_Y.flank);
     expect(highest(walk(index, floor, region, shutBut('rise')))).toBeGreaterThanOrEqual(RING_Y.crossing);
@@ -172,6 +173,37 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
       const vents = (map.springs ?? []).filter((s) => Math.hypot(s.land.x - r.pos.x, s.land.z - r.pos.z) < 6 && Math.abs(s.land.y - r.pos.y) < 1);
       expect(vents.length).toBeGreaterThanOrEqual(2);
       expect(new Set(vents.map((s) => Math.sign(s.pad.z - r.pos.z))).size).toBe(2);
+    }
+  });
+
+  it('steps the bowl: 1.5 m blocks climb floor to ring to rim without the ramp, with the hero\'s 2.4 m mantle (#29)', () => {
+    const reached = walk(index, { x: -2, y: RING_Y.floor, z: 2 }, rect(-32, 32, -30, 30), (x, z) => within(twin([CORRIDOR]), x, z) || (x / ARENA.rim[0]) ** 2 + (z / ARENA.rim[1]) ** 2 > 1);
+    const tops = new Set([...reached.values()].flat().map((y) => Math.round(y * 10) / 10));
+    for (const y of [RING_Y.ring, RING_Y.rim]) expect(tops.has(y), `reaches ${y}`).toBe(true);
+  });
+
+  it('ramps the flank down to the crossing either side of the covered street: no cliff (#30)', () => {
+    for (const z of [-34, -18, 22, 36]) {
+      const reached = walk(index, { x: 196, y: RING_Y.crossing, z: z < 0 ? -18 : 22 }, rect(170, 200, -45, 45), () => false);
+      expect((reached.get(`172,${z}`) ?? []).some((y) => Math.abs(y - RING_Y.flank) < 0.01), `up at z ${z}`).toBe(true);
+    }
+    for (const { r, low } of CROSS_RAMPS) expect(Math.atan2(RING_Y.flank - low, r.x1 - r.x0) * 180 / Math.PI).toBeLessThanOrEqual(21);
+  });
+
+  it('puts a nav node on every camp and shop (within 1 m, same floor)', () => {
+    const near = (p: Vec3) => map.nav.nodes.some((n) => Math.hypot(n.x - p.x, n.z - p.z) <= 1 && Math.abs(n.y - p.y) < 0.6);
+    for (const p of [...map.thickets.map((t) => t.pos), ...map.shops.map((q) => q.pos)]) expect(near(p), JSON.stringify(p)).toBe(true);
+  });
+
+  it('roots the perch ropes on the +17 floors of rope houses, reached by their stairs from the flank (#12)', () => {
+    const ropes = map.climbs.filter((c) => c.top.y === RING_Y.perch);
+    expect(ropes).toHaveLength(4);
+    for (const c of ropes) expect(c.bottom.y).toBe(17);
+    for (const k of ropes.filter((c) => c.bottom.x > 0)) {
+      const door = { x: 111, y: RING_Y.flank, z: k.bottom.z < PERCH.z ? ROPE_HOUSES[0].z1 + 2 : ROPE_HOUSES[1].z0 - 2 };
+      const reached = walk(index, door, rect(100, 118, -30, 38), () => false);
+      const foot = { x: Math.round(k.bottom.x), z: Math.round(k.bottom.z + (k.bottom.z < PERCH.z ? -0.5 : 0.5)) };
+      expect((reached.get(`${foot.x},${foot.z}`) ?? []).some((y) => Math.abs(y - 17) < 0.01), JSON.stringify(k.bottom)).toBe(true);
     }
   });
 
@@ -201,6 +233,9 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
       expect(Math.sign(other.pos.z)).toBe(Math.sign(p.pos.z));
       expect(standAt(index, p.pos.x, p.pos.z, p.pos.y + 0.3)).toBeCloseTo(p.pos.y, 6);
       expect(layerAt(map, p.pos)).toBe('under');
+      expect(p.channelS).toBe(4);
+      expect(columnClear(index, p.pos.x, p.pos.z, p.pos.y + 0.05, p.pos.y + 2.4), 'headroom in the booth').toBe(true);
+      expect(columnClear(index, p.pos.x, p.pos.z, p.pos.y + 0.05, p.pos.y + 3.1), 'booth roof').toBe(false);
     });
   });
 
@@ -213,7 +248,7 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     expect(den(walk(index, flank, region, () => false))).toBe(true);
     expect(den(walk(index, flank, region, (x, z) => within([HATCH], x, z)))).toBe(true);
     expect(den(walk(index, flank, region, (x, z) => within([STAIR_HOUSES.den.stair], x, z)))).toBe(true);
-    expect(den(walk(index, flank, region, (x, z) => within([HATCH, STAIR_HOUSES.den.stair], x, z)))).toBe(false);
+    expect(den(walk(index, flank, region, (x, z) => within([HATCH, STAIR_HOUSES.den.stair], x, z), REACH.jumpMantle))).toBe(false);
     expect(map.climbs.some((c) => c.kind === 'ladder' && c.bottom.y === RING_Y.cellar && c.top.y === RING_Y.flank)).toBe(true);
   });
 
@@ -224,40 +259,108 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     const c = CELLARS.concourse;
     expect(at(walk(index, town, region, () => false), (c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)).toBe(true);
     // With both stairs shut, the cellar is sealed (the rope is the only other way, and it is a climb).
-    const shut = walk(index, town, region, (x, z) => within([WALK_IN.stair, STAIR_HOUSES.main.stair, WALK_IN.shaft], x, z));
+    const shut = walk(index, town, region, (x, z) => within([WALK_IN.stair, STAIR_HOUSES.main.stair, WALK_IN.shaft], x, z), REACH.jumpMantle);
     expect(at(shut, (c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)).toBe(false);
     const rope = map.climbs.find((k) => Math.abs(k.bottom.x - WALK_IN.shaft.x1) < 1 && Math.abs(k.bottom.z + 78) < 1);
     expect(rope && [rope.bottom.y, rope.top.y]).toEqual([RING_Y.cellar, RING_Y.plateau]);
     expect((map.buildings ?? []).filter((b) => b.archetype === 'stair-house')).toHaveLength(8);
   });
 
-  it('26: drops into each shallow passage from the street by either pit and mantles out, under a roof of town', () => {
-    for (const r of twin(SHALLOW)) {
-      const mid = { x: Math.round((r.x0 + r.x1) / 2), z: Math.round((r.z0 + r.z1) / 2) };
-      const region = rect(r.x0 - 16, r.x1 + 16, r.z0 - 16, r.z1 + 16);
-      const down = (k: Map<string, number[]>) => (k.get(`${mid.x},${mid.z}`) ?? []).some((y) => Math.abs(y - SHALLOW_Y.floor) < 0.01);
-      const pits = shallowPits(r);
-      for (const p of pits) {
-        const c = { x: Math.round((p.x0 + p.x1) / 2), z: Math.round((p.z0 + p.z1) / 2) };
-        expect(columnClear(index, c.x, c.z, RING_Y.flank + 0.05, 60), `pit ${JSON.stringify(p)} open to the sky`).toBe(true);
-        // In from the town beside this pit (any side but the passage's), the other pit shut: drops and mantles alone.
-        const other = pits.filter((q) => q !== p);
-        const starts = [[5, 0], [-5, 0], [0, 5], [0, -5]].map(([dx, dz]) => ({ x: c.x + dx!, y: RING_Y.plateau, z: c.z + dz! }))
-          .filter((s) => !within([r], s.x, s.z) && surfacesAt(index, s.x, s.z).some((y) => Math.abs(y - RING_Y.plateau) < 0.6));
-        expect(starts.some((s) => down(walk(index, s, region, (x, z) => within(other, x, z), REACH.mantleMax))), `in by ${JSON.stringify(p)}`).toBe(true);
+  it('26: runs each shallow passage through a roofed block: in by a mantle of 2.4 m or less at either end, out the other', () => {
+    for (const { r: authored, floor } of SHALLOW) {
+      for (const r of twin([authored])) {
+        const along = r.x1 - r.x0 > r.z1 - r.z0;
+        const mid = { x: Math.round((r.x0 + r.x1) / 2), y: floor, z: Math.round((r.z0 + r.z1) / 2) };
+        const name = JSON.stringify(r);
+        expect(columnClear(index, mid.x, mid.z, floor + 0.05, 60), `${name} roofed`).toBe(false);
+        // The street 2 m beyond each end face, on the passage's axis: the top floor there at most 2.4 m below the floor.
+        const ends = along ? [{ x: r.x0 - 2, z: mid.z }, { x: r.x1 + 2, z: mid.z }] : [{ x: mid.x, z: r.z0 - 2 }, { x: mid.x, z: r.z1 + 2 }];
+        const region = rect(r.x0 - 3, r.x1 + 3, r.z0 - 3, r.z1 + 3);
+        const sides = (x: number, z: number) => (along ? z < r.z0 || z > r.z1 : x < r.x0 || x > r.x1);
+        for (const e of ends) {
+          const y = Math.max(...surfacesAt(index, e.x, e.z).filter((h) => h < floor + 0.5));
+          expect(floor - y, `${name} end ${e.x},${e.z}`).toBeLessThanOrEqual(REACH.mantleMax);
+          // In by this end alone (the strips beside the passage shut), and out by the other.
+          const inn = walk(index, { ...e, y }, region, sides);
+          expect((inn.get(`${mid.x},${mid.z}`) ?? []).some((h) => Math.abs(h - floor) < 0.01), `in at ${e.x},${e.z}`).toBe(true);
+          const out = walk(index, mid, region, sides);
+          expect((out.get(`${e.x},${e.z}`) ?? []).some((h) => Math.abs(h - y) < 0.01), `out at ${e.x},${e.z}`).toBe(true);
+        }
       }
-      const out = walk(index, { ...mid, y: SHALLOW_Y.floor }, region, () => false, REACH.mantleMax);
-      expect(highest(out), JSON.stringify(r)).toBeGreaterThanOrEqual(RING_Y.plateau);
-      expect(surfacesAt(index, mid.x, mid.z)[0], 'roofed').toBeGreaterThanOrEqual(RING_Y.plateau);
-      expect(layerAt(map, { ...mid, y: SHALLOW_Y.floor + 1 })).toBe('under');
     }
   });
 
-  it('5: closes the deep lines: no walk or mantle reaches their floor; only the flagged crawl gaps (<1 m) open them', () => {
+  it('lets no open-sky void into the band but the allowed ones (the street, the stairs, the cut, the hatch, the ramps)', () => {
+    const allowed = [FLANK, ...armSteps(), PLAZA, RISE, STAIR_A, STAIR_B, LANE_CUT, HATCH, WALK_IN.stair, WALK_IN.shaft,
+      STAIR_HOUSES.main.stair, STAIR_HOUSES.den.stair, ...CROSS_RAMPS.map(({ r }) => r)];
+    const same = (a: Rect, b: Rect) => a.x0 === b.x0 && a.x1 === b.x1 && a.z0 === b.z0 && a.z1 === b.z1;
+    for (const flags of [RING_FLAGS, { ...RING_FLAGS, vaultRopes: true }]) {
+      for (const v of middleVoids(flags).filter((w) => w.ceiling === OPEN)) {
+        expect(allowed.some((a) => same(a, v.r)) || (flags.vaultRopes && same(v.r, SHAFT)), JSON.stringify(v.r)).toBe(true);
+      }
+    }
+  });
+
+  it('keeps open-sky voids and the shallow passages off the lanes (half width + 2 m), but the lane\'s cut and the ramps at its grade', () => {
+    const near = (r: Rect, a: Vec3, b: Vec3) => {
+      // Distance from the segment ab to the rect, sampled every 0.5 m.
+      const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5));
+      let d = Infinity;
+      for (let i = 0; i <= n; i++) {
+        const x = a.x + ((b.x - a.x) * i) / n;
+        const z = a.z + ((b.z - a.z) * i) / n;
+        d = Math.min(d, Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)));
+      }
+      return d;
+    };
+    const rects = [...middleVoids(RING_FLAGS).filter((w) => w.ceiling === OPEN && w.r !== LANE_CUT && !CROSS_RAMPS.some(({ r }) => r === w.r)).map((w) => w.r), ...SHALLOW.map(({ r }) => r)];
+    for (const lane of map.lanes) {
+      for (let i = 1; i < lane.path.length; i++) {
+        for (const r of twin(rects)) expect(near(r, lane.path[i - 1]!, lane.path[i]!), `${lane.id} by ${JSON.stringify(r)}`).toBeGreaterThanOrEqual(lane.halfWidth + 2);
+      }
+    }
+  });
+
+  it('16: puts two weak camps in each half within 36 m of the centre line, and the band\'s vaults indoors', () => {
+    const weak = map.thickets.filter((t) => t.tier === 1);
+    expect(weak).toHaveLength(2 * REWARDS.length);
+    for (const t of weak) {
+      expect(Math.abs(t.pos.z)).toBeGreaterThanOrEqual(26);
+      expect(Math.abs(t.pos.z)).toBeLessThanOrEqual(36);
+      expect(standAt(index, t.pos.x, t.pos.z, t.pos.y + 0.3)).toBeCloseTo(t.pos.y, 1);
+    }
+    expect(weak.filter((t) => t.pos.z < 0)).toHaveLength(REWARDS.length);
+    const ids = (map.buildings ?? []).map((b) => b.id);
+    for (const { id, floor } of VAULTS) {
+      const homes = map.thickets.filter((t) => t.tier === 3 && t.building !== undefined && ids[t.building]!.startsWith(id));
+      expect(homes, id).toHaveLength(2);
+      for (const t of homes) expect(t.pos.y).toBe(floor);
+    }
+  });
+
+  it('keeps the riverbank cable 15 m or more over the hall\'s lane (out of reach from it)', () => {
+    let over = 0;
+    for (const u of map.updrafts) {
+      for (let i = 1; i < u.points.length; i++) {
+        const a = u.points[i - 1]!;
+        const b = u.points[i]!;
+        for (let t = 0; t <= 1; t += 0.02) {
+          const x = a.x + (b.x - a.x) * t;
+          const z = a.z + (b.z - a.z) * t;
+          if (Math.abs(x) > HALL.short[0] || Math.abs(z) > HALL.lane) continue;
+          over++;
+          expect(a.y + (b.y - a.y) * t - RING_Y.hall).toBeGreaterThanOrEqual(15);
+        }
+      }
+    }
+    expect(over).toBeGreaterThan(0);
+  });
+
+  it('5: closes the deep lines: no walk or mantle reaches their floor; only the flagged crawl gaps (<1 m) open them', { timeout: 60_000 }, () => {
     const region = rect(-200, 200, -100, 100);
     const isDeep = (x: number, z: number, y: number) => layerAt(map, { x, y: y + 0.5, z }) === 'deep';
     for (const m of [map, buildMap(ringSpec({ ...RING_FLAGS, crawlGaps: true } satisfies RingFlags))]) {
-      const reached = walk(indexPrims(m.prims), street, region, () => false);
+      const reached = walk(indexPrims(m.prims), street, region, () => false, REACH.jumpMantle);
       for (const [k, ys] of reached) {
         const [x, z] = k.split(',').map(Number) as [number, number];
         for (const y of ys) expect(isDeep(x, z, y), `${k} at ${y}`).toBe(false);
