@@ -35,6 +35,7 @@ import type {
 } from '../core/contracts';
 import { CHUNK, chunked } from '../core/chunks';
 import type { Chunks } from '../core/chunks';
+import { Layer } from '../core/contracts';
 import { distSq, ticks } from '../core/math';
 import { canSee } from '../core/vision';
 import { TICK_RATE, TICK_SECONDS } from '../data/core';
@@ -63,6 +64,8 @@ const UNIT_RADIUS = Math.max(...FLEDGLING_TYPES.map((t) => FLEDGLINGS[t].radius)
 const SLOT_EPS = 0.01;
 /** The stat source physics roots a unit under while it moves it (physics/units.ts, D-ARCH-014). */
 const DISPLACED = 'physics:displaced';
+/** A ranged fledgling looks at its shot line this often (clearShot). */
+const SIGHT_TICKS = 6;
 /** How long a fledgling ignores a target it couldn't reach across a drop. */
 const UNREACHABLE_S = 3;
 
@@ -227,6 +230,10 @@ interface Fledgling {
   /** A target it couldn't reach across a drop, ignored until shunUntil (Hotfix 3.5). */
   shun: EntityId | null;
   shunUntil: Tick;
+  /** Ranged: whether the shot line to sightOf was clear of the world when last looked at (clearShot), until sightAt. */
+  sightOf: EntityId | null;
+  sightAt: Tick;
+  sightClear: boolean;
 }
 
 export interface Fledglings {
@@ -392,7 +399,33 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       ride: claims.board(e, file),
       shun: null,
       shunUntil: 0,
+      sightOf: null,
+      sightAt: 0,
+      sightClear: true,
     });
+  };
+
+  /**
+   * A Slinger's or Mender's shot line to a unit or structure (as strike() fires it) clear of the world: a crest between
+   * (the ring's hall cut, a base's step-up) eats every shot, so one in reach but blocked closes in rather than standing
+   * there, and two fronts can't pile up either side of it. A hero behind cover stays covered. Looked at every
+   * SIGHT_TICKS per fledgling, and at once for a new target.
+   */
+  const clearShot = (f: Fledgling, t: Damageable): boolean => {
+    if (t.kind === 'hero') return true;
+    const now = ctx.clock.tick;
+    if (f.sightOf !== t.id || now >= f.sightAt) {
+      const me = f.e;
+      const origin = { x: me.pos.x, y: me.pos.y + me.unit.height * AI.shotHeight, z: me.pos.z };
+      const dx = t.pos.x - origin.x;
+      const dy = t.pos.y + aimHeight(ctx, t) - origin.y;
+      const dz = t.pos.z - origin.z;
+      const d = dmath.hypot(dx, dy, dz) || 1;
+      f.sightOf = t.id;
+      f.sightAt = now + SIGHT_TICKS;
+      f.sightClear = ctx.physics.raycast(origin, { x: dx / d, y: dy / d, z: dz / d }, d, Layer.World) === null;
+    }
+    return f.sightClear;
   };
 
   /** Centre-to-surface distance from the fledgling to a target. */
@@ -613,12 +646,17 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
           if (outsideGate(f, t)) {
             pointAt(f.track, Math.min(f.track.length, f.at.s + AI.returnLookahead), f.file, dest);
             moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step);
-          } else if (inReach(f, t)) {
+          } else if (inReach(f, t) && (f.def.projectileSpeed === 0 || clearShot(f, t))) {
             stand(f);
           } else {
             let held: boolean;
-            if (f.def.projectileSpeed > 0) held = moveBy(f, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step);
-            else {
+            if (f.def.projectileSpeed > 0) {
+              const x0 = e.pos.x;
+              const z0 = e.pos.z;
+              held = moveBy(f, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step);
+              // In reach with its shot blocked but getting no closer (right over or under it, a floor between): as held.
+              if (!held && e.pos.x === x0 && e.pos.z === z0 && inReach(f, t)) held = true;
+            } else {
               slot(f, t);
               // Inside its slot ring but still out of reach (the target stands higher or lower), it closes in on the
               // target itself rather than stepping back out to the slot.
@@ -682,7 +720,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
         const cond = e.stats.conditions;
         e.unit.attacking = false;
         if (!t || !inReach(f, t) || outsideGate(f, t) || cond.has('stunned')) continue;
-        if (f.def.projectileSpeed > 0 && cond.has('disarmed')) continue;
+        if (f.def.projectileSpeed > 0 && (cond.has('disarmed') || !clearShot(f, t))) continue;
         e.unit.attacking = true;
         face(e, t.pos.x - e.pos.x, t.pos.z - e.pos.z);
         if (now < f.nextAttack) continue;

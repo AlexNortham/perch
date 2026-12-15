@@ -175,7 +175,7 @@ function carveRects(r: Rect, hole: Rect): Rect[] {
     .filter((q) => q.x1 - q.x0 > 0.01 && q.z1 - q.z0 > 0.01 && q.x0 >= r.x0 && q.x1 <= r.x1 && q.z0 >= r.z0 && q.z1 <= r.z1);
 }
 /** The Den (#24, neutral) and copy A's two teleporter pads (#25): the concourse's (Dawn) and the small cellar's (Dusk). */
-export const DEN = { x: 107, z: 31, radius: 4 } as const;
+export const DEN = { x: 107, z: 31, radius: 5 } as const;
 export const PADS = [[96, -65], [100, 47]] as const;
 /** Pads sit in small roofed booths (7 m square, 2.5 m inside), and channel for 4 s on the ring (#25, the reference's). */
 const PAD = { r: 2.5, h: 0.1, booth: 3.5, boothTop: 0, channelS: 4 } as const;
