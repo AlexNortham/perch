@@ -3994,3 +3994,25 @@ pass sight and stop movement.
 to its cellar instead of staying level. The shallow passages share one height instead of the brief's −3.5 to +10
 range, and sit under today's generated blocks, to be aligned when the districts are rebuilt. No crawl mechanic exists
 yet, so the gaps only open sight. The arena's rim nav grid skips the arches (its points would snap through the rim).
+
+### D-AI-021 · 15/12/2026 — Drops need a way down; the nav build twice as fast; the audio cues test on the classic map
+**Context:** the Level Designer counted 245 drop links through solid ground on the ring (stage c); the ring's nav build
+was 246–270 ms against its 250 ms budget, with more floors to come; e2e/audio.spec.ts failed at load on the default map.
+**Decision:**
+1. **A drop needs a way down.** Where a walk's level stops at a wall too tall to mantle, the highest surface in reach
+   under the wall could be a cellar below the street: the profile called that a drop. A drop now needs the column at
+   that sample open from the landing to a hero's height over the ledge, or there is no link. An updraft station links
+   to the ground it is over (the highest surface under it), not the lane's ground under the hall's perch or a roof.
+   Ring: 179 drops with no open column → 2 (both a walk down a ramp, then a short drop down an open column); spaces
+   with no way in lose their nodes through the existing both-ways pruning (no node in the sealed deep lines). Classic
+   and rework graphs are unchanged.
+2. **Build time, same graph.** surfacesAt allocates only its answer, answers one prim without checks and orders by
+   insertion; the profile walk uses plain loops; neighbour lists are Int32Arrays; grid keys are numbers. Graphs hashed
+   identical on classic, rework and ring. Ring with stages (a) and (b): fastest of 20 builds 261 → 113 ms. A check that
+   skipped profiles for floor-over-floor pairs from the prims was exact but cost more than it saved: dropped.
+3. **The audio cue test pins the classic map.** Its room, Spring and ivy-curtain cues need hides, the Cellar Run, Dens,
+   Springs and curtains; the reworked default (D-LEVEL-016) has none. The spec builds MAIN_SPEC and bundles the page's
+   audio with VITE_PERCH_MAP=classic, so both see the same map. The cues still work on any map that has the feature.
+**Left:** a jump-gap walk can still pass through a wall too tall to mantle when the street resumes past it within a
+dash-jump (over a cellar under the wall), and mantles are not checked for headroom over the start. No node is in the
+deep lines, so the mantles past their bars that the Level Designer reported are not in the graph.

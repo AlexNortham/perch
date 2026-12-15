@@ -14,7 +14,7 @@ import {
   CHIMNEY_GAP, CHIMNEY_OVERSHOOT, CHIMNEY_RADIUS, CLIMB_LANDING, MAX_SLOPE_RISE, NAV, REACH, ROOM_FLOOR_EPS,
   ROOST_HUB_BACK, ROOST_HUB_UP, ROOST_LIP, STATION_SETBACK, UPDRAFT_HEIGHT, VINE_OFFSET,
 } from './data/traversal';
-import { blocksMovement, corners, indexPrims, primBottom, primTop, standAt, surfacesAt, type PrimIndex } from './geometry';
+import { blocksMovement, columnClear, corners, indexPrims, primBottom, primTop, standAt, surfacesAt, type PrimIndex } from './geometry';
 import * as dmath from '../../core/dmath';
 import { MANTLE } from '../../data/movement';
 
@@ -268,6 +268,9 @@ export function classifyLink(index: PrimIndex, a: Vec3, b: Vec3): NavLinkKind | 
 
 /** Standable surfaces (highest first) at evenly spaced samples from a to b, both ends included. */
 interface Profile {
+  readonly index: PrimIndex;
+  readonly a: Vec3;
+  readonly b: Vec3;
   readonly step: number;
   readonly samples: readonly (readonly number[])[];
 }
@@ -279,10 +282,10 @@ function groundProfile(index: PrimIndex, a: Vec3, b: Vec3): Profile {
   const n = Math.max(1, Math.ceil(dist / NAV.sampleStep));
   const samples: number[][] = [];
   for (let k = 0; k <= n; k++) samples.push(surfacesAt(index, a.x + (dx * k) / n, a.z + (dz * k) / n));
-  return { step: dist / n, samples };
+  return { index, a, b, step: dist / n, samples };
 }
 
-const reversed = (p: Profile): Profile => ({ step: p.step, samples: [...p.samples].reverse() });
+const reversed = (p: Profile): Profile => ({ ...p, a: p.b, b: p.a, samples: [...p.samples].reverse() });
 
 /** The first (highest) of a sample's surfaces within tol of y, or null. */
 function within(surfaces: readonly number[], y: number, tol: number): number | null {
@@ -329,6 +332,10 @@ function classifyProfile(profile: Profile, from: number, to: number): NavLinkKin
         k = m;
         continue;
       }
+      // A way down (D-AI-020): the column here open from the landing to over the ledge. Where a level stops at a wall
+      // with a cellar under it, the cellar was the highest surface in reach: a drop through the street.
+      const { index, a, b } = profile;
+      if (!columnClear(index, a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, s + REACH.step, f + REACH.heroHeight)) return null;
       rank = Math.max(rank, DROP);
     }
     f = s;
@@ -607,7 +614,10 @@ export function buildNav(input: NavInput): NavGraph {
     let prev = -1;
     for (const s of u.stations) {
       const air = nodes.push(v(s.x, s.y, s.z)) - 1;
-      const below = nearest(nodes.slice(0, ground), v(s.x, s.y - UPDRAFT_HEIGHT, s.z));
+      // The ground the station is over, where a dismount lands and a mount rises from (D-AI-020: the lane's ground under
+      // the hall's perch or a roof was a drop through it).
+      const land = standAt(index, s.x, s.z, s.y);
+      const below = land === null ? -1 : nearest(nodes.slice(0, ground), v(s.x, land, s.z));
       link(below, air, 'updraft');
       link(air, below, 'drop');
       if (prev >= 0) {

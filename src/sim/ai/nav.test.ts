@@ -3,7 +3,9 @@ import type { MapData, Vec3 } from '../core/contracts';
 import { NAV } from '../data/ai';
 import { buildMap } from '../world/map/build';
 import { at, block, part, ramp, v, vine, type MapSpec } from '../world/map/data/kit';
-import { NAV as GRAPH } from '../world/map/data/traversal';
+import { NAV as GRAPH, REACH } from '../world/map/data/traversal';
+import { columnClear, indexPrims, surfacesAt } from '../world/map/geometry';
+import { layerAt } from '../world/map/layers';
 import { loadRework, loadRing } from '../world/map';
 import { navFor } from './nav';
 
@@ -129,6 +131,53 @@ describe('stacked floors (D-AI-020)', () => {
       expect(r?.nodes).toEqual([from, to]);
       expect(nav.teleport(nav.link(from, to))).toBe(true);
     }
+  });
+});
+
+// D-AI-020: drops need a way down. A whole street slab at 0 roofs a chamber floored at −5 with no way in; a wall too
+// tall to mantle stands on the street over it (the street top under the wall is no floor, and the chamber floor under
+// it was the highest surface in reach: a drop through the slab), and a launch vent leads out of the chamber, one way.
+const SEALED: MapSpec = {
+  ...SPEC,
+  centre: {
+    ...part({
+      prims: [
+        block(-20, 20, -20, 20, -6, -5, 'stone'),
+        block(-30, 30, -30, 30, -0.5, 0, 'road'),
+        block(-2, 2, -10, 10, 0, 6, 'stone'),
+      ],
+      nav: hints,
+      springs: [{ pad: v(-10, -5, 10), radius: 1.5, land: v(-15, 0, 15), apexY: 3 }],
+    }),
+    runeSpots: [],
+    eggPerches: [],
+    hollow: null,
+  },
+};
+
+describe('drops need a way down (D-AI-020)', () => {
+  it('drops nowhere through a slab, so a space under it with only a way out keeps no node', () => {
+    const map = buildMap(SEALED);
+    expect(map.nav.nodes.filter((n) => n.y < 0)).toEqual([]);
+    const nav = navFor(map);
+    const r = nav.route(nav.nearest(v(-9, 0, 0)), nav.nearest(v(9, 0, 0)), { ...NAV.cost, dashJump: Infinity });
+    expect(r, 'round the wall').not.toBeNull();
+  });
+
+  it('on the ring: no node in the sealed deep lines, and every updraft lets off down an open column', () => {
+    const map = loadRing();
+    const { nodes, links } = map.nav;
+    expect(nodes.filter((p) => layerAt(map, p) === 'deep')).toEqual([]);
+    const index = indexPrims(map.prims);
+    // A station is in the air: no surface where it is.
+    const air = (p: Vec3) => !surfacesAt(index, p.x, p.z).some((y) => Math.abs(y - p.y) < 0.01);
+    const lets = links.filter((l) => l.kind === 'drop' && air(nodes[l.from]!));
+    expect(lets.length).toBeGreaterThan(0);
+    const blind = lets.filter((l) => {
+      const f = nodes[l.from]!;
+      return !columnClear(index, f.x, f.z, nodes[l.to]!.y + REACH.step, f.y);
+    });
+    expect(blind.map((l) => [nodes[l.from], nodes[l.to]])).toEqual([]);
   });
 });
 
