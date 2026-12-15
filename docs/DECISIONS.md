@@ -3900,3 +3900,30 @@ spread by farthest point. Nav runs down every street. The tallies are unchanged 
 cover is now A 43%, B 41%, C 41% and D 42% (open 55–58%, 1F 20–25%, 2F/3F 15–22%, solid 1%), and a ring test holds it
 at 40–50%. A grass skirt outside each wall segment fills the corners up to the bounds.
 **Left:** the reference's 20–25% solid (the user's no-filler rule keeps it at 1%); arcades and balconies; dressing.
+
+### D-LEVEL-021 · 15/12/2026 — The ring's middle, stage (a): no trench; arms, hall, cistern arena, crossings (build brief 13)
+**Context:** the map assessment (part 13, approved with the user's picks in 13.8) found no trench in the reference:
+the middle is town ground with two sunken street arms, a hall stacking three fights over an enclosed boss arena, and
+side lanes that cross at grade. The user dropped the sunken court (#28): nothing is copied for it, and its footprint
+stays ordinary +10 town ground until a later pass picks one signature feature per district.
+**Decision:** `ring-middle.ts` builds the band |z| < 45 by void carving (13.2 item 4, `carve.ts`): Dawn's half of the
+ground (the terraces' axis-aligned boxes a void reaches, the band at +10 and +3.5, the hall's roof tiers) less one
+list of voids, copy A's and their half-turn twins, merged into boxes; build.ts turns the result. Curved rims and slopes
+are not carved, and the build throws if a void reaches one. Ramps, stairs, bridges and decks are added after carving.
+Built as briefed: arms at +0.5 (16 m, skewed 8 m, carved in 6 m steps, so their walls jog 0.6 m), flank terraces,
+stairs A and B, plazas at −1.5 and rises to covered streets at +3.5, crossings at +3.5 with the +10 walkway, two
+bridges per arm at +8.5, the cross-shaped hall (lane +6.5, inner level −1.5, roof tiers to the +17.5 crown with stairs
+between them), the arena (oval terraces −12/−15/−18 under a −4 roof, cistern columns as cover) and its two roofed
+ramps, side vaults and their shafts (rope behind `RING_FLAGS.vaultRopes`, capped while off), and the +23 buff perches
+(runes) with two ropes and two launch vents each. Eggs sit in the covered streets (±185, +3.5, ±5); the hall shops in
+the hall's notches (#17). `layerVolumes` tags the arena, ramps, inner level and shafts 'under'. Districts stay off the
+band. Tests port the walk test (1 m steps, mantles to 3.6 m) and checks 1 to 4, 6, 7, 10 and 13.
+**Departures:** flank terraces at +7.7, not +7.5 (2.3 m up to the town is a mantle; ours cap at 2.4 m). The side
+vaults at −10, not −9.5 (2 m above the rim). The hall lane's ramps run |z| 24 to 48, not 24 to 36, in an open cut, so
+the mid lane stays within 9° (3.5 m over 24 m); the hall's long arms over that cut are a raised plinth. The roof rim is
++10.4 (a 0.4 m step off the +10 ground, not a 0.5 m kerb nothing can step or mantle). The crossing runs from x 190 to
+the wall and z ±27 with slopes to the lowlands at ±45 (the brief's x 200 to 226 would put the side lanes' edges on the
+gatehouse), and its walkway (x 190 to 232) carries no objective (we have no rift). The arms' outer ends rise by one
+12 m ramp (−1.5 to +3.5). The perch ropes climb posts on the flanks (+7.7 to +23) until the flank buildings exist.
+The shaft moved 2 m to (21, −32) so that it stays clear of the inner level. Lane ziplines (pick 5) already exist as
+the Updraft cables, ridden only to the rider's own front (D-SYS-018, D-SYS-023), so nothing was built for them.

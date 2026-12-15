@@ -1,0 +1,193 @@
+import { describe, expect, it } from 'vitest';
+import type { MapData, Vec3 } from '../../core/contracts';
+import { buildMap, pointOnPath, pathLength } from './build';
+import { carve, OPEN, turnRect } from './data/carve';
+import { rect, type Rect } from './data/interiors';
+import { ringSpec, RING_R } from './data/ring';
+import {
+  ARENA, armSteps, CORRIDOR, PLAZA, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, type RingFlags,
+} from './data/ring-middle';
+import { REACH } from './data/traversal';
+import { columnClear, indexPrims, standAt, surfacesAt, type PrimIndex } from './geometry';
+import { loadRing } from './index';
+import { layerAt } from './layers';
+
+// The map assessment's build checks (13.6) for the ring's middle (D-LEVEL-021), on the opt-in ring.
+const map = loadRing();
+const index = indexPrims(map.prims);
+const twin = (rs: readonly Rect[]) => [...rs, ...rs.map(turnRect)];
+const within = (rs: readonly Rect[], x: number, z: number) => rs.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+
+/**
+ * The data mapper's walk test, ported: a flood over a 1 m grid in `region` from `start`, stepping onto any standable
+ * surface no more than `mantle` above the feet (steps of 1 m walk, higher ones mantle) and dropping onto any below,
+ * with a hero's headroom all the way. `blocked` cells are walls. Returns the heights reached in each cell.
+ */
+function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z: number) => boolean, mantle = REACH.jumpMantle): Map<string, number[]> {
+  const H = REACH.heroHeight;
+  const surf = new Map<string, number[]>();
+  const surfaces = (x: number, z: number) => {
+    const k = `${x},${z}`;
+    let s = surf.get(k);
+    if (!s) surf.set(k, (s = surfacesAt(idx, x, z)));
+    return s;
+  };
+  const reached = new Map<string, number[]>();
+  const sx = Math.round(start.x);
+  const sz = Math.round(start.z);
+  const y0 = surfaces(sx, sz).find((y) => Math.abs(y - start.y) < 0.6);
+  if (y0 === undefined) throw new Error(`no floor at ${JSON.stringify(start)}`);
+  const queue: [number, number, number][] = [[sx, sz, y0]];
+  reached.set(`${sx},${sz}`, [y0]);
+  for (let q = 0; q < queue.length; q++) {
+    const [x, z, y] = queue[q]!;
+    for (const [nx, nz] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]] as const) {
+      if (nx < region.x0 || nx > region.x1 || nz < region.z0 || nz > region.z1 || blocked(nx, nz)) continue;
+      for (const s of surfaces(nx, nz)) {
+        if (s > y + mantle) continue;
+        const ok = s >= y ? columnClear(idx, x, z, y + 0.05, s + H) : columnClear(idx, nx, nz, s + 0.05, y + H);
+        if (!ok) continue;
+        const k = `${nx},${nz}`;
+        const ys = reached.get(k) ?? [];
+        if (ys.some((h) => Math.abs(h - s) < 0.01)) continue;
+        reached.set(k, [...ys, s]);
+        queue.push([nx, nz, s]);
+      }
+    }
+  }
+  return reached;
+}
+const lowest = (reached: Map<string, number[]>, keep: (x: number, z: number) => boolean) => {
+  let low = Infinity;
+  for (const [k, ys] of reached) {
+    const [x, z] = k.split(',').map(Number) as [number, number];
+    if (keep(x, z)) low = Math.min(low, ...ys);
+  }
+  return low;
+};
+const highest = (reached: Map<string, number[]>) => Math.max(...[...reached.values()].flat());
+const inArena = (x: number, z: number) => (x / ARENA.rim[0]) ** 2 + (z / ARENA.rim[1]) ** 2 <= 1;
+const MIDDLE = rect(-200, 200, -60, 60);
+const street = { x: 50, y: RING_Y.plateau, z: 20 };
+
+describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
+  it('carves: solids less voids, merged into boxes', () => {
+    const boxes = carve([{ r: rect(0, 10, 0, 10), y0: -10, y1: 10, material: 'grass' }], [
+      { r: rect(2, 4, 2, 4), floor: 0, ceiling: OPEN },
+      { r: rect(6, 8, 6, 8), floor: -2, ceiling: 2 },
+    ], rect(-100, 100, -100, 100));
+    const volume = boxes.reduce((a, b) => a + b.size.x * b.size.y * b.size.z, 0);
+    expect(volume).toBeCloseTo(100 * 20 - 4 * 10 - 4 * 4);
+    const idx = indexPrims(boxes);
+    expect(surfacesAt(idx, 3, 3)).toEqual([0]);
+    expect(surfacesAt(idx, 7, 7)).toEqual([10, -2]);
+    expect(surfacesAt(idx, 1, 1)).toEqual([10]);
+  });
+
+  it('1: has no trench: along z = 0 the top floor is +3.5 or higher but in the arms, their plazas and rises', () => {
+    const low = twin([...armSteps(), PLAZA, RISE]);
+    for (let x = -RING_R + 3; x <= RING_R - 3; x += 1) {
+      if (within(low, x, 0)) continue;
+      expect(surfacesAt(index, x, 0)[0] ?? -Infinity, `x ${x}`).toBeGreaterThanOrEqual(RING_Y.crossing);
+    }
+  });
+
+  it('2: keeps the side lanes at grade: ground within 1 m under every lane point, and either side over the crossings', () => {
+    for (const l of map.lanes) {
+      const len = pathLength(l.path);
+      for (let s = 0; s <= len; s += 1) {
+        const p = pointOnPath(l.path, s);
+        const g = standAt(index, p.x, p.z, p.y + 0.3);
+        expect(g !== null && p.y - g <= 1, `${l.id} at ${p.x.toFixed(1)},${p.z.toFixed(1)}`).toBe(true);
+        if (l.id === 'riverbank' || Math.abs(p.z) > 25) continue;
+        const q = pointOnPath(l.path, s + 1);
+        const d = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+        for (const side of [-1, 1]) {
+          const x = p.x - ((q.z - p.z) / d) * l.halfWidth * side;
+          const z = p.z + ((q.x - p.x) / d) * l.halfWidth * side;
+          const e = standAt(index, x, z, p.y + 0.3);
+          expect(e !== null && p.y - e <= 1, `${l.id} edge at ${x.toFixed(1)},${z.toFixed(1)}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('3: lets no pit creep: open-sky floor below +2 only in the arms, their stairs, plazas and rises', () => {
+    // The stairs out of each arm are cut from its floor up into the flanks: their lower runs count as the arm.
+    const low = twin([...armSteps(), PLAZA, RISE, STAIR_A, STAIR_B]);
+    for (let x = -RING_R; x <= RING_R; x += 2) {
+      for (let z = -RING_R; z <= RING_R; z += 2) {
+        if (x * x + z * z > (RING_R - 2) ** 2 || within(low, x, z)) continue;
+        expect(surfacesAt(index, x, z)[0] ?? Infinity, `${x},${z}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
+
+  it('4: closes the arena: walking and mantling (3.6 m) reach its floor only down its two ramps', () => {
+    const ramps = twin([CORRIDOR]);
+    const open = walk(index, street, MIDDLE, () => false);
+    expect(lowest(open, inArena)).toBe(RING_Y.floor);
+    const shut = walk(index, street, MIDDLE, (x, z) => within(ramps, x, z));
+    expect(lowest(shut, inArena)).toBeGreaterThan(RING_Y.arenaRoof);
+  });
+
+  it('4: opens the side-vault shafts only with their flag (and then only they lead in besides the ramps)', () => {
+    const flagged = buildMap(ringSpec({ ...RING_FLAGS, vaultRopes: true } satisfies RingFlags));
+    const idx = indexPrims(flagged.prims);
+    const ramps = twin([CORRIDOR]);
+    const viaShafts = walk(idx, street, MIDDLE, (x, z) => within(ramps, x, z));
+    expect(lowest(viaShafts, inArena)).toBe(RING_Y.floor);
+    const sealed = walk(idx, street, MIDDLE, (x, z) => within([...ramps, ...twin([SHAFT])], x, z));
+    expect(lowest(sealed, inArena)).toBeGreaterThan(RING_Y.arenaRoof);
+    expect(flagged.climbs.length - map.climbs.length).toBe(2);
+  });
+
+  it('6: gives each arm three ways up (stairs A and B, the plaza\'s rise) besides the arena ramp; its 7 m walls hold', () => {
+    const exits = { a: twin([STAIR_A]), b: twin([STAIR_B]), rise: twin([RISE]), ramp: twin([CORRIDOR]) };
+    const region = rect(55, 200, -50, 50);
+    const floor = { x: 110, y: RING_Y.arm, z: armZ(110) };
+    const shutBut = (keep: keyof typeof exits | null) => (x: number, z: number) =>
+      Object.entries(exits).some(([k, rs]) => k !== keep && within(rs, x, z));
+    expect(highest(walk(index, floor, region, shutBut(null)))).toBeLessThanOrEqual(RING_Y.arm + 0.01);
+    expect(highest(walk(index, floor, region, shutBut('a')))).toBeGreaterThanOrEqual(RING_Y.flank);
+    expect(highest(walk(index, floor, region, shutBut('b')))).toBeGreaterThanOrEqual(RING_Y.flank);
+    expect(highest(walk(index, floor, region, shutBut('rise')))).toBeGreaterThanOrEqual(RING_Y.crossing);
+  });
+
+  it('7: stacks the hall: crown +17.5, lane +6.5, inner level −1.5, arena −18 at the centre, each 3.5 m or more apart', () => {
+    const ys = surfacesAt(index, 0, 0);
+    expect(ys).toEqual([RING_Y.crown, RING_Y.hall, RING_Y.inner, RING_Y.floor]);
+    for (let i = 1; i < ys.length; i++) expect(ys[i - 1]! - ys[i]!).toBeGreaterThanOrEqual(3.5);
+  });
+
+  it('10: keeps towers 46 m or more off the centre line and every shared objective within 5 m of it', () => {
+    for (const s of map.structures.filter((t) => t.lane !== null)) expect(Math.abs(s.pos.z), s.type).toBeGreaterThanOrEqual(46);
+    for (const a of [...map.runeSpots, ...map.eggPerches]) expect(Math.abs(a.pos.z)).toBeLessThanOrEqual(5);
+    expect(Math.abs(map.hollow!.centre.z)).toBeLessThanOrEqual(5);
+  });
+
+  it('13: lands at least two launch vents on each buff perch, from either bank', () => {
+    for (const r of map.runeSpots) {
+      const vents = (map.springs ?? []).filter((s) => Math.hypot(s.land.x - r.pos.x, s.land.z - r.pos.z) < 6 && Math.abs(s.land.y - r.pos.y) < 1);
+      expect(vents.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(vents.map((s) => Math.sign(s.pad.z - r.pos.z))).size).toBe(2);
+    }
+  });
+
+  it('tags the arena, its ramps, the inner level and the shafts as the under layer (D-AI-020)', () => {
+    const at = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
+    expect(layerAt(map, at(0, RING_Y.floor + 1, 0))).toBe('under');
+    expect(layerAt(map, at(-50, -5, 1))).toBe('under');
+    expect(layerAt(map, at(10, RING_Y.inner + 1, -10))).toBe('under');
+    expect(layerAt(map, at(0, RING_Y.hall + 1, 0))).toBe('street');
+    expect(layerAt(map, at(100, RING_Y.arm + 1, 0))).toBe('street');
+  });
+
+  it('keeps every lower floor on the nav graph: arena floor, inner level, arm, plaza and covered street', () => {
+    const near = (m: MapData, p: Vec3) => m.nav.nodes.some((n) => Math.hypot(n.x - p.x, n.z - p.z) < 8 && Math.abs(n.y - p.y) < 0.6);
+    for (const p of [
+      { x: 0, y: RING_Y.floor, z: 0 }, { x: -8, y: RING_Y.inner, z: 0 }, { x: 108, y: RING_Y.arm, z: armZ(108) },
+      { x: -159, y: RING_Y.plaza, z: -5 }, { x: 185, y: RING_Y.crossing, z: 5 }, { x: 0, y: RING_Y.hall, z: 0 },
+    ]) expect(near(map, p), JSON.stringify(p)).toBe(true);
+  });
+});
