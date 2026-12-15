@@ -83,9 +83,13 @@ test.describe('top scoreboard (D-EP-041)', () => {
     }
     const mine = board(page).locator('[data-portrait][data-side="own"][data-hero="kingfisher"]');
     await expect(mine).toHaveCount(1);
-    const hud = digits(await page.locator('.pu-seeds').innerText());
-    // Nothing bought yet: the portrait's net worth counts the starting purse (D-EP-055), so it equals the HUD wallet.
-    expect(digits(await mine.locator('[data-field="seeds"]').innerText()), 'the portrait shows the HUD wallet').toBe(hud);
+    // Nothing bought yet: the portrait's net worth counts the starting purse (D-EP-055), so it equals the HUD wallet. Both
+    // read in one script, so no frame (and no Seeds tick) falls between them.
+    const [hud, own] = await mine.locator('[data-field="seeds"]').evaluate((el) => [
+      (document.querySelector('.pu-seeds') as HTMLElement | null)?.innerText ?? '',
+      (el as HTMLElement).innerText,
+    ]);
+    expect(digits(own ?? ''), 'the portrait shows the HUD wallet').toBe(digits(hud ?? ''));
   });
 
   test('a dead bird\'s portrait is darkened with a red respawn countdown that runs down', async ({ page }) => {
