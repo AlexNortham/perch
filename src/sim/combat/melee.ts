@@ -152,22 +152,25 @@ export function createMelee(
       const now = ctx.clock.tick;
       const c = h.stats.conditions;
       const cmd = h.command;
-      // Stunned, or on an Updraft from the latch on (D-SYS-032): no melee or parry, and one under way is dropped.
-      if (c.has('stunned') || h.motor.updraft !== null) {
-        s.melee = Melee.Idle;
-        s.parryOpen = -1;
-        s.parryClose = -1;
-        delete h.weapon.meleePose;
-        return;
-      }
-      if (s.parryClose >= 0 && now >= s.parryClose) {
-        // Whiff: nothing parried in the window.
+      const stunned = c.has('stunned');
+      const riding = h.motor.updraft !== null;
+      if (s.parryClose >= 0 && !stunned && (now >= s.parryClose || riding)) {
+        // Whiff: nothing parried in the window, or the parry dropped by latching onto an Updraft, which costs the same
+        // as a miss (no free reset by latching and getting off). A stun still drops a parry with no cooldown.
         s.lockout = s.parryClose + ticks(P.whiffLockoutS);
         s.parryReady = s.parryClose + ticks(P.cooldownS);
         s.parryOpen = -1;
         s.parryClose = -1;
         delete h.weapon.meleePose;
         ctx.bus.emit({ type: 'parry', hero: h.id, outcome: 'whiff', attacker: null });
+      }
+      // Stunned, or on an Updraft from the latch on (D-SYS-032): no melee or parry, and one under way is dropped.
+      if (stunned || riding) {
+        s.melee = Melee.Idle;
+        s.parryOpen = -1;
+        s.parryClose = -1;
+        delete h.weapon.meleePose;
+        return;
       }
       const idle = s.melee === Melee.Idle;
       if (

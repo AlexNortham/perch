@@ -22,4 +22,8 @@ describe('UI stylesheets', () => {
     expect(rule).toContain('.pu-hud.riding .pu-act');
     expect(rule).toContain('grayscale(1)');
   });
+
+  it('on an Updraft the melee hint is hidden, as nothing is usable there (D-SYS-032)', () => {
+    expect(HUD_STYLES.split('\n')).toContain('.pu-hud.riding .pu-melee{display:none}');
+  });
 });

@@ -3880,8 +3880,11 @@ change at these speeds (the camera follows the interpolated position). The ride 
 - The knock-off's stun is "stunned until 2.5 s after landing" whatever the rider's status resist: it is a stun that
   `statusResist` doesn't shorten (`StatusDef.resisted: false`), so it can't end mid-fall, and landing always refreshes it.
   A stun cleansed in the fall isn't put back on landing (amends D-SYS-030).
-- The knock's 15% of max health is cut only by the rider's Song resist. Damage `via 'objective'` takes no scaling from the
-  source's stats (Song damage, lifesteal) and no amplification on the target (amends D-SYS-030).
+- The knock's 15% of max health is cut only by the rider's Song resist. The knock's damage is marked
+  `DamageEffect.unscaled`: no scaling from the source's stats (Song damage, lifesteal) and no amplification on the target
+  (amends D-SYS-030). Other damage `via 'objective'` scales as before: a Bell Feeder's swing-back is amplified by the
+  hero's Song amplification, and a Nest run-through keeps the hero's lifesteal. (Release fix: at first every `via
+  'objective'` hit skipped scaling, which reached those two as well.)
 **Tests:** `tests/rules/updraft-ride.test.ts`, `controller.test.ts`, `tests/rules/no-interact.test.ts`,
 `src/client/render/ride.test.ts`.
 ### D-AI-022 · 15/12/2026 — Bots don't boost, and get off when the ride stops serving them

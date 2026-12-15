@@ -77,6 +77,7 @@ export const HUD_STYLES = `
 .pu-reload.on{display:block}
 .pu-cross.rl>i{display:none}
 .pu-hud.riding .pu-slot .ico,.pu-hud.riding .pu-act{opacity:.35;filter:grayscale(1)}
+.pu-hud.riding .pu-melee{display:none}
 .pu-stun{position:absolute;left:50%;top:calc(50% + ${u(150)});transform:translateX(-50%);width:${u(200)};text-align:center;font-size:${f(18)};font-weight:800;letter-spacing:.14em;color:#ff6a5a;text-shadow:0 1px 3px #000}
 .pu-stun i{display:block;height:${u(6)};margin-top:${u(4)};border-radius:${u(3)};background:#ff6a5a;transform-origin:left}
 .pu-grey{position:absolute;inset:0;pointer-events:none;opacity:0;backdrop-filter:grayscale(1)}

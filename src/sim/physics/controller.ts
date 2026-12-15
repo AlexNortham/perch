@@ -631,9 +631,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const cause: EffectCause = {
       source: e.source, team: e.sourceTeam, via: 'objective', ability: null, item: null, values: null, songPower: 0, proc: true, origin: copy(h.pos),
     };
-    ctx.effects.apply({ kind: 'damage', amount: 0, maxHpPct: UPDRAFT.knockHealthFrac, type: 'song' }, { entity: h.id, point: copy(h.pos), dir: DOWN }, cause);
+    ctx.effects.apply({ kind: 'damage', amount: 0, maxHpPct: UPDRAFT.knockHealthFrac, type: 'song', unscaled: true }, { entity: h.id, point: copy(h.pos), dir: DOWN }, cause);
     stun(h, cause);
-    s.knockStun = cause;
+    // Landing renews only a stun that took: an Unstoppable rider isn't stunned when it lands after Unstoppable ends.
+    s.knockStun = h.statuses.some((st) => st.def.id === STUN.id) ? cause : null;
   };
 
   /** 'carryStart' / 'carryEnd' when the speed-lines state changes. */

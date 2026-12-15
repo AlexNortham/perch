@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { Button, type EntityId, type HeroEntity, type Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
-import { STUN } from '../../src/sim/data/combat';
+import { STUN, UNSTOPPABLE } from '../../src/sim/data/combat';
 import { allBotRoster, createSim } from '../../src/sim/index';
 import { botsOf } from '../../src/sim/ai/index';
 import { laneGeom } from '../../src/sim/ai/lanes';
@@ -62,7 +62,7 @@ function ride(sb: Sandbox, hero: EntityId, at: Vec3, yaw?: number): void {
   expect(riding(sb, hero), 'riding').toBe(true);
 }
 
-describe('no gun and no casting while riding; reload and item actives go on (D-SYS-029)', () => {
+describe('no gun and no casting while riding; reload and item passives go on (D-SYS-029, D-SYS-032)', () => {
   it('holding Fire on the ground fires; on the cable it fires nothing and spends no ammo', async () => {
     const { sb, hero, under } = await line();
     sb.place(hero, under(0.2));
@@ -177,6 +177,28 @@ describe('nothing usable on the cable: no item actives, no light or heavy melee 
     sb.step(t(1.5));
     expect(swings()).toBe(0);
   });
+
+  it('a parry dropped by latching costs a whiff (event, lockout, cooldown): getting off gives no fresh parry', async () => {
+    const { sb, hero, under } = await line();
+    const parries = (outcome: string) => sb.eventsOf('parry').filter((e) => e.hero === hero && e.outcome === outcome).length;
+    sb.place(hero, under(0.2));
+    sb.step(3);
+    sb.clearEvents();
+    sb.press(hero, Button.Parry);
+    sb.hold(hero, Button.Jump);
+    expect(sb.stepUntil(() => riding(sb, hero), t(1)), 'latched inside the 0.65 s parry window').toBeLessThan(t(0.6));
+    sb.release(hero, Button.Jump);
+    sb.step();
+    expect(parries('start')).toBe(1);
+    expect(parries('whiff'), 'the latch drops the parry as a whiff').toBe(1);
+    sb.step(t(1));
+    sb.press(hero, Button.Crouch);
+    sb.step(t(1.5));
+    expect(riding(sb, hero), 'got off').toBe(false);
+    sb.press(hero, Button.Parry);
+    sb.step();
+    expect(parries('start'), 'still on its 5 s cooldown').toBe(1);
+  });
 });
 
 describe('enemy hero damage knocks a rider off, except on the ride out of the Roost (D-SYS-030)', () => {
@@ -289,6 +311,29 @@ describe('enemy hero damage knocks a rider off, except on the ride out of the Ro
     expect(sb.stepUntil(() => h.motor.grounded, t(3)), 'lands').not.toBeNull();
     sb.step();
     expect(h.stats.conditions.has('stunned')).toBe(false);
+  });
+
+  it('an Unstoppable rider knocked off is not stunned on landing, though Unstoppable ran out in the fall; a plain rider is', async () => {
+    const { sb, hero, foe, under, yaw } = await line();
+    const h = sb.hero(hero);
+    ride(sb, hero, under(0.1), yaw);
+    sb.step(t(1));
+    sb.apply({ kind: 'applyStatus', status: UNSTOPPABLE, durationS: 0.2 }, hero, sb.cause(hero));
+    hit(sb, foe, hero);
+    sb.step();
+    expect(riding(sb, hero), 'knocked off').toBe(false);
+    expect(h.stats.conditions.has('stunned'), 'Unstoppable blocks the stun').toBe(false);
+    expect(sb.stepUntil(() => h.motor.grounded, t(3)), 'lands').not.toBeNull();
+    expect(h.stats.conditions.has('unstoppable'), 'Unstoppable ended in the fall').toBe(false);
+    sb.step(2);
+    expect(h.stats.conditions.has('stunned'), 'no stun on landing').toBe(false);
+    // The control: the same bird, plain, is stunned until 2.5 s after landing.
+    sb.step(t(4));
+    ride(sb, hero, under(0.5));
+    hit(sb, foe, hero);
+    sb.step();
+    expect(riding(sb, hero)).toBe(false);
+    expect(stunAfterLanding(sb, h)).toBeGreaterThanOrEqual(t(KNOCK_STUN_S) - 1);
   });
 
   it('the knock costs 15% of max health cut only by Song resist: no attacker Song damage or lifesteal, no Song amplification on the rider', async () => {

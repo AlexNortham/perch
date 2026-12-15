@@ -78,6 +78,11 @@ export interface DamageEffect {
   readonly triggerPct?: Magnitude;
   /** Execute below this post-hit fraction of max hp. */
   readonly executeBelow?: Magnitude;
+  /**
+   * No source scaling (outgoing bonuses, lifesteal) and no amplification on the target: cut only by resist (the Updraft
+   * knock-off's share of max health, D-SYS-030, D-SYS-033). Default false.
+   */
+  readonly unscaled?: boolean;
 }
 
 /** Restore hp, at once or spread over `overS`. Owner: sim/combat. */
@@ -509,8 +514,9 @@ export const EFFECT_OWNERS = {
 /**
  * How the effect came about. GDD §5.1's isGun / isMelee / isAbility flags are via 'weapon' / 'melee' / (cause.ability
  * !== null). 'area' marks effects applied by a lasting area or an area burst and 'status' those from a status's
- * periodic effects: structures take no damage from either (GDD §7). 'objective' marks a map mechanic's effect credited to
- * a hero (the Updraft knock-off, a Bough Spring clip): neither the source's stats nor the target's amplification scale it.
+ * periodic effects: structures take no damage from either (GDD §7). 'objective' marks a map mechanic's effect (the Updraft
+ * knock-off, a Bough Spring clip, a Bell Feeder's swing-back, a Nest run-through); its damage scales as any other hit's.
+ * The knock-off alone opts out of scaling, with `DamageEffect.unscaled`.
  */
 export type EffectVia =
   | 'weapon'
