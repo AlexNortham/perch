@@ -212,19 +212,32 @@ describe('contracts', () => {
     const sim = await createSim({ seed: 2, map: 'main', roster: humanRoster(2, 'albatross', { bots: 0 }), options: { prematchS: 0, laneStart: false } });
     const me = sim.ctx.store.getKind(sim.view.localHero!, 'hero')!;
     const body = HEROES.albatross.def.body;
-    // Yaw 0 faces north (+z); the bird's right is west (−x). Find the wall west of the spawn at muzzle height.
+    // Yaw 0 faces north (+z); the bird's right is (−cos yaw, sin yaw). Take the nearest wall round the spawn at muzzle
+    // height, turn the bird so that wall is on its right, and stand it against the wall face.
     const eye = { x: me.pos.x, y: me.pos.y + body.muzzle.up, z: me.pos.z };
-    const wall = sim.ctx.physics.raycast(eye, { x: -1, y: 0, z: 0 }, 200, Layer.World)!;
-    expect(wall, 'a wall to the west').not.toBeNull();
-    const wallX = eye.x - wall.distance;
-    me.pos = { x: wallX + body.radius + 0.02, y: me.pos.y, z: me.pos.z };
-    me.yaw = 0;
+    const walls = Array.from({ length: 16 }, (_, i) => {
+      const a = (i / 16) * Math.PI * 2;
+      const hit = sim.ctx.physics.raycast(eye, { x: Math.cos(a), y: 0, z: Math.sin(a) }, 200, Layer.World);
+      return hit && Math.abs(hit.normal.y) < 0.1 ? hit : null;
+    }).filter((h) => h !== null);
+    const first = walls.sort((p, q) => p.distance - q.distance)[0];
+    expect(first, 'a wall near the spawn').toBeDefined();
+    // Face the wall squarely: the horizontal normal, and the ray back along it for the exact face.
+    const n = first!.normal;
+    const nh = Math.hypot(n.x, n.z);
+    const nx = n.x / nh;
+    const nz = n.z / nh;
+    const face = sim.ctx.physics.raycast(eye, { x: -nx, y: 0, z: -nz }, 200, Layer.World)!;
+    expect(face, 'the wall face').not.toBeNull();
+    const yaw = Math.atan2(-nz, nx);
+    me.pos = { x: face.point.x + nx * (body.radius + 0.02), y: me.pos.y, z: face.point.z + nz * (body.radius + 0.02) };
+    me.yaw = yaw;
     sim.drainEvents();
-    sim.step([{ hero: me.id, command: { ...IDLE_COMMAND, yaw: 0, pitch: 0, held: Button.Fire, pressed: Button.Fire } }]);
+    sim.step([{ hero: me.id, command: { ...IDLE_COMMAND, yaw, pitch: 0, held: Button.Fire, pressed: Button.Fire } }]);
     const fired = sim.drainEvents().find((e) => e.type === 'weapon.fired' && e.shooter === me.id);
     expect(fired, 'it fired').toBeDefined();
     if (fired?.type !== 'weapon.fired') return;
-    expect(fired.muzzle.x, 'the shot starts east of the wall face, not inside it').toBeGreaterThan(wallX);
+    expect((fired.muzzle.x - face.point.x) * nx + (fired.muzzle.z - face.point.z) * nz, 'the shot starts on the open side of the wall face, not inside it').toBeGreaterThan(0);
   });
 
   it('Layer owns the physics-only bits; data/movement still mirrors them until Physics points at Layer (D-ARCH-027)', () => {
