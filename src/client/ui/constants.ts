@@ -199,11 +199,3 @@ export const CAMP_TIER_STYLE = {
 } as const;
 /** The big map (canvas at least this wide) also writes each cleared camp's seconds. */
 export const BIG_MAP_MIN_PX = 600;
-
-/** Underground minimap views (D-UI-050): the surface greyed to this alpha, each layer's floor colour, and how faint the marks on another layer are. */
-export const MAP_LAYER_STYLE = {
-  surfaceAlpha: 0.22,
-  floor: { street: '#3a4150', under: '#8a7a5c', deep: '#6a5f9a' },
-  backdrop: { under: '#1b1812', deep: '#14121f' },
-  otherLayerAlpha: 0.3,
-} as const;

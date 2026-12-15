@@ -3913,11 +3913,7 @@ saves screenshots to `out/camera-test/` (walking, turning, firing, strafing, the
 **Heights:** the camera is fine at 4 m / 5 m x 4 m and still holds at a 3 m ceiling and a 3.5 m x 3 m passage (the boom
 pulls in to 0.5 to 1.3 m at dead ends). Level should build to 4 m ceilings, 5 m x 4 m passages and rope shafts 4 m between
 walls with 5 m headroom; 3 m / 3.5 m x 3 m is the floor, not a target.
-### D-UI-050 · 14/12/2026 — Underground minimap views keyed to the local bird's layer
-**Decision:** the minimap and big map (one painter) draw one of three views by `layerAt` of the local hero (D-AI-020):
-streets (unchanged); 'under' (cellars, passages, the arena) and 'deep' (the deep gallery and tubes). In an underground view
-the surface is veiled to a 22% ghost and the layer's floors are drawn over it: solid prims whose top face is inside one of
-the layer's volumes, in the volume's lower half (so ceilings and wall tops stay out), in the layer's own colour
-(`MAP_LAYER_STYLE`). Birds and ghosts on another layer draw at 30%. Pure logic in `minimap-layers.ts`
-(`minimapLayer`, `layerFloors`), unit-tested. Needs `layerVolumes` spanning floor to ceiling on the map; without them every
-view is streets.
+### D-UI-050 · 15/12/2026 — The minimap does not change with the layer you are on (user decision)
+**Decision:** the user: "minimap should not change based on what level you are on." The underground minimap views built
+for brief 13.2 item 2 (three views keyed to `layerAt`, surface veil, per-layer floors) were reverted. The minimap and the big
+map stay one view on every layer. The layer contract (`MapLayer`, `layerVolumes`, `layerAt`) stays: bots use it.

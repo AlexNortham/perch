@@ -11,9 +11,7 @@ import { UPDRAFT_CLAIM } from '../../sim/data/world';
 import { loadMap } from '../../sim/world/map';
 import type { AppActions } from '../app/contracts';
 import { ALLY_TEAL, ENEMY_RED, LANE_COLOURS, NEUTRAL_COLOUR, TEAM_COLOURS } from '../app/palette';
-import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_LAYER_STYLE, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
-import { layerFloors, minimapLayer } from './minimap-layers';
-import { layerAt } from '../../sim/world/map/layers';
+import { BIG_MAP_MIN_PX, CAMP_TIER_STYLE, hex, MAP_ASPECT, MAP_STYLE, PING_CSS, PING_S, TEAM_CSS } from './constants';
 import { el } from './dom';
 import { drawGlyph, drawRuin, MINION_COLOUR, drawStructure, pickupGlyph, shopGlyph, structureKind } from './mapglyphs';
 import { createGhosts, laneName, mapPoint, mapVisible, mapWorld, startLane } from './model';
@@ -178,8 +176,6 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
       const b = map.bounds;
       const k = width / MAP_ASPECT.width;
       const P = (p: { x: number; y: number; z: number }) => mapPoint(p, b, width, height);
-      // Which of the three views to draw (D-UI-050): the layer the local bird stands in.
-      const layer = minimapLayer(map, view.entities.find((e) => e.id === view.localHero)?.pos);
       ctx.clearRect(0, 0, width, height);
       // The ground as an ellipse inside the frame: the maps are round or lens-shaped, not square (D-LEVEL-017).
       ctx.fillStyle = MAP_STYLE.street;
@@ -254,36 +250,10 @@ export function createMapView(parent: HTMLElement, cls: string, size: () => { wi
           ctx.stroke();
         }
       });
-      if (layer !== 'street') {
-        // Underground view: veil the surface to a grey ghost, then draw this layer's floors over it.
-        ctx.globalAlpha = 1 - MAP_LAYER_STYLE.surfaceAlpha;
-        ctx.fillStyle = MAP_LAYER_STYLE.backdrop[layer];
-        ctx.beginPath();
-        ctx.ellipse(width / 2, height / 2, width / 2, height / 2, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = MAP_LAYER_STYLE.floor[layer];
-        for (const f of layerFloors(map, layer)) {
-          const q = P(f.centre);
-          if (f.shape === 'cylinder') {
-            ctx.beginPath();
-            ctx.arc(q.x, q.y, (f.radius / (b.max.x - b.min.x)) * width, 0, Math.PI * 2);
-            ctx.fill();
-            continue;
-          }
-          ctx.save();
-          ctx.translate(q.x, q.y);
-          ctx.rotate(-f.yaw);
-          const sx = (f.size.x / (b.max.x - b.min.x)) * width;
-          const sz = (f.size.z / (b.max.z - b.min.z)) * height;
-          ctx.fillRect(-sx / 2, -sz / 2, sx, sz);
-          ctx.restore();
-        }
-      }
       ctx.lineCap = 'round';
       const dot = (p: { x: number; y: number; z: number }, r: number, fill: string, ring?: string, alpha = 1): void => {
         const q = P(p);
-        ctx.globalAlpha = alpha * (layerAt(map, p) === layer ? 1 : MAP_LAYER_STYLE.otherLayerAlpha);
+        ctx.globalAlpha = alpha;
         ctx.beginPath();
         ctx.arc(q.x, q.y, r * k, 0, Math.PI * 2);
         ctx.fillStyle = fill;
