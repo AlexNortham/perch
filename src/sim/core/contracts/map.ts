@@ -174,6 +174,8 @@ export interface ThicketAnchor extends Anchor {
   /** Indoor camps: index into MapData.buildings and the storey it sits on. Absent outdoors. */
   readonly building?: number;
   readonly storey?: number;
+  /** Safe-farm band camp (map brief #37): bots prefer it when farming. */
+  readonly safe?: boolean;
 }
 
 /** A Nest (breakable, GDD §7.9). Plain Anchors are fine: the variant defaults to 'twig'. */

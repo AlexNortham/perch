@@ -207,9 +207,9 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
   const index = new Map(shells.map((b, i) => [b.id, i]));
   const at = (id: string | null) => (id === null ? undefined : index.get(id));
   const thickets: ThicketAnchor[] = [
-    ...p.camps.map(([x, y, z, tier, id, storey]) => {
+    ...p.camps.map(([x, y, z, tier, id, storey, safe]) => {
       const building = at(id);
-      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(building === undefined ? {} : { building, storey }) };
+      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(building === undefined ? {} : { building, storey }), ...(safe ? { safe } : {}) };
     }),
     ...p.vaults.map(([x, y, z, id, storey]) => ({ pos: v(x, y, z), yaw: 0, tier: 3 as const, building: index.get(id)!, storey })),
   ];

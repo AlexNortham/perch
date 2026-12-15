@@ -5,7 +5,7 @@ import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/r
 import { DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
 import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
-import { indexPrims, standAt } from './geometry';
+import { columnClear, indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
 
 // D-LEVEL-017: the ring, phase 1 (the skeleton). Opt-in (PERCH_MAP=ring) until its districts land, so these tests load
@@ -120,6 +120,27 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(far.map((a) => pt(a.pos))).toEqual([]);
   });
 
+  it('stands the Granary\'s yard camp 12 m clear of g2, in sight of every node in farm range (review 2 #1, D-LEVEL-027)', () => {
+    const all = indexPrims(map.prims);
+    const g2 = DISTRICTS[1]!.bl.find((b) => b.id === 'g2')!.r;
+    const camp = map.thickets.find((t) => t.pos.x < -158 && t.pos.x > -166 && t.pos.z > 121 && t.pos.z < 129)!;
+    expect(camp).toBeDefined();
+    const { x, y, z } = camp.pos;
+    expect(Math.hypot(Math.max(g2[0] - x, 0, x - g2[1]), Math.max(g2[2] - z, 0, z - g2[3]))).toBeGreaterThanOrEqual(12);
+    const seen = (n: Vec3) => {
+      const k = Math.ceil(Math.hypot(n.x - x, n.z - z) / 0.25);
+      for (let i = 1; i < k; i++) {
+        const t = i / k;
+        const h = n.y + (y - n.y) * t + 1.2;
+        if (!columnClear(all, n.x + (x - n.x) * t, n.z + (z - n.z) * t, h, h + 0.05)) return false;
+      }
+      return true;
+    };
+    const near = map.nav.nodes.filter((n) => Math.hypot(n.x - x, n.z - z) <= 12 && Math.abs(n.y - y) < 2.5);
+    expect(near.length).toBeGreaterThan(4);
+    expect(near.filter((n) => !seen(n)).map(pt)).toEqual([]);
+  });
+
   it('puts every base objective ahead of each lane\'s end, so fledglings close in from the gate', () => {
     for (const l of map.lanes) {
       for (const [end, prev] of [[l.path[0]!, l.path[1]!], [l.path.at(-1)!, l.path.at(-2)!]] as const) {
@@ -137,6 +158,8 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       return {
         camps: [1, 2, 3].map((t) => p.thickets.filter((c) => c.tier === t).length), vaults: plan.vaults.length,
         crates: p.nests.length, berries: (p.interactables ?? []).filter((b) => b.kind === 'berry').length, stalls: BUILT[i]!.shops.length,
+        // The plans' safe-farm camps (#37) carry their tag (D-LEVEL-027).
+        safe: p.thickets.filter((c) => c.safe).length,
       };
     };
     expect(DISTRICTS.map((d) => d.kit)).toEqual(['plain', 'plain', 'rich', 'rich']);
@@ -145,6 +168,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     // The band owns the weak camps (D-LEVEL-024).
     for (const i of [0, 2]) expect(tally(i).camps[0]).toBe(0);
     expect(tally(0).crates).toBe(120);
+    for (const i of [0, 2]) expect(tally(i).safe).toBe(3);
     expect(tally(2).crates).toBe(120);
     for (const team of ['dawn', 'dusk']) expect(DISTRICTS.filter((d) => d.team === team).map((d) => d.kit).sort()).toEqual(['plain', 'rich']);
   });
