@@ -37,6 +37,10 @@ export type MaterialTag =
   | 'water'
   | 'foliage'
   | 'trunk'
+  /** A glasshouse's panes (the Aviary's hall roof, review 2 #8). */
+  | 'glass'
+  /** Sacking: grain sacks (the Granary, review 2 #8). */
+  | 'canvas'
   | 'dawn'
   | 'dusk';
 

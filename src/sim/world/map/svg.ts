@@ -52,7 +52,7 @@ const STYLE = {
 
 const MATERIAL: Record<MaterialTag, string> = {
   ground: '#8a7a5c', grass: '#6f8f55', road: '#9c8b6e', stone: '#a89a80', brick: '#a4573f', wood: '#7a5236',
-  roof: '#5f6b74', metal: '#77808a', water: '#3f8c8a', foliage: '#4f7d3b', trunk: '#4e3424', dawn: '#f5a623',
+  roof: '#5f6b74', metal: '#77808a', water: '#3f8c8a', foliage: '#4f7d3b', trunk: '#4e3424', glass: '#8fb3c4', canvas: '#d2c6a6', dawn: '#f5a623',
   dusk: '#6b6bff',
 };
 

@@ -184,6 +184,8 @@ export interface ShellSpec {
   readonly nestCrown?: boolean;
   /** Visual doors and windows on wall stretches with no gameplay opening. */
   readonly marks?: readonly FacadeMark[];
+  /** Spacing of the nav points on each floor and a flat roof (m; ROOM_GRID by default). */
+  readonly navGrid?: number;
 }
 
 const YAW: Record<Side, number> = { n: 0, s: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
@@ -206,11 +208,11 @@ export const ladderClimb = (l: Ladder, floor: number, roof: number): ClimbSpec =
   ({ kind: 'ladder', x: l.x, z: l.z, floor, roof, inX: OUT[l.in].x, inZ: OUT[l.in].z });
 
 /** Nav points on a grid over the rect at height y (one at the centre if it is small). */
-function grid(r: Rect, y: number): Vec3[] {
+function grid(r: Rect, y: number, cell = ROOM_GRID): Vec3[] {
   const w = r.x1 - r.x0 - ROOM_INSET * 2;
   const d = r.z1 - r.z0 - ROOM_INSET * 2;
-  const nx = Math.max(1, Math.round(w / ROOM_GRID) + 1);
-  const nz = Math.max(1, Math.round(d / ROOM_GRID) + 1);
+  const nx = Math.max(1, Math.round(w / cell) + 1);
+  const nz = Math.max(1, Math.round(d / cell) + 1);
   const out: Vec3[] = [];
   for (let i = 0; i < nx; i++) {
     for (let k = 0; k < nz; k++) {
@@ -255,11 +257,21 @@ export function ridgeHeight(r: Rect, h: number, pitch: 'gable' | 'steep'): numbe
 interface Span { readonly a: number; readonly b: number; readonly y0: number; readonly y1: number }
 
 /** Wall boxes along one face: columns split at every gap edge, solid runs between the gaps, equal columns merged. */
+/** No wall column narrower than this (the nav sample step). */
+const MIN_COL = 0.5;
 function face(s: ShellSpec, f: Side, gaps: readonly Span[], y0: number, y1: number): BoxPrim[] {
   const alongX = f === 'n' || f === 's';
   const a0 = alongX ? s.x0 : s.z0 + WALL;
   const a1 = alongX ? s.x1 : s.z1 - WALL;
-  const cuts = [...new Set([a0, a1, ...gaps.flatMap((g) => [g.a, g.b])])].filter((c) => c >= a0 && c <= a1).sort((p, q) => p - q);
+  const sorted = [...new Set([a0, a1, ...gaps.flatMap((g) => [g.a, g.b])])].filter((c) => c >= a0 && c <= a1).sort((p, q) => p - q);
+  // A gap edge under MIN_COL from the last cut (a stub of wall beside a corner or between two gaps) is dropped, so the
+  // gap takes the stub: no wall piece comes out thinner than the nav sample step (D-LEVEL-027).
+  const cuts: number[] = [];
+  for (const c of sorted) {
+    const last = cuts[cuts.length - 1];
+    if (last === undefined || c - last >= MIN_COL) cuts.push(c);
+    else if (c === a1 && last !== a0) cuts[cuts.length - 1] = a1;
+  }
   const cols: { a: number; b: number; runs: [number, number][] }[] = [];
   for (let i = 0; i + 1 < cuts.length; i++) {
     const a = cuts[i] ?? 0;
@@ -373,7 +385,7 @@ export function shell(s: ShellSpec): SpecPart {
       if (f === 'e') fabric.push(block(s.x1 - WALL, s.x1, s.z0 + WALL, s.z1 - WALL, s.top, s.top + PARAPET, s.material));
       if (f === 'w') fabric.push(block(s.x0, s.x0 + WALL, s.z0 + WALL, s.z1 - WALL, s.top, s.top + PARAPET, s.material));
     }
-    nav.push(...grid(inner, s.top));
+    nav.push(...grid(inner, s.top, s.navGrid));
   } else {
     fabric.push(...gable(outer, s.top, s.roof));
   }
@@ -436,7 +448,7 @@ export function shell(s: ShellSpec): SpecPart {
     rooms.push({ building: 0, storey: -1, volume: volumeOf(c, s.cellar.floor, s.cellar.ceiling) });
     nav.push(...grid(c, s.cellar.floor));
   }
-  s.floors.forEach((_, k) => nav.push(...grid(inner, floor(k))));
+  s.floors.forEach((_, k) => nav.push(...grid(inner, floor(k), s.navGrid)));
   // Outside corners, so routes find their way round the building.
   for (const [x, z] of [[s.x0 - 2, s.z0 - 2], [s.x1 + 2, s.z0 - 2], [s.x0 - 2, s.z1 + 2], [s.x1 + 2, s.z1 + 2]] as const) nav.push(v(x, floor(0), z));
 

@@ -3,22 +3,24 @@
  * (docs/reference/map-study.md, 11a) and the map assessment's build brief (part 13): a round play area 245 m in radius,
  * point-symmetric by half a turn about the centre (so each flock's left lane is the other's right), bases at z = ±220
  * set 35 m off the mid axis (the S-bent mid lane), bent side lanes reaching furthest out at their outer Hawks, and
- * terraced ground: the bases at +17, the plateau at +10, the outer Hawks' lowlands at +6. The middle band (|z| < 45) is
- * carved by ring-middle.ts: no trench, two sunken street arms, the hall over the cistern arena, the side-lane crossings.
+ * terraced ground: the bases at +17 (a roofed spawn tier over each at +27, D-LEVEL-026), the plateau at +10, the outer
+ * Hawks' lowlands at +6. The middle band (|z| < 45) is carved by ring-middle.ts: no trench, two sunken street arms, the
+ * hall over the cistern arena, the side-lane crossings.
  *
  * Dawn's half is authored (z < 0) and turned for Dusk by build.ts (`symmetry: 'turn'`); `centre` holds what crosses
  * z = 0 and must be its own half-turn image. Lane 'pinewood' runs on the +x side (Dawn's left), 'hedgerow' on −x.
  *
  * Opt-in: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client) is 'ring'.
  */
-import type { BlockoutPrim, LaneId, StructureAnchor, Vec3 } from '../../../core/contracts';
+import type { BlockoutPrim, LaneId, Spring, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
-import { pointOnPath, projectOnPath } from '../build';
-import type { MapSpec } from './kit';
-import { at, block, column, joinParts, part, v } from './kit';
+import { mirrorPrim, pointOnPath, projectOnPath, TURN } from '../build';
+import type { MapSpec, SpecPart } from './kit';
+import { at, block, column, joinParts, part, slab, v } from './kit';
+import { rect, shell, stairPrim } from './interiors';
 import { CRATE_VALUE, DISTRICTS, district, type Footprint } from './ring-districts';
 import { HALL, inMiddle, middle, MID_Z, RING_DEEP, RING_FLAGS, RING_Y, type RingFlags } from './ring-middle';
-import { indexPrims, standAt } from '../geometry';
+import { indexPrims, standAt, type PrimIndex } from '../geometry';
 
 export { RING_FLAGS, RING_Y, type RingFlags };
 const PI = Math.PI;
@@ -212,8 +214,8 @@ const skirts: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
 // ---------------------------------------------------------------------------------------------------------------
 
 const MIDDLE = middle(TERRAIN, RING_FLAGS, terrace);
-/** The ground lanes stand on, both halves (no roofs, decks or bridges). */
-const GROUND_INDEX = indexPrims([...MIDDLE.ground, ...terrace]);
+/** The ground lanes stand on, both halves (no roofs, decks or bridges), with the stairs down and their twins' plugs. */
+const GROUND_INDEX = indexPrims([...MIDDLE.ground, ...terrace, ...MIDDLE.own.flatMap((o) => o.part.prims)]);
 /** The hall's footprint: the lane runs under its roof, so the lane's ground there is read below the roof. */
 const underHall = (x: number, z: number): boolean => Math.abs(x) < HALL.short[0] && Math.abs(z) < HALL.long[1];
 /** The ground's height at (x, z): the highest ground up to the base terrace, or the hall lane under the hall's roof. */
@@ -262,12 +264,16 @@ const TOWER_SPOTS: { lane: LaneId; type: 'warden' | 'heron' | 'hawk'; x: number;
   { lane: 'pinewood', type: 'warden', x: 85, z: -180 },
   { lane: 'pinewood', type: 'heron', x: 175, z: -130 },
   { lane: 'pinewood', type: 'hawk', x: 220, z: -50 },
-  { lane: 'hedgerow', type: 'warden', x: -15, z: -180 },
+  { lane: 'hedgerow', type: 'warden', x: -19, z: -180 },
   { lane: 'hedgerow', type: 'heron', x: -150, z: -140 },
   { lane: 'hedgerow', type: 'hawk', x: -195, z: -55 },
 ];
-/** Wardens come in pairs, this far either side of the lane's centre line. */
-const WARDEN_APART = 6;
+/**
+ * Wardens come in pairs, this far either side of the lane's centre line: 8 m keeps each 6 m or more off its lane's
+ * cable, so nothing that drops off it lands on one (D-LEVEL-027; the hedgerow pair stands 4 m further out, clear of
+ * the cable's bend in from the Roost and the base vent's gallery).
+ */
+const WARDEN_APART = 8;
 const laneOf = (id: LaneId) => RING_LANES.find((l) => l.id === id)!;
 function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   const path = laneOf(id).path;
@@ -279,8 +285,20 @@ function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   const pz = p.z + ((q.x - p.x) / d) * aside;
   return v(Math.round(px * 10) / 10, groundY(px, pz), Math.round(pz * 10) / 10);
 }
-const towers: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
+const towers0: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
   (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [0]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
+/**
+ * The Wardens stand near the gates, on the base's slope: each on a stone plinth (D-LEVEL-027) whose flat top, on the
+ * eighth-metre grid, is just over the highest ground within its radius, so its footprint is level and clear.
+ */
+const PLINTH = { r: 1.6, deep: 4 } as const;
+const PLINTH_RING: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [-0.71, 0.71], [0.71, -0.71], [-0.71, -0.71]];
+const towers = towers0.map((t) => {
+  if (t.type !== 'warden') return t;
+  const top = Math.ceil(Math.max(...PLINTH_RING.map(([dx, dz]) => groundY(t.pos.x + dx * PLINTH.r, t.pos.z + dz * PLINTH.r))) * 8) / 8;
+  return { ...t, pos: v(t.pos.x, top, t.pos.z) };
+});
+const plinths: BlockoutPrim[] = towers.filter((t) => t.type === 'warden').map((t) => column(t.pos.x, t.pos.z, PLINTH.r, t.pos.y - PLINTH.deep, t.pos.y, 'stone'));
 
 /** Each flock's hall shop (#17), on the +10 ground in the hall's corner notch on its own side. */
 const HALL_SHOP = { x: -31, z: -27, radius: 4 } as const;
@@ -352,15 +370,135 @@ export function footprint([sx, sz]: readonly [number, number]): Footprint {
   return (x, z) => seen.has(key(Math.round(x / c), Math.round(z / c)));
 }
 
-/** The four districts (phase 2): unique layouts in the centre, so the nav graph is built whole. */
-export const BUILT = DISTRICTS.map((d) => district(d, footprint(d.seed)));
+/** The four districts (phase 2): unique layouts in the centre, so the nav graph is built whole. Each takes the middle's
+ * unturned pieces in its quadrant (A and B: their stairs down, and the plug at the other's twin; D-LEVEL-026). */
+const inQuadrant = (x: number, z: number, [sx, sz]: readonly [number, number]) => Math.sign(x) === Math.sign(sx) && Math.sign(z) === Math.sign(sz);
+const RAW_BUILT = DISTRICTS.map((d) => {
+  const b = district(d, footprint(d.seed));
+  return { ...b, part: joinParts(b.part, ...MIDDLE.own.filter((o) => inQuadrant(o.x, o.z, d.seed)).map((o) => o.part)) };
+});
+
+/** Offsets on a 0.5 m grid out to 4 m, nearest first (ties by x, then z). */
+const SETTLE: readonly (readonly [number, number])[] = Array.from({ length: 17 * 17 }, (_, k) => [(k % 17) / 2 - 4, Math.floor(k / 17) / 2 - 4] as const)
+  .filter(([x, z]) => x * x + z * z <= 16).sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2 || a[0] - b[0] || a[1] - b[1]);
+/**
+ * A district anchor settled on the built map (D-LEVEL-027): the plans put a few crates and camps in walls or screens, or
+ * at heights the built storeys don't have. Each moves to the nearest spot within 4 m that a hero stands on, 0.3 m off
+ * any wall, on its own floor (within 1 m), or failing that up to 5 m higher, where a plan's sunken yard was not built.
+ */
+function settle<T extends { readonly pos: Vec3 }>(idx: PrimIndex, a: T): T {
+  const { x, y, z } = a.pos;
+  for (const [lo, hi] of [[y - 1, y + 1], [y, y + 5]] as const) {
+    for (const [dx, dz] of SETTLE) {
+      const s = standAt(idx, x + dx, z + dz, hi, 0.3);
+      if (s === null || s < lo) continue;
+      return dx === 0 && dz === 0 && Math.abs(s - y) < 0.005 ? a : { ...a, pos: v(x + dx, s, z + dz) };
+    }
+  }
+  return a;
+}
+const halfPrims = [...MIDDLE.half.prims, ...(MIDDLE.half.fabric ?? []), ...terrace];
+const SETTLE_INDEX = indexPrims([...halfPrims, ...halfPrims.map((p) => mirrorPrim(p, TURN)),
+  ...RAW_BUILT.flatMap((b) => [...b.part.prims, ...(b.part.fabric ?? [])]), ...wall, ...skirts]);
+export const BUILT = RAW_BUILT.map((b) => ({
+  ...b,
+  part: {
+    ...b.part,
+    thickets: b.part.thickets.map((t) => settle(SETTLE_INDEX, t)),
+    nests: b.part.nests.map((n) => settle(SETTLE_INDEX, n)),
+    interactables: (b.part.interactables ?? []).map((i) => settle(SETTLE_INDEX, i)),
+  },
+}));
+
+// ---------------------------------------------------------------------------------------------------------------
+// The base's spawn tier (D-LEVEL-026)
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * Dawn's spawn tier (map review 1; the reference's bases are two-tier, the spawn deck over the plateau): the Roost hall
+ * behind the Patron, its ground floor on the +17 court and the spawn floor at +27 (an inner stair), roofed at +35.4 and
+ * open to the north on the spawn floor where the lane cables leave the hub (6 m over the floor), with an outer stair
+ * down to the court on each side, toward the side lanes' gates. A roofed gallery runs from each end of the hall, rising
+ * to an open platform at +32 beside its side lane, 25 m ahead of the Patron; its launch vent throws a defender onto
+ * that lane past the Wardens.
+ */
+export const BASE_TIER = { court: RING_Y.base, floor: 27, top: 35.4, vent: 32, galleryTop: 37.4 } as const;
+export const ROOST_HALL = rect(14, 56, -237.5, -229.5);
+export const OUTER_STAIRS = [rect(16, 19, -229.5, -215), rect(51, 54, -229.5, -215)] as const;
+/** Each vent: its pad (its platform's centre), its landing on the side lane, and where its gallery leaves the hall. */
+export const BASE_VENTS = [
+  { pad: [85, -195], land: [114, -167], from: [53, -233] },
+  { pad: [-16, -195], land: [-52, -186.5], from: [17, -233] },
+] as const;
+const GALLERY = { w: 5, plat: 3, post: 0.35, postEvery: 8, apexUp: 6, padR: 1.5 } as const;
+const SHRINE_SPOTS = [-1, 1].map((sx) => [B.x + sx * 30, B.z - 8] as const);
+
+function gallery({ pad: [px, pz], land: [lx, lz], from: [fx, fz] }: (typeof BASE_VENTS)[number]): SpecPart {
+  const T = BASE_TIER;
+  const full = Math.sqrt((px - fx) ** 2 + (pz - fz) ** 2);
+  const ux = (px - fx) / full;
+  const uz = (pz - fz) / full;
+  const len = full - GALLERY.plat;
+  const yaw = dmath.atan2(ux, uz);
+  const cx = fx + (ux * len) / 2;
+  const cz = fz + (uz * len) / 2;
+  const P = GALLERY.plat;
+  const inHall = (x: number, z: number) => x > ROOST_HALL.x0 - 0.5 && x < ROOST_HALL.x1 + 0.5 && z > ROOST_HALL.z0 - 0.5 && z < ROOST_HALL.z1 + 0.5;
+  const nearShrine = (x: number, z: number) => SHRINE_SPOTS.some(([sx, sz]) => (x - sx) ** 2 + (z - sz) ** 2 < 9);
+  const posts: [number, number, number][] = [];
+  const side = GALLERY.w / 2 - GALLERY.post;
+  for (let t = GALLERY.postEvery / 2; t < len; t += GALLERY.postEvery) {
+    for (const k of [-1, 1]) posts.push([fx + ux * t - uz * side * k, fz + uz * t + ux * side * k, T.galleryTop - 0.5]);
+  }
+  for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) posts.push([px + dx * (P - GALLERY.post), pz + dz * (P - GALLERY.post), T.vent - 0.5]);
+  const nav: Vec3[] = [];
+  for (let t = 2; t <= len; t += 6) nav.push(v(fx + ux * t, T.floor + ((T.vent - T.floor) * t) / len, fz + uz * t));
+  const spring: Spring = { pad: v(px, T.vent, pz), radius: GALLERY.padR, land: v(lx, groundY(lx, lz), lz), apexY: T.vent + GALLERY.apexUp };
+  return part({
+    prims: [
+      slab(cx, cz, GALLERY.w, len, T.floor - 0.5, T.floor, yaw, 'stone'),
+      { shape: 'ramp', material: 'stone', solid: true, yaw, centre: v(cx, (T.floor + T.vent) / 2, cz), size: v(GALLERY.w, T.vent - T.floor, len) },
+      slab(cx, cz, GALLERY.w + 1, len, T.galleryTop - 0.5, T.galleryTop, yaw, 'roof'),
+      block(px - P, px + P, pz - P, pz + P, T.vent - 0.5, T.vent, 'stone'),
+      ...posts.filter(([x, z]) => !inHall(x, z) && !nearShrine(x, z)).map(([x, z, top]) => column(x, z, GALLERY.post, T.court, top, 'stone')),
+    ],
+    nav: [...nav, spring.pad, spring.land],
+    springs: [spring],
+  });
+}
+
+/** Dawn's spawn tier: the Roost hall, its outer stairs and the two galleries with their vents. */
+function spawnTier(): SpecPart {
+  const T = BASE_TIER;
+  const H = ROOST_HALL;
+  const hall = shell({
+    id: 'base-roost', archetype: 'roost-hall', zone: 'base', style: 'base-stone', material: 'stone',
+    x0: H.x0, x1: H.x1, z0: H.z0, z1: H.z1, floors: [T.court, T.floor], top: T.top, roof: 'flat',
+    gaps: [
+      { face: 'n', storey: 0, at: 24, kind: 'door' }, { face: 'n', storey: 0, at: 46, kind: 'door' },
+      { face: 'w', storey: 0, at: -233.5, kind: 'door' }, { face: 'e', storey: 0, at: -233.5, kind: 'door' },
+      // The spawn floor's open front, where the cables leave the hub over the Patron, and the outer stairs' heads.
+      // A leap-out (sill 0.9 m, no board): the court is 10 m below, so it is a way out, not in (D-LEVEL-027).
+      { face: 'n', storey: 1, at: B.x, kind: 'leap', w: 12, h: 7, board: false },
+      ...OUTER_STAIRS.map((r) => ({ face: 'n' as const, storey: 1, at: (r.x0 + r.x1) / 2, kind: 'arch' as const, w: r.x1 - r.x0, h: 4 })),
+      { face: 'w', storey: 1, at: -233, kind: 'arch', w: 4, h: 5 }, { face: 'e', storey: 1, at: -233, kind: 'arch', w: 4, h: 5 },
+    ],
+    stairs: [{ r: rect(22.5, 36.5, -237.2, -234.8), storey: 0, up: 'e' }],
+  });
+  const stairs = part({
+    prims: OUTER_STAIRS.map((r) => stairPrim(r, 's', T.court, T.floor, 'stone')),
+    nav: OUTER_STAIRS.flatMap((r) => [v((r.x0 + r.x1) / 2, T.court, r.z1 + 1), v((r.x0 + r.x1) / 2, T.floor, r.z0 - 1)]),
+  });
+  return joinParts(hall, stairs, ...BASE_VENTS.map(gallery));
+}
+const SPAWN_TIER = spawnTier();
 
 /** The ring's spec with the given flags (RING_FLAGS by default: vault ropes and crawl gaps off). */
 export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
   const mid = flags === RING_FLAGS ? MIDDLE : middle(TERRAIN, flags, terrace);
   // A nav point on every camp and shop (review 1), so bots path onto them, not to a node 2 m off. They lead the centre's
   // waypoints (the first of the graph's hints), so no nearer grid point swallows them; the band's come in both halves.
-  const banded = [...mid.half.thickets.map((t) => t.pos), v(B.x, RING_Y.base, B.spawnZ), v(HALL_SHOP.x, RING_Y.plateau, HALL_SHOP.z), mid.den.pos];
+  const banded = [...mid.half.thickets.map((t) => t.pos), v(B.x, BASE_TIER.floor, B.spawnZ), v(HALL_SHOP.x, RING_Y.plateau, HALL_SHOP.z), mid.den.pos];
   const anchors = [...banded, ...banded.map((p) => v(-p.x, p.y, -p.z)),
     ...BUILT.flatMap((d) => [...d.part.thickets.map((t) => t.pos), ...d.shops.map((q) => q.pos)])].map((p) => v(p.x, p.y + 0.2, p.z));
   return {
@@ -373,15 +511,15 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
     killY: DEEP,
     layerVolumes: mid.layerVolumes,
     half: {
-      ...joinParts(mid.half, part({
-        prims: terrace,
+      ...joinParts(mid.half, SPAWN_TIER, part({
+        prims: [...terrace, ...plinths],
         nav: [...grid, ...[-12, 0, 12].map((dx) => v(B.x + dx, RING_Y.base, B.z + 25))],
         botSpots: [...safeSpots, ...[-15, 0, 15].map((dx) => ({ kind: 'safe' as const, pos: v(B.x + dx, RING_Y.base, B.z + 20) }))],
       })),
       lanes: RING_LANES,
-      spawns: SPAWN_ROW.map((dx) => at(B.x + dx, RING_Y.base, B.spawnZ)),
+      spawns: SPAWN_ROW.map((dx) => at(B.x + dx, BASE_TIER.floor, B.spawnZ)),
       shops: [
-        { kind: 'roost', pos: v(B.x, RING_Y.base, B.spawnZ), yaw: 0, radius: 10 },
+        { kind: 'roost', pos: v(B.x, BASE_TIER.floor, B.spawnZ), yaw: 0, radius: 10 },
         { kind: 'stall', pos: v(HALL_SHOP.x, RING_Y.plateau, HALL_SHOP.z), yaw: 0, radius: HALL_SHOP.radius },
         mid.den,
       ],

@@ -35,6 +35,8 @@ export const MATERIAL_COLOURS: Readonly<Record<MaterialTag, number>> = {
   water: 0x3f8c8a,
   foliage: 0x3e6b3a,
   trunk: 0x4e3424,
+  glass: 0x8fb3c4,
+  canvas: 0xd2c6a6,
   dawn: DAWN_COLOURS.primary,
   dusk: DUSK_COLOURS.primary,
 };

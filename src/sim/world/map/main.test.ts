@@ -7,12 +7,16 @@ import { columnClear, indexPrims, inFootprint, insideSolid, primBottom, primTop,
 import { HOLLOW_RAMP } from './data/main';
 import { RIVERBANK_HALF } from './data/lanes';
 import { BASE, IDENTITY_TOPS, REWORK_LANE } from './data/rework';
-import { ARENA, loadMap, mapSvg } from './index';
+import { ARENA, loadMap, loadRework, mapSvg } from './index';
 
 const map = loadMap('main');
 const index = indexPrims(map.prims);
 const flat = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
 const ground = (x: number, z: number, maxY = 0.5) => standAt(index, x, z, maxY);
+// The rework's own specs (its anchors, z mirror, lane ends and cables) load it whatever PERCH_MAP says; every other test
+// holds on the default map, whichever it is (the ring under PERCH_MAP=ring, D-LEVEL-027).
+const REWORK = loadRework();
+const REWORK_INDEX = REWORK === map ? index : indexPrims(REWORK.prims);
 
 describe("loadMap('main')", () => {
   it('stays inside the GDD §6.12 prim budget: 3,000 solid prims, 600 per quarter', () => {
@@ -83,6 +87,7 @@ const anchorMirrorKey = (a: Anchor & { team?: string }) =>
   `${swap(a.team ?? '')} ${vk(mz(a.pos))} ${yawKey(Math.PI - a.yaw, Math.PI * 2)}`;
 
 describe('mirror symmetry (z → −z)', () => {
+  const map = REWORK;
   it('every prim has its Dusk mirror, but the landmarks\' crowns, which differ by flock on one footprint (D-LEVEL-016)', () => {
     const crowns = new Map<string, number>();
     for (const p of IDENTITY_TOPS) crowns.set(primKey(p), (crowns.get(primKey(p)) ?? 0) + 1);
@@ -156,6 +161,9 @@ const at = <T extends Anchor>(list: readonly T[], x: number, z: number, tol = 1e
   list.filter((a) => Math.abs(a.pos.x - x) < tol && Math.abs(a.pos.z - z) < tol);
 
 describe('GDD §6.3 anchors, on the rework (D-LEVEL-016)', () => {
+  const map = REWORK;
+  const index = REWORK_INDEX;
+  const ground = (x: number, z: number, maxY = 0.5) => standAt(index, x, z, maxY);
   for (const [team, sz] of [['dawn', 1], ['dusk', -1]] as const) {
     const Z = (z: number) => z * sz;
     it(`${team}: Home Roost, Patron, Shrines and spawns`, () => {
@@ -344,7 +352,9 @@ describe('GDD §6.3 anchors, on the rework (D-LEVEL-016)', () => {
 // --- Traversability -------------------------------------------------------------------------------------------
 
 describe('traversal', () => {
-  it('lane paths run from gate to gate on walkable ground with no step a fledgling cannot take', () => {
+  it('lane paths run from gate to gate on walkable ground with no step a fledgling cannot take (the rework)', () => {
+    const map = REWORK;
+    const index = REWORK_INDEX;
     for (const lane of map.lanes) {
       const gx = GATE_X[lane.id];
       const gz = BASE.gateZ;
@@ -370,7 +380,9 @@ describe('traversal', () => {
     }
   });
 
-  it('Updrafts run 12 m over the lanes\' corners (level over causeways) and on to the Roost hubs, clear of geometry, with stations on the line', () => {
+  it('Updrafts run 12 m over the lanes\' corners (level over causeways) and on to the Roost hubs, clear of geometry, with stations on the line (the rework)', () => {
+    const map = REWORK;
+    const index = REWORK_INDEX;
     expect(map.updrafts.map((u) => u.lane).sort()).toEqual([...LANE_IDS].sort());
     const spawns = map.spawns.filter((s) => s.team === 'dawn');
     const hub = {
@@ -535,7 +547,9 @@ describe('nav graph', () => {
       expect(l.from).not.toBe(l.to);
     }
     const kinds = new Set(links.map((l) => l.kind));
-    for (const k of ['walk', 'drop', 'mantle', 'jump', 'chimney', 'vine', 'updraft'] as const) expect(kinds.has(k), k).toBe(true);
+    // Chimney links where the map has chimneys (the ring has none).
+    const chimneys = map.climbs.some((c) => c.kind === 'chimney');
+    for (const k of ['walk', 'drop', 'mantle', 'jump', ...(chimneys ? ['chimney'] as const : []), 'vine', 'updraft'] as const) expect(kinds.has(k), k).toBe(true);
     const pair = new Set(links.map((l) => `${l.from}>${l.to}>${l.kind}`));
     // Walking is two-way; a Bough Spring's launch is a one-way walk link (GDD §6.7).
     for (const l of links.filter((k) => k.kind === 'walk' && k.spring === undefined)) expect(pair.has(`${l.to}>${l.from}>walk`)).toBe(true);
@@ -573,7 +587,8 @@ describe('nav graph', () => {
       for (const st of u.stations) {
         const i = nodes.findIndex((n) => flat(n, st) < 1e-6 && n.y === st.y);
         expect(i).toBeGreaterThanOrEqual(0);
-        expect(links.some((l) => l.to === i && l.kind === 'updraft' && (nodes[l.from]?.y ?? 99) < 1)).toBe(true);
+        // Mounted from the ground under it (the rework's is at 0; the ring's lanes run at 6 to 17 m).
+        expect(links.some((l) => l.to === i && l.kind === 'updraft' && nodes[l.from] !== undefined && flat(nodes[l.from]!, st) <= 2.5 && nodes[l.from]!.y < st.y)).toBe(true);
       }
     }
   });

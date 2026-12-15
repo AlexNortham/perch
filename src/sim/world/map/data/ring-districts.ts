@@ -12,11 +12,12 @@
  */
 import type { BlockoutPrim, InteractableAnchor, NestAnchor, PlayerTeam, ShopAnchor, Spring, ThicketAnchor, ThicketTier, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
-import type { ClimbSpec, Side, SpecPart } from './kit';
-import { block, column, joinParts, part, slab, v, vine } from './kit';
-import { rect, shell, type Gap } from './interiors';
+import type { ClimbSpec, LinkSpec, Side, SpecPart } from './kit';
+import { block, column, joinParts, part, ramp, slab, v, vine } from './kit';
+import { gable, rect, ridgeHeight, shell, type Gap } from './interiors';
 import { hide } from './jungle';
 import { PLANS } from './ring-plans';
+import { CLIMB_LANDING } from './traversal';
 
 /** Ground height of the plateau the districts stand on (RING_Y.plateau). */
 export const DISTRICT_Y = 10;
@@ -27,7 +28,10 @@ export const STALLS = { plain: 2, rich: 3 } as const;
 
 export type Rect4 = readonly [number, number, number, number];
 type Face = Side;
-/** One building of a plan: footprint, floors (+10, +15, …), roof top, roof kind ('open' = a roof on posts). */
+/**
+ * One building of a plan: footprint, floors (+10, +15, …), roof top, roof kind ('open' = a roof on posts, 'glass' = a
+ * glasshouse gable of glass on iron ribs over a flat roof).
+ */
 export interface PlanBuilding {
   readonly id: string;
   readonly name: string;
@@ -35,9 +39,10 @@ export interface PlanBuilding {
   readonly r: Rect4;
   readonly floors: readonly number[];
   readonly top: number;
-  readonly roof: 'flat' | 'gable' | 'open';
+  readonly roof: 'flat' | 'gable' | 'open' | 'glass';
   /** [face, storey, at, kind]: at is x on n/s faces, z on e/w. */
-  readonly gaps: readonly (readonly [Face, number, number, 'door' | 'loading'])[];
+  /** face, storey, at, kind, and 'curtain' where an ivy curtain hangs in it (GDD §6.8; it stops a long sightline). */
+  readonly gaps: readonly (readonly [Face, number, number, 'door' | 'loading', 'curtain'?])[];
   /** [x0, x1, z0, z1, storey, up]. */
   readonly stairs: readonly (readonly [number, number, number, number, number, Face])[];
   readonly balconies?: readonly (readonly [Face, number, number, number])[];
@@ -62,12 +67,21 @@ export interface DistrictPlan {
   readonly canopies: readonly (readonly [number, number, number, number, number])[];
   /** [x, z, trunk r, trunk top, crown r, crown bottom, crown top]. */
   readonly trees: readonly (readonly [number, number, number, number, number, number, number])[];
-  /** [x, z, r]: a stone floor disc (the threshing floor). */
+  /** [x, z, r]: a stone floor disc (the threshing floor), ringed by a low kerb. */
   readonly discs: readonly (readonly [number, number, number])[];
+  /** [x, z, outer radius, top, door face]: a round silo with a door (review 2 #8). */
+  readonly silos: readonly (readonly [number, number, number, number, Face])[];
+  /** [x0, x1, z0, z1]: a stack of grain sacks, two tiers (cover). */
+  readonly sacks: readonly Rect4[];
+  /** [x, z, top, to x, to z]: a loading crane: a post to top, its jib out to (to x, to z) with a load of sacks hanging. */
+  readonly cranes: readonly (readonly [number, number, number, number, number])[];
   /** [x, y, z, tier, building id | null, storey, safe]. */
   readonly camps: readonly (readonly [number, number, number, number, string | null, number, boolean])[];
   /** [x, y, z, building id, storey]: tier-3 camps indoors. */
   readonly vaults: readonly (readonly [number, number, number, string, number])[];
+  /** [x, y, z, building id | null, storey]: the vault kits' soul machines, as the plans list them. Not built: they wait
+   * on the user's ruling (D-LEVEL-026); the vaults stay tier-3 camps. */
+  readonly machines: readonly (readonly [number, number, number, string | null, number])[];
   readonly crates: readonly (readonly [number, number, number, 'twig' | 'woven' | 'keepsake'])[];
   readonly heals: readonly (readonly [number, number, number])[];
   /** [x0, x1, z0, z1, door face, door at]. */
@@ -94,6 +108,8 @@ const PLANK = 0.3;
 const POST = 0.25;
 /** Nav points over the open ground this far apart, and the clearance they keep from walls. */
 const NAV = { step: 6, clear: 1.5 } as const;
+/** The shells' floor and roof nav spacing (m): coarser than the kit's 7, for the ring's nav build budget (D-LEVEL-027). */
+const NAV_GRID = 10;
 /** Stall spots: depth in from the footprint's edge (m), clearance from solids, and the grid. */
 const STALL = { depth: [8, 18], clear: 3, cell: 2 } as const;
 
@@ -105,6 +121,86 @@ function run(ax: number, az: number, bx: number, bz: number, y0: number, y1: num
   return slab((ax + bx) / 2, (az + bz) / 2, len, width, y0, y1, dmath.atan2(-(bz - az) / len, (bx - ax) / len), material);
 }
 
+/** Review 2 #8: a silo's drum has 16 sides (12 or more reads round) and walls this thick; its door is this tall. */
+const SILO = { sides: 16, wall: 0.5, door: 2.8 } as const;
+/** A grain sack stack's tiers (m): the lower, and the upper set in from its edges. */
+const SACKS = { lower: 0.6, upper: 0.5, inset: 0.3 } as const;
+/** A loading crane's post (square, m), and the hanging load's size and height over the ground. */
+const CRANE = { post: 0.5, jib: 0.4, rope: 0.06, load: [1.2, 0.8], hang: 3.5 } as const;
+/** The threshing floor's kerb: blocks round its edge, this high and wide (decoration). */
+const KERB = { blocks: 16, h: 0.3, w: 0.4 } as const;
+/** A glasshouse roof's iron ribs: about this far apart, this wide, standing this proud of the glass. */
+const RIB = { every: 2.75, w: 0.16, proud: 0.1 } as const;
+const FACE_ANGLE: Readonly<Record<Face, number>> = { e: 0, n: Math.PI / 2, w: Math.PI, s: (3 * Math.PI) / 2 };
+
+/**
+ * A ring of n wall blocks round (x, z) whose outer faces lie on radius r (their outer corners meet), from y0 to y1; the
+ * blocks either side of angle `gap` start at `gapY` instead (a door under a lintel).
+ */
+function drum(x: number, z: number, r: number, n: number, thick: number, y0: number, y1: number, material: BlockoutPrim['material'], gap = 0, gapY = y0): BlockoutPrim[] {
+  const step = (2 * Math.PI) / n;
+  const half = r * dmath.tan(step / 2);
+  const mid = r - thick / 2;
+  return Array.from({ length: n }, (_, k) => {
+    const a = gap + (k + 0.5) * step;
+    const [c, s] = [dmath.cos(a), dmath.sin(a)];
+    const [cx, cz] = [x + mid * c, z + mid * s];
+    return run(cx + half * s, cz - half * c, cx - half * s, cz + half * c, k === 0 || k === n - 1 ? gapY : y0, y1, thick, material);
+  });
+}
+
+/** A round silo (review 2 #8): a 16-sided stone drum with a door on `face`, under an iron cap. */
+function silo([x, z, r, top, face]: DistrictPlan['silos'][number]): BlockoutPrim[] {
+  return [
+    ...drum(x, z, r, SILO.sides, SILO.wall, DISTRICT_Y, top, 'stone', FACE_ANGLE[face], DISTRICT_Y + SILO.door),
+    column(x, z, r + 0.2, top, top + 0.4, 'metal'), column(x, z, r * 0.45, top + 0.4, top + 1.4, 'metal'),
+  ];
+}
+
+/** A silo's nav: its middle and the step outside its door. */
+function siloNav([x, z, r, , face]: DistrictPlan['silos'][number]): Vec3[] {
+  const a = FACE_ANGLE[face];
+  return [v(x, DISTRICT_Y, z), v(x + (r + NAV.clear) * dmath.cos(a), DISTRICT_Y, z + (r + NAV.clear) * dmath.sin(a))];
+}
+
+/** A loading crane (review 2 #8): a timber post, its jib and rope (decoration overhead), a load of sacks hanging. */
+function crane([x, z, top, tx, tz]: DistrictPlan['cranes'][number]): BlockoutPrim[] {
+  const deco = (p: BlockoutPrim): BlockoutPrim => ({ ...p, solid: false });
+  const [lw, lh] = CRANE.load;
+  const load = DISTRICT_Y + CRANE.hang;
+  return [
+    block(x - CRANE.post / 2, x + CRANE.post / 2, z - CRANE.post / 2, z + CRANE.post / 2, DISTRICT_Y, top, 'wood'),
+    deco(run(x, z, tx, tz, top - CRANE.jib, top, CRANE.jib, 'wood')),
+    deco(block(tx - CRANE.rope / 2, tx + CRANE.rope / 2, tz - CRANE.rope / 2, tz + CRANE.rope / 2, load + lh, top - CRANE.jib, 'wood')),
+    deco(block(tx - lw / 2, tx + lw / 2, tz - lw / 2, tz + lw / 2, load, load + lh, 'canvas')),
+  ];
+}
+
+/**
+ * A glasshouse gable (review 2 #8): 30° glass over the rect from the eaves at h, as gable() pitches a roof, with iron
+ * ribs, ridge and eaves (decoration on the glass, nothing collides with them).
+ */
+function glassRoof([x0, x1, z0, z1]: Rect4, h: number): BlockoutPrim[] {
+  const r = rect(x0, x1, z0, z1);
+  const glass = gable(r, h, 'gable').map((p): BlockoutPrim => ({ ...p, material: 'glass' }));
+  const rise = ridgeHeight(r, h, 'gable') - h;
+  // gable() ridges along the longer side; a runs along the ridge, c across it.
+  const alongX = x1 - x0 > z1 - z0;
+  const [a0, a1, c0, c1] = alongX ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
+  const cm = (c0 + c1) / 2;
+  const n = Math.round((a1 - a0) / RIB.every);
+  const [y0, y1] = [h + RIB.proud, h + rise + RIB.proud];
+  const ribs = Array.from({ length: n + 1 }, (_, i) => a0 + ((a1 - a0) * i) / n).flatMap((a) => {
+    const [b0, b1] = [Math.max(a0, a - RIB.w / 2), Math.min(a1, a + RIB.w / 2)];
+    return alongX
+      ? [ramp(b0, b1, c0, cm, y0, y1, 'n', 'metal'), ramp(b0, b1, cm, c1, y0, y1, 's', 'metal')]
+      : [ramp(c0, cm, b0, b1, y0, y1, 'e', 'metal'), ramp(cm, c1, b0, b1, y0, y1, 'w', 'metal')];
+  });
+  const beam = (c: number, b0: number, b1: number) => (alongX ? block(a0, a1, c - RIB.w, c + RIB.w, b0, b1, 'metal') : block(c - RIB.w, c + RIB.w, a0, a1, b0, b1, 'metal'));
+  const iron = [...ribs, beam(cm, h + rise, h + rise + 2 * RIB.proud), beam(c0, h - RIB.proud, h + RIB.proud), beam(c1, h - RIB.proud, h + RIB.proud)];
+  return [...glass, ...iron.map((p): BlockoutPrim => ({ ...p, solid: false }))];
+}
+
 function building(b: PlanBuilding, zone: string): SpecPart {
   const [x0, x1, z0, z1] = b.r;
   if (b.roof === 'open') {
@@ -113,14 +209,18 @@ function building(b: PlanBuilding, zone: string): SpecPart {
       .map(([x, z]) => column(x!, z!, POST, DISTRICT_Y, b.top - 0.4, 'wood'));
     return part({ prims: [block(x0, x1, z0, z1, b.top - 0.4, b.top, 'roof'), ...posts] });
   }
-  const gaps: Gap[] = b.gaps.map(([face, storey, at, kind]) => ({ face, storey, at, kind }));
-  return shell({
+  const gaps: Gap[] = b.gaps.map(([face, storey, at, kind, curtain]) => ({ face, storey, at, kind, ...(curtain ? { curtain: true } : {}) }));
+  // A glasshouse is a flat-roofed shell, no parapet, under its glass gable (the glass stays out of the shell's dressing).
+  const glass = b.roof === 'glass';
+  const body = shell({
     id: b.id, archetype: b.name, zone, style: 'market-stone', material: 'stone', x0, x1, z0, z1,
-    floors: b.floors, top: b.top, roof: b.roof, gaps,
+    navGrid: NAV_GRID,
+    floors: b.floors, top: b.top, roof: glass ? 'flat' : b.roof, ...(glass ? { parapet: [] } : {}), gaps,
     stairs: b.stairs.map(([a0, a1, c0, c1, storey, up]) => ({ r: rect(a0, a1, c0, c1), storey, up })),
     balconies: (b.balconies ?? []).map(([face, storey, from, to]) => ({ face, storey, from, to })),
     holes: (b.holes ?? []).map(([storey, a0, a1, c0, c1]) => ({ storey, r: rect(a0, a1, c0, c1), kind: 'hatch' as const })),
   });
+  return glass ? joinParts(body, part({ prims: glassRoof(b.r, b.top) })) : body;
 }
 
 /** Open ground spots on a grid, each with its depth in from the footprint's edge, clear of solids. */
@@ -183,13 +283,15 @@ function hull(points: readonly [number, number][]): [number, number][] {
   return [...half(ps), ...half([...ps].reverse())];
 }
 
-/** Everything that stands on a district's ground (buildings, hides, walls, screens, canopies, trees), as rects. */
+/** Everything that stands on a district's ground (buildings, hides, walls, screens, canopies, trees, silos, sacks, crane posts), as rects. */
 export function solidsOf(p: DistrictPlan): Rect4[] {
   return [
     ...p.bl.map((b) => b.r), ...p.hides.map(([x0, x1, z0, z1]): Rect4 => [x0, x1, z0, z1]),
     ...p.walls.map(([ax, az, bx, bz]): Rect4 => [Math.min(ax, bx) - WALL.thick / 2, Math.max(ax, bx) + WALL.thick / 2, Math.min(az, bz) - WALL.thick / 2, Math.max(az, bz) + WALL.thick / 2]),
     ...p.screens.map(([x0, x1, z0, z1]): Rect4 => [x0, x1, z0, z1]), ...p.canopies.map(([x0, x1, z0, z1]): Rect4 => [x0, x1, z0, z1]),
     ...p.trees.map(([x, z, tr]): Rect4 => [x - tr, x + tr, z - tr, z + tr]),
+    ...p.silos.map(([x, z, r]): Rect4 => [x - r, x + r, z - r, z + r]), ...p.sacks,
+    ...p.cranes.map(([x, z]): Rect4 => [x - CRANE.post / 2, x + CRANE.post / 2, z - CRANE.post / 2, z + CRANE.post / 2]),
   ];
 }
 
@@ -200,9 +302,9 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
   const index = new Map(shells.map((b, i) => [b.id, i]));
   const at = (id: string | null) => (id === null ? undefined : index.get(id));
   const thickets: ThicketAnchor[] = [
-    ...p.camps.map(([x, y, z, tier, id, storey]) => {
+    ...p.camps.map(([x, y, z, tier, id, storey, safe]) => {
       const building = at(id);
-      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(building === undefined ? {} : { building, storey }) };
+      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(building === undefined ? {} : { building, storey }), ...(safe ? { safe } : {}) };
     }),
     ...p.vaults.map(([x, y, z, id, storey]) => ({ pos: v(x, y, z), yaw: 0, tier: 3 as const, building: index.get(id)!, storey })),
   ];
@@ -218,13 +320,31 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
     ...p.ropes.map(([x, z, floor, roof, inX, inZ]) => vine(x, z, roof, inX, inZ, floor)),
     ...p.ladders.map(([x, z, floor, roof, inX, inZ]): ClimbSpec => ({ kind: 'ladder', x, z, floor, roof, inX, inZ })),
   ];
+  // An indoor rope passes hatches in the floors between its foot and the roof: bots get on and off at each (D-LEVEL-027),
+  // by a rope link between the floor beside one hatch and the floor beside the next, both ways (the climb itself links
+  // foot and top; each link costs the nav build a scan of every node, so a rope with no floor between gets none).
+  const ropeStops = p.ropes.map(([x, z, floor, roof, inX, inZ, id]) => {
+    const floors = p.bl.find((q) => q.id === id)?.floors ?? [];
+    return [floor, ...floors.filter((f) => f > floor + 0.1 && f < roof - 0.1), roof].map((y) => v(x + inX * CLIMB_LANDING, y, z + inZ * CLIMB_LANDING));
+  });
+  const ropeLinks: LinkSpec[] = ropeStops.filter((st) => st.length > 2).flatMap((st) => st.slice(1).flatMap((to, k) => [{ from: st[k]!, to, kind: 'vine' as const }, { from: to, to: st[k]!, kind: 'vine' as const }]));
   const prims: BlockoutPrim[] = [
-    ...p.walls.map(([ax, az, bx, bz, h]) => run(ax, az, bx, bz, DISTRICT_Y, DISTRICT_Y + h, WALL.thick, 'stone')),
+    // Each run reaches half its thickness past its ends, so the joints of a wall's corners close (they left slits).
+    ...p.walls.map(([ax, az, bx, bz, h]) => {
+      const len = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2);
+      const [ux, uz] = [((bx - ax) / len) * (WALL.thick / 2), ((bz - az) / len) * (WALL.thick / 2)];
+      return run(ax - ux, az - uz, bx + ux, bz + uz, DISTRICT_Y, DISTRICT_Y + h, WALL.thick, 'stone');
+    }),
     ...p.screens.map(([x0, x1, z0, z1, h]): BlockoutPrim => ({ ...block(x0, x1, z0, z1, DISTRICT_Y, DISTRICT_Y + h, 'wood'), blocks: 'sight' })),
     ...p.canopies.flatMap(([x0, x1, z0, z1, top]) => [block(x0, x1, z0, z1, top - 0.3, top, 'wood'),
       ...[[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => column(x! + (x === x0 ? POST : -POST), z! + (z === z0 ? POST : -POST), POST, DISTRICT_Y, top - 0.3, 'wood'))]),
     ...p.trees.flatMap(([x, z, tr, ttop, cr, c0, c1]) => [column(x, z, tr, DISTRICT_Y, ttop, 'trunk'), { ...column(x, z, cr, c0, c1, 'foliage'), solid: false }]),
-    ...p.discs.map(([x, z, rad]) => column(x, z, rad, DISTRICT_Y - 0.2, DISTRICT_Y + 0.1, 'stone')),
+    ...p.discs.flatMap(([x, z, rad]) => [column(x, z, rad, DISTRICT_Y - 0.2, DISTRICT_Y + 0.1, 'stone'),
+      ...drum(x, z, rad, KERB.blocks, KERB.w, DISTRICT_Y + 0.1, DISTRICT_Y + 0.1 + KERB.h, 'stone').map((q): BlockoutPrim => ({ ...q, solid: false }))]),
+    ...p.silos.flatMap(silo),
+    ...p.sacks.flatMap(([x0, x1, z0, z1]) => [block(x0, x1, z0, z1, DISTRICT_Y, DISTRICT_Y + SACKS.lower, 'canvas'),
+      block(x0 + SACKS.inset, x1 - SACKS.inset, z0 + SACKS.inset, z1 - SACKS.inset, DISTRICT_Y + SACKS.lower, DISTRICT_Y + SACKS.lower + SACKS.upper, 'canvas')]),
+    ...p.cranes.flatMap(crane),
     ...p.planks.map(([ax, az, bx, bz, y, w]) => run(ax, az, bx, bz, y - PLANK, y, w, 'wood')),
   ];
   const solids = solidsOf(p);
@@ -236,11 +356,24 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
   const nav: Vec3[] = [
     ...open.filter((s) => s.x % NAV.step === 0 && s.z % NAV.step === 0 && solids.every((q) => !inside(q, s.x, s.z, NAV.clear))).map((s) => v(s.x, DISTRICT_Y, s.z)),
     ...springs.flatMap((s) => [s.pad, s.land]),
+    ...p.silos.flatMap(siloNav),
   ];
   const taken: [number, number][] = [...p.camps.map(([x, , z]): [number, number] => [x, z]), ...p.vents.map(([x, , z]): [number, number] => [x, z]), ...p.heals.map(([x, , z]): [number, number] => [x, z])];
   const stalls = spread(open.filter((s) => s.depth >= STALL.depth[0] && s.depth <= STALL.depth[1]), STALLS[p.kit], taken);
   const outline: Vec3[] = hull(solids.flatMap(([a0, a1, b0, b1]): [number, number][] => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]])).map(([x, z]) => v(x, DISTRICT_Y, z));
-  const own = part({ prims, nav, thickets, nests: crates, interactables: berries, springs, climbs, jungle: [{ id: zone, half: p.team, outline, paths: [] }] });
+  // Nav points halfway up each stair and on the floor beside its foot, on the room side (with the coarse floor grid, a
+  // node past the flight's head on the floor below passed for a way round it, and a roof-grid node on it swallowed its
+  // head: the floor above went unreached).
+  const flights = shells.flatMap((b) => b.stairs.flatMap(([a0, a1, c0, c1, storey, up]) => {
+    const y0 = b.floors[storey]!;
+    const mid = v((a0 + a1) / 2, (y0 + (b.floors[storey + 1] ?? b.top)) / 2 + 0.3, (c0 + c1) / 2);
+    const [x0, x1, z0, z1] = b.r;
+    const side = up === 'e' || up === 'w'
+      ? v(up === 'e' ? a0 + 1 : a1 - 1, y0, c0 - z0 <= z1 - c1 ? c1 + 1.2 : c0 - 1.2)
+      : v(a0 - x0 <= x1 - a1 ? a1 + 1.2 : a0 - 1.2, y0, up === 'n' ? c0 + 1 : c1 - 1);
+    return [mid, side];
+  }));
+  const own = part({ prims, nav: [...nav, ...flights, ...ropeStops.flatMap((st) => st.slice(1, -1))], links: ropeLinks, thickets, nests: crates, interactables: berries, springs, climbs, jungle: [{ id: zone, half: p.team, outline, paths: [] }] });
   const sheds = p.hides.map(([x0, x1, z0, z1, face, door], k) => {
     const long = z1 - z0 > x1 - x0;
     return hide(`${p.id}-hide-${k}`, zone, rect(x0, x1, z0, z1), { face, at: door }, long ? { face: 'n', at: (x0 + x1) / 2, w: 2 } : { face: 'e', at: (z0 + z1) / 2, w: 2 }, DISTRICT_Y);
