@@ -3953,7 +3953,7 @@ crawl gaps behind a flag). The EP set the hero mantle cap at 2.4 m, to be kept w
 under a 0.2 m crust, with an open 4 m pit at each end, floor +7.8, set in a street: a 2.2 m drop in from the town and
 2.2 m down to the passage, and two 2.2 m mantles out. The flank terraces move from +7.7 to +7.8 for the same margin.
 Deep lines, carved with the other voids: a gallery at −15.5 (x −36 to 23, z −52 to −36) with three arches at x −16, 0
-and 16 into the arena's −15 terrace, each barred by a movement-only grille (sight and shots pass, heroes don't); a tube
+and 16 into the arena's −15 terrace, each barred by a grille (a movement-only filler and visible iron bars 0.5 m apart: sight and shots pass, heroes don't); a tube
 from the gallery's east end through (51, −44) and (51, −30), rising to −3 over its last 39 m and ending 4 m short of the
 big cellar; and a short tube west from the gallery, rising to −3 and ending 3 m short of the small cellar. The ends are
 rock; `RING_FLAGS.crawlGaps` cuts a 0.8 m high gap through each. Layer volumes tag every deep line 'deep' (listed

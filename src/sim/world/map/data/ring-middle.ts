@@ -305,7 +305,12 @@ function fills(): { ground: BlockoutPrim[]; rest: BlockoutPrim[] } {
       // The deep tubes' rising floors, and bars across the gallery's arches where they meet the ring terrace.
       ramp(DEEP_LINES.rise.x0, DEEP_LINES.rise.x1, DEEP_LINES.rise.z0, DEEP_LINES.rise.z1, Y.deep, Y.cellar, 'e', 'stone'),
       ramp(DEEP_LINES.shortRise.x0, DEEP_LINES.shortRise.x1, DEEP_LINES.shortRise.z0, DEEP_LINES.shortRise.z1, Y.deep, Y.cellar, 'w', 'stone'),
-      ...DEEP_LINES.arches.map((r) => ({ ...block(r.x0, r.x1, r.z1 - 0.4, r.z1, Y.deep, Y.rim - 0.5, 'metal'), blocks: 'movement' as const })),
+      // The grille: an invisible movement-only filler stops heroes (the renderer draws none for it), and visible iron
+      // bars 0.5 m apart, off the arch's centre line, carry the look; sight and shots pass between them.
+      ...DEEP_LINES.arches.flatMap((r) => [
+        { ...block(r.x0, r.x1, r.z1 - 0.4, r.z1, Y.deep, Y.rim - 0.5, 'metal'), blocks: 'movement' as const },
+        ...[-1.25, -0.75, -0.25, 0.25, 0.75, 1.25].map((dx) => column((r.x0 + r.x1) / 2 + dx, r.z1 - 0.2, 0.08, Y.deep, Y.rim - 0.5, 'metal')),
+      ]),
     ],
   };
 }
