@@ -8,7 +8,6 @@ import { UPDRAFT } from '../../src/sim/data/movement';
 import { createSandbox, type Sandbox } from '../helpers/sandbox';
 
 const LATCH_HOLD_S = 0.2;
-const CABLE_ABOVE_M = 12;
 const RIDE_MS = UPDRAFT.rideSpeed.riverbank;
 const JUMP_OFF_UP_MS = 4;
 const JUMP_OFF_KEEP = 0.7;
@@ -25,12 +24,23 @@ async function line(extra: 'foe' | null = null) {
   });
   const hero = sb.heroes[0]!;
   const cable = sb.ctx.map.updrafts.find((u) => u.lane === 'riverbank')!;
-  // Its first lane segment, from the gate on (the Roost spur over the Patron comes before it, D-SYS-023).
-  const k = cable.points.findIndex((p, i) => p.y === CABLE_ABOVE_M && cable.points[i + 1]?.y === CABLE_ABOVE_M);
-  /** A point on the ground under the cable, `f` of the way along its first lane segment, offset sideways by `off` m. */
+  // Its longest level run (the Roost spur over the Patron is not level, D-SYS-023): the cable's height above the ground
+  // differs per map, so the ground under a point is read from the physics world.
+  let k = 0;
+  let best = -1;
+  cable.points.forEach((p, i) => {
+    const q = cable.points[i + 1];
+    if (q && p.y === q.y && Math.hypot(q.x - p.x, q.z - p.z) > best) { best = Math.hypot(q.x - p.x, q.z - p.z); k = i; }
+  });
+  /** A point on the ground under the cable, `f` of the way along that run, offset sideways (across the run) by `off` m. */
   const under = (f: number, off = 1.5): Vec3 => {
-    const p = lerp(cable.points[k]!, cable.points[k + 1]!, f);
-    return { x: p.x + off, y: p.y - CABLE_ABOVE_M, z: p.z };
+    const a = cable.points[k]!;
+    const b = cable.points[k + 1]!;
+    const p = lerp(a, b, f);
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    const x = p.x - ((b.z - a.z) / len) * off;
+    const z = p.z + ((b.x - a.x) / len) * off;
+    return { x, y: sb.ctx.physics.groundHeight(x, z, p.y) ?? p.y, z };
   };
   return { sb, hero, foe: sb.heroes[1], cable, under };
 }
