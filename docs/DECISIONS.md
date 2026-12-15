@@ -3931,3 +3931,66 @@ highest ground under each waypoint, never took ropes (their cost was Infinity) a
 **Left:** the classic map (PERCH_MAP=classic) has had a 19-node graph since 22449e3. Its Roost's only way back from
 the lanes was a 3 m jump onto the Patron dais, and `NAV.extraLinks` are added only after the build has pruned what
 can't get back. Chimneys stay at Infinity.
+### D-LEVEL-021 · 15/12/2026 — The ring's middle, stage (a): no trench; arms, hall, cistern arena, crossings (build brief 13)
+**Context:** the map assessment (part 13, approved with the user's picks in 13.8) found no trench in the reference:
+the middle is town ground with two sunken street arms, a hall stacking three fights over an enclosed boss arena, and
+side lanes that cross at grade. The user dropped the sunken court (#28): nothing is copied for it, and its footprint
+stays ordinary +10 town ground until a later pass picks one signature feature per district.
+**Decision:** `ring-middle.ts` builds the band |z| < 45 by void carving (13.2 item 4, `carve.ts`): Dawn's half of the
+ground (the terraces' axis-aligned boxes a void reaches, the band at +10 and +3.5, the hall's roof tiers) less one
+list of voids, copy A's and their half-turn twins, merged into boxes; build.ts turns the result. Curved rims and slopes
+are not carved, and the build throws if a void reaches one. Ramps, stairs, bridges and decks are added after carving.
+Built as briefed: arms at +0.5 (16 m, skewed 8 m, carved in 6 m steps, so their walls jog 0.6 m), flank terraces,
+stairs A and B, plazas at −1.5 and rises to covered streets at +3.5, crossings at +3.5 with the +10 walkway, two
+bridges per arm at +8.5, the cross-shaped hall (lane +6.5, inner level −1.5, roof tiers to the +17.5 crown with stairs
+between them), the arena (oval terraces −12/−15/−18 under a −4 roof, cistern columns as cover) and its two roofed
+ramps, side vaults and their shafts (rope behind `RING_FLAGS.vaultRopes`, capped while off), and the +23 buff perches
+(runes) with two ropes and two launch vents each. Eggs sit in the covered streets (±185, +3.5, ±5); the hall shops in
+the hall's notches (#17). `layerVolumes` tags the arena, ramps, inner level and shafts 'under'. Districts stay off the
+band. Tests port the walk test (1 m steps, mantles to 3.6 m) and checks 1 to 4, 6, 7, 10 and 13.
+**Departures:** flank terraces at +7.7, not +7.5 (2.3 m up to the town is a mantle; ours cap at 2.4 m). The side
+vaults at −10, not −9.5 (2 m above the rim). The hall lane's ramps run |z| 24 to 48, not 24 to 36, in an open cut, so
+the mid lane stays within 9° (3.5 m over 24 m); the hall's long arms over that cut are a raised plinth. The roof rim is
++10.4 (a 0.4 m step off the +10 ground, not a 0.5 m kerb nothing can step or mantle). The crossing runs from x 190 to
+the wall and z ±27 with slopes to the lowlands at ±45 (the brief's x 200 to 226 would put the side lanes' edges on the
+gatehouse), and its walkway (x 190 to 232) carries no objective (we have no rift). The arms' outer ends rise by one
+12 m ramp (−1.5 to +3.5). The perch ropes climb posts on the flanks (+7.7 to +23) until the flank buildings exist.
+The shaft moved 2 m to (21, −32) so that it stays clear of the inner level. Lane ziplines (pick 5) already exist as
+the Updraft cables, ridden only to the rider's own front (D-SYS-018, D-SYS-023), so nothing was built for them.
+
+### D-LEVEL-022 · 15/12/2026 — The ring's middle, stage (b): cellars, Dens, teleporter pads and the walk-in passages
+**Context:** build brief 13.4 #22 to #25: four cellars entered by stairs inside buildings, the Dens as neutral shops
+reached by a stair and an open hatch (never a lane door), four pads paired within each half, and the walk-in passage
+pattern (stairs in, rope out).
+**Decision:** carved with the stage (a) voids, all at −3, rooms 4 m high and passages 5 m (the camera test piece's
+sizes). Copy A holds Dawn's big cellar (a main room under the south flank, a link, and a concourse under the town with
+Dawn's first pad) and Dusk's small cellar (the Den at (107, −3, 31) and Dusk's first pad); the twins give the rest.
+The walk-in passage runs from a stair house in the town (x 48 to 60, z −80 to −54) down a stair, 40 m east under the
+district to the concourse, and on to a 4 m shaft whose rope rises into a large hall (x 116 to 140, z −92 to −70). The big
+cellar's second stair house and the Den's stair house stand on the flanks; the Den's hatch is a 4 m shaft open to the
+sky with a ladder. Pads pair within each half: Dawn's (98, −76) with (−107, −49). The four stair houses are enterable
+shells with doors by each stair's top; districts keep off the two in the town, and the density test counts them as
+built. Tests: pads paired, the Den reached only by its stair or hatch, the big cellar sealed but for its two stairs,
+layer tags 'under' for every cellar, passage, stair well and shaft.
+**Departures:** one floor height (−3) for cellars and passages, not −3 and −2.5 (a 0.5 m kerb can be neither stepped
+nor mantled). The concourse has no gate or side stair; the big cellar's second stair from the flank serves instead.
+District D's first street moved from z 56 to z 48 so the district stays 40% built once the band is kept clear.
+
+### D-LEVEL-023 · 15/12/2026 — The ring's middle, stage (c): shallow passages and the sealed deep lines
+**Context:** build brief 13.4 #21, #26 and #27, and check 5 of 13.6; 13.8 pick 1 (deep lines sealed and sight-only,
+crawl gaps behind a flag). The EP set the hero mantle cap at 2.4 m, to be kept with about 0.2 m of margin.
+**Decision:** four shallow passages in copy A (eight with twins), each 4 m wide under a block of the town, floor +5.6
+under a 0.2 m crust, with an open 4 m pit at each end, floor +7.8, set in a street: a 2.2 m drop in from the town and
+2.2 m down to the passage, and two 2.2 m mantles out. The flank terraces move from +7.7 to +7.8 for the same margin.
+Deep lines, carved with the other voids: a gallery at −15.5 (x −36 to 23, z −52 to −36) with three arches at x −16, 0
+and 16 into the arena's −15 terrace, each barred by a grille (a movement-only filler and visible iron bars 0.5 m apart: sight and shots pass, heroes don't); a tube
+from the gallery's east end through (51, −44) and (51, −30), rising to −3 over its last 39 m and ending 4 m short of the
+big cellar; and a short tube west from the gallery, rising to −3 and ending 3 m short of the small cellar. The ends are
+rock; `RING_FLAGS.crawlGaps` cuts a 0.8 m high gap through each. Layer volumes tag every deep line 'deep' (listed
+first) and the shallow passages 'under'. Tests: each passage entered by either pit and left by mantles alone, roofed;
+no walk or mantle reaches a deep floor with the gaps shut or open (0.8 m is no headroom for a standing hero); the bars
+pass sight and stop movement.
+**Departures:** the tube runs on straight legs (no diagonal) and rises over 39 m, not about 90 m; the short tube rises
+to its cellar instead of staying level. The shallow passages share one height instead of the brief's −3.5 to +10
+range, and sit under today's generated blocks, to be aligned when the districts are rebuilt. No crawl mechanic exists
+yet, so the gaps only open sight. The arena's rim nav grid skips the arches (its points would snap through the rim).

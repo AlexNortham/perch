@@ -726,6 +726,7 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
     springs,
     ...(centre.teleporters ? { teleporters } : {}),
     ...(spec.nestValue !== undefined ? { nestValue: spec.nestValue } : {}),
+    ...(spec.layerVolumes ? { layerVolumes: spec.layerVolumes } : {}),
     dressing: { buildings: all.dress ?? [], props: all.props ?? [] },
   };
   return { map, dressing: map.dressing ?? { buildings: [], props: [] } };
