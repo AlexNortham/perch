@@ -6,7 +6,7 @@ import { DISTRICT_Y, DISTRICTS, solidsOf, type Rect4 } from './data/ring-distric
 import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { AIR, UPDRAFT } from '../../data/movement';
-import { STRUCTURE_BODY, STRUCTURE_RADIUS, WAVES } from '../../data/world';
+import { STRUCTURE_BODY, STRUCTURE_RADIUS, UPDRAFT_CLAIM, WAVES } from '../../data/world';
 import { columnClear, indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
 
@@ -205,7 +205,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       };
       // A jump off (GDD §3.7: dismountKeep of the ride velocity, dismountUp up), flown to the ground.
       const jump = (p: Vec3, ux: number, uz: number): Vec3 | null => {
-        const v = UPDRAFT.rideSpeed[u.lane] * UPDRAFT.dismountKeep;
+        const v = UPDRAFT_CLAIM.rideSpeed[u.lane] * UPDRAFT.dismountKeep;
         let [x, y, z, vy] = [p.x, p.y, p.z, UPDRAFT.dismountUp];
         for (let k = 0; k < 500; k++) {
           x += ux * v * 0.02;
