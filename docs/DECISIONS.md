@@ -4019,6 +4019,30 @@ the riverbank cable 15 m or more over the hall's lane; the ramps; the steps; the
 every camp and shop; reach walks at 2.4 m (closure walks keep 3.6 m).
 **Departures:** the old district generator's density floor drops to 37% until the districts are ported (the passages'
 blocks take its ground). The vaults hold no soul machines (MapData has no such kind).
+### D-LEVEL-025 · 15/12/2026 — The ring's districts ported from the step plans
+**Context:** map review 1, part 2: replace the detached-box districts with the paper plans (`out/reference/districts`
+layout-AB and layout-CD, which pass the planners' 64 checks), ported rather than redesigned, and make the twins less
+alike (overlap of each district's buildings with its twin's half-turn image under 0.5).
+**Decision:** `data/ring-plans.ts` is generated from the plans (a converter outside the repo) and `ring-districts.ts`
+builds it: joined roofed blocks as shells (flat, gable or steep roofs; open roofs as a slab on posts), party doors where
+blocks join, stairs, ropes indoors through 2 x 2 m hatches, vents as springs with fixed landings, heals as berries,
+walls, sight screens, canopies, trees, planks and ladders, and the jungle kit's hide sheds (`hide`, now with a floor
+height). Four farm areas (Orchard, Granary, Rookery, Aviary), each 3 camps and 24 crates at normal pay, themed, with no
+marker and no rules of their own. Where part 1's passages run through a planned building it is cut and pieces under
+5 m dropped, and the passages keep district ground 2 m off their ends only (the 1 m off their sides goes: the blocks are
+the passages' walls); the plans' tier-1 camps go (the band owns them). The Strongroom gets a shaft and rope down to the Den.
+Twins: some of B's and D's buildings move a few metres, and D's west and middle (the Lamp Store, Signal House, Seed
+Exchange, Lens Works, Glass Market and the Ironworks' east piece) are re-cut on a new grid of ten smaller joined
+blocks; items stay where they were (indoors where a new block stands), the ropes and two vent landings move to the
+new tall blocks, and two vent pads move to open ground. Canvases cross the streets where the changes opened a line
+over 45 m. Roofed share (ground, upper floors and walkable roofs) A 53.5%, B 56.3%, C 58.7%, D 53.8%; longest
+sightline 42, 43, 44, 44 m; overlap A/B 0.465, C/D 0.457.
+**Tests:** `ring.test.ts` runs the district checks on the plans over the real footprints: twin counts (camps by tier,
+vaults, crates, heals, stalls), roofed 50% or more, sightlines 45 m or less, buildings on their ground and clear of
+the passages and houses with a door or a job, the farm counts, 6 or 7 safe-band camps per flock, overlap under 0.5.
+**Departures:** round silos are built square; the plans' stairs down and soul machines are not built; four stairs of B.s
+three granary buildings that fell outside their walls are dropped; seven hide sheds that had no room at their planned spot
+stand up to 21 m away in the same district; the pads stay where part 1 put them.
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

@@ -122,6 +122,9 @@ export const STAIR_HOUSES = {
   den: { house: rect(72, 92, 26, 40), stair: rect(74, 90, 30, 36) },
 } as const;
 export const HATCH = rect(112, 116, 38, 42);
+/** The rich districts' way out of the Den cellar (D-LEVEL-025): a 4 x 4 m rope shaft from its floor up into a district
+ * building's ground floor (copy A in D's Strongroom; the twin in C's Lantern Tower). */
+export const DEN_SHAFT = rect(90, 94, 48, 52);
 /** The Den (#24, neutral) and copy A's two teleporter pads (#25): the concourse's (Dawn) and the small cellar's (Dusk). */
 export const DEN = { x: 107, z: 31, radius: 4 } as const;
 export const PADS = [[96, -65], [100, 47]] as const;
@@ -159,7 +162,7 @@ const CRAWL = 0.8;
  * apron at each end (twins by turnRect). */
 export const RESERVED: readonly Rect[] = [
   ...[WALK_IN.house, WALK_IN.hall].map((r) => rect(r.x0 - 2, r.x1 + 2, r.z0 - 2, r.z1 + 2)),
-  ...SHALLOW.map(({ r }) => (r.x1 - r.x0 > r.z1 - r.z0 ? rect(r.x0 - 2, r.x1 + 2, r.z0 - 1, r.z1 + 1) : rect(r.x0 - 1, r.x1 + 1, r.z0 - 2, r.z1 + 2))),
+  ...SHALLOW.map(({ r }) => (r.x1 - r.x0 > r.z1 - r.z0 ? rect(r.x0 - 2, r.x1 + 2, r.z0, r.z1) : rect(r.x0, r.x1, r.z0 - 2, r.z1 + 2))),
 ];
 
 const rampY = (x: number): number => RING_Y.rim + ((x - CORRIDOR.x0) * (RING_Y.arm - RING_Y.rim)) / (CORRIDOR.x1 - CORRIDOR.x0);
@@ -247,6 +250,7 @@ export function middleVoids(flags: RingFlags): Void[] {
     v2(STAIR_HOUSES.main.stair, Y.cellar, OPEN, 'stone'),
     v2(STAIR_HOUSES.den.stair, Y.cellar, OPEN, 'stone'),
     v2(HATCH, Y.cellar, OPEN, 'stone'),
+    v2(DEN_SHAFT, Y.cellar, OPEN, 'stone'),
     // Deep lines (stage c): the gallery, its barred arches, the tubes (ceilings stepped over their rising floors), and
     // the crawl gaps only when flagged.
     v2(DEEP_LINES.gallery, Y.deep, Y.deep + DEEP_HEAD, 'stone'),
@@ -355,6 +359,7 @@ function climbsAndVents(flags: RingFlags): { climbs: ClimbSpec[]; springs: Sprin
       // The walk-in passage's way out: a rope up the shaft into the large hall; the Den's hatch ladder.
       vine(WALK_IN.shaft.x1, (WALK_IN.shaft.z0 + WALK_IN.shaft.z1) / 2, RING_Y.plateau, 1, 0, RING_Y.cellar),
       { kind: 'ladder', x: (HATCH.x0 + HATCH.x1) / 2, z: HATCH.z1, floor: RING_Y.cellar, roof: RING_Y.flank, inX: 0, inZ: 1 },
+      vine((DEN_SHAFT.x0 + DEN_SHAFT.x1) / 2, DEN_SHAFT.z1, RING_Y.plateau, 0, 1, RING_Y.cellar),
     ],
     springs: [
       { pad: v(167, RING_Y.flank, -19), radius: 1.5, land: land(-2), apexY: RING_Y.perch + 4 },

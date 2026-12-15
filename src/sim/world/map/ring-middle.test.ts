@@ -5,7 +5,7 @@ import { carve, OPEN, turnRect } from './data/carve';
 import { rect, type Rect } from './data/interiors';
 import { ringSpec, RING_R } from './data/ring';
 import {
-  ARENA, armSteps, CELLARS, CORRIDOR, CROSS_RAMPS, DEEP_LINES, DEN, FLANK, HALL, HATCH, LANE_CUT, PERCH, PLAZA, REWARDS, ROPE_HOUSES, SHALLOW, STAIR_HOUSES, VAULTS, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, middleVoids, type RingFlags,
+  ARENA, armSteps, CELLARS, CORRIDOR, CROSS_RAMPS, DEEP_LINES, DEN, DEN_SHAFT, FLANK, HALL, HATCH, LANE_CUT, PERCH, PLAZA, REWARDS, ROPE_HOUSES, SHALLOW, STAIR_HOUSES, VAULTS, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, middleVoids, type RingFlags,
 } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { columnClear, indexPrims, standAt, surfacesAt, type PrimIndex } from './geometry';
@@ -239,7 +239,7 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     });
   });
 
-  it('15: reaches each Den by its stair house or its open hatch, never by a door on a lane (#24)', () => {
+  it('15: reaches each Den by its stair house, its open hatch or the Strongroom shaft (D-LEVEL-025), never by a door on a lane (#24)', () => {
     const dens = map.shops.filter((s) => s.neutral);
     expect(dens.map((d) => `${d.pos.x},${d.pos.y},${d.pos.z}`).sort()).toEqual([`${-DEN.x},${RING_Y.cellar},${-DEN.z}`, `${DEN.x},${RING_Y.cellar},${DEN.z}`].sort());
     const region = rect(60, 135, 10, 60);
@@ -248,7 +248,7 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     expect(den(walk(index, flank, region, () => false))).toBe(true);
     expect(den(walk(index, flank, region, (x, z) => within([HATCH], x, z)))).toBe(true);
     expect(den(walk(index, flank, region, (x, z) => within([STAIR_HOUSES.den.stair], x, z)))).toBe(true);
-    expect(den(walk(index, flank, region, (x, z) => within([HATCH, STAIR_HOUSES.den.stair], x, z), REACH.jumpMantle))).toBe(false);
+    expect(den(walk(index, flank, region, (x, z) => within([HATCH, STAIR_HOUSES.den.stair, DEN_SHAFT], x, z), REACH.jumpMantle))).toBe(false);
     expect(map.climbs.some((c) => c.kind === 'ladder' && c.bottom.y === RING_Y.cellar && c.top.y === RING_Y.flank)).toBe(true);
   });
 
@@ -291,7 +291,7 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
   });
 
   it('lets no open-sky void into the band but the allowed ones (the street, the stairs, the cut, the hatch, the ramps)', () => {
-    const allowed = [FLANK, ...armSteps(), PLAZA, RISE, STAIR_A, STAIR_B, LANE_CUT, HATCH, WALK_IN.stair, WALK_IN.shaft,
+    const allowed = [FLANK, ...armSteps(), PLAZA, RISE, STAIR_A, STAIR_B, LANE_CUT, HATCH, DEN_SHAFT, WALK_IN.stair, WALK_IN.shaft,
       STAIR_HOUSES.main.stair, STAIR_HOUSES.den.stair, ...CROSS_RAMPS.map(({ r }) => r)];
     const same = (a: Rect, b: Rect) => a.x0 === b.x0 && a.x1 === b.x1 && a.z0 === b.z0 && a.z1 === b.z1;
     for (const flags of [RING_FLAGS, { ...RING_FLAGS, vaultRopes: true }]) {

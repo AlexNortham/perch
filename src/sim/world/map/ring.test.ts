@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath } from './build';
-import { BUILT, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
-import { DISTRICTS, KITS } from './data/ring-districts';
-import { HALL, LANE_CUT, MID_Z, WALK_IN } from './data/ring-middle';
+import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
+import { DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
+import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
@@ -131,77 +131,133 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     }
   });
 
-  it('pairs the districts diagonally: A and B (plain), C and D (rich) match in camps, crates, vents, ropes, shops, pickups', () => {
+  it('pairs the districts diagonally: A and B (plain), C and D (rich) match in camps by tier, vault kits, crates, heals and stalls', () => {
     const tally = (i: number) => {
-      const p = BUILT[i]!.part;
-      const camps = (tier: number, inside: boolean) => p.thickets.filter((c) => c.tier === tier && (c.building !== undefined) === inside).length;
+      const { part: p, plan } = BUILT[i]!;
       return {
-        camps: [camps(1, false), camps(2, false), camps(3, false), camps(3, true)],
-        crates: p.nests.length, woven: p.nests.filter((n) => n.variant === 'woven').length,
-        keepsakes: p.nests.filter((n) => n.variant === 'keepsake').length,
-        vents: (p.springs ?? []).length, ropes: p.climbs.length, shops: BUILT[i]!.shops.length,
-        berries: (p.interactables ?? []).filter((b) => b.kind === 'berry').length,
+        camps: [1, 2, 3].map((t) => p.thickets.filter((c) => c.tier === t).length), vaults: plan.vaults.length,
+        crates: p.nests.length, berries: (p.interactables ?? []).filter((b) => b.kind === 'berry').length, stalls: BUILT[i]!.shops.length,
       };
     };
     expect(DISTRICTS.map((d) => d.kit)).toEqual(['plain', 'plain', 'rich', 'rich']);
     expect(tally(0)).toEqual(tally(1));
     expect(tally(2)).toEqual(tally(3));
-    const plain = KITS.plain;
-    expect(tally(0)).toMatchObject({ camps: [plain.camps[1], plain.camps[2], plain.camps[3], plain.vaults], crates: plain.crates, vents: plain.vents, ropes: plain.ropes });
-    const rich = KITS.rich;
-    expect(tally(2)).toMatchObject({ camps: [rich.camps[1], rich.camps[2], rich.camps[3], rich.vaults], crates: rich.crates, vents: rich.vents, ropes: rich.ropes });
-    // Each flock owns one of each kit.
+    // The band owns the weak camps (D-LEVEL-024).
+    for (const i of [0, 2]) expect(tally(i).camps[0]).toBe(0);
+    expect(tally(0).crates).toBe(120);
+    expect(tally(2).crates).toBe(120);
     for (const team of ['dawn', 'dusk']) expect(DISTRICTS.filter((d) => d.team === team).map((d) => d.kit).sort()).toEqual(['plain', 'rich']);
   });
 
-  it('makes every district building enterable from two faces, with only a route wall and a sightline block solid', () => {
+  /** Each district's ground (2 m cells of its footprint) and the district checks (D-LEVEL-025, the planners' checks). */
+  const cellsOf = (seed: readonly [number, number]) => {
+    const inFoot = footprint(seed);
+    const out: [number, number][] = [];
+    const lo = -2 * Math.floor(RING_R / 2);
+    for (let x = lo; x <= -lo; x += 2) for (let z = lo; z <= -lo; z += 2) if (inFoot(x, z)) out.push([x, z]);
+    return out;
+  };
+  const GROUND = DISTRICTS.map((d) => cellsOf(d.seed));
+  const area = ([x0, x1, z0, z1]: Rect4) => (x1 - x0) * (z1 - z0);
+  const ovl = (a: Rect4, b: Rect4) => Math.max(0, Math.min(a[1], b[1]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[2], b[2]));
+  const turn = ([x0, x1, z0, z1]: Rect4): Rect4 => [-x1, -x0, -z1, -z0];
+  const both = (rs: readonly Rect4[]) => [...rs, ...rs.map(turn)];
+  const box = (r: { x0: number; x1: number; z0: number; z1: number }): Rect4 => [r.x0, r.x1, r.z0, r.z1];
+  const HOUSES = both([WALK_IN.house, WALK_IN.hall, STAIR_HOUSES.main.house, STAIR_HOUSES.den.house].map(box));
+  const PASSAGES = both(SHALLOW.map(({ r }) => box(r)));
+
+  it('roofs half the walkable floor or more in every district (ground, upper floors and walkable roofs)', () => {
     for (const [i, d] of DISTRICTS.entries()) {
-      const { halls } = BUILT[i]!;
-      for (const h of halls) {
-        expect(new Set(h.doors.map(([face]) => face)).size, h.id).toBeGreaterThanOrEqual(2);
-        // Upper storeys have stairs: a hall is multi-storey only where a stair fits.
-        if (h.storeys > 1) expect(Math.min(h.x1 - h.x0, h.z1 - h.z0), h.id).toBeGreaterThanOrEqual(10);
+      const g = GROUND[i]!.length * 4;
+      const covered = d.bl.reduce((s, b) => s + area(b.r), 0);
+      const upper = d.bl.reduce((s, b) => s + area(b.r) * (b.floors.length - 1), 0);
+      const roofs = d.bl.reduce((s, b) => s + (b.roof === 'flat' ? area(b.r) : 0), 0);
+      expect((covered + upper) / (g + upper + roofs), d.id).toBeGreaterThanOrEqual(0.5);
+    }
+  });
+
+  it('keeps every off-lane sightline in the districts to 45 m (rays from every free cell, every 5°)', () => {
+    for (const [i, d] of DISTRICTS.entries()) {
+      const S = 0.5;
+      const key = (x: number, z: number) => `${Math.round(x / S)},${Math.round(z / S)}`;
+      const blocked = new Set<string>();
+      const mark = ([x0, x1, z0, z1]: Rect4) => { for (let x = x0; x <= x1; x += S) for (let z = z0; z <= z1; z += S) blocked.add(key(x, z)); };
+      solidsOf(d).filter((_, k) => k >= d.bl.length || d.bl[k]!.roof !== 'open').forEach(mark);
+      [...HOUSES, ...PASSAGES].forEach(mark);
+      const cells = new Set(GROUND[i]!.map(([x, z]) => `${x / 2},${z / 2}`));
+      const on = (x: number, z: number) => cells.has(`${Math.round(x / 2)},${Math.round(z / 2)}`);
+      // Rays ignore the 2 m sliver at the footprint's edge (as the planners' check): a cell counts with its 4 neighbours.
+      const deep = (x: number, z: number) => on(x, z) && on(x + 2, z) && on(x - 2, z) && on(x, z + 2) && on(x, z - 2);
+      let best = 0;
+      let at: number[] = [];
+      for (const [cx, cz] of GROUND[i]!) {
+        if (blocked.has(key(cx, cz)) || !deep(cx, cz)) continue;
+        for (let h = 0; h < 72; h++) {
+          const dx = Math.cos((h * Math.PI) / 36);
+          const dz = Math.sin((h * Math.PI) / 36);
+          let t = 0;
+          while (t < 200 && !blocked.has(key(cx + dx * (t + S), cz + dz * (t + S))) && deep(cx + dx * (t + S), cz + dz * (t + S))) t += S;
+          if (t > best) { best = t; at = [cx, cz, h * 5]; }
+        }
       }
-      expect(BUILT[i]!.part.prims, d.id).toHaveLength(2);
-      // No two halls overlap.
-      for (const [k, a] of halls.entries()) {
-        for (const b of halls.slice(k + 1)) expect(a.x1 <= b.x0 || b.x1 <= a.x0 || a.z1 <= b.z0 || b.z1 <= a.z0, `${a.id} ${b.id}`).toBe(true);
+      expect(best, `${d.id} ${JSON.stringify(at)}`).toBeLessThanOrEqual(45);
+    }
+  }, 120_000);
+
+  it('stands every district building on its ground, apart, off the passages and the middle\'s houses, with a door or a job', () => {
+    for (const [i, d] of DISTRICTS.entries()) {
+      const cells = new Set(GROUND[i]!.map(([x, z]) => `${x / 2},${z / 2}`));
+      for (const [k, b] of d.bl.entries()) {
+        let n = 0;
+        let off = 0;
+        for (let x = b.r[0] + 1; x < b.r[1]; x += 2) for (let z = b.r[2] + 1; z < b.r[3]; z += 2) { n++; if (!cells.has(`${Math.round(x / 2)},${Math.round(z / 2)}`)) off++; }
+        expect(off / n, `${b.id} on ground`).toBeLessThanOrEqual(0.05);
+        expect([...PASSAGES, ...HOUSES].some((r) => ovl(b.r, r) > 0), `${b.id} clear`).toBe(false);
+        for (const o of d.bl.slice(k + 1)) expect(ovl(b.r, o.r), `${b.id} / ${o.id}`).toBeLessThanOrEqual(0.5);
+        expect(b.gaps.length > 0 || b.job.length > 0, b.id).toBe(true);
       }
     }
   });
 
-  it('builds about 40 to 45% of each district\'s footprint, all of it enterable (the study\'s 1 m grid, lanes and bases excluded)', () => {
-    const segSq = (x: number, z: number, a: Vec3, b: Vec3) => {
-      const [dx, dz] = [b.x - a.x, b.z - a.z];
-      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-      return (x - a.x - t * dx) ** 2 + (z - a.z - t * dz) ** 2;
-    };
-    const offLanes = (x: number, z: number) => map.lanes.every((l) => l.path.every((p, i) => i === 0 || segSq(x, z, l.path[i - 1]!, p) >= l.halfWidth ** 2));
-    const reach = (RING_BASE.r + RING_BASE.slope) ** 2;
-    const offBases = (x: number, z: number) => [1, -1].every((s) => (x - s * RING_BASE.x) ** 2 + (z - s * RING_BASE.z) ** 2 >= reach);
-    const inside = (x: number, z: number, [x0, x1, z0, z1]: readonly number[]) => x > x0! && x < x1! && z > z0! && z < z1!;
-    for (const [i, d] of DISTRICTS.entries()) {
-      const { halls, masses } = BUILT[i]!;
-      const key = (x: number, z: number) => `${x},${z}`;
-      const start: [number, number] = [d.seed[0] + 0.5, d.seed[1] + 0.5];
-      const seen = new Set([key(...start)]);
-      const cells = [start];
-      for (let k = 0; k < cells.length; k++) {
-        const [x, z] = cells[k]!;
-        for (const [a, b] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]] as const) {
-          if (seen.has(key(a, b)) || Math.abs(b) < MID_Z || ground(a, b, RING_Y.plateau + 0.5) !== RING_Y.plateau || !offLanes(a, b) || !offBases(a, b)) continue;
-          seen.add(key(a, b));
-          cells.push([a, b]);
-        }
+  it('gives each district one farm area: 3 camps (A, B: one tier-3; C, D: two) and 24 crates inside, at normal pay, no marker', () => {
+    const inPoly = (poly: readonly (readonly [number, number])[], x: number, z: number) => {
+      let c = false;
+      for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+        const [xa, za] = poly[a]!;
+        const [xb, zb] = poly[b]!;
+        if ((za > z) !== (zb > z) && x < ((xb - xa) * (z - za)) / (zb - za) + xa) c = !c;
       }
-      const solid = cells.filter(([x, z]) => masses.some((m) => inside(x, z, m))).length / cells.length;
-      // The middle's walk-in houses (D-LEVEL-021) stand on district ground and are enterable: they count as built.
-      const houses = [WALK_IN.house, WALK_IN.hall].flatMap((r) => [[r.x0, r.x1, r.z0, r.z1], [-r.x1, -r.x0, -r.z1, -r.z0]]);
-      const built = cells.filter(([x, z]) => halls.some((h) => inside(x, z, [h.x0, h.x1, h.z0, h.z1])) || houses.some((r) => inside(x, z, r))).length / cells.length;
-      // The shallow passages' blocks (D-LEVEL-024) take a little of A's ground until the districts are ported.
-      expect(built, d.id).toBeGreaterThanOrEqual(0.37);
-      expect(built, d.id).toBeLessThanOrEqual(0.5);
-      expect(solid, d.id).toBeLessThan(0.03);
+      return c;
+    };
+    for (const d of DISTRICTS) {
+      const camps = d.camps.filter(([x, , z]) => inPoly(d.farm.poly, x, z));
+      expect(camps.map((c) => c[3]).sort(), d.id).toEqual(d.kit === 'plain' ? [2, 2, 3] : [2, 3, 3]);
+      expect(d.crates.filter(([x, , z]) => inPoly(d.farm.poly, x, z)), d.id).toHaveLength(24);
     }
+    // No minimap marker and no special rules: the farm areas add no map record of their own.
+    expect(Object.keys(map).some((k) => /farm/i.test(k))).toBe(false);
+  });
+
+  it('puts 6 or 7 camps per flock in the safe band (|z| 100 to 130) and tags exactly those safe', () => {
+    for (const team of ['dawn', 'dusk'] as const) {
+      const camps = DISTRICTS.filter((d) => d.team === team).flatMap((d) => d.camps);
+      for (const c of camps) expect(c[6], JSON.stringify(c)).toBe(Math.abs(c[2]) >= 100 && Math.abs(c[2]) <= 130);
+      expect(camps.filter((c) => c[6]).length, team).toBeGreaterThanOrEqual(6);
+      expect(camps.filter((c) => c[6]).length, team).toBeLessThanOrEqual(7);
+    }
+  });
+
+  it('lays each twin pair out apart: building raster overlap with the other\'s half-turn image under 0.5', () => {
+    const raster = (d: (typeof DISTRICTS)[number], flip: boolean) => {
+      const s = new Set<string>();
+      for (const b of d.bl) {
+        const r = flip ? turn(b.r) : b.r;
+        for (let x = r[0]; x < r[1]; x += 4) for (let z = r[2]; z < r[3]; z += 4) s.add(`${Math.floor(x / 4)},${Math.floor(z / 4)}`);
+      }
+      return s;
+    };
+    const iou = (a: Set<string>, b: Set<string>) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n / (a.size + b.size - n); };
+    expect(iou(raster(DISTRICTS[0]!, false), raster(DISTRICTS[1]!, true))).toBeLessThan(0.5);
+    expect(iou(raster(DISTRICTS[2]!, false), raster(DISTRICTS[3]!, true))).toBeLessThan(0.5);
   });
 });
