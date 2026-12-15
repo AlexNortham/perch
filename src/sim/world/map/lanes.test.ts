@@ -5,9 +5,11 @@ import type { Lane, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath, projectOnPath } from './build';
 import { columnClear, footprintBounds, indexPrims, inFootprint, insideSolid, primBottom, primTop, standAt, surfacesAt } from './geometry';
 import { BAND, BASE } from './data/rework';
-import { loadMap } from './index';
+import { loadMap, loadRework } from './index';
 
-const map = loadMap('main');
+// The lanes rework's specs load the rework whatever PERCH_MAP says; the collision audit holds on the default map,
+// whichever it is (the ring under PERCH_MAP=ring, D-LEVEL-027).
+const map = loadRework();
 const index = indexPrims(map.prims);
 const { nodes } = map.nav;
 
@@ -214,6 +216,8 @@ describe('lane frontage (gap-audit-2 gap 4, D-EP-054)', () => {
 });
 
 describe('floors you can land on have collision (the collision audit, D-LEVEL-014)', () => {
+  const map = loadMap('main');
+  const index = indexPrims(map.prims);
   it('every balcony deck and landing board in the dressing descriptor stands on collision', () => {
     // A deck's top is 0.4 m over its volume's bottom; a landing board's is the volume's top. Sampled 0.3 m in from the edges.
     const bad: string[] = [];

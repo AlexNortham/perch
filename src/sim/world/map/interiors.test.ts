@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Anchor, BlockoutPrim, Lane, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath, projectOnPath, roomAt } from './build';
 import { blocksMovement, indexPrims, primBottom, primTop, standAt } from './geometry';
-import { loadDressing, loadMap } from './index';
+import { loadDressing, loadMap, loadRework } from './index';
 
 const map = loadMap('main');
 const dressing = loadDressing('main');
@@ -96,6 +96,10 @@ describe('anchors (GDD §6.10)', () => {
   });
 
   it('counts on the rework (D-LEVEL-016): 92 Nests, 36 camps, 4 Feeders, 12 Berries, 4 Lookouts, 4 Dens; no rooms, Springs or curtains', () => {
+    // The rework's own counts, whatever PERCH_MAP says (D-LEVEL-027).
+    const map = loadRework();
+    const rooms = map.rooms ?? [];
+    const openings = map.openings ?? [];
     const variant = (v: string) => map.nests.filter((n) => (n.variant ?? 'twig') === v);
     expect([map.nests.length, variant('twig').length, variant('woven').length, variant('keepsake').length]).toEqual([92, 60, 20, 12]);
     expect(map.nests.filter((n) => n.pos.y <= -2 && (n.storey ?? 0) >= 0), 'the four in the Hollow').toHaveLength(4);
@@ -131,6 +135,11 @@ const VERTICALITY_PASS = it.skip;
 const DRESSING_PASS = it.skip;
 
 describe('lane framing and verticality (G19, G20)', () => {
+  // The rework's gap-audit rules, on the rework whatever PERCH_MAP says: the ring's lanes are framed by its districts
+  // and have no cover pieces yet (D-LEVEL-027 leaves that to the brief).
+  const map = loadRework();
+  const { nodes } = map.nav;
+  const buildings = map.buildings ?? [];
   /** The lane's surface height beside p: its path's height at p's projection (lanes rise and fall, D-EP-053). */
   const laneY = (lane: Lane, p: Vec3) => pointOnPath(lane.path, projectOnPath(lane.path, p)).y;
   for (const lane of map.lanes) {

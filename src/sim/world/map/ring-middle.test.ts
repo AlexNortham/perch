@@ -267,7 +267,8 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     const shut = walk(index, town, region, (x, z) => within([...stairs, STAIRS_DOWN[0].r], x, z), REACH.jumpMantle);
     expect(at(shut, cx, cz)).toBe(false);
     const rope = map.climbs.find((k) => Math.abs(k.bottom.x - WALK_IN.shaft.x1) < 1 && Math.abs(k.bottom.z + 78) < 1);
-    expect(rope && [rope.bottom.y, rope.top.y]).toEqual([RING_Y.cellar, RING_Y.plateau]);
+    // It starts from a 1 m step, keeping it to GDD §3.8's 12 m (D-LEVEL-027).
+    expect(rope && [rope.bottom.y, rope.top.y]).toEqual([RING_Y.cellar + 1, RING_Y.plateau]);
     expect((map.buildings ?? []).filter((b) => b.archetype === 'stair-house')).toHaveLength(8);
   });
 

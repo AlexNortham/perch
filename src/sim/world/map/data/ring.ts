@@ -14,13 +14,13 @@
  */
 import type { BlockoutPrim, LaneId, Spring, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
-import { pointOnPath, projectOnPath } from '../build';
+import { mirrorPrim, pointOnPath, projectOnPath, TURN } from '../build';
 import type { MapSpec, SpecPart } from './kit';
 import { at, block, column, joinParts, part, slab, v } from './kit';
 import { rect, shell, stairPrim } from './interiors';
 import { CRATE_VALUE, DISTRICTS, district, type Footprint } from './ring-districts';
 import { HALL, inMiddle, middle, MID_Z, RING_DEEP, RING_FLAGS, RING_Y, type RingFlags } from './ring-middle';
-import { indexPrims, standAt } from '../geometry';
+import { indexPrims, standAt, type PrimIndex } from '../geometry';
 
 export { RING_FLAGS, RING_Y, type RingFlags };
 const PI = Math.PI;
@@ -281,8 +281,20 @@ function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   const pz = p.z + ((q.x - p.x) / d) * aside;
   return v(Math.round(px * 10) / 10, groundY(px, pz), Math.round(pz * 10) / 10);
 }
-const towers: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
+const towers0: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
   (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [0]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
+/**
+ * The Wardens stand near the gates, on the base's slope: each on a stone plinth (D-LEVEL-027) whose flat top, on the
+ * eighth-metre grid, is just over the highest ground within its radius, so its footprint is level and clear.
+ */
+const PLINTH = { r: 1.6, deep: 4 } as const;
+const PLINTH_RING: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.71, 0.71], [-0.71, 0.71], [0.71, -0.71], [-0.71, -0.71]];
+const towers = towers0.map((t) => {
+  if (t.type !== 'warden') return t;
+  const top = Math.ceil(Math.max(...PLINTH_RING.map(([dx, dz]) => groundY(t.pos.x + dx * PLINTH.r, t.pos.z + dz * PLINTH.r))) * 8) / 8;
+  return { ...t, pos: v(t.pos.x, top, t.pos.z) };
+});
+const plinths: BlockoutPrim[] = towers.filter((t) => t.type === 'warden').map((t) => column(t.pos.x, t.pos.z, PLINTH.r, t.pos.y - PLINTH.deep, t.pos.y, 'stone'));
 
 /** Each flock's hall shop (#17), on the +10 ground in the hall's corner notch on its own side. */
 const HALL_SHOP = { x: -31, z: -27, radius: 4 } as const;
@@ -357,10 +369,42 @@ export function footprint([sx, sz]: readonly [number, number]): Footprint {
 /** The four districts (phase 2): unique layouts in the centre, so the nav graph is built whole. Each takes the middle's
  * unturned pieces in its quadrant (A and B: their stairs down, and the plug at the other's twin; D-LEVEL-026). */
 const inQuadrant = (x: number, z: number, [sx, sz]: readonly [number, number]) => Math.sign(x) === Math.sign(sx) && Math.sign(z) === Math.sign(sz);
-export const BUILT = DISTRICTS.map((d) => {
+const RAW_BUILT = DISTRICTS.map((d) => {
   const b = district(d, footprint(d.seed));
   return { ...b, part: joinParts(b.part, ...MIDDLE.own.filter((o) => inQuadrant(o.x, o.z, d.seed)).map((o) => o.part)) };
 });
+
+/** Offsets on a 0.5 m grid out to 4 m, nearest first (ties by x, then z). */
+const SETTLE: readonly (readonly [number, number])[] = Array.from({ length: 17 * 17 }, (_, k) => [(k % 17) / 2 - 4, Math.floor(k / 17) / 2 - 4] as const)
+  .filter(([x, z]) => x * x + z * z <= 16).sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2 || a[0] - b[0] || a[1] - b[1]);
+/**
+ * A district anchor settled on the built map (D-LEVEL-027): the plans put a few crates and camps in walls or screens, or
+ * at heights the built storeys don't have. Each moves to the nearest spot within 4 m that a hero stands on, 0.3 m off
+ * any wall, on its own floor (within 1 m), or failing that up to 5 m higher, where a plan's sunken yard was not built.
+ */
+function settle<T extends { readonly pos: Vec3 }>(idx: PrimIndex, a: T): T {
+  const { x, y, z } = a.pos;
+  for (const [lo, hi] of [[y - 1, y + 1], [y, y + 5]] as const) {
+    for (const [dx, dz] of SETTLE) {
+      const s = standAt(idx, x + dx, z + dz, hi, 0.3);
+      if (s === null || s < lo) continue;
+      return dx === 0 && dz === 0 && Math.abs(s - y) < 0.005 ? a : { ...a, pos: v(x + dx, s, z + dz) };
+    }
+  }
+  return a;
+}
+const halfPrims = [...MIDDLE.half.prims, ...(MIDDLE.half.fabric ?? []), ...terrace];
+const SETTLE_INDEX = indexPrims([...halfPrims, ...halfPrims.map((p) => mirrorPrim(p, TURN)),
+  ...RAW_BUILT.flatMap((b) => [...b.part.prims, ...(b.part.fabric ?? [])]), ...wall, ...skirts]);
+export const BUILT = RAW_BUILT.map((b) => ({
+  ...b,
+  part: {
+    ...b.part,
+    thickets: b.part.thickets.map((t) => settle(SETTLE_INDEX, t)),
+    nests: b.part.nests.map((n) => settle(SETTLE_INDEX, n)),
+    interactables: (b.part.interactables ?? []).map((i) => settle(SETTLE_INDEX, i)),
+  },
+}));
 
 // ---------------------------------------------------------------------------------------------------------------
 // The base's spawn tier (D-LEVEL-026)
@@ -430,7 +474,8 @@ function spawnTier(): SpecPart {
       { face: 'n', storey: 0, at: 24, kind: 'door' }, { face: 'n', storey: 0, at: 46, kind: 'door' },
       { face: 'w', storey: 0, at: -233.5, kind: 'door' }, { face: 'e', storey: 0, at: -233.5, kind: 'door' },
       // The spawn floor's open front, where the cables leave the hub over the Patron, and the outer stairs' heads.
-      { face: 'n', storey: 1, at: B.x, kind: 'arch', w: 12, h: 8 },
+      // A leap-out (sill 0.9 m, no board): the court is 10 m below, so it is a way out, not in (D-LEVEL-027).
+      { face: 'n', storey: 1, at: B.x, kind: 'leap', w: 12, h: 7, board: false },
       ...OUTER_STAIRS.map((r) => ({ face: 'n' as const, storey: 1, at: (r.x0 + r.x1) / 2, kind: 'arch' as const, w: r.x1 - r.x0, h: 4 })),
       { face: 'w', storey: 1, at: -233, kind: 'arch', w: 4, h: 5 }, { face: 'e', storey: 1, at: -233, kind: 'arch', w: 4, h: 5 },
     ],
@@ -463,7 +508,7 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
     layerVolumes: mid.layerVolumes,
     half: {
       ...joinParts(mid.half, SPAWN_TIER, part({
-        prims: terrace,
+        prims: [...terrace, ...plinths],
         nav: [...grid, ...[-12, 0, 12].map((dx) => v(B.x + dx, RING_Y.base, B.z + 25))],
         botSpots: [...safeSpots, ...[-15, 0, 15].map((dx) => ({ kind: 'safe' as const, pos: v(B.x + dx, RING_Y.base, B.z + 20) }))],
       })),
