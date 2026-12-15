@@ -962,6 +962,15 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       bestAt = now;
     }
     if (step >= route.nodes.length) return straight(to);
+    // D-AI-020: across a teleporter pair, stand on the pad (the link's near node) through the channel; a pad that
+    // hasn't fired within the stuck time is given up like any stuck link.
+    const pad = step > 0 ? w.nav.link(route.nodes[step - 1]!, route.nodes[step]!) : -1;
+    if (pad >= 0 && w.nav.teleport(pad)) {
+      if (now - bestAt <= ticks(NAV.stuckS) * 2) return straight(w.nav.node(route.nodes[step - 1]!));
+      blocked.add(pad);
+      route = null;
+      return straight(to);
+    }
     const p = w.nav.node(route.nodes[step]!);
     const dd = dist3(p, h.pos);
     if (dd < bestD - NAV.stuckProgressM) {
@@ -1329,9 +1338,15 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     const danger = seen.some((e) => alive(e) && flat(e.pos, h.pos) <= RIDE.dangerM);
     const riding = !claim && ride(now, danger);
     const walk = !riding && moveTo ? steer(moveTo) : null;
+    // D-AI-020: on a rope or Vine its route climbs, it faces the rope and climbs on. The climb runs on forward, so a
+    // fight's aim would climb it backwards and let go.
+    const climbing = walk?.kind === 'vine' && h.motor.climb !== null;
+    if (climbing) aim.yaw = dmath.atan2(walk.x, walk.z);
+    // One grabbed by strafing into it in a fight: let go (Jump), rather than hang there climbing on the aim.
+    else if (h.motor.climb !== null && t && jumpUntil < now) jumpUntil = now + ticks(NAV.jumpHoldS);
     let wx = walk?.x ?? 0;
     let wz = walk?.z ?? 0;
-    if (!riding && strafe && t) {
+    if (!riding && !climbing && strafe && t) {
       if (now >= strafeUntil) {
         if (rng.chance(FIGHT.strafeFlip)) strafeDir = strafeDir === 1 ? -1 : 1;
         strafeUntil = now + ticks(FIGHT.strafeMinS + rng.next() * (FIGHT.strafeMaxS - FIGHT.strafeMinS));
@@ -1378,8 +1393,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         wz = a.z;
         if (!t && !claim) lookAlong(aim, dmath.atan2(wx, wz), 0, d);
       }
-      // Links: jump gaps and climbs, hold Jump into mantles (never long enough to latch an Updraft).
-      if (walk && route && walk.kind !== 'walk' && walk.kind !== 'drop' && h.motor.grounded && jumpUntil < now) {
+      // Links: jump gaps and climbs, hold Jump into mantles (never long enough to latch an Updraft). Not ropes and Vines
+      // (D-AI-020): walking into one grabs it, and a Jump pressed on the grab lets go at once.
+      if (walk && route && walk.kind !== 'walk' && walk.kind !== 'drop' && walk.kind !== 'vine' && h.motor.grounded && jumpUntil < now) {
         if (flat(w.nav.node(route.nodes[step] ?? 0), h.pos) <= NAV.jumpM) jumpUntil = now + ticks(NAV.jumpHoldS);
       }
       if (jumpUntil > now) {

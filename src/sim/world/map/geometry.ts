@@ -181,15 +181,30 @@ export function standAt(index: PrimIndex, x: number, z: number, maxY: number, ra
 
 /** Every surface at (x, z) a hero can stand on, highest first. */
 export function surfacesAt(index: PrimIndex, x: number, z: number): number[] {
-  const out: number[] = [];
+  // The prims over (x, z) once, then each top against them: what columnClear(…, radius 0) checks, without finding the
+  // footprints again per top (the nav build samples this every half metre of every link). Scratch is reused: pure
+  // and single-threaded.
+  bottoms.length = 0;
+  tops.length = 0;
   for (const s of index.near(x, z)) {
     const lz = localZ(s, x, z, 0);
     if (Number.isNaN(lz)) continue;
-    const top = surface(s, lz);
-    if (!out.includes(top) && columnClear(index, x, z, top + SKIN, top + REACH.heroHeight)) out.push(top);
+    bottoms.push(s.bottom);
+    tops.push(surface(s, lz));
+  }
+  const out: number[] = [];
+  for (const top of tops) {
+    if (out.includes(top)) continue;
+    const y0 = top + SKIN;
+    const y1 = top + REACH.heroHeight;
+    let clear = true;
+    for (let k = 0; k < tops.length && clear; k++) clear = bottoms[k]! >= y1 || tops[k]! <= y0;
+    if (clear) out.push(top);
   }
   return out.sort((a, b) => b - a);
 }
+const bottoms: number[] = [];
+const tops: number[] = [];
 
 /** Is the point inside any solid prim (beyond the skin)? */
 export function insideSolid(index: PrimIndex, p: Vec3): boolean {

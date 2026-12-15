@@ -17,6 +17,13 @@ import type { StructureType, ThicketTier } from './entity';
 
 export type MapId = 'main' | 'arena';
 
+/**
+ * Stacked floors (D-AI-020): 'street' is the ground and everything above it (halls, roofs, the hall lane); 'under' the
+ * cellars, walk-in passages, the hall's inner level and the boss arena with its ramps; 'deep' the sealed deep lines. Bots tag nav nodes
+ * with it and the minimap shows it. Read it with layerAt (src/sim/world/map/layers.ts).
+ */
+export type MapLayer = 'street' | 'under' | 'deep';
+
 /** Surface tags. Render picks colours; physics may use them for footing. */
 export type MaterialTag =
   | 'ground'
@@ -130,6 +137,8 @@ export interface NavLink {
   readonly kind: NavLinkKind;
   /** Index into MapData.springs: walking onto that pad launches the bot to `to`. */
   readonly spring?: number;
+  /** Index into MapData.teleporters: standing on that pad through its channel arrives at `to` (D-AI-020). */
+  readonly teleporter?: number;
 }
 
 /** Navigation graph for bots. Links are one-way; add both for two-way. */
@@ -423,6 +432,11 @@ export interface MapData {
   readonly interactables?: readonly InteractableAnchor[];
   readonly springs?: readonly Spring[];
   readonly teleporters?: readonly Teleporter[];
+  /**
+   * Layer boxes (D-AI-020), axis-aligned, bounds inclusive: a point takes the layer of the first volume holding it;
+   * outside every volume it is 'street'.
+   */
+  readonly layerVolumes?: readonly { readonly layer: MapLayer; readonly min: Vec3; readonly max: Vec3 }[];
   /** Each Nest's sprig is worth this fraction of its usual value (maps with many more Nests); absent: 1. */
   readonly nestValue?: number;
   /** The dressing descriptor; `dressing.buildings` runs parallel to `buildings` (same index). Absent: nothing to dress. */
