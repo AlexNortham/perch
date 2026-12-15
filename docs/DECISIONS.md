@@ -4065,6 +4065,62 @@ over the Patron by 1.5 m; the Patron's footing clear. Each stair down is walked 
 street ground. The big cellar is sealed only with all three ways in shut.
 **Departures:** the round silos stay square (art pass); no soul machines yet (above). The base's +17 court and wedge ring are kept: the patron,
 shrines and lane gates stay on them.
+### D-LEVEL-027 · 15/12/2026 — Ring review 2: tests green, nav budget, doors, roofs, sightlines, farms, cables
+**Context:** map review 2 on the opt-in ring: 49 map tests failed under PERCH_MAP=ring; the ring's nav build took
+586 ms (budget 250); the Granary's yard camp stood 7 m off g2; 23 dead doors; five flat roofs off the nav; 55 to 74 m
+sightlines through aligned doors and corner gaps; the Granary and the Aviary did not read as farms; smaller items.
+Then the bot agent: on seed 3 a fledgling dropped off a cable onto a Dawn Warden and stuck.
+**Decision:**
+1. Tests: 47 of the 49 failures were rework-only tests running on the ring (they predate the districts); they now
+   load the rework. The rest were fixed at the root: district fabric in the settle pass, Warden plinths, rope steps
+   and hatches, a leap-out on the spawn floor, chimneys required only where a map has them, stations mounted from
+   within 2.5 m below.
+2. Nav: on the ring the shells' floor and roof nav grid is 10 m (the kit's 7 elsewhere); each stair gets a mid-flight
+   point and a room-side point by its foot; stair ends stand 2 m off walls. 6031 nodes became about 5930; the build
+   measured 210 to 221 ms on a quiet machine. Later runs were under heavy load (other agents): in runs paired
+   against the pre-item-8 tree, items 8 and 9 add nothing measurable.
+3. The Granary's yard camp moves to (−162, +10, 125), 14 m clear of g2, in sight of every node within 12 m.
+4. ThicketAnchor gains `safe` (brief #37), set from the plans: three per district.
+5. Doors: a pipeline that walks through every ground door from both sides, keeping party doors only where the
+   neighbour has the twin door and its side is clear; stairs 1.5 m off doors; a gate in the Orchard wall at a8's door;
+   c-m1-a gets a second door (c-g2 gives up 3 m, the alley is screened).
+6. Roofs: every flat district roof has a way up and down: roof ropes on a2n, a6, a7, b2, b4, c-w1, c-e2, d-b1, d-ne2,
+   d-nw7, d-t5, d-v1 and d-w3, and g3's rope split at its loft.
+7. Sightlines, measured on the built prims at 1 m over the street (under the window sills), with sight-only prims
+   (screens, ivy curtains) counted, from every open 2 m cell well inside a district on 72 headings: c-w3-b's stair
+   moves off its centre line; wall runs reach past their ends (corners left slits); ivy curtains (GDD §6.8) hang in
+   three doors (c-w1 south, d-nw2 east, d-m4 south); three screens close gaps (one each in A, C and D). Every district
+   is at 45 m or less.
+8. Farms: g4 and g5 become round silos (16-sided stone drums under iron caps), each with a door, so g5 is no longer
+   sealed (g4 faces the threshing floor, and g3's south door into it goes); two sack stacks; a kerb round the
+   threshing floor; a loading crane. The Aviary Hall's roof is a glass gable on iron ribs, ridge and eaves, over a
+   flat roof with no parapet, so the facade dressing does not tile over it. MaterialTag gains 'glass' and 'canvas'
+   (palette, SVG and the blockout renderer).
+9. The concourse side stairs were built in D-LEVEL-026 (the review predates it). Ten hides in the band, one by each
+   surface camp, all within 20 m. A flight at the flank's west end (+7.8 to +10, z −30, about 33°). C's vent lands at
+   z −109. The cellars take two tier-2 camps and twelve crates per half; each district gives up one tier-2 camp and
+   six twig crates (114 each), so 6 of 52 camps (12%) and 48 of 480 crates (10%) are in cellars (brief 15% and 12%).
+10. Cables: Wardens stand 8 m either side of the lane line (was 6), the hedgerow pair 4 m further out; Herons stand
+   5.5 m right of it and Hawks 5 m left (the outer Hawk still at its lane's widest point). Every tower is 5 m or more
+   off its cable's track, every Warden 7.5 m or more.
+11. Prim budget (GDD §6.12): the carve merges each piece on its own, not whole columns; the ring's half and each
+   district then join boxes of one material that meet face to face, and cover each plane's boxes again (a wall's piers
+   and lintels, a floor's slabs) where that takes fewer. A face with a parapet now rises to the parapet's top in one
+   wall, with the roof slab inside it (the shell, on every map). The space filled is unchanged. Solid prims fall from
+   4,439 to 2,936 (of 3,000); a quarter holds 693 to 773.
+12. The deep arches' movement filler is 1 m deep (was 0.5): the nav's 0.5 m samples stepped over it and put eight
+   nodes in the sealed deep lines (nav.test, from item 1).
+**Tests:** the ring map tests run under PERCH_MAP=ring in every check; new ones for the yard camp, roofs on nav, door
+clearance (more than 200 doors), sightlines (45 m), the farms (silos 12-sided or more with a walk in, sacks,
+threshing floor, crane, glass roof), cable dismounts (stations and cable ends, dropped or jumped off, land in no
+structure; fledgling drops on the lane's stretch land 1 m clear of every structure, 4 m clear of Wardens and Shrines),
+band hides, the flank flight and the cellar share.
+**Departures:** the ring meets the 3,000 solid prims but not 600 a quarter (693 to 773), and that check still fails.
+Merging is near its limit (a 3D cover would save about 50 more). Per quarter the districts hold 380 to 440 (a 2F
+building with three doors is about 18 prims), the band about 240 and a base 70 to 100, so the rest needs design
+cuts. The cellar share stays short of the brief. Soul machines still wait on the user's ruling. Visual checks of the silos
+and the glass roof are still to be made in the client.
+
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

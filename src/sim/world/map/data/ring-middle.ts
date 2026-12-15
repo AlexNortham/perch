@@ -387,7 +387,8 @@ function fills(): { ground: BlockoutPrim[]; rest: BlockoutPrim[] } {
       // The grille: an invisible movement-only filler stops heroes (the renderer draws none for it), and visible iron
       // bars 0.5 m apart, off the arch's centre line, carry the look; sight and shots pass between them.
       ...DEEP_LINES.arches.flatMap((r) => [
-        { ...block(r.x0, r.x1, r.z1 - 0.5, r.z1, Y.deep, Y.rim - 0.5, 'metal'), blocks: 'movement' as const },
+        // 1 m deep: the nav samples every 0.5 m, and stepped clean over a filler exactly that deep (D-LEVEL-027).
+        { ...block(r.x0, r.x1, r.z1 - 1, r.z1, Y.deep, Y.rim - 0.5, 'metal'), blocks: 'movement' as const },
         // The bars collide through the filler only (no collider thinner than the nav sample step).
         ...[-1.25, -0.75, -0.25, 0.25, 0.75, 1.25].map((dx) => column((r.x0 + r.x1) / 2 + dx, r.z1 - 0.25, 0.08, Y.deep, Y.rim - 0.5, 'metal', false)),
       ]),

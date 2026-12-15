@@ -176,7 +176,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(long).toEqual([]);
   }, 60_000);
 
-  it('lands no cable dismount inside a structure: stations and ends (drop or jump), fledgling drops clear of Wardens and Shrines (D-LEVEL-027)', () => {
+  it('lands no cable dismount inside a structure: stations and ends (drop or jump), fledgling drops 1 m clear (Wardens 4 m) (D-LEVEL-027)', () => {
     const all = indexPrims(map.prims);
     const structures = map.structures.map((q) => ({
       name: `${q.team} ${q.type} ${pt(q.pos)}`, type: q.type, x: q.pos.x, z: q.pos.z, lo: q.pos.y - 1, hi: q.pos.y + STRUCTURE_BODY[q.type].height + 0.5,
@@ -228,9 +228,12 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
         const lands = [...(drop === null ? [] : [{ x: p.x, y: drop, z: p.z }]), ...dirs.map((d) => jump(p, ux * d, uz * d))];
         for (const l of lands) if (l) for (const n of inside(l.x, l.y, l.z)) bad.push(`${u.lane} ${kind} ${pt(p)} lands in ${n}`);
       }
-      // Fledglings drop straight down from anywhere a front leaves them, either file of the cable: never within 4 m of a
-      // Warden or Shrine (room for a knock or a drift; the Herons and Hawks stand on the lane, under it, as the reference's).
-      for (let i = 0; i + 1 < pts.length; i++) {
+      // Fledglings drop straight down from anywhere a front leaves them on the lane's stretch of cable (they board on the
+      // lane, past the Patron), either file: never within 1 m of a structure, 4 m of a Warden or Shrine (a knock, a drift).
+      const lane = map.lanes.find((l) => l.id === u.lane)!.path;
+      const near = (q: Vec3) => pts.reduce((best, p, k) => (Math.hypot(p.x - q.x, p.z - q.z) < Math.hypot(pts[best]!.x - q.x, pts[best]!.z - q.z) ? k : best), 0);
+      const [i0, i1] = [near(lane[0]!), near(lane[lane.length - 1]!)].sort((a, b) => a - b) as [number, number];
+      for (let i = i0; i < i1; i++) {
         const a = pts[i]!;
         const b = pts[i + 1]!;
         const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -242,7 +245,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
             const fx = x - ((b.z - a.z) / len) * side;
             const fz = z + ((b.x - a.x) / len) * side;
             const g = standAt(all, fx, fz, y);
-            if (g !== null) for (const n of inside(fx, g, fz, ['warden', 'shrine'], 4)) bad.push(`${u.lane} fledgling drop ${r1(fx)},${r1(fz)} lands in ${n}`);
+            if (g !== null) for (const n of [...inside(fx, g, fz, ['warden', 'shrine'], 4), ...inside(fx, g, fz, ['heron', 'hawk', 'patron'], 1)]) bad.push(`${u.lane} fledgling drop ${r1(fx)},${r1(fz)} lands in ${n}`);
           }
         }
       }

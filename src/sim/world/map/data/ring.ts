@@ -21,6 +21,7 @@ import { rect, shell, stairPrim } from './interiors';
 import { CRATE_VALUE, DISTRICTS, district, type Footprint } from './ring-districts';
 import { HALL, inMiddle, middle, MID_Z, RING_DEEP, RING_FLAGS, RING_Y, type RingFlags } from './ring-middle';
 import { indexPrims, standAt, type PrimIndex } from '../geometry';
+import { mergeBoxes } from './carve';
 
 export { RING_FLAGS, RING_Y, type RingFlags };
 const PI = Math.PI;
@@ -274,6 +275,9 @@ const TOWER_SPOTS: { lane: LaneId; type: 'warden' | 'heron' | 'hawk'; x: number;
  * the cable's bend in from the Roost and the base vent's gallery).
  */
 const WARDEN_APART = 8;
+/** Herons stand this far right of the lane's centre line (as each lane runs out from Dawn), Hawks this far left (the
+ * outer Hawk out at its lane's widest point), clear of the cable for the same reason (D-LEVEL-027). */
+const TOWER_ASIDE = { heron: 5.5, hawk: -5 } as const;
 const laneOf = (id: LaneId) => RING_LANES.find((l) => l.id === id)!;
 function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   const path = laneOf(id).path;
@@ -286,7 +290,7 @@ function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   return v(Math.round(px * 10) / 10, groundY(px, pz), Math.round(pz * 10) / 10);
 }
 const towers0: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
-  (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [0]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
+  (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [TOWER_ASIDE[t.type]]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
 /**
  * The Wardens stand near the gates, on the base's slope: each on a stone plinth (D-LEVEL-027) whose flat top, on the
  * eighth-metre grid, is just over the highest ground within its radius, so its footprint is level and clear.
@@ -400,10 +404,13 @@ function settle<T extends { readonly pos: Vec3 }>(idx: PrimIndex, a: T): T {
 const halfPrims = [...MIDDLE.half.prims, ...(MIDDLE.half.fabric ?? []), ...terrace];
 const SETTLE_INDEX = indexPrims([...halfPrims, ...halfPrims.map((p) => mirrorPrim(p, TURN)),
   ...RAW_BUILT.flatMap((b) => [...b.part.prims, ...(b.part.fabric ?? [])]), ...wall, ...skirts]);
+/** A part with its boxes joined where they meet face to face (the GDD §6.12 prim budget, D-LEVEL-027). */
+const tidy = (p: SpecPart): SpecPart => ({ ...p, prims: mergeBoxes(p.prims), fabric: mergeBoxes(p.fabric ?? []) });
+
 export const BUILT = RAW_BUILT.map((b) => ({
   ...b,
   part: {
-    ...b.part,
+    ...tidy(b.part),
     thickets: b.part.thickets.map((t) => settle(SETTLE_INDEX, t)),
     nests: b.part.nests.map((n) => settle(SETTLE_INDEX, n)),
     interactables: (b.part.interactables ?? []).map((i) => settle(SETTLE_INDEX, i)),
@@ -511,11 +518,11 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
     killY: DEEP,
     layerVolumes: mid.layerVolumes,
     half: {
-      ...joinParts(mid.half, SPAWN_TIER, part({
+      ...tidy(joinParts(mid.half, SPAWN_TIER, part({
         prims: [...terrace, ...plinths],
         nav: [...grid, ...[-12, 0, 12].map((dx) => v(B.x + dx, RING_Y.base, B.z + 25))],
         botSpots: [...safeSpots, ...[-15, 0, 15].map((dx) => ({ kind: 'safe' as const, pos: v(B.x + dx, RING_Y.base, B.z + 20) }))],
-      })),
+      }))),
       lanes: RING_LANES,
       spawns: SPAWN_ROW.map((dx) => at(B.x + dx, BASE_TIER.floor, B.spawnZ)),
       shops: [
