@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { classifyLink, pathLength, pointOnPath } from './build';
 import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
-import { DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
+import { DISTRICT_Y, DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
 import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { AIR, UPDRAFT } from '../../data/movement';
@@ -141,6 +141,39 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     const near = map.nav.nodes.filter((n) => Math.hypot(n.x - x, n.z - z) <= 12 && Math.abs(n.y - y) < 2.5);
     expect(near.length).toBeGreaterThan(4);
     expect(near.filter((n) => !seen(n)).map(pt)).toEqual([]);
+  });
+
+  it('holds every district sightline to 45 m at eye height on the built map, through doors and gaps alike (review 2 #7)', () => {
+    // Sight stops at anything solid that blocks it, canvas screens and ivy curtains included (heroes walk through them).
+    // From every open 2 m cell well inside a district, 72 headings at 1 m over the floor (under the window sills).
+    const sight = indexPrims(map.prims.filter((p) => p.solid && p.blocks !== 'movement').map((p) => ({ ...p, blocks: undefined })));
+    const [S, EYE] = [0.5, DISTRICT_Y + 1];
+    const blocked = new Map<string, boolean>();
+    const bl = (x: number, z: number) => {
+      const [i, j] = [Math.round(x / S), Math.round(z / S)];
+      const k = `${i},${j}`;
+      if (!blocked.has(k)) blocked.set(k, !columnClear(sight, i * S, j * S, EYE, EYE + 0.05));
+      return blocked.get(k)!;
+    };
+    const long: string[] = [];
+    for (const d of DISTRICTS) {
+      const inFoot = footprint(d.seed);
+      const on = (x: number, z: number) => inFoot(Math.round(x / 2) * 2, Math.round(z / 2) * 2);
+      const deep = (x: number, z: number) => on(x, z) && on(x + 2, z) && on(x - 2, z) && on(x, z + 2) && on(x, z - 2);
+      const lo = -2 * Math.floor(RING_R / 2);
+      for (let cx = lo; cx <= -lo; cx += 2) {
+        for (let cz = lo; cz <= -lo; cz += 2) {
+          if (!deep(cx, cz) || bl(cx, cz) || standAt(index, cx, cz, DISTRICT_Y + 0.5) !== DISTRICT_Y) continue;
+          for (let h = 0; h < 72; h++) {
+            const [dx, dz] = [Math.cos((h * Math.PI) / 36), Math.sin((h * Math.PI) / 36)];
+            let t = 0;
+            while (t <= 45 && !bl(cx + dx * (t + S), cz + dz * (t + S)) && deep(cx + dx * (t + S), cz + dz * (t + S))) t += S;
+            if (t > 45) long.push(`${d.id} ${cx},${cz} heading ${h * 5}`);
+          }
+        }
+      }
+    }
+    expect(long).toEqual([]);
   });
 
   it('lands no cable dismount inside a structure: stations and ends (drop or jump), fledgling drops clear of Wardens and Shrines (D-LEVEL-027)', () => {

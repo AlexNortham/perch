@@ -38,7 +38,8 @@ export interface PlanBuilding {
   readonly top: number;
   readonly roof: 'flat' | 'gable' | 'open';
   /** [face, storey, at, kind]: at is x on n/s faces, z on e/w. */
-  readonly gaps: readonly (readonly [Face, number, number, 'door' | 'loading'])[];
+  /** face, storey, at, kind, and 'curtain' where an ivy curtain hangs in it (GDD §6.8; it stops a long sightline). */
+  readonly gaps: readonly (readonly [Face, number, number, 'door' | 'loading', 'curtain'?])[];
   /** [x0, x1, z0, z1, storey, up]. */
   readonly stairs: readonly (readonly [number, number, number, number, number, Face])[];
   readonly balconies?: readonly (readonly [Face, number, number, number])[];
@@ -119,7 +120,7 @@ function building(b: PlanBuilding, zone: string): SpecPart {
       .map(([x, z]) => column(x!, z!, POST, DISTRICT_Y, b.top - 0.4, 'wood'));
     return part({ prims: [block(x0, x1, z0, z1, b.top - 0.4, b.top, 'roof'), ...posts] });
   }
-  const gaps: Gap[] = b.gaps.map(([face, storey, at, kind]) => ({ face, storey, at, kind }));
+  const gaps: Gap[] = b.gaps.map(([face, storey, at, kind, curtain]) => ({ face, storey, at, kind, ...(curtain ? { curtain: true } : {}) }));
   return shell({
     id: b.id, archetype: b.name, zone, style: 'market-stone', material: 'stone', x0, x1, z0, z1,
     navGrid: NAV_GRID,
@@ -234,7 +235,12 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
   });
   const ropeLinks: LinkSpec[] = ropeStops.filter((st) => st.length > 2).flatMap((st) => st.slice(1).flatMap((to, k) => [{ from: st[k]!, to, kind: 'vine' as const }, { from: to, to: st[k]!, kind: 'vine' as const }]));
   const prims: BlockoutPrim[] = [
-    ...p.walls.map(([ax, az, bx, bz, h]) => run(ax, az, bx, bz, DISTRICT_Y, DISTRICT_Y + h, WALL.thick, 'stone')),
+    // Each run reaches half its thickness past its ends, so the joints of a wall's corners close (they left slits).
+    ...p.walls.map(([ax, az, bx, bz, h]) => {
+      const len = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2);
+      const [ux, uz] = [((bx - ax) / len) * (WALL.thick / 2), ((bz - az) / len) * (WALL.thick / 2)];
+      return run(ax - ux, az - uz, bx + ux, bz + uz, DISTRICT_Y, DISTRICT_Y + h, WALL.thick, 'stone');
+    }),
     ...p.screens.map(([x0, x1, z0, z1, h]): BlockoutPrim => ({ ...block(x0, x1, z0, z1, DISTRICT_Y, DISTRICT_Y + h, 'wood'), blocks: 'sight' })),
     ...p.canopies.flatMap(([x0, x1, z0, z1, top]) => [block(x0, x1, z0, z1, top - 0.3, top, 'wood'),
       ...[[x0, z0], [x1, z0], [x0, z1], [x1, z1]].map(([x, z]) => column(x! + (x === x0 ? POST : -POST), z! + (z === z0 ? POST : -POST), POST, DISTRICT_Y, top - 0.3, 'wood'))]),
