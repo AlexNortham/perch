@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, Vec3 } from '../../core/contracts';
-import { pathLength, pointOnPath } from './build';
+import { classifyLink, pathLength, pointOnPath } from './build';
 import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
 import { DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
 import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
@@ -227,6 +227,42 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       expect(best, `${d.id} ${JSON.stringify(at)}`).toBeLessThanOrEqual(45);
     }
   }, 120_000);
+
+  it('opens every district door onto floor both sides: a walk through it, no stair within 1.5 m inside (review 2 #2)', () => {
+    const all = indexPrims(map.prims);
+    const ids = new Set(DISTRICTS.flatMap((d) => [...d.bl.map((b) => b.id), ...d.hides.map((_, k) => `${d.id}-hide-${k}`)]));
+    const rooms = map.rooms ?? [];
+    const buildings = map.buildings ?? [];
+    // Stairs (square-on wood or stone ramps; not roofs or the terrain's slopes) as [x0, x1, z0, z1, y0, y1].
+    const stairs = map.prims.filter((p) => p.shape === 'ramp' && (p.material === 'wood' || p.material === 'stone') && Math.abs(Math.sin(2 * p.yaw)) < 1e-6).map((p) => {
+      const q = p as Extract<BlockoutPrim, { shape: 'ramp' }>;
+      const [sx, sz] = Math.abs(Math.sin(q.yaw)) > 0.5 ? [q.size.z, q.size.x] : [q.size.x, q.size.z];
+      return [q.centre.x - sx / 2, q.centre.x + sx / 2, q.centre.z - sz / 2, q.centre.z + sz / 2, q.centre.y - q.size.y / 2, q.centre.y + q.size.y / 2];
+    });
+    const bad: string[] = [];
+    let doors = 0;
+    for (const o of map.openings ?? []) {
+      const room = rooms[o.rooms[0]];
+      if (!(o.kind === 'door' || o.kind === 'arch') || !o.passable || o.rooms[1] !== -1 || room?.storey !== 0) continue;
+      const b = buildings[room.building];
+      if (!b || !ids.has(b.id)) continue;
+      doors++;
+      const y = room.volume.centre.y - room.volume.size.y / 2;
+      // Outward normal (sin yaw, cos yaw); the wall is 0.5 m thick.
+      const nx = Math.round(Math.sin(o.yaw));
+      const nz = Math.round(Math.cos(o.yaw));
+      const at = (d: number): Vec3 => ({ x: o.centre.x + nx * d, y, z: o.centre.z + nz * d });
+      const name = `${b.id} ${pt(o.centre)}`;
+      if (classifyLink(all, at(-1.5), at(1.75)) !== 'walk' || classifyLink(all, at(1.75), at(-1.5)) !== 'walk') bad.push(`${name}: no walk through`);
+      // In front of the door, inside: its width and 0.5 m either side, 1.5 m deep from the wall's inner face.
+      const half = o.width / 2 + 0.5;
+      const [p, q] = [at(-0.25), at(-1.75)];
+      const box = [Math.min(p.x, q.x) - Math.abs(nz) * half, Math.max(p.x, q.x) + Math.abs(nz) * half, Math.min(p.z, q.z) - Math.abs(nx) * half, Math.max(p.z, q.z) + Math.abs(nx) * half];
+      if (stairs.some((r) => r[0]! < box[1]! && r[1]! > box[0]! && r[2]! < box[3]! && r[3]! > box[2]! && r[4]! < y + 3 && r[5]! > y + 0.1)) bad.push(`${name}: stair inside`);
+    }
+    expect(doors).toBeGreaterThan(200);
+    expect(bad).toEqual([]);
+  });
 
   it('stands every district building on its ground, apart, off the passages and the middle\'s houses, with a door or a job', () => {
     for (const [i, d] of DISTRICTS.entries()) {
