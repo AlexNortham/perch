@@ -1047,7 +1047,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         rideCooldown = now + ticks(RIDE.giveUpS);
         route = null;
       } else if (now >= (h.motor.updraftBoostReadyAt ?? Infinity) && Math.abs(left) >= RIDE.boostMinM) {
-        // The long boost (D-SYS-031, D-AI-021), at every difficulty.
+        // The long boost (D-SYS-031, D-AI-018), at every difficulty.
         cmd.pressed |= Button.Dash;
         cmd.held |= Button.Dash;
       }

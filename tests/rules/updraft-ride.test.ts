@@ -1,4 +1,4 @@
-// Updraft riding rules (D-SYS-029 to D-SYS-031, D-AI-021): no gun or casting while riding; enemy hero damage knocks a
+// Updraft riding rules (D-SYS-029 to D-SYS-031, D-AI-018): no gun or casting while riding; enemy hero damage knocks a
 // rider off (not on the ride out of the Roost); the long boost, unlocked at 6:00; bots. Written test-first.
 import { describe, expect, it } from 'vitest';
 import { Button, type EntityId, type HeroEntity, type Vec3 } from '../../src/sim/core/contracts';
@@ -232,7 +232,7 @@ describe('the boost: Dash on the cable, x1.8 for 32 s, 360 s cooldown, first rea
   });
 });
 
-describe('bots on the cable (D-AI-021)', () => {
+describe('bots on the cable (D-AI-018)', () => {
   /** Twenty seconds of an all-bot match from `start`: boosts, and Fire held while riding. */
   async function soak(start: number) {
     const sim = await createSim({ seed: 5, roster: allBotRoster(5), options: { laneStart: false, prematchS: 0 } });

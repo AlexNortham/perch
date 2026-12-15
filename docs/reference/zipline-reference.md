@@ -43,7 +43,7 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
   makes the rider immune for about 54% more damage taken; `UPDRAFT.knockWindowS` (now `Infinity`) switches to its
   window.
 - **Boost** (D-SYS-031, the reference's): Dash while riding, ×1.8 ride speed over a 1 s ramp, for 32 s on or off the
-  cable, 360 s cooldown from the press, first ready at 6:00. Bots boost rides of 60 m or more (D-AI-021).
+  cable, 360 s cooldown from the press, first ready at 6:00. Bots boost rides of 60 m or more (D-AI-018).
 - **Fledglings ride.** A new fledgling boards the cable at its gate and rides its flock's stretches at the reference's
   zipline speed (18 m/s on Riverbank, 21 m/s on the outer lanes) to 6 m short of the front, then drops and marches.
   Damage, a stun or a root drops it early. It hangs from the cable by a strap while riding.
