@@ -145,7 +145,7 @@ export function createStatuses(ctx: SimContext, deps: StatusDeps): Statuses {
       const c = e.stats.conditions;
       if (def.negative && (c.has('intangible') || (c.has('unstoppable') && isCrowdControl(def)))) return;
       let seconds = durationS;
-      if (def.negative) seconds *= 1 - Math.min(e.stats.final.statusResist, COMBAT.statusResistCap);
+      if (def.negative && def.resisted !== false) seconds *= 1 - Math.min(e.stats.final.statusResist, COMBAT.statusResistCap);
       if (cause.ability !== null && cause.source !== null) seconds *= 1 + ctx.stats.get(cause.source, 'abilityDuration');
       const now = ctx.clock.tick;
       const expiresAt = now + Math.max(1, ticks(seconds));

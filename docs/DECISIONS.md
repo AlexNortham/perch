@@ -3542,7 +3542,6 @@ the sim emits events for delayed bursts and channel pulses (interface request in
 **Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
 
 **Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.
-
 ### D-PHYS-007 · 13/12/2026 — Slides end where the reference's do: the slide penalty, hop drag and proportional friction (hotfix)
 **Context:** The user, on Release 3: "you can slide for way too long and you can gain too much speed from slides".
 Main carried `DASH.exitKeep` 1 from D-PHYS-002 with its old 27.5 m/s dash, so a slide out of a dash started at 27.5 m/s
@@ -4146,3 +4145,150 @@ cellar at (−92, −3, −52) under its lane goal 28 m up and stayed: flat arri
 meets D-AI-017's own-half and no-seen-enemy line in the same `farm()` loop. Keep both. (5) The mantle cost (×4 over the
 whole link, mean 8.1 m) over-charges a 0.35 s mantle on every map. (6) The new constants live in data/ai.ts
 (OBJECTIVE.farmNavM, safeBonusM, safeHp, safeLevelGap; NAV.wallS, stillM, unstickS).
+### D-AI-017 · 14/12/2026 — Bots farm first: fights need something at stake (the user's pacing note)
+**Context:** the user: "i feel like i gain souls too quickly... too big focus on fighting and not playing passive and
+farming to get ahead, then taking teamfights you know you can win", then "i dont want it to turn into farming simulator.
+... when bots have a good amount of space and there is nothing pressing, like defending an objective or helping a
+teammate in a fight they could feasibly make a difference in, or safe, like pushing an undefended objective or pushing an
+objective with teammates, they will instead farm in safe areas to get ahead. i mainly just dont want bots to ignore farm
+and run it down one of the lanes trying to pick fights for no reason".
+**Decision:** each bot's macro choice keeps the user's order: pressing (defence, a joinable fight), then safe pushes, then
+farm. A bot never goes hunting down a lane alone.
+- **Starting a fight:** an enemy hero in range is fought only with something at stake: an objective within 30 m of the bot
+  or its prey (a tower, Shrine, Patron, the Roc, the Egg, a rune or an Ember), or an enemy hero's hit on the bot in the
+  last 3 s. Both need the usual fight score of 0.9. With only an ally within 20 m, the score must be 1.3 (a favourable
+  timing: numbers, health, levels). Alone, the only fight is finishing a kill. The same rule gates lane pokes, shots
+  while retreating, home defence and the walk to a siege, and chasing a lost target.
+- **Joining:** a bot joins an ally's fight (an ally within 30 m of an enemy hero, either side hit in the last 3 s) only if:
+  - it reaches gun range before the fight is likely over (the weaker side's effective HP over the other's DPS, at most
+    12 s);
+  - the fight scores at least 0.9 with it;
+  - the fight scores under 3 without it (already won).
+  The lane-trade join, where a bot walked up to 60 m to an enemy laner with less HP, is gone.
+- **Defence:** a lone enemy hero hitting a structure now draws the nearest bot; two or more still draw the 3 nearest.
+- **Farm:** camps only on the own half, with no seen enemy hero within 40 m. Lane waves and Nests are unchanged.
+- **Data:** FIGHT.allyM, objectiveM, hurtS, favourScore, joinMaxS, joinWonScore and OBJECTIVE.defendSoloBots are new.
+  FIGHT.joinM is gone.
+**Measured:** `tools/farm-first.ts` reads sim events, on 20 all-bot seeds on main's default map. Before is main 6091be6.
+
+| Measure | Before | After |
+|---|---|---|
+| Fights started alone (no ally within 20 m, no objective within 30 m) | 190 (5%, 8.5 a match) | 74 (2%, 3 a match) |
+| … of those, a target the bot picked, not a finishing kill | 147 | 21 |
+| Objective threats answered | 75% | 82% |
+| Fights joined by heroes with nothing pressing | 35% | 39% |
+| Farm share of earned Seeds at 5, 10 and 20 min (lane, camps, Nests) | 94%, 90%, 85% | 94%, 94%, 88% |
+| Kills by 10:00 (median) | 11 | 12 |
+| Kills a minute (median) | 1.41 | 1.39 |
+| Median length (target 33–40 min) | 35.8 min | 34.1 min |
+
+The other 53 alone engages are kills finished (19) and hits on a hero the bot wasn't aiming at (34: stray shots past a
+fledgling, areas).
+**Good farmer (measure only, no economy change):** passive income, every last hit and pod of a two-hero lane, and a sixth of the own
+half's camps. It would hold 6,087, 16,265 and 44,690 Seeds at 5, 10 and 20 min. Bots hold 3,677, 10,527 and 30,088,
+about 60–67% of it.
+**Tests:** `ai.test.ts` puts a lone bot 26 m from an even enemy with no structures: no fight. With an ally beside it, it
+fights. Release matches: 20/20 completed, 0 crashed, 0 stuck.
+### D-UI-010 · 14/12/2026 — Stamina pips and the reload ring sit on the crosshair; Updraft boost indicator
+**Decision:** the stamina pips are a row centred just under the crosshair (child of the crosshair, always shown, spent pips empty, the recharging one filling by fraction). While reloading, a ring around the crosshair fills over the reload (`HeroView.reloadProgress`, 0..1, absent otherwise; the ammo box keeps its RELOADING label). While riding an Updraft a pill above the crosshair shows the speed boost as ACTIVE (time left), READY, READY IN m:ss, or UNLOCKS IN until 6:00, with the bound key (`BOOST_BINDING`, currently `dash`) from the player's bindings; it reads the zipline agent's optional `updraftBoostReadyAt` and `updraftBoostUntil`.
+
+**Why:** the pips were never hidden; they were parented to the health gauge, 10 px tall, 340 px from the crosshair, and read as decoration. The reload label gave no sense of time left. Placement only, no reference art (D-EP-002).
+
+**Sim:** `WeaponState.reloadProgress` is written by combat each reload tick (magazine: elapsed/total; per-round: elapsed over the whole remaining reload) and only read while `reloading`.
+
+
+### D-UI-011 · 14/12/2026 — Reload ring drains; pip tint and flash; riders' abilities dim; boost pill beside the crosshair; stun label
+**Decision:** supersedes parts of D-UI-010 to follow the reference more closely, in PERCH's own palette. The reload ring replaces the crosshair centre while reloading and drains clockwise from 12 o'clock. The pips sit below the ring's edge, spend from the right with a 150 ms flash, and tint the recharging pip. While `OnUpdraft`, all four ability icons dim and grey. The boost pill sits right of the crosshair (ready, Active with time left, cooldown seconds, "unlocks in" before 6:00, with the Dash key). While stunned a label drains over the stun and the view greys briefly; it shows for any stun (a knock-off stun is a normal Stunned status).
+
+**Why:** the coordinator's follow-up after reading the Fable spec. Combat also advances `reloadFrom` with `reloadAt` during a mantle so the ring does not jump.
+### D-SYS-029 · 15/12/2026 — No gun and no casting on an Updraft; no latch while casting
+**Context:** the user: "you shouldnt be able to shoot and cast abilities on a zipline", and "ive experienced firing guns
+and casting abilities on a zipline so check that". The root cause: `guns.ts` `tick` had no riding check at all, and
+`tryCast` had none either. A cast went off and only then dismounted the rider (the controller's `ability` handler, GDD
+§3.7's "casting dismounts").
+**Decision:** the two shared gates refuse while `Motor.updraft !== null`, from the latch on (the pull-up counts): the gun's
+`can` in `guns.ts` `tick`, and `tryCast` in `abilities/index.ts` (not `blocked()`, so a channel isn't interrupted). All
+four ability slots are blocked. `tryLatch` refuses while `abilities.casting !== null`, so a cast can't be carried onto the
+cable. The controller's cast dismount is gone. Bots don't hold Fire on the cable.
+**Not changed:** (amended by D-SYS-032: item actives and melee are now blocked too) reload (the press and `progressReload` run above the gate), light and heavy melee, item actives and
+passives (the EP, 14/12). Parry stays off on the cable (`melee.ts`).
+**Departs from the reference:** no source says the reference blocks the gun or casting on a zipline, and the wiki points
+the other way. The stream shows three ability slots greyed while riding and a movement ability lit
+(`out/reference/mechanics/rules.md` §3, `spec.md`). PERCH follows the user and blocks all four.
+**Tests:** `tests/rules/updraft-ride.test.ts`; `controller.test.ts` (no latch mid-cast).
+### D-SYS-030 · 15/12/2026 — Enemy hero damage knocks a rider off, except on the ride out of the Roost
+**Context:** the user: "being shot while riding a zipline granted you arent riding it out of spawn after respawning will
+knock you off or stun you". The reference: an enemy hero's damage while attaching or in the first 3 s of a ride knocks the
+rider off, straight down, for 15% of max health (cut by spirit resistance), with a 2.5 s stun from landing; after 3 s the
+rider can't be knocked off but takes about 54% more damage. It has no written spawn rule. No patch after March 2026
+changed it (rules.md §4).
+**Decision:** for the whole ride, as the user says (the EP's ruling). Enemy hero damage of any amount above 0 knocks the
+rider off, unless the hit is lethal: straight down (no kept momentum), a `updraftKnock` movement action,
+`UPDRAFT.knockHealthFrac` 0.15 of max health as Song damage (`via 'objective'`, `proc`, credited to the attacker), and
+`STUN` at once, refreshed to `knockStunS` 2.5 s on landing. A cleansed stun isn't reapplied. `Ride.spawn` exempts a ride
+boarded at a Roost hub (the reach came from `updrafts.hub`) and the 0:00 start ride, for the whole ride. The damage still
+lands, and a real stun, root or grounding still drops the rider. Fledglings, towers, camps, allies and self-damage never
+knock off. The 3 s latch lockout after hero damage is unchanged.
+**Switch:** `UPDRAFT.knockWindowS` is `Infinity`. Setting it to 3 gives the reference's window. The reference's extra
+damage after the window isn't built.
+**Tests:** `tests/rules/updraft-ride.test.ts`, `controller.test.ts`.
+### D-SYS-031 · 15/12/2026 — The Updraft boost is the reference's: ×1.8 for 32 s, 360 s cooldown, unlocked at 6:00
+**Context:** the user: "there is a zipline speed boost mechanic on a large cooldown". This supersedes the boost numbers
+carried under D-EP-039: 18 m/s for 3 s, a 12 s cooldown, and no boost for 3 s after hero damage.
+**Decision:** Dash while riding (after the latch's pull-up) gives ×`boostMult` 1.8 ride speed (19.8 m/s on PERCH's 11),
+ramping in over `boostRampS` 1 s, for `boostS` 32 s. The boost is a buff on the hero: it keeps running off the cable and
+through death, and applies again on the next latch inside the 32 s. The next boost is ready `boostCooldownS` 360 s after
+the press (the EP's ruling; the spec inferred from the end of the boost). It starts on cooldown: first ready at
+`boostUnlockS` 6:00 of match time. The state lives on `Motor.updraftBoostReadyAt` and `updraftBoostUntil`, so a respawn
+keeps it and bots read it. `HeroView` copies both for the HUD (D-UI-010's pill, labelled with the `dash` binding).
+The damage lock on boosting is gone. Ride speed stays 11 m/s (the reference rides at 18 to 21 m/s; the EP will raise it).
+**Amended by D-SYS-033:** heroes ride at the reference's 18 m/s (Riverbank) and 21 m/s (Hedgerow, Pinewood), the boost is
+×1.8 of that, and it can be pressed from the latch on.
+**Tests:** `controller.test.ts`, `tests/rules/updraft-ride.test.ts`.
+### D-AI-018 · 15/12/2026 — Bots don't fire on the cable and boost long rides
+**Superseded in part by D-AI-022:** bots no longer boost ("bots dont boost", the user, 15/12/2026).
+**Decision:** a riding bot never holds Fire (D-SYS-029; `cast()` already returned while riding). In `ride()`, a bot staying
+on presses Dash once the boost is ready (`Motor.updraftBoostReadyAt`, so never before 6:00) with at least `RIDE.boostMinM`
+60 m left to ride. It does this at every difficulty (the GDD's §11 table gave boosting to the top tier only). There is no
+new knock-off code: a bot already jumps off with an enemy hero within `RIDE.dangerM`.
+**Tests:** `tests/rules/updraft-ride.test.ts` (20 s of an all-bot match before and after 6:00).
+### D-SYS-032 · 15/12/2026 — Nothing usable on an Updraft: no item actives, no melee
+**Context:** the user: "nothing should be usable on the zipline, no items no melee." This amends D-SYS-029's "Not changed"
+(light and heavy melee and item actives were allowed on the cable).
+**Decision:** from the latch on (the pull-up counts), while `Motor.updraft !== null`, the shared gates refuse everything a
+rider could use: the gun and all four abilities (D-SYS-029, unchanged), item actives (`items/index.ts` `activate`, the one
+path every item active goes through, so the press does nothing and the item stays ready) and light and heavy melee and
+parry (`melee.ts` `tick`, which treats riding like a stun: a swing charging at the latch is dropped). Reload stays allowed.
+Item passives keep working. The HUD dims the item active slots as well as the ability icons while `OnUpdraft`
+(D-UI-011).
+**Tests:** `tests/rules/updraft-ride.test.ts` ("nothing usable on the cable"), `src/client/ui/styles.test.ts`.
+### D-SYS-033 · 15/12/2026 — The reference's ride speeds: 18 m/s on Riverbank, 21 m/s on Hedgerow and Pinewood
+**Context:** the user: "match the reference zipline speed." The reference rides at 18 m/s on the middle lane and 21 m/s on
+the outer lanes, whatever the hero (`docs/reference/zipline-reference.md`). D-SYS-031 kept PERCH's 11 m/s.
+**Decision:** heroes ride at their lane's `UPDRAFT_CLAIM.rideSpeed` (`data/world.ts`, already the fledglings' ride speed):
+18 m/s on Riverbank, 21 m/s on Hedgerow and Pinewood, with no hero or move-speed scaling. `UPDRAFT.rideSpeed` 11 is gone.
+The boost stays ×1.8 of the lane speed (32.4 and 37.8 m/s). The latch, the ride's end, the knock-off and the camera need no
+change at these speeds (the camera follows the interpolated position). The ride lines' boosted look now starts above
+27 m/s (`RIDE.boostSpeed` in `client/render/constants.ts`). Three fixes from the release review land with it:
+- The boost is accepted from the latch on, the pull-up included, as the HUD shows it ready then and Dash is not a
+  movement press on the cable (amends D-SYS-031's "after the latch's pull-up").
+- The knock-off's stun is "stunned until 2.5 s after landing" whatever the rider's status resist: it is a stun that
+  `statusResist` doesn't shorten (`StatusDef.resisted: false`), so it can't end mid-fall, and landing always refreshes it.
+  A stun cleansed in the fall isn't put back on landing (amends D-SYS-030).
+- The knock's 15% of max health is cut only by the rider's Song resist. The knock's damage is marked
+  `DamageEffect.unscaled`: no scaling from the source's stats (Song damage, lifesteal) and no amplification on the target
+  (amends D-SYS-030). Other damage `via 'objective'` scales as before: a Bell Feeder's swing-back is amplified by the
+  hero's Song amplification, and a Nest run-through keeps the hero's lifesteal. (Release fix: at first every `via
+  'objective'` hit skipped scaling, which reached those two as well.)
+**Tests:** `tests/rules/updraft-ride.test.ts`, `controller.test.ts`, `tests/rules/no-interact.test.ts`,
+`src/client/render/ride.test.ts`.
+### D-AI-022 · 15/12/2026 — Bots don't boost, and get off when the ride stops serving them
+**Context:** the user: "bots dont boost." This supersedes D-AI-018's boost (`RIDE.boostMinM` is gone); bots still never
+hold Fire on the cable.
+**Decision:** a riding bot never presses Dash. `ride()` runs whatever the bot's goal or claim, and a riding bot jumps off
+when the ride stops serving it, in any mode: an enemy hero within `RIDE.dangerM` (a retreating rider no longer stays on),
+no goal, a claim to take (a rune, an Egg; a rider can't swing), the goal within `RIDE.offM`, or the goal behind it (the
+ride's direction is set at the latch). A bot hit by an enemy hero doesn't try to latch for `RIDE.underFireS` 6 s. Two
+fight fixes from the same review: a bot joining an ally's fight (D-AI-017) engages once the enemy is within
+`FIGHT.engageM`, and a solo defence order (D-AI-017) skips bots that are retreating.
+**Tests:** `tests/rules/updraft-ride.test.ts` ("bots on the cable"), `src/sim/ai/ai.test.ts`.

@@ -282,6 +282,7 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
       siege,
       homeThreat,
       rocCall,
+      hurt,
     };
     for (const h of heroes) {
       if (!isBot(h)) continue;
@@ -292,11 +293,14 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
     }
   }
 
-  /** The `n` living bots of `team` nearest to p within `range`, not counting `except`. */
+  /**
+   * The `n` living bots of `team` nearest to p within `range`, not counting `except`, nor a retreating bot: a retreat
+   * comes before orders (bot.ts decide), so an order to it would sit unanswered and pass over the next bot.
+   */
   function nearestBots(team: PlayerTeam, p: Vec3, n: number, range: number, except?: EntityId): Bot[] {
     return bots
       .map((b) => ({ b, h: ctx.store.getKind(b.id, 'hero') }))
-      .filter(({ b, h }) => b.team === team && b.id !== except && h && !h.health.dead && dmath.hypot(h.pos.x - p.x, h.pos.z - p.z) <= range)
+      .filter(({ b, h }) => b.team === team && b.id !== except && b.mode() !== 'retreat' && h && !h.health.dead && dmath.hypot(h.pos.x - p.x, h.pos.z - p.z) <= range)
       .sort((x, y) => dmath.hypot(x.h!.pos.x - p.x, x.h!.pos.z - p.z) - dmath.hypot(y.h!.pos.x - p.x, y.h!.pos.z - p.z) || x.b.id - y.b.id)
       .slice(0, n)
       .map(({ b }) => b);
@@ -316,20 +320,25 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
   ctx.bus.on('weapon.fired', (e) => byId.get(e.shooter)?.fired());
   /** Allied structures hit by an enemy hero, and when (the Defend trigger). */
   const struck = new Map<EntityId, Tick>();
+  /** Heroes hit by an enemy hero, and when (D-AI-017: a fight in progress). */
+  const hurt = new Map<EntityId, Tick>();
   ctx.bus.on('damage.applied', (e) => {
-    if (e.targetKind === 'structure' && e.source !== null && ctx.store.get(e.source)?.kind === 'hero') struck.set(e.target, ctx.clock.tick);
     if (e.source !== null && e.amount > 0) byId.get(e.source)?.dealt();
+    const by = e.source === null ? undefined : ctx.store.get(e.source)?.kind;
+    if (by !== 'hero') return;
+    if (e.targetKind === 'structure') struck.set(e.target, ctx.clock.tick);
+    else if (e.targetKind === 'hero' && e.sourceTeam !== ctx.store.get(e.target)?.team) hurt.set(e.target, ctx.clock.tick);
   });
 
   /**
-   * GDD §11.3 Defend: 2+ enemy heroes attacking an allied structure → the 3 nearest bots go. Checked once a second;
-   * "attacking" = within OBJECTIVE.defendM of it and the structure hit by a hero in the last defendS.
+   * GDD §11.3 Defend: 2+ enemy heroes attacking an allied structure → the 3 nearest bots go; one → the nearest (D-AI-017).
+   * Checked once a second; "attacking" = within OBJECTIVE.defendM of it and the structure hit by a hero in the last defendS.
    */
   const defendEvery = ticks(1);
   function defend(): void {
     for (const team of PLAYER_TEAMS) {
       const foes = ctx.store.list('hero').filter((h) => h.team !== team && !h.health.dead && canSee(team, h));
-      if (foes.length < OBJECTIVE.defendHeroes) continue;
+      if (foes.length === 0) continue;
       const enemy: PlayerTeam = team === 'dawn' ? 'dusk' : 'dawn';
       const shrinesUp = (t: PlayerTeam): number => towers.filter((s) => s.team === t && s.structure.type === 'shrine').length;
       // Ahead in a base race (D-AI-014), lane towers are not worth turning back for.
@@ -338,8 +347,8 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
         if (s.team !== team || s.structure.type === 'nest' || s.removed || (racing && s.structure.lane !== null)) continue;
         if (ctx.clock.tick - (struck.get(s.id) ?? -Infinity) > ticks(OBJECTIVE.defendS)) continue;
         const attackers = foes.filter((f) => dmath.hypot(f.pos.x - s.pos.x, f.pos.z - s.pos.z) <= OBJECTIVE.defendM).length;
-        if (attackers < OBJECTIVE.defendHeroes) continue;
-        for (const b of nearestBots(team, s.pos, OBJECTIVE.defendBots, OBJECTIVE.defendRangeM)) {
+        if (attackers === 0) continue;
+        for (const b of nearestBots(team, s.pos, attackers >= OBJECTIVE.defendHeroes ? OBJECTIVE.defendBots : OBJECTIVE.defendSoloBots, OBJECTIVE.defendRangeM)) {
           if ((orders.get(b.id)?.until ?? 0) <= ctx.clock.tick) orders.set(b.id, { pos: { ...s.pos }, until: ctx.clock.tick + ticks(OBJECTIVE.pingS) });
         }
       }

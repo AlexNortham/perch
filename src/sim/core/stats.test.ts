@@ -53,6 +53,15 @@ describe('stat model', () => {
     expect(stats.get(unit.id, 'slow')).toBe(0.3);
   });
 
+  it('rounds the magazine up to whole rounds', () => {
+    const { stats, unit } = setup();
+    unit.stats.base.magazine = 20;
+    stats.set(unit.id, 'items:1', { stats: [{ stat: 'magazine', op: 'pct', value: 0.2 }] });
+    expect(stats.get(unit.id, 'magazine')).toBe(24);
+    stats.set(unit.id, 'items:1', { stats: [{ stat: 'magazine', op: 'pct', value: 0.15 }] });
+    expect(stats.get(unit.id, 'magazine')).toBe(23);
+  });
+
   it('replaces and removes a source at once, conditions included', () => {
     const { stats, unit } = setup();
     stats.set(unit.id, 'status:stun', {

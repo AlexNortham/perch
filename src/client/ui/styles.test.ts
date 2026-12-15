@@ -15,4 +15,15 @@ describe('UI stylesheets', () => {
     for (const sheet of [STYLES, OPTIONS_STYLES, MATCH_STYLES, HUD_STYLES]) for (const c of new Set(bareClasses(sheet))) seen.set(c, (seen.get(c) ?? 0) + 1);
     expect([...seen].filter(([c, n]) => n > 1 && !SPLIT.has(c)).map(([c]) => c)).toEqual([]);
   });
+
+  it('on an Updraft the ability icons and the item actives both dim (D-UI-011, D-SYS-032)', () => {
+    const rule = HUD_STYLES.split('\n').find((l) => l.startsWith('.pu-hud.riding'));
+    expect(rule).toContain('.pu-hud.riding .pu-slot .ico');
+    expect(rule).toContain('.pu-hud.riding .pu-act');
+    expect(rule).toContain('grayscale(1)');
+  });
+
+  it('on an Updraft the melee hint is hidden, as nothing is usable there (D-SYS-032)', () => {
+    expect(HUD_STYLES.split('\n')).toContain('.pu-hud.riding .pu-melee{display:none}');
+  });
 });

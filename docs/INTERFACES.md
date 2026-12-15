@@ -662,7 +662,7 @@ the Architect at the EP's request (D-EP-018); D-PHYS-003. All additive: new `Mov
 | `'cornerBoost'` | A wall jump with the wall's top within 0.9 m of the feet: the wall push plus 12.7 m/s up | physics / vfx, audio |
 | `'mantleBoost'` | Jump pressed again with Crouch held during a mantle: launched off the ledge at 16 / 12.5 m/s | physics / vfx, audio |
 | `'carryStart'`, `'carryEnd'` | Speed lines on above `MOVE_FX.carryStartFactor` (1.25) × run speed, off below `carryEndFactor` (1.1) × run speed, or on a ride, climb, mantle, displacement, death or reseat | physics / vfx, audio |
-| Unchanged, now with `dir`/`speed`/`vy` | `jump`, `airJump`, `wallJump`, `downDash`, `dash`, `dashJump`, `land`, `slide`, `mantle`, `mantleGlide`, `updraftOn`, `updraftOff`, `updraftBoost`, `climbOn`, `climbOff`, `wallSlam` | physics / vfx, audio |
+| Unchanged, now with `dir`/`speed`/`vy` | `jump`, `airJump`, `wallJump`, `downDash`, `dash`, `dashJump`, `land`, `slide`, `mantle`, `mantleGlide`, `updraftOn`, `updraftOff`, `updraftBoost`, `updraftKnock` (D-SYS-030), `climbOn`, `climbOff`, `wallSlam` | physics / vfx, audio |
 
 The dash-jump window (the reference's cyan stamina arc) needs no new field: `HeroView.dashJumpReady` is true on exactly
 the ticks it is open and payable. `Motor.modeAllowsGun` is now also false during a ground dash (D-PHYS-004).

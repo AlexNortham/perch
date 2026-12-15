@@ -112,6 +112,8 @@ export interface StatusView {
   readonly negative: boolean;
   readonly stacks: number;
   readonly expiresAt: Tick;
+  /** It gives the 'stunned' condition (a stun, Pelican's Carried): the HUD's stun label times these. Absent otherwise. */
+  readonly stuns?: true;
 }
 
 /** Per-hero detail for the HUD and scoreboard. */
@@ -137,11 +139,17 @@ export interface HeroView {
   readonly shopZone?: number | null;
   /** Camera and input use the same sight scale. */
   readonly aimZoom?: number;
+  /** 0..1 while reloading (WeaponState.reloadProgress), absent otherwise. */
+  readonly reloadProgress?: number;
   readonly stamina: number;
   readonly staminaMax: number;
   readonly dashJumpReady?: boolean;
   /** Motor.updraftInReach !== null: the HUD shows the hold-Jump prompt (D-EP-039). */
   readonly updraftInReach?: boolean;
+  /** Motor.updraftBoostReadyAt: the tick the Updraft boost can next be pressed; before 6:00 the unlock (D-SYS-031). */
+  readonly updraftBoostReadyAt?: Tick;
+  /** Motor.updraftBoostUntil: the tick the active boost ends (active while tick < it); absent before the first. */
+  readonly updraftBoostUntil?: Tick;
   /** Keepsake count and per-stat totals for the HUD (GDD §7.13); absent before the first. */
   readonly keepsakes?: Readonly<Keepsakes>;
   readonly respawnAt: Tick | null;

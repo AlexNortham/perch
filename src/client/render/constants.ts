@@ -372,8 +372,8 @@ export const BACKDROP = {
  * second; a line runs from the central box edge out to (1 + reach) × it, then respawns.
  */
 export const RIDE = {
-  /** m/s: riding is 11, boosting 18 (sim UPDRAFT); above this the line counts as boosted. */
-  boostSpeed: 14.5,
+  /** m/s: riding is 18 or 21 by lane, boosting 32.4 or 37.8 (sim UPDRAFT_CLAIM.rideSpeed × UPDRAFT.boostMult); above this the line counts as boosted. */
+  boostSpeed: 27,
   colour: 0xdfeeff,
   boostColour: 0xffe2b8,
   count: 22,

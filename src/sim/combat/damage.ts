@@ -41,6 +41,12 @@ const MAX_OWNER_HOPS = 3;
 /** Which beak-shot rule a hit uses (GDD §5.4). */
 export const Beak = { None: 0, Gun: 1, Ability: 2 } as const;
 
+/**
+ * The source stats that scale a hit (outgoing bonuses, lifesteal). None for an `unscaled` hit (the Updraft knock-off's
+ * share of max health, D-SYS-030).
+ */
+const scaling = (src: Entity | undefined, fx: DamageEffect | null) => (src && 'stats' in src && !fx?.unscaled ? src.stats.final : null);
+
 export interface GunShot {
   beakFlat: number;
   readonly closeDamage: number;
@@ -347,7 +353,7 @@ export function createDamage(
    */
   const pipeline = (r: Req, e: Damageable, src: Entity | undefined, pre: number[]): number => {
     const st = e.stats.final;
-    const ss = src && 'stats' in src ? src.stats.final : null;
+    const ss = scaling(src, r.effect);
     const via = r.cause.via;
     const talon = r.type === 'talon';
     const fx = r.effect;
@@ -368,9 +374,10 @@ export function createDamage(
     if (ss && !talon) out += ss.songDamage;
     if (fx?.bonus) for (const b of fx.bonus) if (bonusHolds(b, e, src, r.cause)) out += b.mult - 1;
     dmg *= 1 + out;
-    // 5. Incoming amplification, capped, plus the melee-taken bonus for light and heavy melee: additive in the step.
+    // 5. Incoming amplification, capped, plus the melee-taken bonus for light and heavy melee: additive in the step. Not
+    // on an `unscaled` hit: a knock-off costs its share of max health, cut only by resist (D-SYS-030).
     const melee = via === 'melee' ? st.meleeDamageTaken : 0;
-    dmg *= Math.max(0, 1 + Math.min(COMBAT.ampCap, talon ? st.talonAmp : st.songAmp) + melee);
+    if (!fx?.unscaled) dmg *= Math.max(0, 1 + Math.min(COMBAT.ampCap, talon ? st.talonAmp : st.songAmp) + melee);
     pre[0] = dmg;
     // 6. Resist: stacked (by the stat model) minus shred, clamped.
     const resist = talon ? st.talonResist - st.talonShred : st.songResist - st.songShred;
@@ -410,7 +417,7 @@ export function createDamage(
     const cond = e.stats.conditions;
     if (cond.has('intangible')) return;
     const src = r.cause.source === null ? undefined : ctx.store.get(r.cause.source);
-    const ss = src && 'stats' in src ? src.stats.final : null;
+    const ss = scaling(src, r.effect);
     const via = r.cause.via;
     const talon = r.type === 'talon';
     const fx = r.effect;

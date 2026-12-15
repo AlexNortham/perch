@@ -374,7 +374,8 @@ export const createAbilitySystem: SystemFactory = (ctx) => {
     const r = hs.abilities[i];
     if (!slot || !r || !slot.unlocked || slot.charges < 1 || clock.tick < (hs.lockUntil[i] ?? 0)) return;
     // A movement mode that forbids abilities (Burrow) blocks new casts, not the re-press that ends a channel (D-ARCH-016).
-    if (h.motor.modeAllowsAbilities === false) return;
+    // Nor does riding an Updraft (D-SYS-029).
+    if (h.motor.modeAllowsAbilities === false || h.motor.updraft !== null) return;
     if (blocked(h.id) || (r.movement && ((stats.has(h.id, 'rooted') && !r.unroots) || stats.has(h.id, 'grounded')))) return;
     const origin = muzzlePoint(h.pos, h.yaw, hs.def.body, h.motor.crouching);
     const target = pickTarget(hs, r, origin);
