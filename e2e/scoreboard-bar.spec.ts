@@ -14,6 +14,7 @@
 //   [data-field="flock-seeds"][data-side]     each flock's total Seeds; [data-field="clock"] the match timer
 import { expect, test, type Page } from '@playwright/test';
 import { matchConfig } from '../src/client/app/router';
+import { TICK_RATE } from '../src/sim/data/core';
 import { createSim } from '../src/sim/index';
 import { open, pickHero, lockPointer, VIEWPORT, READY_TIMEOUT_MS } from './game';
 
@@ -27,6 +28,16 @@ const DEATH_WAIT_MS = 10_000;
 const board = (page: Page) => page.getByRole('region', { name: 'Scoreboard' });
 const portraits = (page: Page, side?: 'own' | 'enemy') => board(page).locator(side ? `[data-portrait][data-side="${side}"]` : '[data-portrait]');
 const digits = (text: string | null) => Number((text ?? '').replace(/[^\d]/g, ''));
+
+/** One snapshot of a dead bird's portrait (the first, or the given bird's): its countdown, its colour and the sim tick,
+ * or null once the bird is up. Separate reads race the respawn, which removes the countdown (src/client/ui/topbar.ts). */
+function downSnapshot(bird: { hero: string; side: string } | null) {
+  const sel = bird ? `[data-portrait][data-side="${bird.side}"][data-hero="${bird.hero}"]` : '[data-portrait]';
+  const p = document.querySelector<HTMLElement>(`${sel}[data-dead="true"]`);
+  const c = p?.querySelector<HTMLElement>('[data-field="respawn"]');
+  if (!p || !c || !/^\d+$/.test(c.innerText)) return null;
+  return { hero: p.dataset['hero'] ?? '', side: p.dataset['side'] ?? '', respawn: Number(c.innerText), colour: getComputedStyle(c).color, tick: window.__perch!.state.tick };
+}
 
 async function match(page: Page, seconds = FAST_FORWARD_S): Promise<void> {
   await open(page, `/?t=${seconds}&seed=1`);
@@ -83,9 +94,13 @@ test.describe('top scoreboard (D-EP-041)', () => {
     }
     const mine = board(page).locator('[data-portrait][data-side="own"][data-hero="kingfisher"]');
     await expect(mine).toHaveCount(1);
-    const hud = digits(await page.locator('.pu-seeds').innerText());
-    // Nothing bought yet: the portrait's net worth counts the starting purse (D-EP-055), so it equals the HUD wallet.
-    expect(digits(await mine.locator('[data-field="seeds"]').innerText()), 'the portrait shows the HUD wallet').toBe(hud);
+    // Nothing bought yet: the portrait's net worth counts the starting purse (D-EP-055), so it equals the HUD wallet. Both
+    // read in one script, so no frame (and no Seeds tick) falls between them.
+    const [hud, own] = await mine.locator('[data-field="seeds"]').evaluate((el) => [
+      (document.querySelector('.pu-seeds') as HTMLElement | null)?.innerText ?? '',
+      (el as HTMLElement).innerText,
+    ]);
+    expect(digits(own ?? ''), 'the portrait shows the HUD wallet').toBe(digits(hud ?? ''));
   });
 
   test('a dead bird\'s portrait is darkened with a red respawn countdown that runs down', async ({ page }) => {
@@ -97,20 +112,18 @@ test.describe('top scoreboard (D-EP-041)', () => {
     expect(diesAt, 'a bird dies in the first 20 minutes of the seeded bot match').toBeLessThan(1_200);
     await match(page, diesAt);
     await expect(portraits(page), 'the bar has its portraits').toHaveCount(PER_SIDE * 2);
-    const dead = portraits(page).and(page.locator('[data-dead="true"]'));
-    await expect(dead.first(), 'a bird is down at that moment').toBeVisible({ timeout: DEATH_WAIT_MS });
-    const first = dead.first();
-    const hero = await first.getAttribute('data-hero');
-    const countdown = first.locator('[data-field="respawn"]');
-    await expect(countdown).toHaveText(/^\d+$/);
-    const t0 = digits(await countdown.innerText());
+    const down = await (await page.waitForFunction(downSnapshot, null, { timeout: DEATH_WAIT_MS })).jsonValue();
+    if (!down) throw new Error('a bird is down at that moment');
+    const { hero, side, respawn: t0, colour, tick } = down;
     expect(t0, 'a positive respawn time').toBeGreaterThan(0);
-    const colour = await countdown.evaluate((e) => getComputedStyle(e).color);
     const [r, g, b] = (colour.match(/\d+/g) ?? []).map(Number) as [number, number, number];
     expect(r > g * 1.5 && r > b * 1.5, `the countdown is red (${colour})`).toBe(true);
-    await page.waitForTimeout(2_200);
-    const still = portraits(page).and(page.locator(`[data-hero="${hero}"][data-dead="true"]`));
-    if (await still.count() > 0) expect(digits(await still.first().locator('[data-field="respawn"]').innerText()), 'it counts down').toBeLessThan(t0);
+    // Two sim seconds on, not wall-clock seconds (the page's sim falls behind under load). The countdown is whole
+    // seconds rounded up, so from 4 the bird is still down then.
+    await page.waitForFunction((t) => window.__perch!.state.tick >= t, tick + 2 * TICK_RATE, { timeout: READY_TIMEOUT_MS });
+    const later = await page.evaluate(downSnapshot, { hero, side });
+    if (t0 >= 4) expect(later, 'still down two seconds on').not.toBeNull();
+    if (later) expect(later.respawn, 'it counts down').toBeLessThan(t0);
   });
 
   test('Tab does nothing: no second scoreboard, no change to the bar, and the pointer stays locked', async ({ page }) => {

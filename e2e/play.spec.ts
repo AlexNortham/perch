@@ -72,9 +72,10 @@ test('Riverbank Updraft: mount at the real gate, ride, boost, shoot and jump off
   const riverbank = loadMap('main').updrafts.find(({ lane }) => lane === 'riverbank')!;
   const gate = riverbank.stations[0]!;
 
-  // Take the western Home Roost ramp around the Patron's dais before lining up on the gate.
-  await moveTo(page, 'KeyD', 'x', -12, -1);
-  await moveTo(page, 'KeyW', 'z', -122);
+  // The reworked map (D-LEVEL-016): west along the spawn row, down the Roost's western ramp clear of the Shrine, then
+  // east to line up on the gate (the classic route ran round the Patron's dais at z -122).
+  await moveTo(page, 'KeyD', 'x', -16.5, -1);
+  await moveTo(page, 'KeyW', 'z', -190);
   await moveTo(page, 'KeyA', 'x', gate.x - STATION_APPROACH_M);
   await moveTo(page, 'KeyW', 'z', gate.z - STATION_APPROACH_M);
   const approached = await hero(page);

@@ -4,7 +4,8 @@
 import { build } from 'esbuild';
 import { expect, test, type Page } from '@playwright/test';
 import { HERO_IDS } from '../src/sim/core/contracts';
-import { loadMap } from '../src/sim/world/map';
+import { buildMap } from '../src/sim/world/map/build';
+import { MAIN_SPEC } from '../src/sim/world/map/data/main';
 
 // Page-side objects are untyped by nature (they live in the browser); JSON.parse gives a loosely typed stand-in.
 type Loose = ReturnType<typeof JSON.parse>;
@@ -16,6 +17,8 @@ test.beforeAll(async () => {
   const bundle = await build({
     entryPoints: ['src/client/audio/index.ts'],
     bundle: true, write: false, format: 'iife', globalName: 'PerchAudio', platform: 'browser',
+    // The map cues below need the classic map (MAIN): the page's audio must load the same one.
+    define: { 'import.meta.env': JSON.stringify({ VITE_PERCH_MAP: 'classic' }) },
   });
   bundleText = bundle.outputFiles[0]!.text;
 });
@@ -224,7 +227,9 @@ test.describe('live context', () => {
 });
 
 // ---- Stage 4 (W5b): every new cue is a distinct, non-silent signal above the wind bed ----
-const MAIN = loadMap('main');
+// The classic map, whatever the default: its hides, Cellar Run, Dens, Springs and ivy curtains are what the map cues
+// need, and the reworked default has none (D-LEVEL-016). The bundle above is built with the same map.
+const MAIN = buildMap(MAIN_SPEC);
 type Pt = { x: number; y: number; z: number };
 const at = (p: Pt): string => JSON.stringify(p);
 const roomPoint = (pred: (r: NonNullable<typeof MAIN.rooms>[number]) => boolean): string => at(MAIN.rooms!.find(pred)!.volume.centre);

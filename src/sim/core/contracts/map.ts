@@ -19,7 +19,7 @@ export type MapId = 'main' | 'arena';
 
 /**
  * Stacked floors (D-AI-020): 'street' is the ground and everything above it (halls, roofs, the hall lane); 'under' the
- * cellars, passages and inner level below the streets; 'deep' the deep lines and the boss arena. Bots tag nav nodes
+ * cellars, walk-in passages, the hall's inner level and the boss arena with its ramps; 'deep' the sealed deep lines. Bots tag nav nodes
  * with it and the minimap shows it. Read it with layerAt (src/sim/world/map/layers.ts).
  */
 export type MapLayer = 'street' | 'under' | 'deep';

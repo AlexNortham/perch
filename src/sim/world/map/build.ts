@@ -14,7 +14,7 @@ import {
   CHIMNEY_GAP, CHIMNEY_OVERSHOOT, CHIMNEY_RADIUS, CLIMB_LANDING, MAX_SLOPE_RISE, NAV, REACH, ROOM_FLOOR_EPS,
   ROOST_HUB_BACK, ROOST_HUB_UP, ROOST_LIP, STATION_SETBACK, UPDRAFT_HEIGHT, VINE_OFFSET,
 } from './data/traversal';
-import { blocksMovement, corners, indexPrims, primBottom, primTop, standAt, surfacesAt, type PrimIndex } from './geometry';
+import { blocksMovement, columnClear, corners, indexPrims, primBottom, primTop, standAt, surfacesAt, type PrimIndex } from './geometry';
 import * as dmath from '../../core/dmath';
 import { MANTLE } from '../../data/movement';
 
@@ -254,6 +254,9 @@ const MANTLE_LINK = 2;
 const JUMP = 3;
 const DASH_JUMP = 4;
 
+/** Grid cells per axis a numeric cell key holds (cells within ±half of it of the origin: maps are a few hundred metres). */
+const KEY_CELLS = 65_536;
+
 /**
  * How a bot gets from a to b in a straight line over the ground, or null if it can't: walk (steps and slopes), drop
  * (down off something), mantle (up 0.6 m to MANTLE.maxHeight, 2.4 m), jump (a gap up to 3.5 m) or dashJump
@@ -265,6 +268,9 @@ export function classifyLink(index: PrimIndex, a: Vec3, b: Vec3): NavLinkKind | 
 
 /** Standable surfaces (highest first) at evenly spaced samples from a to b, both ends included. */
 interface Profile {
+  readonly index: PrimIndex;
+  readonly a: Vec3;
+  readonly b: Vec3;
   readonly step: number;
   readonly samples: readonly (readonly number[])[];
 }
@@ -276,24 +282,35 @@ function groundProfile(index: PrimIndex, a: Vec3, b: Vec3): Profile {
   const n = Math.max(1, Math.ceil(dist / NAV.sampleStep));
   const samples: number[][] = [];
   for (let k = 0; k <= n; k++) samples.push(surfacesAt(index, a.x + (dx * k) / n, a.z + (dz * k) / n));
-  return { step: dist / n, samples };
+  return { index, a, b, step: dist / n, samples };
 }
 
-const reversed = (p: Profile): Profile => ({ step: p.step, samples: [...p.samples].reverse() });
+const reversed = (p: Profile): Profile => ({ ...p, a: p.b, b: p.a, samples: [...p.samples].reverse() });
+
+/** The first (highest) of a sample's surfaces within tol of y, or null. */
+function within(surfaces: readonly number[], y: number, tol: number): number | null {
+  for (const s of surfaces) if (Math.abs(s - y) <= tol) return s;
+  return null;
+}
+
+/** The highest of a sample's surfaces at or under maxY, or null. */
+function atOrUnder(surfaces: readonly number[], maxY: number): number | null {
+  for (const s of surfaces) if (s <= maxY) return s;
+  return null;
+}
 
 /** Classify walking along a profile from height `from` (at sample 0) to `to` (at the last sample). */
 function classifyProfile(profile: Profile, from: number, to: number): NavLinkKind | null {
   const { samples, step: ds } = profile;
   const n = samples.length - 1;
   const tol = Math.max(REACH.step, ds * MAX_SLOPE_RISE);
-  const surface = (k: number, maxY: number) => samples[k]?.find((y) => y <= maxY) ?? null;
   let f = from;
   let rank = WALK;
   for (let k = 1; k <= n; k++) {
     // Stay on the current level when it continues (walking under a low roof is not a climb onto it).
     // Up to the controller's mantle height and no higher: it is measured from the ground last stood on, so a jump adds
     // nothing to it (a 3 m jump link was one no hero could take).
-    const s = samples[k]?.find((y) => Math.abs(y - f) <= tol) ?? surface(k, f + MANTLE.maxHeight);
+    const s = within(samples[k]!, f, tol) ?? atOrUnder(samples[k]!, f + MANTLE.maxHeight);
     if (s === null) return null;
     const dh = s - f;
     if (dh > tol) {
@@ -303,7 +320,7 @@ function classifyProfile(profile: Profile, from: number, to: number): NavLinkKin
       let m = k + 1;
       let landed: number | null = null;
       for (; m <= n && (m - k) * ds <= REACH.dashJumpGap; m++) {
-        const s2 = surface(m, f + tol);
+        const s2 = atOrUnder(samples[m]!, f + tol);
         if (s2 !== null && s2 >= f - tol) {
           landed = s2;
           break;
@@ -315,6 +332,10 @@ function classifyProfile(profile: Profile, from: number, to: number): NavLinkKin
         k = m;
         continue;
       }
+      // A way down (D-AI-020): the column here open from the landing to over the ledge. Where a level stops at a wall
+      // with a cellar under it, the cellar was the highest surface in reach: a drop through the street.
+      const { index, a, b } = profile;
+      if (!columnClear(index, a.x + ((b.x - a.x) * k) / n, a.z + ((b.z - a.z) * k) / n, s + REACH.step, f + REACH.heroHeight)) return null;
       rank = Math.max(rank, DROP);
     }
     f = s;
@@ -446,8 +467,9 @@ export function buildNav(input: NavInput): NavGraph {
   const nodes: Vec3[] = [];
   const climbSpots = input.climbs.flatMap((c) => [buildClimb(c).bottom, climbLanding(c)]);
   const cell = NAV.mergeDist;
-  const grid = new Map<string, Vec3[]>();
-  const key = (cx: number, cz: number) => `${cx},${cz}`;
+  const grid = new Map<number, Vec3[]>();
+  /** One number per grid cell (KEY_CELLS). */
+  const key = (cx: number, cz: number) => (cx + KEY_CELLS / 2) * KEY_CELLS + cz + KEY_CELLS / 2;
   const hints = input.hints.length;
   const placed = [...input.hints, ...input.points, ...climbSpots];
   const add = (p: Vec3): void => {
@@ -461,7 +483,9 @@ export function buildNav(input: NavInput): NavGraph {
     }
     if (dup) return;
     nodes.push(p);
-    grid.set(key(cx, cz), [...(grid.get(key(cx, cz)) ?? []), p]);
+    const list = grid.get(key(cx, cz));
+    if (list) list.push(p);
+    else grid.set(key(cx, cz), [p]);
   };
   for (const [i, c] of [...placed, ...candidates(input)].entries()) {
     // Trig leaves points meant for z = 0 a hair off it.
@@ -510,10 +534,10 @@ export function buildNav(input: NavInput): NavGraph {
   const dist = (a: Vec3, b: Vec3) => Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2);
   // Neighbours within linkRadius, ascending, from buckets one linkRadius wide (D-AI-020: the stacked floors' extra
   // nodes made the all-pairs scan a fifth of the ring's build).
-  const near: number[][] = nodes.map(() => []);
+  const near: Int32Array[] = [];
   const r2 = NAV.linkRadius ** 2;
   const bucketOf = (q: Vec3) => [Math.floor(q.x / NAV.linkRadius), Math.floor(q.z / NAV.linkRadius)] as const;
-  const buckets = new Map<string, number[]>();
+  const buckets = new Map<number, number[]>();
   for (let i = 0; i < ground; i++) {
     const k = key(...bucketOf(nodes[i]!));
     const list = buckets.get(k);
@@ -523,7 +547,7 @@ export function buildNav(input: NavInput): NavGraph {
   for (let i = 0; i < ground; i++) {
     const a = nodes[i]!;
     const [bx, bz] = bucketOf(a);
-    const out = near[i]!;
+    const out: number[] = [];
     for (let di = -1; di <= 1; di++) {
       for (let dk = -1; dk <= 1; dk++) {
         for (const j of buckets.get(key(bx + di, bz + dk)) ?? []) {
@@ -532,14 +556,16 @@ export function buildNav(input: NavInput): NavGraph {
         }
       }
     }
-    out.sort((p, q) => p - q);
+    // Ascending (a typed array sorts numbers without a comparator).
+    near[i] = Int32Array.from(out).sort();
   }
   for (let i = 0; i < ground; i++) {
     const a = nodes[i];
     if (!a) continue;
-    const around = near[i] ?? [];
+    const around = near[i]!;
     /** Distance from a to each neighbour, once per node rather than once per pair. */
-    const fromA = around.map((k) => dist(a, nodes[k]!));
+    const fromA = new Float64Array(around.length);
+    for (let m = 0; m < around.length; m++) fromA[m] = dist(a, nodes[around[m]!]!);
     for (const j of around) {
       const b = nodes[j];
       if (j <= i || !b) continue;
@@ -552,12 +578,12 @@ export function buildNav(input: NavInput): NavGraph {
       const lo = Math.min(a.y, b.y) - REACH.step;
       const hi = Math.max(a.y, b.y) + REACH.step;
       for (let m = 0; m < around.length; m++) {
-        const k = around[m]!;
-        const c = nodes[k];
-        // Only a node at about the same height stands in for a link: one on the storey below doesn't.
-        if (k === j || !c || c.y < lo || c.y > hi) continue;
+        // Nearer than b (b itself isn't), and at about the same height: one on the storey below doesn't stand in.
         const ac = fromA[m]!;
-        if (ac < d && ac + dist(c, b) <= limit) {
+        if (ac >= d) continue;
+        const c = nodes[around[m]!]!;
+        if (c.y < lo || c.y > hi) continue;
+        if (ac + dist(c, b) <= limit) {
           via = true;
           break;
         }
@@ -588,7 +614,10 @@ export function buildNav(input: NavInput): NavGraph {
     let prev = -1;
     for (const s of u.stations) {
       const air = nodes.push(v(s.x, s.y, s.z)) - 1;
-      const below = nearest(nodes.slice(0, ground), v(s.x, s.y - UPDRAFT_HEIGHT, s.z));
+      // The ground the station is over, where a dismount lands and a mount rises from (D-AI-020: the lane's ground under
+      // the hall's perch or a roof was a drop through it).
+      const land = standAt(index, s.x, s.z, s.y);
+      const below = land === null ? -1 : nearest(nodes.slice(0, ground), v(s.x, land, s.z));
       link(below, air, 'updraft');
       link(air, below, 'drop');
       if (prev >= 0) {

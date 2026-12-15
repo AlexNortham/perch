@@ -133,12 +133,13 @@ test.describe('M1 preview fixes', () => {
     await page.waitForFunction(() => document.pointerLockElement !== null);
     const url = page.url();
 
-    // Go around the Home Roost pillar, take the centre gate and stop in Riverbank.
+    // The reworked map (D-LEVEL-016): west along the spawn row, down the Roost's western ramp clear of the Shrine, east
+    // to the centre, then north past the Riverbank gate and stop in the lane (the classic route stopped at z -104).
     for (const [code, positionReached] of [
-      ['KeyD', 'x <= -12'],
-      ['KeyW', 'z >= -123'],
-      ['KeyA', 'x >= -4.5'],
-      ['KeyW', 'z >= -104'],
+      ['KeyD', 'x <= -16.5'],
+      ['KeyW', 'z >= -190'],
+      ['KeyA', 'x >= -3'],
+      ['KeyW', 'z >= -165'],
     ] as const) {
       await page.keyboard.down(code);
       try {

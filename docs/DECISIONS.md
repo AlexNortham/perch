@@ -4036,3 +4036,34 @@ walls with 5 m headroom; 3 m / 3.5 m x 3 m is the floor, not a target.
 **Decision:** the user: "minimap should not change based on what level you are on." The underground minimap views built
 for brief 13.2 item 2 (three views keyed to `layerAt`, surface veil, per-layer floors) were reverted. The minimap and the big
 map stay one view on every layer. The layer contract (`MapLayer`, `layerVolumes`, `layerAt`) stays: bots use it.
+
+### D-AI-021 · 15/12/2026 — Drops need a way down; the nav build twice as fast; the audio cues test on the classic map
+**Context:** the Level Designer counted 245 drop links through solid ground on the ring (stage c); the ring's nav build
+was 246–270 ms against its 250 ms budget, with more floors to come; e2e/audio.spec.ts failed at load on the default map.
+**Decision:**
+1. **A drop needs a way down.** Where a walk's level stops at a wall too tall to mantle, the highest surface in reach
+   under the wall could be a cellar below the street: the profile called that a drop. A drop now needs the column at
+   that sample open from the landing to a hero's height over the ledge, or there is no link. An updraft station links
+   to the ground it is over (the highest surface under it), not the lane's ground under the hall's perch or a roof.
+   Ring: 179 drops with no open column → 2 (both a walk down a ramp, then a short drop down an open column); spaces
+   with no way in lose their nodes through the existing both-ways pruning (no node in the sealed deep lines). Classic
+   and rework graphs are unchanged.
+2. **Build time, same graph.** surfacesAt allocates only its answer, answers one prim without checks and orders by
+   insertion; the profile walk uses plain loops; neighbour lists are Int32Arrays; grid keys are numbers. Graphs hashed
+   identical on classic, rework and ring. Ring with stages (a) and (b): fastest of 20 builds 261 → 113 ms. A check that
+   skipped profiles for floor-over-floor pairs from the prims was exact but cost more than it saved: dropped.
+3. **The audio cue test pins the classic map.** Its room, Spring and ivy-curtain cues need hides, the Cellar Run, Dens,
+   Springs and curtains; the reworked default (D-LEVEL-016) has none. The spec builds MAIN_SPEC and bundles the page's
+   audio with VITE_PERCH_MAP=classic, so both see the same map. The cues still work on any map that has the feature.
+   Behind that load failure, e2e/play.spec.ts's Riverbank Updraft walk still took the classic route (round the Patron's
+   dais at z −122): it now walks the rework's, down the Roost's western ramp clear of the Shrine.
+4. **The victory replay's other-lanes check names no tier.** On the rework the seed-1 replay ends at 23:04. The Shrines
+   fall at 20:05 and 20:44; rallied Dawn fledglings (D-SYS-021) first hit the Hedgerow and Pinewood Hawks at 21:21 and
+   22:06, which no one had touched before, and fell both by 23:00. That is the rule working: no Dusk bird defends. So
+   e2e/result.spec.ts now checks that every Dawn structure stands and each other lane keeps a Dusk structure (their
+   Herons and Wardens stand), not that a Hawk does. No bots play the replay, so nav plays no part. The dead-bird
+   countdown test reads the portrait, countdown and tick in one snapshot and waits two sim seconds, not 2.2 wall
+   seconds: a respawn between separate reads removed the countdown and timed the read out.
+**Left:** a jump-gap walk can still pass through a wall too tall to mantle when the street resumes past it within a
+dash-jump (over a cellar under the wall), and mantles are not checked for headroom over the start. No node is in the
+deep lines, so the mantles past their bars that the Level Designer reported are not in the graph.
