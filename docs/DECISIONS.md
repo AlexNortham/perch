@@ -4292,3 +4292,23 @@ was 246–270 ms against its 250 ms budget, with more floors to come; e2e/audio.
 **Left:** a jump-gap walk can still pass through a wall too tall to mantle when the street resumes past it within a
 dash-jump (over a cellar under the wall), and mantles are not checked for headroom over the start. No node is in the
 deep lines, so the mantles past their bars that the Level Designer reported are not in the graph.
+### D-AI-025 · 15/12/2026 — A Slinger or Mender with its shot blocked closes in (ring review 3, item 2)
+**Context:** on the ring, world.test.ts's even-waves test had Riverbank at 124 alive by 10:00 (limit 72). The two fronts
+parked either side of the hall cut's crest (the 12 m ramp, 6.5 to 10 m, at z ±24 to ±36). Every ranged fledgling with a
+target was in reach, so it stood and fired, and 56 of 56 shot lines ended in the ramp. With crest hits ignored in a probe,
+Riverbank stayed near 11 a side (68 alive in all). A 20 m ramp only moved the pile-up to the base step-up (103 alive at
+15:00, 143 at 20:00), so the map was left alone.
+**Decision:**
+1. **A ranged fledgling needs a clear line to stand and shoot.** A Slinger or Mender whose shot line (from strike()'s
+   origin to the target's aim height) to a unit or structure meets world geometry counts as out of reach. It walks
+   towards the target as it would from out of range, and fires only when the line clears. It checks the line every 6
+   ticks per fledgling, and at once for a new target. A hero behind cover stays covered: heroes are not checked.
+2. **No closer, let it go.** A blocked fledgling that gets no closer (right over or under its target, a floor between)
+   drops the target as held at a drop (shun, Hotfix 3.5). Without this, units that dropped off the Riverbank cable onto
+   the hall roof stood over units on the lane under it: 12 to 50 stuck per ring match.
+3. **Results.** Ring even waves: 69 alive at 10:00 and at 20:00. Ring sims, seeds 1 to 6: 0 stuck; dusk 5, dawn 1 before
+   and after; mean match 29.6 → 29.9 min. The default map changes too, because blocked unit and structure shots happen
+   there as well. Seeds 1 to 6: 0 stuck before and after; dawn 3 / dusk 3 → dawn 2 / dusk 4; mean match 29.4 → 27.3 min
+   (range 24.1–38.9 → 23.8–37.9). Without the change, seeds 1 and 2 reproduce the old hashes, so the change alone
+   accounts for the difference. The 20-seed release matches at the final gate check balance and match length on both
+   maps.
