@@ -112,6 +112,8 @@ export interface StatusView {
   readonly negative: boolean;
   readonly stacks: number;
   readonly expiresAt: Tick;
+  /** It gives the 'stunned' condition (a stun, Pelican's Carried): the HUD's stun label times these. Absent otherwise. */
+  readonly stuns?: true;
 }
 
 /** Per-hero detail for the HUD and scoreboard. */

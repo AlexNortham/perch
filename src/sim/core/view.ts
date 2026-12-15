@@ -102,7 +102,10 @@ function objectivesView(o: ObjectiveState): ObjectiveState {
 }
 
 function statusView(st: StatusInstance): StatusView {
-  return { id: st.def.id, name: st.def.name, negative: st.def.negative, stacks: st.stacks, expiresAt: st.expiresAt };
+  return {
+    id: st.def.id, name: st.def.name, negative: st.def.negative, stacks: st.stacks, expiresAt: st.expiresAt,
+    ...(st.def.modifiers?.conditions?.includes('stunned') && { stuns: true as const }),
+  };
 }
 
 function entityView(e: Entity): EntityView {

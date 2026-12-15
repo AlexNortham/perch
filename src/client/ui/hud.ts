@@ -15,7 +15,7 @@ import { ABILITY_SLOTS, ALLY_CSS, BOOST_BINDING, SPEND_FLASH_MS, STUN_GREY_MS, B
 import { abilityDisplay, ammoText, boostDisplay, reloadFill, type BoostFields, cooldownText, healthDisplay, hitKind, keyLabel, staminaPips } from './display';
 import { attr, cell, display, el, flag, pct, text } from './dom';
 import type { RecapHit } from './hud-model';
-import { countdownSecs, entityName, FULL_CHUNK, recapRows, ledgerRows, outOfGate, pulseAlpha, meleeTargetNear, statusWord, stepChunk } from './hud-model';
+import { countdownSecs, entityName, FULL_CHUNK, recapRows, ledgerRows, outOfGate, pulseAlpha, meleeTargetNear, statusWord, stepChunk, stunSeconds } from './hud-model';
 import type { Chunk } from './hud-model';
 import { abilityIcon, itemIcon } from './icons';
 import { dummies, upgradeDisplay } from './model';
@@ -533,7 +533,7 @@ export function createHud(actions: AppActions): Hud {
       setRiding((ent.flags & ViewFlag.OnUpdraft) !== 0);
 
       // Stun: a label that drains over the stun, and a brief grey-out when it starts (any stun, knock-offs included).
-      const stunLeft = (ent.flags & ViewFlag.Stunned) !== 0 ? Math.max(0, ...h.statuses.filter((x) => x.id.toLowerCase().includes('stun')).map((x) => (x.expiresAt - curr.tick) / TICK_RATE)) : 0;
+      const stunLeft = stunSeconds(ent.flags, h.statuses, curr.tick);
       if (stunLeft > 0 && stunTotal === 0) greyOut.animate([{ opacity: 1 }, { opacity: 0 }], STUN_GREY_MS);
       stunTotal = stunLeft > 0 ? Math.max(stunTotal, stunLeft) : 0;
       setStunShown(stunLeft > 0);

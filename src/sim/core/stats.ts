@@ -43,9 +43,11 @@ export function recompute(block: StatBlock): void {
     const v = Math.max(((block.base[s] ?? STAT_DEFAULTS[s]) + add[s]) * (1 + pct[s]) * mul[s], top[s]);
     block.final[s] = keep[s] === 1 ? v : 1 - (1 - v) * keep[s];
   }
-  // Whole rounds only, rounded up (the user); the epsilon keeps 20 × 1.2 at 24, not 25.
-  block.final.magazine = Math.ceil(block.final.magazine - FLOAT_EPSILON);
+  block.final.magazine = wholeRounds(block.final.magazine);
 }
+
+/** A magazine holds whole rounds only, rounded up (the user); the epsilon keeps 20 × 1.2 at 24, not 25. */
+export const wholeRounds = (magazine: number): number => Math.ceil(magazine - FLOAT_EPSILON);
 
 /** `ctx.stats`. Entities without a stat block (projectiles, pickups, areas) read as STAT_DEFAULTS. */
 export function createStatService(store: EntityStore): StatService {
