@@ -5,6 +5,8 @@ import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/r
 import { DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
 import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
+import { AIR, UPDRAFT } from '../../data/movement';
+import { STRUCTURE_BODY, STRUCTURE_RADIUS, WAVES } from '../../data/world';
 import { columnClear, indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
 
@@ -139,6 +141,80 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     const near = map.nav.nodes.filter((n) => Math.hypot(n.x - x, n.z - z) <= 12 && Math.abs(n.y - y) < 2.5);
     expect(near.length).toBeGreaterThan(4);
     expect(near.filter((n) => !seen(n)).map(pt)).toEqual([]);
+  });
+
+  it('lands no cable dismount inside a structure: stations and ends (drop or jump), fledgling drops clear of Wardens and Shrines (D-LEVEL-027)', () => {
+    const all = indexPrims(map.prims);
+    const structures = map.structures.map((q) => ({
+      name: `${q.team} ${q.type} ${pt(q.pos)}`, type: q.type, x: q.pos.x, z: q.pos.z, lo: q.pos.y - 1, hi: q.pos.y + STRUCTURE_BODY[q.type].height + 0.5,
+      r: STRUCTURE_RADIUS[q.type] + 0.5,
+    }));
+    /** Structures whose collision (grown by `margin`) holds the point. */
+    const inside = (x: number, y: number, z: number, only?: readonly string[], margin = 0) => structures
+      .filter((q) => (!only || only.includes(q.type)) && Math.hypot(x - q.x, z - q.z) < q.r + margin && y > q.lo && y < q.hi).map((q) => q.name);
+    const bad: string[] = [];
+    for (const u of map.updrafts) {
+      const pts = u.points;
+      const seg = (p: Vec3) => {
+        let best = Infinity;
+        let out = { ux: 0, uz: 0 };
+        for (let i = 0; i + 1 < pts.length; i++) {
+          const a = pts[i]!;
+          const b = pts[i + 1]!;
+          const len = Math.hypot(b.x - a.x, b.z - a.z);
+          const ux = (b.x - a.x) / len;
+          const uz = (b.z - a.z) / len;
+          const t = Math.max(0, Math.min(len, (p.x - a.x) * ux + (p.z - a.z) * uz));
+          const d = Math.hypot(a.x + ux * t - p.x, a.z + uz * t - p.z);
+          if (d < best) { best = d; out = { ux, uz }; }
+        }
+        return out;
+      };
+      // A jump off (GDD §3.7: dismountKeep of the ride velocity, dismountUp up), flown to the ground.
+      const jump = (p: Vec3, ux: number, uz: number): Vec3 | null => {
+        const v = UPDRAFT.rideSpeed[u.lane] * UPDRAFT.dismountKeep;
+        let [x, y, z, vy] = [p.x, p.y, p.z, UPDRAFT.dismountUp];
+        for (let k = 0; k < 500; k++) {
+          x += ux * v * 0.02;
+          z += uz * v * 0.02;
+          vy -= AIR.gravity * 0.02;
+          y += vy * 0.02;
+          const g = standAt(all, x, z, y + 0.3);
+          if (vy < 0 && g !== null && y <= g) return { x, y: g, z };
+        }
+        return null;
+      };
+      const dismounts: [string, Vec3, number[]][] = [
+        ...u.stations.map((st): [string, Vec3, number[]] => ['station', st, [1, -1]]),
+        // At an end, only the ride that arrives there gets off.
+        ['end', pts[0]!, [-1]], ['end', pts[pts.length - 1]!, [1]],
+      ];
+      for (const [kind, p, dirs] of dismounts) {
+        const { ux, uz } = seg(p);
+        const drop = standAt(all, p.x, p.z, p.y - 0.5);
+        const lands = [...(drop === null ? [] : [{ x: p.x, y: drop, z: p.z }]), ...dirs.map((d) => jump(p, ux * d, uz * d))];
+        for (const l of lands) if (l) for (const n of inside(l.x, l.y, l.z)) bad.push(`${u.lane} ${kind} ${pt(p)} lands in ${n}`);
+      }
+      // Fledglings drop straight down from anywhere a front leaves them, either file of the cable: never within 4 m of a
+      // Warden or Shrine (room for a knock or a drift; the Herons and Hawks stand on the lane, under it, as the reference's).
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        for (let t = 0; t <= len; t += 0.5) {
+          const x = a.x + ((b.x - a.x) * t) / len;
+          const z = a.z + ((b.z - a.z) * t) / len;
+          const y = a.y + ((b.y - a.y) * t) / len;
+          for (const side of [-1, 1].map((k) => (k * WAVES.gap) / 2)) {
+            const fx = x - ((b.z - a.z) / len) * side;
+            const fz = z + ((b.x - a.x) / len) * side;
+            const g = standAt(all, fx, fz, y);
+            if (g !== null) for (const n of inside(fx, g, fz, ['warden', 'shrine'], 4)) bad.push(`${u.lane} fledgling drop ${r1(fx)},${r1(fz)} lands in ${n}`);
+          }
+        }
+      }
+    }
+    expect([...new Set(bad)]).toEqual([]);
   });
 
   it('puts every base objective ahead of each lane\'s end, so fledglings close in from the gate', () => {

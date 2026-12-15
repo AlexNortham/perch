@@ -264,12 +264,16 @@ const TOWER_SPOTS: { lane: LaneId; type: 'warden' | 'heron' | 'hawk'; x: number;
   { lane: 'pinewood', type: 'warden', x: 85, z: -180 },
   { lane: 'pinewood', type: 'heron', x: 175, z: -130 },
   { lane: 'pinewood', type: 'hawk', x: 220, z: -50 },
-  { lane: 'hedgerow', type: 'warden', x: -15, z: -180 },
+  { lane: 'hedgerow', type: 'warden', x: -19, z: -180 },
   { lane: 'hedgerow', type: 'heron', x: -150, z: -140 },
   { lane: 'hedgerow', type: 'hawk', x: -195, z: -55 },
 ];
-/** Wardens come in pairs, this far either side of the lane's centre line. */
-const WARDEN_APART = 6;
+/**
+ * Wardens come in pairs, this far either side of the lane's centre line: 8 m keeps each 6 m or more off its lane's
+ * cable, so nothing that drops off it lands on one (D-LEVEL-027; the hedgerow pair stands 4 m further out, clear of
+ * the cable's bend in from the Roost and the base vent's gallery).
+ */
+const WARDEN_APART = 8;
 const laneOf = (id: LaneId) => RING_LANES.find((l) => l.id === id)!;
 function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   const path = laneOf(id).path;
