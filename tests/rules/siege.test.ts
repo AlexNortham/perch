@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Button, Layer, LANE_IDS, type EntityId, type LaneId, type PlayerTeam, type StructureEntity, type StructureType, type Vec3 } from '../../src/sim/core/contracts';
+import { Button, LANE_IDS, type EntityId, type LaneId, type PlayerTeam, type StructureEntity, type StructureType, type Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { DEFENCE, STRUCTURE_BODY } from '../../src/sim/data/world';
 import { createSandbox, standInGate, type Sandbox } from '../helpers/sandbox';

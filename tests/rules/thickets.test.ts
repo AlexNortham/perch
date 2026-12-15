@@ -67,7 +67,7 @@ describe('W5 Thickets (§7.8)', { timeout: TIMEOUT_MS }, () => {
     }
     expect(FAMILIES.reduce((n, f) => n + campsOf(sb, f.family).length, 0), 'no camp outside the table').toBe(camps.length);
     for (const f of FAMILIES) for (const [c] of campsOf(sb, f.family)) expect(c.tier, `${f.family} camp tier`).toBe(f.tier);
-    for (const c of camps) if (c.building !== undefined) expect(sb.ctx.map.buildings[c.building], 'a camp bound to a Building names one').toBeDefined();
+    for (const c of camps) if (c.building !== undefined) expect(sb.ctx.map.buildings?.[c.building], 'a camp bound to a Building names one').toBeDefined();
   });
 
   describe.each(FAMILIES)('$family', (f) => {
