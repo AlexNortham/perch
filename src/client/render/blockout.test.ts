@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, MapData } from '../../sim/core/contracts';
 import { loadMap } from '../../sim/world/map';
 import { buildBlockout } from './blockout';
+import { COARSE } from './constants';
 import { FIXTURE_MAP } from './fixture';
 import { getMaterialLibrary, layerOf } from './materials';
 import type { MaterialId } from './materials';
@@ -122,25 +123,43 @@ describe('map layer', () => {
     b.dispose();
   }, FULL_MAP_MS);
 
-  it('draws each 128 m cell once: in full within 90 m of the eye, plain beyond, at a fraction of the triangles (D-LEVEL-029)', () => {
+  it('draws each 64 m cell once: in full within COARSE.reach of the eye, plain beyond, at a fraction of the triangles (D-LEVEL-030)', () => {
     const b = buildBlockout(loadMap('main'), lib);
     const all = meshes(b.root);
     const coarse = all.filter((x) => x.name.startsWith('coarse:'));
     const detail = all.filter((x) => x.name.startsWith('map:') && !x.name.endsWith(':shadow:far'));
-    const tris = (list: Mesh[]): number => list.reduce((s, x) => s + (x.geometry.index ? x.geometry.index.count : x.geometry.getAttribute('position').count) / 3, 0);
+    const tris = (list: Mesh[], copies = 1): number => list.reduce((s, x) => s + (x.geometry.index ? x.geometry.index.count : x.geometry.getAttribute('position').count) / 3 / copies, 0);
     expect(coarse.length).toBeGreaterThan(0);
-    expect(tris(coarse)).toBeLessThan(tris(detail) / 2);
+    // A far mesh holds its block's cells twice (ring runs as one range).
+    expect(tris(coarse, 2)).toBeLessThan(tris(detail) / 2);
     expect(coarse.every((x) => !x.castShadow)).toBe(true);
-    const superOf = (x: Mesh): string => (x.userData['cell'] as string).split(',').map((v) => Math.floor(Number(v) / 2)).join(',');
+    // The cells a far mesh's draw range covers this frame.
+    const covered = (m: Mesh): string[] => {
+      if (!m.visible) return [];
+      const starts = m.userData['starts'] as number[];
+      const total = starts[4] ?? 0;
+      const { start, count } = m.geometry.drawRange;
+      return (m.userData['cells'] as string[]).filter((_, i) => {
+        const [s0 = 0, s1 = 0] = [starts[i], starts[i + 1]];
+        return s1 > s0 && [0, total].some((o) => start <= s0 + o && s1 + o <= start + count);
+      });
+    };
     const cam = new PerspectiveCamera(70, 1, 0.1, 1000);
     cam.position.set(20, 10, -150);
     cam.updateMatrixWorld();
     b.update(cam, 0);
-    const near = coarse.find((x) => (x.userData['lodBox'] as Box3).distanceToPoint(cam.position) === 0);
-    const far = coarse.find((x) => (x.userData['lodBox'] as Box3).distanceToPoint(cam.position) > 200);
-    expect([near?.visible, far?.visible]).toEqual([false, true]);
-    for (const c of coarse.filter((x) => x.visible)) expect(detail.filter((x) => superOf(x) === c.userData['cell'] && x.visible)).toEqual([]);
-    expect(detail.some((x) => near && superOf(x) === near.userData['cell'] && x.visible)).toBe(true);
+    const plain = new Set(coarse.flatMap(covered));
+    // Distance is to each cell's square (heights from its pieces).
+    const boxes = b.root.getObjectByName('coarse')?.userData['boxes'] as Map<string, Box3>;
+    const dist = (x: Mesh): number => boxes.get(x.userData['cell'] as string)?.distanceToPoint(cam.position) ?? -1;
+    const near = detail.filter((x) => x.name.endsWith(':far') && dist(x) >= 0 && dist(x) < COARSE.reach * 0.8);
+    const far = detail.filter((x) => x.name.endsWith(':far') && dist(x) > COARSE.reach * 1.2);
+    expect(near.length).toBeGreaterThan(0);
+    expect(near.every((x) => x.visible && !plain.has(x.userData['cell'] as string))).toBe(true);
+    expect(far.length).toBeGreaterThan(0);
+    expect(far.every((x) => !x.visible && plain.has(x.userData['cell'] as string))).toBe(true);
+    // No cell is drawn twice: a cell drawn plain has no visible detail.
+    expect(detail.filter((x) => x.visible && plain.has(x.userData['cell'] as string))).toEqual([]);
     b.dispose();
   }, FULL_MAP_MS);
 });
