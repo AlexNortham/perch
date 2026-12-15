@@ -3994,3 +3994,20 @@ pass sight and stop movement.
 to its cellar instead of staying level. The shallow passages share one height instead of the brief's −3.5 to +10
 range, and sit under today's generated blocks, to be aligned when the districts are rebuilt. No crawl mechanic exists
 yet, so the gaps only open sight. The arena's rim nav grid skips the arches (its points would snap through the rim).
+### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
+**Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
+and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.
+**Decision:** `PERCH_MAP=testpiece` (`VITE_PERCH_MAP=testpiece`) loads a small map (`data/testpiece.ts`): a 12 x 12 x 4 m
+cellar with a pillar and crates, a 70 m passage 4 m wide and 5 m high leading from its door, and a 10 m rope shaft at the
+end with a landing. It answers every `loadMap` id so the Practice Hub lands in it too. `testpiece.test.ts` drives the real
+sim and camera (turning on the spot at three pitches, circling the pillar, running the passage both ways at three pitches,
+leaving the cellar, climbing the rope): the camera is never inside a surface or closer than 0.04 m to one, never pops
+more than 0.7 m in a frame and never loses the hero for more than the 3-frame ease-in. `e2e/camera-testpiece.spec.ts`
+saves screenshots to `out/camera-test/` (walking, turning, firing, strafing, the door, the passage, the rope).
+**Heights:** the camera is fine at 4 m / 5 m x 4 m and still holds at a 3 m ceiling and a 3.5 m x 3 m passage (the boom
+pulls in to 0.5 to 1.3 m at dead ends). Level should build to 4 m ceilings, 5 m x 4 m passages and rope shafts 4 m between
+walls with 5 m headroom; 3 m / 3.5 m x 3 m is the floor, not a target.
+### D-UI-050 · 15/12/2026 — The minimap does not change with the layer you are on (user decision)
+**Decision:** the user: "minimap should not change based on what level you are on." The underground minimap views built
+for brief 13.2 item 2 (three views keyed to `layerAt`, surface veil, per-layer floors) were reverted. The minimap and the big
+map stay one view on every layer. The layer contract (`MapLayer`, `layerVolumes`, `layerAt`) stays: bots use it.

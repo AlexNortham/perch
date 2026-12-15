@@ -6,6 +6,7 @@ import { buildWorld } from './build';
 import { MAIN_SPEC } from './data/main';
 import { REWORK_SPEC } from './data/rework';
 import { RING_SPEC } from './data/ring';
+import { TESTPIECE } from './data/testpiece';
 import type { MapDressing } from './dressing';
 
 export { mapSvg } from './svg';
@@ -61,6 +62,9 @@ const ENV = (globalThis as { process?: { env?: Record<string, string | undefined
 export const MAP_CLASSIC = ENV === 'classic';
 /** D-LEVEL-017: the restructured map (the ring), opt-in with PERCH_MAP=ring until its districts land. */
 export const MAP_RING = ENV === 'ring';
+/** D-CAM-005: the camera test piece (a cellar, a passage and a rope shaft), opt-in with PERCH_MAP=testpiece. */
+export const MAP_TESTPIECE = ENV === 'testpiece';
+export { TESTPIECE };
 
 // ponytail: one memoised immutable build per process (~tens of ms); every sim shares it read-only.
 let main: ReturnType<typeof buildWorld> | undefined;
@@ -80,6 +84,7 @@ export function loadRing(): MapData {
 const EMPTY_DRESSING: MapDressing = { buildings: [], props: [] };
 
 export function loadMap(id: MapId): MapData {
+  if (MAP_TESTPIECE) return TESTPIECE; // for every id, so the Practice Hub (which runs on the arena) lands in it too
   if (id === 'arena') return ARENA;
   if (MAP_RING) return loadRing();
   if (!MAP_CLASSIC) return loadRework();
