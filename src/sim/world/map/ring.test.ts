@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { classifyLink, pathLength, pointOnPath } from './build';
-import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
+import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y, STEP_UPS } from './data/ring';
 import { DISTRICT_Y, DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
 import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
@@ -72,7 +72,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(ground(60, -40)).toBe(RING_Y.plateau);
   });
 
-  it('gives the lanes their widths (mid 19 m, sides 13 m), joins each through z = 0 and keeps them walkable at 5 to 9°', () => {
+  it('gives the lanes their widths (mid 19 m, sides 13 m), joins each through z = 0 and keeps them walkable at 5 to 9°, the base step-ups at 36° at most', () => {
     expect(lane('riverbank').halfWidth * 2).toBe(19);
     expect(lane('hedgerow').halfWidth * 2).toBe(13);
     expect(lane('pinewood').halfWidth).toBe(RING_LANE.side);
@@ -84,13 +84,16 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
         // Read under the path, not on the hall roof or the crossing walkway over it.
         ys.push(ground(p.x, p.z, p.y + 1) ?? Number.NaN);
       }
+      // Each base's step-ups (D-LEVEL-028) ramp the lane 7 m up to its gate at 31 to 34°, within the 36° stair cap.
+      const near = (s: number, m: number) => { const p = pointOnPath(l.path, s); return STEP_UPS.some(({ r }) => [p, { x: -p.x, z: -p.z }].some((q) => q.x > r.x0 - m && q.x < r.x1 + m && q.z > r.z0 - m && q.z < r.z1 + m)); };
       const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i]!));
-      expect(Math.max(...steps), l.id).toBeLessThanOrEqual(REACH.step);
+      expect(Math.max(...steps.filter((_, i) => !near(i, 1))), l.id).toBeLessThanOrEqual(REACH.step);
       // The hall's cut (|z| 24 to 36, review 1) ramps the mid lane down 3.5 m at about 16°; elsewhere 9° at most.
       const cut = (s: number) => { const p = pointOnPath(l.path, s); return Math.abs(p.x) <= LANE_CUT.x1 && Math.abs(p.z) >= HALL.lane - 5 && Math.abs(p.z) <= HALL.cut + 5; };
       const grades = ys.slice(5).map((y, i) => (Math.atan(Math.abs(y - ys[i]!) / 5) * 180) / Math.PI);
-      expect(Math.max(...grades.filter((_, i) => !cut(i))), l.id).toBeLessThanOrEqual(9);
-      expect(Math.max(...grades), l.id).toBeLessThanOrEqual(17);
+      expect(Math.max(...grades.filter((_, i) => !cut(i) && !near(i, 6))), l.id).toBeLessThanOrEqual(9);
+      expect(Math.max(...grades.filter((_, i) => !near(i, 6))), l.id).toBeLessThanOrEqual(17);
+      expect(Math.max(...grades), l.id).toBeLessThanOrEqual(36);
     }
   });
 
