@@ -4165,6 +4165,13 @@ drop saves about 3.5 prims. Above 50% roofed, the slack left is A 227 m², B 1,4
 (c-m1-a+c-m2-a, c-m1-b+c-m2-b, c-w1+c-w2, d-ne1+d-ne2) save about 5 each. All levers together give about 3, 14, 43 and
 15 against those needs. Roofed share now: A 50.6%, B 53.2%, C 54.0%, D 50.9%. The quarter check still fails; the EP
 decides.
+The EP then asked for the real targets behind the proxy (D-DIR-013: ≤ 60 map draw calls at Medium, 60 FPS). Measured
+in Edge at 1080p, Medium, `?scene=match&seed=1&t=300` with renderCam, alternating default and ring three times: the
+ring draws 61 map meshes from a camera in B (default 45) and 57 from a base looking down the mid lane (default 52).
+Frame time (rAF, vsync 60 Hz) is mean 19.4 to 20.1 ms and p95 25 ms in B (default 16.2 to 16.4 and 25), and mean
+19.8 to 20.7 ms and p95 25 to 33 ms down the mid lane (default 15.4 to 16.0 and 17 to 25). Over 20 ms: 26 to 41% of
+ring frames against 4 to 8% on the default map. The ring had about 53 fledglings to the default's 42 (t 300). It fails
+both tests, so the 600 cap stands (no D-DIR amendment).
 **Tests:** the ring suites pass under PERCH_MAP=ring except the quarter budget. These include the built-map sightline
 test (no ray over 45 m), doors, floors, roofs on nav, farms and twin counts. The default suite passes.
 
