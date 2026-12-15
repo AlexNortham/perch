@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { Button, type EntityId, type HeroId } from '../core/contracts';
 import { ticks } from '../core/math';
+import { offset, openStretch } from '../../../tests/helpers/lanes';
 import { createSandbox, type Sandbox } from '../../../tests/helpers/sandbox';
 
 async function shop(hero: HeroId = 'shrike', regen = false) {
@@ -9,6 +10,7 @@ async function shop(hero: HeroId = 'shrike', regen = false) {
   const [buyer, foe] = sb.heroes as [EntityId, EntityId];
   const h = sb.hero(buyer);
   const roost = sb.ctx.map.shops.find((s) => s.kind === 'roost' && s.team === 'dawn')!;
+  const at = openStretch(sb.ctx.map, sb.ctx.physics);
   function buy(...items: string[]) {
     sb.place(buyer, roost.pos);
     for (const id of items) {
@@ -24,11 +26,11 @@ async function shop(hero: HeroId = 'shrike', regen = false) {
     expect(h.inventory.items.some((i) => i.item === id)).toBe(false);
   }
   function lane(distance = 8) {
-    sb.place(buyer, { x: 0, y: 0, z: -65 });
-    sb.place(foe, { x: 0, y: 0, z: -65 + distance });
+    sb.place(buyer, at.point, at.yaw);
+    sb.place(foe, offset(at.point, at.dir, distance), at.yaw + Math.PI);
     sb.step(2);
   }
-  return { sb, buyer, foe, h, buy, sell, lane };
+  return { sb, buyer, foe, h, buy, sell, lane, at };
 }
 
 function hit(sb: Sandbox, source: EntityId, target: EntityId, amount = 100) {
@@ -176,7 +178,7 @@ it('Featherlight accelerates actual stamina recovery and sprinting', async () =>
 });
 
 it('Song items extend a real Briar Patch cast, scale its damage, reduce cooldown and shred only heroes', async () => {
-  const { sb, buyer, foe, h, buy, sell, lane } = await shop();
+  const { sb, buyer, foe, h, buy, sell, lane, at } = await shop();
   const baseSp = h.stats.final.songPower;
   buy('lilt-seed');
   expect(h.stats.final.songPower).toBe(baseSp + 8);
@@ -184,7 +186,7 @@ it('Song items extend a real Briar Patch cast, scale its damage, reduce cooldown
   expect(h.stats.final.songPower).toBe(baseSp + 34);
   lane(28);
   const target = { ...sb.hero(foe).pos };
-  const unit = sb.dummy({ kind: 'unit', type: 'scrapper', team: 'dusk', at: { ...target, x: 0.8 }, hp: 1500 });
+  const unit = sb.dummy({ kind: 'unit', type: 'scrapper', team: 'dusk', at: offset(target, at.dir, 0, 0.8), hp: 1500 });
   sb.cast(buyer, 1, target);
   sb.step();
   const cast = sb.eventsOf('ability').find((e) => e.stage === 'land');
