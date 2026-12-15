@@ -33,6 +33,8 @@ import type {
   UnitEntity,
   Vec3,
 } from '../core/contracts';
+import { CHUNK, chunked } from '../core/chunks';
+import type { Chunks } from '../core/chunks';
 import { distSq, ticks } from '../core/math';
 import { canSee } from '../core/vision';
 import { TICK_RATE, TICK_SECONDS } from '../data/core';
@@ -79,6 +81,8 @@ export interface Track {
   readonly dx: readonly number[];
   readonly dz: readonly number[];
   readonly length: number;
+  /** The segments in boxed chunks, for project() (core/chunks). */
+  readonly chunks: Chunks;
   /** Structure footprints near the path: arc, signed lateral offset (+ right of the walker) and clearance. */
   readonly obstacles: readonly { readonly s: number; readonly l: number; readonly c: number }[];
   /** Arc of the hold line in front of the enemy Wardens. */
@@ -96,7 +100,13 @@ export interface Projection {
 
 export function project(t: Track, x: number, z: number, out: Projection): Projection {
   let best = Infinity;
+  // Only the chunks that can hold the nearest segment (core/chunks): the same answer as every segment in turn.
+  const lim = t.chunks.limit(x, z);
   for (let i = 0; i < t.len.length; i++) {
+    if (i % CHUNK === 0 && t.chunks.dist2(i / CHUNK, x, z) > lim) {
+      i += CHUNK - 1;
+      continue;
+    }
     const ax = t.x[i] as number;
     const az = t.z[i] as number;
     const dx = t.dx[i] as number;
@@ -148,17 +158,20 @@ export function buildTrack(ctx: SimContext, lane: Lane, team: PlayerTeam): Track
     dz.push(l > EPS ? (b.z - a.z) / l : 1);
     length += l;
   }
+  const x = pts.map((p) => p.x);
+  const z = pts.map((p) => p.z);
   const t: Track = {
     lane,
     team,
-    x: pts.map((p) => p.x),
+    x,
     y: pts.map((p) => p.y),
-    z: pts.map((p) => p.z),
+    z,
     cum,
     len,
     dx,
     dz,
     length,
+    chunks: chunked(x, z),
     obstacles: [],
     holdS: length,
     holding: [0, 0],
