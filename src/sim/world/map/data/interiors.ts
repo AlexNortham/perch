@@ -184,6 +184,8 @@ export interface ShellSpec {
   readonly nestCrown?: boolean;
   /** Visual doors and windows on wall stretches with no gameplay opening. */
   readonly marks?: readonly FacadeMark[];
+  /** Spacing of the nav points on each floor and a flat roof (m; ROOM_GRID by default). */
+  readonly navGrid?: number;
 }
 
 const YAW: Record<Side, number> = { n: 0, s: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 };
@@ -206,11 +208,11 @@ export const ladderClimb = (l: Ladder, floor: number, roof: number): ClimbSpec =
   ({ kind: 'ladder', x: l.x, z: l.z, floor, roof, inX: OUT[l.in].x, inZ: OUT[l.in].z });
 
 /** Nav points on a grid over the rect at height y (one at the centre if it is small). */
-function grid(r: Rect, y: number): Vec3[] {
+function grid(r: Rect, y: number, cell = ROOM_GRID): Vec3[] {
   const w = r.x1 - r.x0 - ROOM_INSET * 2;
   const d = r.z1 - r.z0 - ROOM_INSET * 2;
-  const nx = Math.max(1, Math.round(w / ROOM_GRID) + 1);
-  const nz = Math.max(1, Math.round(d / ROOM_GRID) + 1);
+  const nx = Math.max(1, Math.round(w / cell) + 1);
+  const nz = Math.max(1, Math.round(d / cell) + 1);
   const out: Vec3[] = [];
   for (let i = 0; i < nx; i++) {
     for (let k = 0; k < nz; k++) {
@@ -383,7 +385,7 @@ export function shell(s: ShellSpec): SpecPart {
       if (f === 'e') fabric.push(block(s.x1 - WALL, s.x1, s.z0 + WALL, s.z1 - WALL, s.top, s.top + PARAPET, s.material));
       if (f === 'w') fabric.push(block(s.x0, s.x0 + WALL, s.z0 + WALL, s.z1 - WALL, s.top, s.top + PARAPET, s.material));
     }
-    nav.push(...grid(inner, s.top));
+    nav.push(...grid(inner, s.top, s.navGrid));
   } else {
     fabric.push(...gable(outer, s.top, s.roof));
   }
@@ -446,7 +448,7 @@ export function shell(s: ShellSpec): SpecPart {
     rooms.push({ building: 0, storey: -1, volume: volumeOf(c, s.cellar.floor, s.cellar.ceiling) });
     nav.push(...grid(c, s.cellar.floor));
   }
-  s.floors.forEach((_, k) => nav.push(...grid(inner, floor(k))));
+  s.floors.forEach((_, k) => nav.push(...grid(inner, floor(k), s.navGrid)));
   // Outside corners, so routes find their way round the building.
   for (const [x, z] of [[s.x0 - 2, s.z0 - 2], [s.x1 + 2, s.z0 - 2], [s.x0 - 2, s.z1 + 2], [s.x1 + 2, s.z1 + 2]] as const) nav.push(v(x, floor(0), z));
 

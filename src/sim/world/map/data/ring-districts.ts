@@ -98,6 +98,8 @@ const PLANK = 0.3;
 const POST = 0.25;
 /** Nav points over the open ground this far apart, and the clearance they keep from walls. */
 const NAV = { step: 6, clear: 1.5 } as const;
+/** The shells' floor and roof nav spacing (m): coarser than the kit's 7, for the ring's nav build budget (D-LEVEL-027). */
+const NAV_GRID = 10;
 /** Stall spots: depth in from the footprint's edge (m), clearance from solids, and the grid. */
 const STALL = { depth: [8, 18], clear: 3, cell: 2 } as const;
 
@@ -120,6 +122,7 @@ function building(b: PlanBuilding, zone: string): SpecPart {
   const gaps: Gap[] = b.gaps.map(([face, storey, at, kind]) => ({ face, storey, at, kind }));
   return shell({
     id: b.id, archetype: b.name, zone, style: 'market-stone', material: 'stone', x0, x1, z0, z1,
+    navGrid: NAV_GRID,
     floors: b.floors, top: b.top, roof: b.roof, gaps,
     stairs: b.stairs.map(([a0, a1, c0, c1, storey, up]) => ({ r: rect(a0, a1, c0, c1), storey, up })),
     balconies: (b.balconies ?? []).map(([face, storey, from, to]) => ({ face, storey, from, to })),
@@ -223,22 +226,13 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
     ...p.ladders.map(([x, z, floor, roof, inX, inZ]): ClimbSpec => ({ kind: 'ladder', x, z, floor, roof, inX, inZ })),
   ];
   // An indoor rope passes hatches in the floors between its foot and the roof: bots get on and off at each (D-LEVEL-027),
-  // by a rope link between the floor beside one hatch and the floor beside the next, both ways.
+  // by a rope link between the floor beside one hatch and the floor beside the next, both ways (the climb itself links
+  // foot and top; each link costs the nav build a scan of every node, so a rope with no floor between gets none).
   const ropeStops = p.ropes.map(([x, z, floor, roof, inX, inZ, id]) => {
     const floors = p.bl.find((q) => q.id === id)?.floors ?? [];
     return [floor, ...floors.filter((f) => f > floor + 0.1 && f < roof - 0.1), roof].map((y) => v(x + inX * CLIMB_LANDING, y, z + inZ * CLIMB_LANDING));
   });
-  const ropeLinks: LinkSpec[] = ropeStops.flatMap((st) => st.slice(1).flatMap((to, k) => [{ from: st[k]!, to, kind: 'vine' as const }, { from: to, to: st[k]!, kind: 'vine' as const }]));
-  // Each stair's foot and head (a metre out, as the shell places them), linked both ways: the builder skips a link when
-  // a node on the floor beside the foot looks like a way round, and a roof-grid node on the flight swallows the head.
-  const stairLinks: LinkSpec[] = shells.flatMap((b) => b.stairs.flatMap(([x0, x1, z0, z1, storey, up]) => {
-    const [ox, oz] = up === 'e' ? [1, 0] : up === 'w' ? [-1, 0] : up === 'n' ? [0, 1] : [0, -1];
-    const half = ox !== 0 ? (x1 - x0) / 2 : (z1 - z0) / 2;
-    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    const foot = v(cx - ox * (half + 1), b.floors[storey]!, cz - oz * (half + 1));
-    const head = v(cx + ox * (half + 1), b.floors[storey + 1] ?? b.top, cz + oz * (half + 1));
-    return [{ from: foot, to: head, kind: 'walk' as const }, { from: head, to: foot, kind: 'walk' as const }];
-  }));
+  const ropeLinks: LinkSpec[] = ropeStops.filter((st) => st.length > 2).flatMap((st) => st.slice(1).flatMap((to, k) => [{ from: st[k]!, to, kind: 'vine' as const }, { from: to, to: st[k]!, kind: 'vine' as const }]));
   const prims: BlockoutPrim[] = [
     ...p.walls.map(([ax, az, bx, bz, h]) => run(ax, az, bx, bz, DISTRICT_Y, DISTRICT_Y + h, WALL.thick, 'stone')),
     ...p.screens.map(([x0, x1, z0, z1, h]): BlockoutPrim => ({ ...block(x0, x1, z0, z1, DISTRICT_Y, DISTRICT_Y + h, 'wood'), blocks: 'sight' })),
@@ -261,7 +255,19 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
   const taken: [number, number][] = [...p.camps.map(([x, , z]): [number, number] => [x, z]), ...p.vents.map(([x, , z]): [number, number] => [x, z]), ...p.heals.map(([x, , z]): [number, number] => [x, z])];
   const stalls = spread(open.filter((s) => s.depth >= STALL.depth[0] && s.depth <= STALL.depth[1]), STALLS[p.kit], taken);
   const outline: Vec3[] = hull(solids.flatMap(([a0, a1, b0, b1]): [number, number][] => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]])).map(([x, z]) => v(x, DISTRICT_Y, z));
-  const own = part({ prims, nav: [...nav, ...ropeStops.flatMap((st) => st.slice(1, -1))], links: [...ropeLinks, ...stairLinks], thickets, nests: crates, interactables: berries, springs, climbs, jungle: [{ id: zone, half: p.team, outline, paths: [] }] });
+  // Nav points halfway up each stair and on the floor beside its foot, on the room side (with the coarse floor grid, a
+  // node past the flight's head on the floor below passed for a way round it, and a roof-grid node on it swallowed its
+  // head: the floor above went unreached).
+  const flights = shells.flatMap((b) => b.stairs.flatMap(([a0, a1, c0, c1, storey, up]) => {
+    const y0 = b.floors[storey]!;
+    const mid = v((a0 + a1) / 2, (y0 + (b.floors[storey + 1] ?? b.top)) / 2 + 0.3, (c0 + c1) / 2);
+    const [x0, x1, z0, z1] = b.r;
+    const side = up === 'e' || up === 'w'
+      ? v(up === 'e' ? a0 + 1 : a1 - 1, y0, c0 - z0 <= z1 - c1 ? c1 + 1.2 : c0 - 1.2)
+      : v(a0 - x0 <= x1 - a1 ? a1 + 1.2 : a0 - 1.2, y0, up === 'n' ? c0 + 1 : c1 - 1);
+    return [mid, side];
+  }));
+  const own = part({ prims, nav: [...nav, ...flights, ...ropeStops.flatMap((st) => st.slice(1, -1))], links: ropeLinks, thickets, nests: crates, interactables: berries, springs, climbs, jungle: [{ id: zone, half: p.team, outline, paths: [] }] });
   const sheds = p.hides.map(([x0, x1, z0, z1, face, door], k) => {
     const long = z1 - z0 > x1 - x0;
     return hide(`${p.id}-hide-${k}`, zone, rect(x0, x1, z0, z1), { face, at: door }, long ? { face: 'n', at: (x0 + x1) / 2, w: 2 } : { face: 'e', at: (z0 + z1) / 2, w: 2 }, DISTRICT_Y);
