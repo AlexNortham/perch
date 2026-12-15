@@ -15,6 +15,7 @@ import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
 import { hash2 } from '../world';
 import type { Pass, World } from '../world';
+import { inFootprint, topAt } from '../../../../sim/world/map/geometry';
 import { inPrim, inVolume } from './buildings';
 import { nest } from './nest';
 import { BARK, FEATHER, HEDGE, IVY_DARK, MOSS, TWIG } from './styles';
@@ -23,8 +24,13 @@ const LEAF_TINTS = [0x7a9a62, 0x6a8a5a, 0x86a66a, 0x5f8458] as const;
 const DEEP = 0x56784e;
 const SUNLIT = 0x9cbc78;
 
+/** Ground cover is written at y 0 and lifted onto the terrain under it (groundCover sets this per sample). */
+let lift = 0;
+
 function m(w: World, band: Band, x: number, z: number, pass: Pass = 'opaque', ground = 0): Mesher {
-  return w.m(pass, band, x, z, ground);
+  const g = w.m(pass, band, x, z, ground + lift);
+  if (lift !== 0) g.frame.makeTranslation(0, lift, 0);
+  return g;
 }
 
 export function dressNature(w: World): void {
@@ -80,7 +86,11 @@ export function dressNature(w: World): void {
       default: break;
     }
   });
-  groundCover(w);
+  try {
+    groundCover(w);
+  } finally {
+    lift = 0;
+  }
   jungleCanopy(w);
 }
 
@@ -651,6 +661,9 @@ function groundCover(w: World): void {
   const lanes = w.map.lanes;
   const buildings = w.map.buildings ?? [];
   const solids = w.map.prims.filter((q) => q.solid && q.material !== 'grass' && q.material !== 'ground' && (q.shape !== 'box' || q.size.y < 30));
+  // The terrain (grass and ground prims): cover lies on its top, and nowhere without it (cellars, decks, the ring's
+  // +10 districts and lanes on road, D-LEVEL-031).
+  const terrain = w.map.prims.filter((q) => q.solid && (q.material === 'grass' || q.material === 'ground'));
   // A coarse grid of the solids (by bounding radius) keeps the per-sample checks short (load time).
   const GRID = 8;
   const cellsOf = new Map<string, typeof solids>();
@@ -679,8 +692,11 @@ function groundCover(w: World): void {
       if (laneD < 0.85) continue;
       if (Math.abs(px) < 24 && Math.abs(pz) < 24) continue;
       if (buildings.some((b) => inVolume(b.footprint, { x: px, y: b.footprint.centre.y, z: pz }, 0.4))) continue;
-      const probe = { x: px, y: 0.3, z: pz };
+      const top = Math.max(...terrain.filter((q) => inFootprint(q, px, pz)).map((q) => topAt(q, px, pz)));
+      if (top === -Infinity) continue;
+      const probe = { x: px, y: top + 0.3, z: pz };
       if ((cellsOf.get(`${Math.floor(px / GRID)},${Math.floor(pz / GRID)}`) ?? []).some((q) => inPrim(q, probe, 0.25))) continue;
+      lift = top;
       // A Thicket camp's yard is kept like a path: litter only, nothing that stands up round its creatures.
       const yard = w.map.thickets.some((t) => Math.hypot(t.pos.x - px, t.pos.z - pz) < CAMP_CLEAR.radius);
       const pathD = yard ? 0 : Math.min(Infinity, ...zones.flatMap((j) => j.paths.map((pp) => distToPath(pp, px, pz))));

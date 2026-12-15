@@ -4258,6 +4258,22 @@ cameras.
    - Pixel difference: 0.97 to 1.16 out of 255 against 0.55 to 0.94 between two shots without the change.
    - Environment triangles: ring B 579k to 539k and base 329k to 300k; default B 286k to 257k and base 311k to 276k.
 
+2. **Ring collision audit** (the render gaps behind `PERCH_MAP=ring` collision-audit.test). Both audits now pass on both maps.
+   - Ground floors are laid only over ground. Before, interiors drew a ground floor over the whole room. On the ring that
+     floor ran over cellar stairs, rope hatches and the stair houses' pits: 10 hits, 1.8 to 12 m over air.
+   - Ground cover lies on the terrain's top (grass and ground prims), and is skipped where there is none. Before, it lay
+     at y 0, which on the ring meant buried under the +10 districts or floating in cellars (5 moss hits, 18 strict).
+     The default map is unchanged: identical environment triangle count.
+   - Indoor camps keep their yard inside the room and on its floor: no den, bushes or log ring where they don't fit.
+     Two vault yards poked through a wall and over a stairwell.
+   - A shop's floor ring is painted only on its floor. The Roost shop's 10 m zone reaches past the hall's back wall.
+   - Roof items need roof under them, not a rope's roof hole.
+   - The ring's crane load is 0.7 m across (was 1.2), narrower than a hero. It is decoration, and no one takes it for
+     a ledge.
+   - The hide's thatch cap sits 0.23 m over its roof collider (was 0.33), so feet sink less and its moss stays under
+     0.35 m. This applies on both maps.
+   - The audit skips shadow proxies, which draw only into the shadow map (D-LEVEL-029).
+
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

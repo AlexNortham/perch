@@ -15,6 +15,7 @@ import { footprintBounds, inFootprint, primBottom, topAt } from '../../sim/world
 import { buildBlockout } from './blockout';
 import { blockoutOf } from './environment';
 import { generate } from './environment/bake';
+import { SHADOW_LAYER } from './constants';
 import { MATERIAL_IDS, getMaterialLibrary } from './materials';
 
 /** A collider surface this close under a visual one (m) holds a hero standing on it. */
@@ -368,7 +369,8 @@ function audit(map: MapData, strict: boolean): Unsupported[] {
   blockout.root.updateMatrixWorld(true);
   const meshes: Mesh[] = [];
   blockout.root.traverse((o) => {
-    if (!(o instanceof Mesh) || o instanceof InstancedMesh) return;
+    // Shadow proxies (D-LEVEL-029) draw only into the shadow map.
+    if (!(o instanceof Mesh) || o instanceof InstancedMesh || o.layers.mask === 1 << SHADOW_LAYER) return;
     const materials: Material[] = Array.isArray(o.material) ? o.material : [o.material];
     if (!materials.every((m) => m.alphaTest > 0 || m.transparent)) meshes.push(o);
   });

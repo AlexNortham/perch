@@ -8,6 +8,7 @@
  */
 import { Vector3 } from 'three';
 import type { Vec3 } from '../../../../sim/core/contracts';
+import { indexPrims, surfacesAt } from '../../../../sim/world/map/geometry';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
 import { RIDE } from '../../rigs/ride';
@@ -22,6 +23,9 @@ import { crateAt, flockTint, sack } from './props';
 import { BARK, BRASS, FADED, IRON, MOSS, ROPE, TWIG } from './styles';
 
 const m = (w: World, band: Band, p: Vec3, pass: Pass = 'opaque'): Mesher => w.m(pass, band, p.x, p.z, p.y);
+/** An indoor camp's dressing keeps this far (m) off its room's walls; the widest den reaches this far past its centre. */
+const CAMP_WALL = 0.3;
+const DEN_SPAN = 2.4;
 
 export function dressObjectives(w: World): void {
   const map = w.map;
@@ -30,7 +34,13 @@ export function dressObjectives(w: World): void {
     else if (c.kind === 'chimney') hearth(w, c.bottom, c.top, 3300 + i * 7);
   });
   map.updrafts.forEach((u, i) => u.stations.forEach((s, k) => updraftMast(w, s, 3500 + i * 31 + k)));
-  map.thickets.forEach((t, i) => camp(w, t.pos, t.yaw, t.family ?? (t.tier === 1 ? 'beetles' : t.tier === 2 ? 'weasels' : 'badgers'), 3700 + i * 13));
+  const index = indexPrims(map.prims);
+  map.thickets.forEach((t, i) => {
+    const reach = roomReach(map, t);
+    // Indoors the yard stays on its floor (a stairwell or hatch beside it stays open).
+    const floor = reach === Infinity ? () => true : (x: number, z: number): boolean => surfacesAt(index, x, z).some((top) => Math.abs(top - t.pos.y) <= 0.1);
+    camp(w, t.pos, t.yaw, t.family ?? (t.tier === 1 ? 'beetles' : t.tier === 2 ? 'weasels' : 'badgers'), 3700 + i * 13, reach, floor);
+  });
   map.nests.forEach((n, i) => nestBed(w, n.pos, 3900 + i * 7));
   map.runeSpots.forEach((r, i) => runeStone(w, r.pos, r.yaw, 4100 + i));
   map.eggPerches.forEach((e, i) => eggPerch(w, e.pos, 4200 + i * 9));
@@ -160,24 +170,47 @@ function hearth(w: World, bottom: Vec3, top: Vec3, seed: number): void {
 
 // ── Thicket camps ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** A camp's den by family, set back from the anchor so the creatures stand clear: trampled earth and a lair. */
-function camp(w: World, p: Vec3, yaw: number, family: string, seed: number): void {
+/** How far an indoor camp's dressing may reach before its room's walls (the ring's vaults, D-LEVEL-031); outdoors, Infinity. */
+function roomReach(map: World['map'], t: World['map']['thickets'][number]): number {
+  if (t.building === undefined) return Infinity;
+  for (const r of map.rooms ?? []) {
+    if (r.building !== t.building || r.storey !== t.storey) continue;
+    const v = r.volume;
+    const c = Math.cos(v.yaw);
+    const s = Math.sin(v.yaw);
+    const dx = t.pos.x - v.centre.x;
+    const dz = t.pos.z - v.centre.z;
+    const free = Math.min(v.size.x / 2 - Math.abs(dx * c - dz * s), v.size.z / 2 - Math.abs(dx * s + dz * c));
+    if (free >= 0) return Math.max(0, free - CAMP_WALL);
+  }
+  return Infinity;
+}
+
+/**
+ * A camp's den by family, set back from the anchor so the creatures stand clear: trampled earth and a lair. Indoors
+ * the dressing stops `reach` m out, short of the room's walls: the den, the bushes and the ring of logs only where
+ * they fit.
+ */
+function camp(w: World, p: Vec3, yaw: number, family: string, seed: number, reach = Infinity, floor: (x: number, z: number) => boolean = () => true): void {
   const g = m(w, 1, p);
   // Trampled earth in an irregular ring.
   g.paint({ mat: 'earth', tint: 0xb8a088 }, seed);
   const ring: Vector3[] = [];
   for (let k = 0; k < 14; k++) {
     const a = (k / 14) * Math.PI * 2;
-    const r = 3.6 + hash2(seed, k) * 1.4;
+    let r = Math.min(reach, 3.6 + hash2(seed, k) * 1.4);
+    while (r > 1.5 && !floor(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r)) r -= 0.25;
     ring.push(new Vector3(p.x + Math.cos(a) * r, p.y + 0.025, p.z + Math.sin(a) * r));
   }
   g.poly(ring, new Vector3(0, 1, 0));
   const back = new Vector3(Math.sin(yaw + Math.PI), 0, Math.cos(yaw + Math.PI));
   // The den stands back from the yard: a sett mound's near edge stays 2.6 m from the anchor (the creatures roam 1.8 m).
   const denR = family === 'badgers' ? 2.4 : family === 'weasels' ? 1.7 : 0;
-  const den = new Vector3(p.x, p.y, p.z).addScaledVector(back, Math.max(4.2, 2.6 + denR));
+  const denAt = Math.max(4.2, 2.6 + denR);
+  const den = new Vector3(p.x, p.y, p.z).addScaledVector(back, denAt);
   const gd = m(w, 2, den, 'cast');
-  switch (family) {
+  switch (denAt + DEN_SPAN <= reach ? family : 'none') {
+    case 'none': break;
     case 'beetles': {
       // A rotting log, split, with bracket fungus.
       gd.paint(BARK, seed).within(oriented(den.x, den.y + 0.55, den.z, yaw + Math.PI / 2, Math.PI / 2), () => gd.lathe([[0.55, -1.8], [0.6, 0], [0.5, 1.8]], 10));
@@ -221,7 +254,7 @@ function camp(w: World, p: Vec3, yaw: number, family: string, seed: number): voi
   // Brambles and bushes close the camp's back; a ring of stones and logs marks its ground; gnawed husks and bones of
   // seed heads litter it; burrows open under the bushes.
   const gc = m(w, 1, den, 'cutout');
-  for (let k = 0; k < 6; k++) {
+  for (let k = 0; k < (reach === Infinity ? 6 : 0); k++) {
     const a = yaw + Math.PI + (k - 2.5) * 0.45;
     clump(gc, p.x + Math.sin(a) * (CAMP_CLEAR.radius + 2.2 + hash2(seed, k) * 1.5), p.y + 0.7, p.z + Math.cos(a) * (CAMP_CLEAR.radius + 2.2 + hash2(seed, k) * 1.5), 1.0 + hash2(seed, k + 1) * 0.5, seed + k, 0x5a7a4e);
   }
@@ -229,6 +262,7 @@ function camp(w: World, p: Vec3, yaw: number, family: string, seed: number): voi
   for (let k = 0; k < 9; k++) {
     const a = (k / 9) * Math.PI * 2 + hash2(seed, k + 30);
     const r = 4.6 + hash2(seed, k + 31) * 0.8;
+    if (r + 0.4 > reach) continue;
     const x = p.x + Math.cos(a) * r;
     const z = p.z + Math.sin(a) * r;
     if (k % 3 === 0) gr.paint(BARK, seed + k).within(oriented(x, p.y + 0.18, z, -a, Math.PI / 2), () => gr.lathe([[0.18, -0.8], [0.2, 0], [0.17, 0.8]], 6));
@@ -239,10 +273,11 @@ function camp(w: World, p: Vec3, yaw: number, family: string, seed: number): voi
   for (let k = 0; k < 14; k++) {
     const a = hash2(seed, k + 50) * Math.PI * 2;
     const r = 1.2 + hash2(seed, k + 51) * 2.8;
+    if (r + 0.15 > reach || !floor(p.x + Math.cos(a) * r, p.z + Math.sin(a) * r)) continue;
     g0.within(oriented(p.x + Math.cos(a) * r, p.y + 0.03, p.z + Math.sin(a) * r, a, Math.PI / 2), () => g0.lathe([[0.03, -0.12], [0.05, 0], [0.02, 0.12]], 4));
   }
   g0.paint({ mat: 'timberDark', shade: 0.1 }, seed);
-  for (let k = 0; k < 2; k++) {
+  for (let k = 0; k < (4.7 <= reach ? 2 : 0); k++) {
     const a = yaw + Math.PI + (k ? 0.7 : -0.7);
     g0.within(oriented(p.x + Math.sin(a) * 4.4, p.y + 0.2, p.z + Math.cos(a) * 4.4, a, -0.3), () => g0.lathe([[0.001, 0], [0.3, 0.01], [0.001, 0.02]], 9));
   }

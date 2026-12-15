@@ -126,8 +126,8 @@ function run(ax: number, az: number, bx: number, bz: number, y0: number, y1: num
 const SILO = { sides: 12, wall: 0.5, door: 2.8 } as const;
 /** A grain sack stack's tiers (m): the lower, and the upper set in from its edges. */
 const SACKS = { lower: 0.6, upper: 0.5, inset: 0.3 } as const;
-/** A loading crane's post (square, m), and the hanging load's size and height over the ground. */
-const CRANE = { post: 0.5, jib: 0.4, rope: 0.06, load: [1.2, 0.8], hang: 3.5 } as const;
+/** A loading crane's post (square, m), and the hanging load's size (narrower than a hero: no one takes it for a ledge) and height over the ground. */
+const CRANE = { post: 0.5, jib: 0.4, rope: 0.06, load: [0.7, 0.8], hang: 3.5 } as const;
 /** The threshing floor's kerb: blocks round its edge (8, the prim budget, D-LEVEL-028), this high and wide (decoration). */
 const KERB = { blocks: 8, h: 0.3, w: 0.4 } as const;
 /** A glasshouse roof's iron ribs: about this far apart, this wide, standing this proud of the glass. */

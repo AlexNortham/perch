@@ -544,6 +544,7 @@ function vines(ctx: Ctx, climbs: readonly Climb[]): void {
 
 /** Seed stalls at shops (§5.6): four posts and a striped canvas awning in faded flock tint, a painted floor ring. */
 function shops(ctx: Ctx, map: MapData): void {
+  const index = indexPrims(map.prims);
   for (const s of map.shops) {
     const k = s.kind === 'roost' ? SHOP_ART.roostScale : 1;
     const at = v3(s.pos);
@@ -557,17 +558,21 @@ function shops(ctx: Ctx, map: MapData): void {
     const roofG = new CylinderGeometry(0, half * Math.SQRT2 * SHOP_ART.overhang, SHOP_ART.rise * k, SHOP_ART.awningSides, 1, true).toNonIndexed();
     roofG.rotateY(Math.PI / SHOP_ART.awningSides + s.yaw).translate(at.x, at.y + SHOP_ART.height * k + (SHOP_ART.rise * k) / 2, at.z);
     put(ctx, roofG, 'canvas', { tint, rays: false });
-    put(ctx, flatRing(s.radius - SHOP_ART.ringWidth, s.radius).translate(at.x, at.y + SHOP_ART.ringLift, at.z), 'flagstone', { tint, rays: false, cast: false });
+    // The ring is painted only on the shop's floor: the ring's Roost shop reaches past its hall's back wall (D-LEVEL-031).
+    const floor = (x: number, z: number): boolean => surfacesAt(index, at.x + x, at.z + z).some((top) => Math.abs(top - at.y) <= LANE_ART.ground);
+    put(ctx, flatRing(s.radius - SHOP_ART.ringWidth, s.radius, floor).translate(at.x, at.y + SHOP_ART.ringLift, at.z), 'flagstone', { tint, rays: false, cast: false });
   }
 }
 
-/** A flat ring on the ground, facing up. */
-function flatRing(inner: number, outer: number): BufferGeometry {
+/** A flat ring on the ground, facing up: the segments whose middle passes `keep` (local x, z). */
+function flatRing(inner: number, outer: number, keep: (x: number, z: number) => boolean = () => true): BufferGeometry {
   const pos: number[] = [];
   const n = SHOP_ART.ringSides;
   for (let k = 0; k < n; k++) {
     const [a0, a1] = [(k / n) * Math.PI * 2, ((k + 1) / n) * Math.PI * 2];
     const p = (r: number, a: number): number[] => [Math.cos(a) * r, 0, -Math.sin(a) * r];
+    const [mx = 0, , mz = 0] = p((inner + outer) / 2, (a0 + a1) / 2);
+    if (!keep(mx, mz)) continue;
     pos.push(...p(inner, a0), ...p(outer, a0), ...p(outer, a1), ...p(inner, a0), ...p(outer, a1), ...p(inner, a1));
   }
   const g = new BufferGeometry();
