@@ -68,6 +68,9 @@ export interface DistrictPlan {
   readonly camps: readonly (readonly [number, number, number, number, string | null, number, boolean])[];
   /** [x, y, z, building id, storey]: tier-3 camps indoors. */
   readonly vaults: readonly (readonly [number, number, number, string, number])[];
+  /** [x, y, z, building id | null, storey]: the vault kits' soul machines, as the plans list them. Not built: they wait
+   * on the user's ruling (D-LEVEL-026); the vaults stay tier-3 camps. */
+  readonly machines: readonly (readonly [number, number, number, string | null, number])[];
   readonly crates: readonly (readonly [number, number, number, 'twig' | 'woven' | 'keepsake'])[];
   readonly heals: readonly (readonly [number, number, number])[];
   /** [x0, x1, z0, z1, door face, door at]. */

@@ -4043,6 +4043,28 @@ the passages and houses with a door or a job, the farm counts, 6 or 7 safe-band 
 **Departures:** round silos are built square; the plans' stairs down and soul machines are not built; four stairs of B.s
 three granary buildings that fell outside their walls are dropped; seven hide sheds that had no room at their planned spot
 stand up to 21 m away in the same district; the pads stay where part 1 put them.
+### D-LEVEL-026 · 15/12/2026 — The ring's bases get a roofed spawn tier and launch vents; the plans' stairs down
+**Context:** the last missing parts of the brief after the district port: the base was a single +17 terrace (review 1:
+no +27 to +35 tier, no base vents); the plans' two stairs down and their vault kits' soul machines were not built.
+**Decision:** each base is two-tier (copy A, Dawn; build.ts turns it). The Roost hall stands behind the Patron
+(x 14 to 56, z −237.5 to −229.5): a ground floor on the +17 court, the spawn floor at +27 by an inner stair, a roof at
++35.4. Its spawn floor is open to the north (a 12 m arch) where the lane cables leave the hub 6 m above the floor and
+cross the Patron at +33. An outer stair each side runs down to the court toward the side lanes' gates. A roofed gallery
+runs from each end of the hall, rising from +27 to an open platform at +32, at (85, −195) and (−16, −195), clear of
+the side lanes. Each platform has a launch vent (a Bough Spring, apex +38) with a fixed landing on its side lane past
+the Wardens, at (114, −167) and (−52, −186.5). Spawns and the Roost move up to +27.
+The stairs down are the plans' own: A's in the Packing House (x 92.5 to 111.5, z −73 to −69, its foot under the
+Undercroft in a 3.5 m alcove) and B's in b3 (x −113 to −109, z 49 to 68), each from +10 to its concourse at −3. Both
+are carved in Dawn's half. Each one's twin half a turn away is filled back in by a plug carved from the same voids, and
+the stair and plug go into the district in that quadrant. The vault kits' soul machines (A and B 2 each, C and D 3
+each) are carried in the plan data but not built: they wait on the user's ruling, and the vaults stay tier-3 camps.
+**Tests:** spawns and the Roost on +27 under a roof; the hall and galleries roofed; a walk from the spawn to every
+lane's gate and each platform with no drop over 2.4 m; each vent's pad open to the sky, its landing on ground on a side
+lane, its arc clear for a hero's body; the cables clear within 70 m of the base (3 m under, 1 m over and around) and
+over the Patron by 1.5 m; the Patron's footing clear. Each stair down is walked to its concourse, and its twin is
+street ground. The big cellar is sealed only with all three ways in shut.
+**Departures:** the round silos stay square (art pass); no soul machines yet (above). The base's +17 court and wedge ring are kept: the patron,
+shrines and lane gates stay on them.
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

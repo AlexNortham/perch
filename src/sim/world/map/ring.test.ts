@@ -3,7 +3,7 @@ import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { pathLength, pointOnPath } from './build';
 import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
 import { DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
-import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, WALK_IN } from './data/ring-middle';
+import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
 import { indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
@@ -210,7 +210,11 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       for (const [k, b] of d.bl.entries()) {
         let n = 0;
         let off = 0;
-        for (let x = b.r[0] + 1; x < b.r[1]; x += 2) for (let z = b.r[2] + 1; z < b.r[3]; z += 2) { n++; if (!cells.has(`${Math.round(x / 2)},${Math.round(z / 2)}`)) off++; }
+        for (let x = b.r[0] + 1; x < b.r[1]; x += 2) for (let z = b.r[2] + 1; z < b.r[3]; z += 2) {
+          n++;
+          // A stair down's well is the building's own (D-LEVEL-026), not missing ground.
+          if (!cells.has(`${Math.round(x / 2)},${Math.round(z / 2)}`) && !STAIRS_DOWN.some(({ r }) => x > r.x0 - 1 && x < r.x1 + 1 && z > r.z0 - 1 && z < r.z1 + 1)) off++;
+        }
         expect(off / n, `${b.id} on ground`).toBeLessThanOrEqual(0.05);
         expect([...PASSAGES, ...HOUSES].some((r) => ovl(b.r, r) > 0), `${b.id} clear`).toBe(false);
         for (const o of d.bl.slice(k + 1)) expect(ovl(b.r, o.r), `${b.id} / ${o.id}`).toBeLessThanOrEqual(0.5);

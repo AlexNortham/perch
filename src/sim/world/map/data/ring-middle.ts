@@ -125,6 +125,25 @@ export const HATCH = rect(112, 116, 38, 42);
 /** The rich districts' way out of the Den cellar (D-LEVEL-025): a 4 x 4 m rope shaft from its floor up into a district
  * building's ground floor (copy A in D's Strongroom; the twin in C's Lantern Tower). */
 export const DEN_SHAFT = rect(90, 94, 48, 52);
+/**
+ * The plans' two stairs down to the concourses (D-LEVEL-026), each unique to its district: A's in the Packing House
+ * (a3s), from its street floor at the east end down to Dawn's concourse (the foot runs on under the Undercroft in a low
+ * alcove), and B's in b3, from its west door down to Dusk's. Both are carved in Dawn's half and plugged at their twins.
+ * `open` is the stairwell up to the sky inside its building; the rest of the stair has a 3.5 m ceiling.
+ */
+export const STAIRS_DOWN = [
+  { r: rect(92.5, 111.5, -73, -69), up: 'e', open: rect(98, 111.5, -73, -69) },
+  { r: rect(-113, -109, 49, 68), up: 's', open: rect(-113, -109, 49, 68) },
+] as const;
+const ALCOVE_CEIL = 3.5;
+const stairVoids = (st: (typeof STAIRS_DOWN)[number]): Void[] => carveRects(st.r, st.open)
+  .map((r) => ({ r, floor: RING_Y.cellar, ceiling: ALCOVE_CEIL, material: 'stone' as const, layer: 'under' as const }))
+  .concat({ r: st.open, floor: RING_Y.cellar, ceiling: OPEN, material: 'stone', layer: 'under' });
+/** The rect less the hole (one side cut off: the hole spans the rect across). */
+function carveRects(r: Rect, hole: Rect): Rect[] {
+  return [rect(r.x0, hole.x0, r.z0, r.z1), rect(hole.x1, r.x1, r.z0, r.z1), rect(r.x0, r.x1, r.z0, hole.z0), rect(r.x0, r.x1, hole.z1, r.z1)]
+    .filter((q) => q.x1 - q.x0 > 0.01 && q.z1 - q.z0 > 0.01 && q.x0 >= r.x0 && q.x1 <= r.x1 && q.z0 >= r.z0 && q.z1 <= r.z1);
+}
 /** The Den (#24, neutral) and copy A's two teleporter pads (#25): the concourse's (Dawn) and the small cellar's (Dusk). */
 export const DEN = { x: 107, z: 31, radius: 4 } as const;
 export const PADS = [[96, -65], [100, 47]] as const;
@@ -529,6 +548,8 @@ export interface Middle {
   readonly teleporters: Teleporter[];
   /** Dawn's half's Den (neutral; build.ts gives Dusk its twin). */
   readonly den: Omit<ShopAnchor, 'team'>;
+  /** What is not turned (the stairs down and the plugs at their twins), each at a point in the district it belongs to. */
+  readonly own: readonly { readonly x: number; readonly z: number; readonly part: SpecPart }[];
 }
 
 /**
@@ -537,7 +558,10 @@ export interface Middle {
  */
 export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING_FLAGS, avoid: readonly BlockoutPrim[] = []): Middle {
   const authored = middleVoids(flags);
-  const all = [...authored, ...authored.map(turnVoid)];
+  const common = [...authored, ...authored.map(turnVoid)];
+  // Each stair down is carved in Dawn's half (Dusk's turned into it) and its twin plugged again (D-LEVEL-026).
+  const downs = STAIRS_DOWN.map((st) => ({ st, voids: stairVoids(st) }));
+  const all = [...common, ...downs.flatMap(({ voids }) => voids.map((w) => (w.r.z0 >= 0 ? turnVoid(w) : w)))];
   const reached = (r: Rect) => all.some((q) => overlaps(q.r, r));
   const carved: Solid[] = [...solids()];
   const kept: BlockoutPrim[] = [];
@@ -555,7 +579,18 @@ export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING
   const { ground: lanes, rest } = fills();
   const { climbs, springs } = climbsAndVents(flags);
   const dawnGround = [...kept, ...ground, ...lanes.map(toHalf)];
-  const volumes = layers().flatMap((l) => [l, { ...l, r: turnRect(l.r) }]).map((l) => ({
+  const own = downs.flatMap(({ st, voids }) => {
+    const rise = (RING_Y.plateau - RING_Y.cellar) / (st.up === 'e' ? st.r.x1 - st.r.x0 : st.r.z1 - st.r.z0);
+    const along = (t: number) => (st.up === 'e' ? v(st.r.x0 + t, 0, (st.r.z0 + st.r.z1) / 2) : v((st.r.x0 + st.r.x1) / 2, 0, st.r.z1 - t));
+    const len = st.up === 'e' ? st.r.x1 - st.r.x0 : st.r.z1 - st.r.z0;
+    const nav = [1, len / 2, len - 1].map((t) => ({ ...along(t), y: RING_Y.cellar + rise * t }));
+    const plug = voids.flatMap((w) => carve([{ r: turnRect(w.r), y0: w.floor, y1: Math.min(w.ceiling, RING_Y.plateau), material: 'grass' }], common,
+      rect(-Infinity, Infinity, -Infinity, Infinity)));
+    const c = (r: Rect) => ({ x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 });
+    return [{ ...c(st.r), part: part({ prims: [ramp(st.r.x0, st.r.x1, st.r.z0, st.r.z1, RING_Y.cellar, RING_Y.plateau, st.up, 'wood')], nav }) },
+      { ...c(turnRect(st.r)), part: part({ prims: plug }) }];
+  });
+  const volumes = [...layers().flatMap((l) => [l, { ...l, r: turnRect(l.r) }]), ...downs.map(({ st }) => ({ layer: 'under' as const, r: st.r, y0: RING_Y.cellar, y1: RING_Y.plateau }))].map((l) => ({
     layer: l.layer, min: v(l.r.x0, l.y0, l.r.z0), max: v(l.r.x1, l.y1, l.r.z1),
   }));
   const padY = RING_Y.cellar + PAD.h;
@@ -577,6 +612,7 @@ export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING
     hollow: { centre: v(0, RING_Y.floor, 0), radius: 26, floorY: RING_Y.floor },
     teleporters: pads.map((pos, k) => ({ pos, radius: PAD.r, pair: k ^ 1, channelS: PAD.channelS })),
     den: { kind: 'stall', pos: v(-DEN.x, RING_Y.cellar, -DEN.z), yaw: 0, radius: DEN.radius, neutral: true },
+    own,
   };
 }
 

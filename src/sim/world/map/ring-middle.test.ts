@@ -3,10 +3,11 @@ import type { MapData, Vec3 } from '../../core/contracts';
 import { buildMap, pointOnPath, pathLength } from './build';
 import { carve, OPEN, turnRect } from './data/carve';
 import { rect, type Rect } from './data/interiors';
-import { ringSpec, RING_R } from './data/ring';
+import { BASE_TIER, BASE_VENTS, ringSpec, RING_BASE, RING_R, ROOST_HALL } from './data/ring';
 import {
-  ARENA, armSteps, CELLARS, CORRIDOR, CROSS_RAMPS, DEEP_LINES, DEN, DEN_SHAFT, FLANK, HALL, HATCH, LANE_CUT, PERCH, PLAZA, REWARDS, ROPE_HOUSES, SHALLOW, STAIR_HOUSES, VAULTS, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, middleVoids, type RingFlags,
+  ARENA, armSteps, CORRIDOR, CROSS_RAMPS, DEEP_LINES, DEN, DEN_SHAFT, FLANK, HALL, HATCH, LANE_CUT, PERCH, PLAZA, REWARDS, ROPE_HOUSES, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, VAULTS, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, middleVoids, type RingFlags,
 } from './data/ring-middle';
+import { AIR } from '../../data/movement';
 import { REACH } from './data/traversal';
 import { columnClear, indexPrims, standAt, surfacesAt, type PrimIndex } from './geometry';
 import { loadRing } from './index';
@@ -24,7 +25,7 @@ const within = (rs: readonly Rect[], x: number, z: number) => rs.some((r) => x >
  * with a hero's headroom all the way. `blocked` cells are walls. Returns the heights reached in each cell. Reach checks
  * use the hero's real mantle (2.4 m); closure checks pass the generous REACH.jumpMantle (3.6 m).
  */
-function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z: number) => boolean, mantle: number = REACH.mantleMax): Map<string, number[]> {
+function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z: number) => boolean, mantle: number = REACH.mantleMax, drop = Infinity): Map<string, number[]> {
   const H = REACH.heroHeight;
   const surf = new Map<string, number[]>();
   const surfaces = (x: number, z: number) => {
@@ -45,7 +46,7 @@ function walk(idx: PrimIndex, start: Vec3, region: Rect, blocked: (x: number, z:
     for (const [nx, nz] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]] as const) {
       if (nx < region.x0 || nx > region.x1 || nz < region.z0 || nz > region.z1 || blocked(nx, nz)) continue;
       for (const s of surfaces(nx, nz)) {
-        if (s > y + mantle) continue;
+        if (s > y + mantle || s < y - drop) continue;
         const ok = s >= y ? columnClear(idx, x, z, y + 0.05, s + H) : columnClear(idx, nx, nz, s + 0.05, y + H);
         if (!ok) continue;
         const k = `${nx},${nz}`;
@@ -256,14 +257,33 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
     const region = rect(40, 150, -95, -15);
     const at = (r: Map<string, number[]>, x: number, z: number) => (r.get(`${x},${z}`) ?? []).includes(RING_Y.cellar);
     const town = { x: 54, y: RING_Y.plateau, z: -50 };
-    const c = CELLARS.concourse;
-    expect(at(walk(index, town, region, () => false), (c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)).toBe(true);
-    // With both stairs shut, the cellar is sealed (the rope is the only other way, and it is a climb).
-    const shut = walk(index, town, region, (x, z) => within([WALK_IN.stair, STAIR_HOUSES.main.stair, WALK_IN.shaft], x, z), REACH.jumpMantle);
-    expect(at(shut, (c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2)).toBe(false);
+    // A concourse cell clear of the pad's booth and the Packing House's stair down.
+    const [cx, cz] = [106, -63];
+    expect(at(walk(index, town, region, () => false), cx, cz)).toBe(true);
+    const stairs = [WALK_IN.stair, STAIR_HOUSES.main.stair, WALK_IN.shaft];
+    // The plans' stair down in A's Packing House (D-LEVEL-026) is a third way in, alone.
+    expect(at(walk(index, town, region, (x, z) => within(stairs, x, z)), cx, cz)).toBe(true);
+    // With all three shut, the cellar is sealed (the rope is the only other way, and it is a climb).
+    const shut = walk(index, town, region, (x, z) => within([...stairs, STAIRS_DOWN[0].r], x, z), REACH.jumpMantle);
+    expect(at(shut, cx, cz)).toBe(false);
     const rope = map.climbs.find((k) => Math.abs(k.bottom.x - WALK_IN.shaft.x1) < 1 && Math.abs(k.bottom.z + 78) < 1);
     expect(rope && [rope.bottom.y, rope.top.y]).toEqual([RING_Y.cellar, RING_Y.plateau]);
     expect((map.buildings ?? []).filter((b) => b.archetype === 'stair-house')).toHaveLength(8);
+  });
+
+  it('walks down each of the plans\' stairs down (A\'s and B\'s) to its concourse, and keeps ground at their twins (D-LEVEL-026)', () => {
+    for (const st of STAIRS_DOWN) {
+      const { r } = st;
+      // From the floor at the stair's head, no drop over 2.4 m, to the concourse's floor beyond its foot.
+      const head = st.up === 'e' ? { x: Math.floor(r.x1 - 1), z: Math.round((r.z0 + r.z1) / 2) } : { x: Math.round((r.x0 + r.x1) / 2), z: Math.ceil(r.z0 + 1) };
+      const y = standAt(index, head.x, head.z, RING_Y.plateau + 0.5)!;
+      const reached = walk(index, { ...head, y }, rect(r.x0 - 6, r.x1 + 6, r.z0 - 6, r.z1 + 6), () => false, REACH.mantleMax, REACH.mantleMax);
+      const foot = st.up === 'e' ? { x: Math.ceil(r.x0 + 1), z: r.z0 - 2 } : { x: head.x, z: Math.ceil(r.z1 + 1) };
+      expect(reached.get(`${foot.x},${foot.z}`) ?? [], JSON.stringify(foot)).toContain(RING_Y.cellar);
+      // Its twin half a turn away is plugged: street ground at +10 over the other concourse.
+      const t = turnRect(st.open);
+      for (let x = t.x0 + 0.5; x < t.x1; x += 2) for (let z = t.z0 + 0.5; z < t.z1; z += 2) expect(surfacesAt(index, x, z), `twin ${x},${z}`).toContain(RING_Y.plateau);
+    }
   });
 
   it('26: runs each shallow passage through a roofed block: in by a mantle of 2.4 m or less at either end, out the other', () => {
@@ -387,5 +407,91 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
       expect(layerAt(map, { x, y: RING_Y.deep + 1, z: (a.z0 + a.z1) / 2 })).toBe('deep');
     }
     expect(layerAt(map, { x: 0, y: RING_Y.deep + 1, z: -44 })).toBe('deep');
+  });
+});
+
+describe('the base (D-LEVEL-026): the roofed spawn tier, its stairs and its launch vents', () => {
+  const B = RING_BASE;
+  const turned = (p: Vec3): Vec3 => ({ x: -p.x, y: p.y, z: -p.z });
+  const flat = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
+
+  it('stands every spawn and the Roost on the spawn floor (+27) under a roof, behind the Patron', () => {
+    expect(map.spawns).toHaveLength(12);
+    for (const s of map.spawns) {
+      expect(standAt(index, s.pos.x, s.pos.z, s.pos.y + 0.5), JSON.stringify(s.pos)).toBe(BASE_TIER.floor);
+      expect(columnClear(index, s.pos.x, s.pos.z, s.pos.y + 0.05, s.pos.y + 30), `roofed ${JSON.stringify(s.pos)}`).toBe(false);
+    }
+    for (const r of map.shops.filter((q) => q.kind === 'roost')) expect(r.pos.y).toBe(BASE_TIER.floor);
+    // The whole spawn floor is roofed, and so is each gallery from the hall to its platform.
+    for (let x = ROOST_HALL.x0 + 1; x < ROOST_HALL.x1; x += 2) {
+      for (let z = ROOST_HALL.z0 + 1; z < ROOST_HALL.z1; z += 2) {
+        expect(columnClear(index, x, z, BASE_TIER.floor + 0.05, BASE_TIER.top + 5), `hall ${x},${z}`).toBe(false);
+      }
+    }
+    for (const { pad: [px, pz], from: [fx, fz] } of BASE_VENTS) {
+      for (const t of [0.3, 0.5, 0.7]) {
+        const [x, z] = [fx + (px - fx) * t, fz + (pz - fz) * t];
+        const floor = standAt(index, x, z, BASE_TIER.vent + 0.5)!;
+        expect(floor, `gallery ${x},${z}`).toBeGreaterThanOrEqual(BASE_TIER.floor);
+        expect(columnClear(index, x, z, floor + 0.05, floor + 10), `gallery roofed ${x},${z}`).toBe(false);
+      }
+    }
+  });
+
+  it('walks from the spawn to each of its lanes\' gates by stairs and doors (no drop over 2.4 m)', () => {
+    const spawn = map.spawns.find((s) => s.team === 'dawn')!.pos;
+    const reached = walk(index, spawn, rect(-30, 100, -246, -160), () => false, REACH.mantleMax, REACH.mantleMax);
+    for (const l of map.lanes) {
+      const gate = l.path[0]!;
+      const ys = reached.get(`${Math.round(gate.x)},${Math.round(gate.z)}`) ?? [];
+      expect(ys.some((y) => Math.abs(y - gate.y) < 0.6), `${l.id} gate ${JSON.stringify(gate)}`).toBe(true);
+    }
+    // And each vent's platform, up its gallery.
+    for (const { pad: [px, pz] } of BASE_VENTS) expect(reached.get(`${px},${pz}`) ?? [], `platform ${px},${pz}`).toContain(BASE_TIER.vent);
+  });
+
+  it('launches from each vent on an open platform at +32 onto its side lane, the arc clear all the way', () => {
+    const vents = BASE_VENTS.flatMap(({ pad: [x, z] }) => [{ x, y: BASE_TIER.vent, z }, turned({ x, y: BASE_TIER.vent, z })]);
+    for (const p of vents) {
+      const found = (map.springs ?? []).filter((s) => flat(s.pad, p) < 0.01 && s.pad.y === p.y);
+      expect(found, JSON.stringify(p)).toHaveLength(1);
+      const s = found[0]!;
+      expect(standAt(index, s.pad.x, s.pad.z, s.pad.y + 0.5)).toBe(s.pad.y);
+      expect(columnClear(index, s.pad.x, s.pad.z, s.pad.y + 0.05, s.apexY + 2, s.radius), 'open over the pad').toBe(true);
+      expect(Math.abs(standAt(index, s.land.x, s.land.z, s.land.y + 1)! - s.land.y), 'lands on the ground').toBeLessThan(0.05);
+      // On a side lane, ahead of the base's slope (the lane its pad stands beside).
+      const lanes = map.lanes.filter((l) => l.id !== 'riverbank');
+      const off = Math.min(...lanes.flatMap((l) => l.path.map((q) => flat(q, s.land))));
+      expect(off, `landing ${JSON.stringify(s.land)} near a side lane`).toBeLessThan(6);
+      // The controller's arc: up to the apex, down to the landing; a hero's body clear of every prim on the way.
+      const vy = Math.sqrt(2 * AIR.gravity * (s.apexY - s.pad.y));
+      const T = vy / AIR.gravity + Math.sqrt((2 * (s.apexY - s.land.y)) / AIR.gravity);
+      for (let t = 0.1; t < T - 0.15; t += 0.05) {
+        const x = s.pad.x + ((s.land.x - s.pad.x) * t) / T;
+        const z = s.pad.z + ((s.land.z - s.pad.z) * t) / T;
+        const y = s.pad.y + vy * t - (AIR.gravity * t * t) / 2;
+        expect(columnClear(index, x, z, y + 0.1, y + REACH.heroHeight, REACH.heroRadius), `arc at ${t.toFixed(2)} s`).toBe(true);
+      }
+    }
+  });
+
+  it('keeps the lane cables clear from the hub out of the base, high over the Patron, and the Patron\'s footing clear', () => {
+    const patron = map.structures.find((s) => s.type === 'patron' && s.team === 'dawn')!.pos;
+    const centre = { x: B.x, y: 0, z: B.z };
+    for (const u of map.updrafts) {
+      const len = pathLength(u.points);
+      for (let s = 0; s <= len; s += 0.5) {
+        const p = pointOnPath(u.points, s);
+        if (flat(p, centre) > 70) continue;
+        expect(columnClear(index, p.x, p.z, p.y - 3, p.y + 1, 1), `${u.lane} at ${s}`).toBe(true);
+        if (flat(p, patron) < 9) expect(p.y, `${u.lane} over the Patron`).toBeGreaterThan(patron.y + 12.5);
+      }
+    }
+    for (let a = 0; a < 16; a++) {
+      for (const k of [0.5, 1]) {
+        const [x, z] = [patron.x + Math.cos((a * Math.PI) / 8) * 8 * k, patron.z + Math.sin((a * Math.PI) / 8) * 8 * k];
+        expect(columnClear(index, x, z, patron.y + 0.05, patron.y + 3), `Patron footing ${x},${z}`).toBe(true);
+      }
+    }
   });
 });
