@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadMap } from '../../../sim/world/map';
 import type { MapData } from '../../../sim/core/contracts';
 import { generate } from './index';
-import { BAND_REACH, CAMP_CLEAR } from './constants';
+import { BAND_REACH, CAMP_CLEAR, bandShown } from './constants';
 import type { World } from './world';
 import { HEROES } from '../../../sim/heroes/registry';
 import { aimRay, pivotHeight } from '../../../sim/core/aim';
@@ -41,7 +41,7 @@ function visible(cam: readonly number[]): number {
   const reach = BAND_REACH.medium;
   return built.filter((b) => {
     const d = b.box.distanceToPoint(new Vector3(x, y, z));
-    return (b.band === 2 || d < (b.band === 0 ? reach.near : reach.mid)) && frustum.intersectsBox(b.box);
+    return bandShown(b.band, d, reach) && frustum.intersectsBox(b.box);
   }).reduce((s, b) => s + b.tris, 0);
 }
 

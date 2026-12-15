@@ -4244,6 +4244,20 @@ moving units.
 both. tsc, lint and `npm test` pass. The ring suites fail only the quarter budget. Under PERCH_MAP=ring the collision
 audit and two structure tests also fail, with the same counts at 6c815eb. 4 ring sims: 4 completed, 0 stuck, same hashes.
 
+### D-LEVEL-031 · 15/12/2026 — Ring frame gap: far leaves, then far facades
+**Context:** after D-LEVEL-030 the ring still took 13.9 to 14.2 ms a frame in B against the default's 11.5 to 12.4. The
+user chose to keep optimising, with no visible change. Each step is checked with the same pixel difference
+(out/review-3/lod/diff.ps1) against shots without it, and measured with renderer.info (all passes) at the B and base
+cameras.
+**Steps:**
+1. **Far leaves.** Band 2's leaf cards (crowns, canopy, ivy, pine tiers) now draw in full only within `BAND_REACH.leaf`
+   (200 m at Medium, 300 at High). Beyond that, band 5 draws one card in three at 1.73× the size, with the art
+   repeated so the leaves keep their size. Low is unchanged (cards to 60 m, no far copy).
+   - 100 m showed (fewer, bigger leaves on the default's tower tree at 100 to 150 m), and so did 150 m. Without the
+     repeat, leaves grew. At 200 m the trees match, and the far canopy line differs only in its speckle.
+   - Pixel difference: 0.97 to 1.16 out of 255 against 0.55 to 0.94 between two shots without the change.
+   - Environment triangles: ring B 579k to 539k and base 329k to 300k; default B 286k to 257k and base 311k to 276k.
+
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

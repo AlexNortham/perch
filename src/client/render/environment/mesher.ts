@@ -10,7 +10,7 @@
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { RECIPES, layerOf } from '../materials';
 import type { MaterialId } from '../materials';
-import { SHADE } from './constants';
+import { FAR_LEAF, SHADE } from './constants';
 
 const XYZ = 3;
 const UV = 2;
@@ -118,6 +118,9 @@ export class Mesher {
   minBevel = 0;
   /** World-space keep-out test for visual-only cards and clumps (the camera space at spawns and shops). */
   keepOut: ((p: Vector3, r: number) => boolean) | null = null;
+  /** Band 2's leaf cards draw from close by; beyond, `far` draws one card in FAR_LEAF.keep, bigger (D-LEVEL-031). */
+  far: Mesher | null = null;
+  private cards = 0;
 
   /** Is a sphere at local (x, y, z) of radius r inside a keep-out volume? */
   blocked(x: number, y: number, z: number, r: number): boolean {
@@ -433,8 +436,8 @@ export class Mesher {
     }
   }
 
-  /** A card (alpha-tested in the cutout material): centre c, half-axes u and v (local), uv 0..1. */
-  card2(c: Vector3, u: Vector3, v: Vector3): void {
+  /** A card (alpha-tested in the cutout material): centre c, half-axes u and v (local), uv 0..tile (the art repeats). */
+  card2(c: Vector3, u: Vector3, v: Vector3, tile = 1): void {
     if (this.blocked(c.x, c.y, c.z, Math.max(u.length(), v.length()))) return;
     const a = c.clone().sub(u).sub(v);
     const b = c.clone().add(u).sub(v);
@@ -443,7 +446,19 @@ export class Mesher {
     // Leaf cards light like the clump they belong to: normal points away from the card's bottom edge and up a bit.
     const n = new Vector3().crossVectors(u, v).normalize();
     if (n.y < 0) n.negate();
-    this.poly([a, b, d, e], n, [[0, 0], [1, 0], [1, 1], [0, 1]]);
+    this.poly([a, b, d, e], n, [[0, 0], [tile, 0], [tile, tile], [0, tile]]);
+    const f = this.far;
+    if (f && this.cards++ % FAR_LEAF.keep === 0) {
+      f.layer = this.layer;
+      f.tile = this.tile;
+      f.card = this.card;
+      f.tint.copy(this.tint);
+      f.ambient = this.ambient;
+      f.occlusion = this.occlusion;
+      f.frame.copy(this.frame);
+      // Bigger, with the art repeated, so the leaves stay their size.
+      f.card2(c, u.clone().multiplyScalar(FAR_LEAF.grow), v.clone().multiplyScalar(FAR_LEAF.grow), FAR_LEAF.grow);
+    }
   }
 
   /** The built geometry (indexed), or null when empty. */

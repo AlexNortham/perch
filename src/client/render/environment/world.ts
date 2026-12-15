@@ -7,7 +7,7 @@ import type { Matrix4 } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
 import type { MapDressing } from '../../../sim/core/contracts';
 import { CAMERA } from '../../../sim/data/core';
-import { CAMERA_CLEAR, CAMP_CLEAR, CELL, INTERIOR_BAND } from './constants';
+import { CAMERA_CLEAR, CAMP_CLEAR, CELL, INTERIOR_BAND, LEAF_BAND, LEAF_FAR_BAND } from './constants';
 import type { Band } from './constants';
 import { Mesher, groundOcclusion } from './mesher';
 
@@ -72,8 +72,18 @@ export class World {
     this.perches.push({ x: p.x, y: p.y, z: p.z, yaw: Math.atan2(d.x, d.z) });
   }
 
-  /** The mesher for geometry anchored at (x, z). Ground-contact shading is set for `ground`. */
+  /**
+   * The mesher for geometry anchored at (x, z). Ground-contact shading is set for `ground`. Band 2's leaf cards go to
+   * band 4, with their sparse far copy in band 5 (D-LEVEL-031).
+   */
   m(pass: Pass, band: Band, x: number, z: number, ground = 0): Mesher {
+    const leaf = pass === 'cutout' && band === 2;
+    const g = this.bucket(pass, leaf ? LEAF_BAND : band, x, z, ground);
+    g.far = leaf ? this.bucket(pass, LEAF_FAR_BAND, x, z, ground) : null;
+    return g;
+  }
+
+  private bucket(pass: Pass, band: Band, x: number, z: number, ground: number): Mesher {
     const ix = Math.floor(x / CELL);
     const iz = Math.floor(z / CELL);
     const key = `${pass}:${band}:${ix}:${iz}`;

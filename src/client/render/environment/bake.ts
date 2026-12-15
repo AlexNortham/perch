@@ -5,7 +5,7 @@
 import { DataUtils } from 'three';
 import type { BufferAttribute } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
-import { INTERIOR_BAND } from './constants';
+import { INTERIOR_BAND, LEAF_BAND, LEAF_FAR_BAND } from './constants';
 import type { Band } from './constants';
 import { PASSES, World } from './world';
 import type { Pass } from './world';
@@ -84,7 +84,8 @@ export function packWorld(world: World): Baked {
     const entries: BakedEntry[] = [];
     for (const b of world.buckets.values()) {
       if (b.pass !== pass) continue;
-      triangles[b.band === INTERIOR_BAND ? 0 : b.band] += b.mesher.triangles;
+      // Band 5 is band 4's far stand-in, never drawn with it: not counted.
+      if (b.band !== LEAF_FAR_BAND) triangles[b.band === INTERIOR_BAND ? 0 : b.band === LEAF_BAND ? 2 : b.band] += b.mesher.triangles;
       const g = b.mesher.build();
       if (!g?.index) continue;
       g.computeBoundingBox();

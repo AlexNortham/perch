@@ -18,7 +18,7 @@ import type { Quality } from '../../app/contracts';
 import { getMaterialLibrary } from '../materials';
 import type { MaterialLibrary } from '../materials';
 import { CAMERA } from '../../../sim/data/core';
-import { BAND_REACH, CAMERA_CLEAR, INTERIOR_BAND, LOD_HYSTERESIS } from './constants';
+import { BAND_REACH, CAMERA_CLEAR, LOD_HYSTERESIS, bandShown } from './constants';
 import type { Band } from './constants';
 import type { Pass } from './world';
 import { bake } from './bake';
@@ -247,10 +247,8 @@ function* environment(map: MapData, quality: Quality, baked: Baked): Generator<v
         cam.setFromMatrixPosition(camera.matrixWorld);
         aimFade(camera, mesh.material as Material);
         for (const e of entries) {
-          if (e.band === 2 && (pass !== 'cutout' || reach.cards === Infinity)) continue;
-          const d = e.box.distanceToPoint(cam);
-          const r = e.band === 0 ? reach.near : e.band === 1 ? reach.mid : e.band === INTERIOR_BAND ? reach.interior : reach.cards;
-          const show = e.shown ? d < r * (1 + LOD_HYSTERESIS) : d < r * (1 - LOD_HYSTERESIS);
+          if (e.band === 2) continue;
+          const show = bandShown(e.band, e.box.distanceToPoint(cam), reach, e.shown ? 1 + LOD_HYSTERESIS : 1 - LOD_HYSTERESIS);
           if (show !== e.shown) {
             e.shown = show;
             mesh.setVisibleAt(e.id, show);
