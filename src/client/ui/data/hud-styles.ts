@@ -73,6 +73,18 @@ export const HUD_STYLES = `
 .pu-zone{position:absolute;right:${u(18)};bottom:${u(18)};width:${u(MINIMAP_DIAMETER)};text-align:center;font-size:${f(18)};font-weight:700;letter-spacing:.1em;text-transform:uppercase;text-shadow:0 1px 3px #000}
 
 /* Crosshair attachments (G07, G08, G10) */
+.pu-reload{position:absolute;left:0;top:0;width:${u(64)};height:${u(64)};margin:${u(-32)} 0 0 ${u(-32)};border-radius:50%;display:none;--p:0deg;background:conic-gradient(rgba(255,255,255,.14) var(--p),${BEAK_CSS} 0);-webkit-mask:radial-gradient(circle,transparent 62%,#000 64%);mask:radial-gradient(circle,transparent 62%,#000 64%)}
+.pu-reload.on{display:block}
+.pu-cross.rl>i{display:none}
+.pu-hud.riding .pu-slot .ico{opacity:.35;filter:grayscale(1)}
+.pu-stun{position:absolute;left:50%;top:calc(50% + ${u(150)});transform:translateX(-50%);width:${u(200)};text-align:center;font-size:${f(18)};font-weight:800;letter-spacing:.14em;color:#ff6a5a;text-shadow:0 1px 3px #000}
+.pu-stun i{display:block;height:${u(6)};margin-top:${u(4)};border-radius:${u(3)};background:#ff6a5a;transform-origin:left}
+.pu-grey{position:absolute;inset:0;pointer-events:none;opacity:0;backdrop-filter:grayscale(1)}
+.pu-boost{position:absolute;left:calc(50% + 10vw);top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:${u(8)};padding:${u(4)} ${u(12)};border:2px solid ${STAMINA_CSS};border-radius:${u(14)};background:${PANEL_BG};font-size:${f(15)};font-weight:800;letter-spacing:.06em;white-space:nowrap;text-shadow:0 1px 3px #000}
+.pu-boost kbd{padding:0 ${u(6)};border:1px solid ${TEXT_DIM};border-radius:${u(4)};font:inherit}
+.pu-boost[data-state=ready]{border-color:${BEAK_CSS};color:${BEAK_CSS}}
+.pu-boost[data-state=active]{border-color:${SEEDS_CSS};color:${SEEDS_CSS}}
+.pu-boost[data-state=cooldown],.pu-boost[data-state=locked]{color:${TEXT_DIM};border-color:rgba(255,255,255,.3)}
 .pu-ammo{position:absolute;left:0;top:${u(80)};transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;font-size:${f(16)};font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #000}
 .pu-ammo small{font-size:${f(12)};letter-spacing:.1em;color:${TEXT_DIM}}
 .pu-ammo.rl small{color:${BEAK_CSS}}
@@ -97,9 +109,10 @@ export const HUD_STYLES = `
 .pu-gauge .hp{background:${HEALTH_CSS}}.pu-gauge .song{background:${SONG_CSS}}.pu-gauge .talon{background:#fff}.pu-gauge .barrier{background:${BARRIER_CSS}}
 .pu-gauge .now{position:absolute;left:${u(80)};top:${u(90)};font-size:${f(40)};font-weight:800;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 2px 4px #000}
 .pu-gauge .max{position:absolute;left:${u(82)};top:${u(136)};font-size:${f(18)};font-weight:700;color:${TEXT_DIM};text-shadow:0 1px 3px #000}
-.pu-pips{position:absolute;left:${u(10)};bottom:${u(-28)};display:flex;gap:${u(5)}}
-.pu-pip{position:relative;width:${u(16)};height:${u(16)};border-radius:50%;border:${u(2)} solid ${STAMINA_CSS};box-sizing:border-box;overflow:hidden}
-.pu-pip i{position:absolute;inset:0;background:${STAMINA_CSS};transform-origin:left;transform:scaleX(0)}
+.pu-pips{position:absolute;left:0;top:${u(42)};transform:translateX(-50%);display:flex;gap:${u(6)}}
+.pu-pip{position:relative;width:${u(18)};height:${u(18)};border-radius:50%;border:${u(2)} solid ${STAMINA_CSS};box-sizing:border-box;overflow:hidden;background:rgba(12,14,18,.6);box-shadow:0 1px 3px #000}
+.pu-pip.fill b{background:${BEAK_CSS}}
+.pu-pip b{position:absolute;inset:0;background:${STAMINA_CSS};transform-origin:left;transform:scaleX(0)}
 .pu-wallet{position:absolute;left:22%;bottom:${u(24)};display:flex;align-items:baseline;gap:${u(14)};font-size:${f(26)};font-weight:800;text-shadow:0 1px 3px #000}
 .pu-wallet .pu-seeds{font-size:${f(34)};color:${SEEDS_CSS}}
 .pu-ledger{position:absolute;left:${u(24)};bottom:${u(118)};display:flex;flex-direction:column;gap:${u(2)};font-size:${f(12)};font-weight:700}

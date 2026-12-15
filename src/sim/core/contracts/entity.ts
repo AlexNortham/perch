@@ -163,6 +163,8 @@ export interface WeaponState {
   firing: boolean;
   /** Combat keeps this set during the melee swing. */
   meleePose?: 'charging' | 'light' | 'heavy' | 'parry';
+  /** Combat keeps this 0..1 while reloading (HUD fill); stale once `reloading` is false. */
+  reloadProgress?: number;
 }
 
 /** One ability slot's state. */

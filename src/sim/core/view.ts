@@ -158,6 +158,7 @@ function heroView(ctx: SimContext, h: HeroEntity, scores: TelemetryCollector): H
     denies: s?.denies ?? 0,
     ammo: h.weapon.ammo,
     magazine: h.stats.final.magazine,
+    ...(h.weapon.reloading && { reloadProgress: h.weapon.reloadProgress ?? 0 }),
     stamina: h.motor.stamina,
     staminaMax: h.stats.final.stamina,
     dashJumpReady: h.motor.dashJumpReady ?? false,

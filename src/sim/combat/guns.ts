@@ -152,7 +152,9 @@ export function createGuns(
 
   const startReload = (s: HeroState): void => {
     s.hero.weapon.reloading = true;
+    s.reloadFrom = ctx.clock.tick;
     s.reloadAt = ctx.clock.tick + reloadSeconds(s, s.def.weapon.reload === 'perRound') * TICK_RATE;
+    s.hero.weapon.reloadProgress = 0;
     ctx.bus.emit({ type: 'weapon.reload', hero: s.hero.id, done: false });
   };
 
@@ -165,6 +167,9 @@ export function createGuns(
     const w = s.hero.weapon;
     const now = ctx.clock.tick;
     const mag = magazine(s.hero);
+    // Fraction done: a magazine reload ends at reloadAt, a per-round one after the rounds still to load.
+    const end = s.reloadAt + (s.def.weapon.reload === 'magazine' ? 0 : Math.max(0, mag - w.ammo - 1) * reloadSeconds(s, false) * TICK_RATE);
+    w.reloadProgress = Math.min(1, Math.max(0, (now - s.reloadFrom) / Math.max(1, end - s.reloadFrom)));
     if (s.def.weapon.reload === 'magazine') {
       if (now < s.reloadAt) return;
       w.ammo = mag;
@@ -568,7 +573,10 @@ export function createGuns(
         return;
       }
       if (h.motor.mantling) {
-        if (w.reloading) s.reloadAt++;
+        if (w.reloading) {
+          s.reloadAt++;
+          s.reloadFrom++;
+        }
         return;
       }
       if (w.reloading) progressReload(s);

@@ -58,6 +58,7 @@ export const createCombatSystem: SystemFactory = (ctx: SimContext) => {
       nextFire: 0,
       spin: 0,
       reloadAt: 0,
+      reloadFrom: 0,
       mods: [],
       melee: Melee.Idle,
       meleeAt: -1,

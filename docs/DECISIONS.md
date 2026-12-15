@@ -3542,6 +3542,18 @@ the sim emits events for delayed bursts and channel pulses (interface request in
 **Why:** the user wants to see both teams' minions, as the reference minimap shows troopers. `SimView.entities` already carries every entity with its visibility bits, so no sim or snapshot change was needed: the map just ignores the bits for fledglings. One batched canvas path per flock keeps it cheap with hundreds of units.
 
 **Fairness:** the map reads only data the view already exposes. Bots run on the sim, not the view; if bots use the same fledglings-always-known information, that is within the fairness rule because it is information the human player's map now also has.
+### D-UI-010 · 14/12/2026 — Stamina pips and the reload ring sit on the crosshair; Updraft boost indicator
+**Decision:** the stamina pips are a row centred just under the crosshair (child of the crosshair, always shown, spent pips empty, the recharging one filling by fraction). While reloading, a ring around the crosshair fills over the reload (`HeroView.reloadProgress`, 0..1, absent otherwise; the ammo box keeps its RELOADING label). While riding an Updraft a pill above the crosshair shows the speed boost as ACTIVE (time left), READY, READY IN m:ss, or UNLOCKS IN until 6:00, with the bound key (`BOOST_BINDING`, currently `dash`) from the player's bindings; it reads the zipline agent's optional `updraftBoostReadyAt` and `updraftBoostUntil`.
+
+**Why:** the pips were never hidden; they were parented to the health gauge, 10 px tall, 340 px from the crosshair, and read as decoration. The reload label gave no sense of time left. Placement only, no reference art (D-EP-002).
+
+**Sim:** `WeaponState.reloadProgress` is written by combat each reload tick (magazine: elapsed/total; per-round: elapsed over the whole remaining reload) and only read while `reloading`.
+
+
+### D-UI-011 · 14/12/2026 — Reload ring drains; pip tint and flash; riders' abilities dim; boost pill beside the crosshair; stun label
+**Decision:** supersedes parts of D-UI-010 to follow the reference more closely, in PERCH's own palette. The reload ring replaces the crosshair centre while reloading and drains clockwise from 12 o'clock. The pips sit below the ring's edge, spend from the right with a 150 ms flash, and tint the recharging pip. While `OnUpdraft`, all four ability icons dim and grey. The boost pill sits right of the crosshair (ready, Active with time left, cooldown seconds, "unlocks in" before 6:00, with the Dash key). While stunned a label drains over the stun and the view greys briefly; it shows for any stun (a knock-off stun is a normal Stunned status).
+
+**Why:** the coordinator's follow-up after reading the Fable spec. Combat also advances `reloadFrom` with `reloadAt` during a mantle so the ring does not jump.
 
 ### D-PHYS-007 · 13/12/2026 — Slides end where the reference's do: the slide penalty, hop drag and proportional friction (hotfix)
 **Context:** The user, on Release 3: "you can slide for way too long and you can gain too much speed from slides".
