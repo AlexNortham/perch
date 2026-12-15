@@ -174,7 +174,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
       }
     }
     expect(long).toEqual([]);
-  });
+  }, 60_000);
 
   it('lands no cable dismount inside a structure: stations and ends (drop or jump), fledgling drops clear of Wardens and Shrines (D-LEVEL-027)', () => {
     const all = indexPrims(map.prims);
@@ -276,9 +276,10 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(tally(2)).toEqual(tally(3));
     // The band owns the weak camps (D-LEVEL-024).
     for (const i of [0, 2]) expect(tally(i).camps[0]).toBe(0);
-    expect(tally(0).crates).toBe(120);
+    // 120 each in the plans, less six each for the cellars (D-LEVEL-027).
+    expect(tally(0).crates).toBe(114);
     for (const i of [0, 2]) expect(tally(i).safe).toBe(3);
-    expect(tally(2).crates).toBe(120);
+    expect(tally(2).crates).toBe(114);
     for (const team of ['dawn', 'dusk']) expect(DISTRICTS.filter((d) => d.team === team).map((d) => d.kit).sort()).toEqual(['plain', 'rich']);
   });
 

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { MapData, Vec3 } from '../../core/contracts';
-import { buildMap, pointOnPath, pathLength } from './build';
+import { buildMap, classifyLink, pointOnPath, pathLength } from './build';
 import { carve, OPEN, turnRect } from './data/carve';
 import { rect, type Rect } from './data/interiors';
 import { BASE_TIER, BASE_VENTS, ringSpec, RING_BASE, RING_R, ROOST_HALL } from './data/ring';
 import {
-  ARENA, armSteps, CORRIDOR, CROSS_RAMPS, DEEP_LINES, DEN, DEN_SHAFT, FLANK, HALL, HATCH, LANE_CUT, PERCH, PLAZA, REWARDS, ROPE_HOUSES, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, VAULTS, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, middleVoids, type RingFlags,
+  ARENA, armSteps, BAND_HIDES, CORRIDOR, CROSS_RAMPS, DEEP_LINES, DEN, DEN_SHAFT, FLANK, FLANK_STEP, HALL, HATCH, LANE_CUT, PERCH, PLAZA, REWARDS, ROPE_HOUSES, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, VAULTS, WALK_IN, RING_FLAGS, RING_Y, RISE, SHAFT, STAIR_A, STAIR_B, armZ, middleVoids, type RingFlags,
 } from './data/ring-middle';
 import { AIR } from '../../data/movement';
 import { REACH } from './data/traversal';
@@ -394,6 +394,37 @@ describe('the ring\'s middle (D-LEVEL-021, map assessment 13.6)', () => {
       expect(columnClear(index, x, z, RING_Y.cellar + 0.05, RING_Y.cellar + 0.7)).toBe(false);
       expect(columnClear(flagged, x, z, RING_Y.cellar + 0.05, RING_Y.cellar + 0.7)).toBe(true);
       expect(columnClear(flagged, x, z, RING_Y.cellar + 0.05, RING_Y.cellar + 1)).toBe(false);
+    }
+  });
+
+  it('walks up the flank\'s west end to the +10 street by its flight, both halves (review 2 #13)', () => {
+    for (const k of [1, -1]) {
+      const foot = { x: k * (FLANK.x0 + FLANK_STEP.run + 1), y: RING_Y.flank, z: k * FLANK_STEP.z };
+      const top = { x: k * (FLANK.x0 - 2), y: RING_Y.plateau, z: k * FLANK_STEP.z };
+      expect([classifyLink(index, foot, top), classifyLink(index, top, foot)], `${k}`).toEqual(['walk', 'walk']);
+    }
+  });
+
+  it('37: puts 10% or more of the camps and of the crates in the cellars, equal by twin (review 2 #9)', () => {
+    for (const xs of [map.thickets.map((q) => q.pos), map.nests.map((q) => q.pos)]) {
+      const below = xs.filter((p) => p.y < RING_Y.flank - 4);
+      expect(below.length / xs.length).toBeGreaterThanOrEqual(0.1);
+      expect(below.filter((p) => p.z < 0).length).toBe(below.filter((p) => p.z > 0).length);
+    }
+  });
+
+  it('32: puts a hide within 20 m of each of the band\'s ten camps, each with a nav node inside (review 2 #6)', () => {
+    const hides = twin(BAND_HIDES.map((h) => h.r));
+    expect(hides).toHaveLength(10);
+    for (const h of hides) {
+      expect(map.rooms?.some((q) => q.tag === 'hide' && within([h], q.volume.centre.x, q.volume.centre.z)), `room ${h.x0},${h.z0}`).toBe(true);
+      expect(map.nav.nodes.some((n) => within([h], n.x, n.z)), `nav ${h.x0},${h.z0}`).toBe(true);
+    }
+    const camps = map.thickets.filter((c) => Math.abs(c.pos.z) < 45 && c.pos.y > RING_Y.cellar);
+    expect(camps).toHaveLength(2 * (REWARDS.length + VAULTS.length));
+    for (const c of camps) {
+      const near = hides.some((h) => Math.hypot(Math.max(h.x0 - c.pos.x, 0, c.pos.x - h.x1), Math.max(h.z0 - c.pos.z, 0, c.pos.z - h.z1)) <= 20);
+      expect(near, `camp ${c.pos.x},${c.pos.z}`).toBe(true);
     }
   });
 
