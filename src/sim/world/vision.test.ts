@@ -3,6 +3,7 @@ import { LAYERS_SOLID, SeenBy } from '../core/contracts';
 import type { EffectCause, HeroEntity, Vec3 } from '../core/contracts';
 import { VISION } from '../data/world';
 import { createSim } from '../index';
+import { laneLength, laneOf, pointAt } from '../../../tests/helpers/lanes';
 
 const cause = (h: HeroEntity): EffectCause => ({ source: h.id, team: h.team, via: 'ability', ability: null, item: null, values: null,
   songPower: 0, proc: false, origin: { ...h.pos } });
@@ -17,19 +18,32 @@ describe('vision at reference distances (D-ARCH-040)', () => {
     const [me, foe] = sim.ctx.store.list('hero') as [HeroEntity, HeroEntity];
     const place = (h: HeroEntity, p: Vec3): void =>
       sim.ctx.effects.apply({ kind: 'teleport', to: 'point', face: 'keep' }, { entity: h.id, point: p, dir: { x: 0, y: 0, z: 1 } }, cause(h));
-    const ground = (x: number, z: number): Vec3 => ({ x, y: sim.ctx.physics.groundHeight(x, z, 30) ?? 0, z });
-    // Riverbank runs along x = 0; find a stretch where a 160 m line at head height is clear.
-    const clearFrom = (a: Vec3, length: number): boolean =>
-      sim.ctx.physics.raycast({ x: a.x, y: a.y + 1.5, z: a.z }, { x: 0, y: 0, z: 1 }, length, LAYERS_SOLID) === null;
+    // Find a Riverbank point with a clear 160 m line at head height, along or across the lane, and walk the foe down it.
+    const clearFrom = (a: Vec3, dir: Vec3, length: number): boolean =>
+      sim.ctx.physics.raycast({ x: a.x, y: a.y + 1.5, z: a.z }, dir, length, LAYERS_SOLID) === null;
+    const lane = laneOf(sim.ctx.map, 'riverbank');
     let start: Vec3 | null = null;
-    for (let z = -100; z <= -20 && !start; z += 2) {
-      const p = ground(0, z);
-      if (clearFrom(p, 160)) start = p;
+    let dir: Vec3 = { x: 0, y: 0, z: 1 };
+    const total = laneLength(lane);
+    // Nearest 30% of the lane from Dawn's gate first: the gate area has its own cover and slopes.
+    const along = Array.from({ length: Math.floor(total / 2) }, (_, i) => i * 2).sort((a, b) => Math.abs(a - 0.3 * total) - Math.abs(b - 0.3 * total));
+    for (const s of along) {
+      if (start) break;
+      const { point, dir: tangent } = pointAt(lane, s);
+      const p = { ...point, y: sim.ctx.physics.groundHeight(point.x, point.z, point.y + 2) ?? point.y };
+      const dirs = [tangent, { x: -tangent.x, y: 0, z: -tangent.z }, { x: -tangent.z, y: 0, z: tangent.x }, { x: tangent.z, y: 0, z: -tangent.x }];
+      const d = dirs.find((q) => clearFrom(p, q, 160));
+      if (d) { start = p; dir = d; }
     }
-    expect(start, 'a clear 160 m line down Riverbank').not.toBeNull();
+    expect(start, 'a clear 160 m line from Riverbank').not.toBeNull();
+    const ground = (d: number): Vec3 => {
+      const x = start!.x + dir.x * d;
+      const z = start!.z + dir.z * d;
+      return { x, y: sim.ctx.physics.groundHeight(x, z, start!.y + 2) ?? start!.y, z };
+    };
     place(me, start!);
     const seen = (d: number) => {
-      place(foe, ground(start!.x, start!.z + d));
+      place(foe, ground(d));
       for (let i = 0; i < 3; i++) sim.step();
       const view = sim.view.entities.find((e) => e.id === foe.id)!;
       return { world: (foe.seenBy & SeenBy.dawn) !== 0, map: ((view.mapSeenBy ?? view.seenBy) & SeenBy.dawn) !== 0 };
