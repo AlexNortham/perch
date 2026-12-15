@@ -3,6 +3,7 @@
 // until the real end screen appears. Defeat: a real match from the menu, conceded from the pause menu by real clicks.
 import { expect, test, type Page } from '@playwright/test';
 import type { PerchState } from '../src/client/app/app';
+import { LANE_IDS } from '../src/sim/core/contracts';
 import { CONCEDE_AFTER_SECONDS } from '../src/sim/data/core';
 import { open, pickHero, READY_TIMEOUT_MS, shot, VIEWPORT } from './game';
 
@@ -19,7 +20,8 @@ test('replay: the siege-proof Owl wins on ordinary commands and the Victory scre
   page.on('pageerror', (err) => errors.push(err.message));
   const started = Date.now();
   await open(page, '/?scene=replay&seed=1');
-  expect((await state(page)).screen).toBe('match');
+  const start = await state(page);
+  expect(start.screen).toBe('match');
   await page.waitForFunction('window.__perch.state.screen === "end"', null, { timeout: REPLAY_TIMEOUT_MS, polling: 1000 });
   const end = await state(page);
   const note = `seed 1, tick ${end.tick}, hash ${end.hash}, ${Math.round((Date.now() - started) / 1000)} s`;
@@ -29,7 +31,13 @@ test('replay: the siege-proof Owl wins on ordinary commands and the Victory scre
   expect(end).toMatchObject({ over: true, winner: 'dawn' });
   const standing = (team: string, type: string) => end.structures.some((s) => s.team === team && s.type === type && s.hp > 0);
   expect(standing('dusk', 'patron'), 'the Dusk Patron has fallen').toBe(false);
-  expect(standing('dusk', 'hawk') && standing('dawn', 'patron'), 'other lanes and the Dawn base still stand').toBe(true);
+  // The Owl's lane won it: every Dawn structure stands, and each other lane still holds a Dusk structure. Not a given
+  // tier: once the Shrines fall, rallied fledglings (D-SYS-021) take the other lanes' Hawks if the Patron outlasts them.
+  const up = end.structures.filter((s) => s.hp > 0);
+  expect(up.filter((s) => s.team === 'dawn').length, 'the Dawn base and lanes still stand').toBe(start.structures.filter((s) => s.team === 'dawn').length);
+  for (const lane of LANE_IDS.filter((l) => l !== 'riverbank')) {
+    expect(up.some((s) => s.team === 'dusk' && s.lane === lane), `${lane} still holds a Dusk structure`).toBe(true);
+  }
   const screen = page.locator('.pu-end');
   await expect(screen.getByRole('heading', { name: 'Victory' })).toBeVisible();
   await expect(screen.getByText('Dawn Flock wins')).toBeVisible();
