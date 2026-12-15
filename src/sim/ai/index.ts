@@ -318,6 +318,7 @@ export const createAiSystem: SystemFactory = (ctx: SimContext) => {
   const struck = new Map<EntityId, Tick>();
   ctx.bus.on('damage.applied', (e) => {
     if (e.targetKind === 'structure' && e.source !== null && ctx.store.get(e.source)?.kind === 'hero') struck.set(e.target, ctx.clock.tick);
+    if (e.source !== null && e.amount > 0) byId.get(e.source)?.dealt();
   });
 
   /**

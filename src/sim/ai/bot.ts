@@ -72,6 +72,8 @@ export interface Bot {
   moved(yaw?: number): void;
   /** The gun fired (weapon.fired): the look rides up. */
   fired(): void;
+  /** It dealt damage (damage.applied): the wall watch's evidence that its shots land (D-AI-023). */
+  dealt(): void;
   mode(): Mode;
   /** Internal state for tests and tools. */
   debug(): Readonly<Record<string, unknown>>;
@@ -213,6 +215,19 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   let seen: HeroEntity[] = [];
   /** The last tick's aim and line-of-sight verdicts on the target (debug only). */
   let aimOk = false;
+  /**
+   * The wall watch (D-AI-023): where and since when it has stood with a target in gun range, when it last dealt damage,
+   * until when it routes on the graph only, and how often it was flagged, by mode (debug).
+   */
+  const still = { x: h.pos.x, z: h.pos.z, at: 0 };
+  const hold = (now: Tick): void => {
+    still.x = h.pos.x;
+    still.z = h.pos.z;
+    still.at = now;
+  };
+  let dealtAt: Tick = 0;
+  let unstickUntil: Tick = 0;
+  const wallFlags: Partial<Record<Mode, number>> = {};
 
   const hpFrac = (): number => fraction(h);
   const shot = (): number => h.stats.final.weaponDamage * def.weapon.pellets;
@@ -849,18 +864,45 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if (!rotating && escort) return false;
     const level = h.progress.level;
     let best: UnitEntity | null = null;
+    let closest = Infinity;
+    let safe: boolean | undefined;
     for (const u of ctx.store.list('unit')) {
       if (u.team !== 'neutral' || u.unit.camp == null || !alive(u) || !canSee(team, u)) continue;
       const anchor = ctx.map.thickets[u.unit.camp];
       if (!anchor || flat(anchor.pos, h.pos) > OBJECTIVE.farmM) continue;
       const ok = anchor.tier === 1 || (d.shops === 'own' && (anchor.tier === 2 ? level >= OBJECTIVE.tier2Level : level >= OBJECTIVE.tier3Level));
-      if (ok && (!best || flat(u.pos, h.pos) < flat(best.pos, h.pos))) best = u;
+      // The safe band (D-AI-023): an own-half safe camp counts nearer when this bot wants safety. The mirror is z = 0.
+      const near = flat(u.pos, h.pos) - (anchor.safe && anchor.pos.z * home.z > 0 && (safe ??= wantsSafe()) ? OBJECTIVE.safeBonusM : 0);
+      if (ok && near < closest) {
+        best = u;
+        closest = near;
+      }
     }
     if (!best) return false;
     mode = 'farm';
-    goal = flat(best.pos, h.pos) > OBJECTIVE.farmStandM ? { ...best.pos } : null;
+    // D-AI-023: stop to fight it only with a clear shot and a short walk to it, else walk the route in until there is one.
+    const stand = flat(best.pos, h.pos) <= OBJECTIVE.farmStandM && clear(best, aimPoint(best, false)) && walkTo(best.pos) <= OBJECTIVE.farmNavM;
+    goal = stand ? null : { ...best.pos };
     target = best.id;
     return true;
+  }
+
+  /** Weak, levels behind its flock, or its lane pushed in (more own towers down than enemy ones): the safe band calls. */
+  function wantsSafe(): boolean {
+    if (hpFrac() < OBJECTIVE.safeHp) return true;
+    const flock = ctx.store.list('hero').filter((a) => a.team === team);
+    if (h.progress.level <= flock.reduce((n, a) => n + a.progress.level, 0) / flock.length - OBJECTIVE.safeLevelGap) return true;
+    let towers = 0;
+    for (const s of w.towers) if (s.structure.lane === lane) towers += s.team === team ? -1 : 1;
+    return towers > 0;
+  }
+
+  /** The walk to p along the nav graph (m); 0 with no graph or no route, when walking can't do better than here. */
+  function walkTo(p: Vec3): number {
+    const r = w.nav.size === 0 ? null : w.nav.route(nodeNear(h.pos, badStart), nodeNear(p), costs, blocked);
+    let m = 0;
+    for (let i = 1; i < (r?.nodes.length ?? 0); i++) m += dist3(w.nav.node(r!.nodes[i - 1]!), w.nav.node(r!.nodes[i]!));
+    return m;
   }
 
   // ── Movement ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -938,7 +980,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   /** World direction toward `to` along the nav graph, and the link being crossed. */
   function steer(to: Vec3): Step | null {
     const now = clock.tick;
-    if (w.nav.size === 0 || (flat(to, h.pos) <= NAV.directM && Math.abs(to.y - h.pos.y) < NAV.arriveDy)) return straight(to);
+    // Flagged by the wall watch (D-AI-023), a goal near but behind a wall is walked round on the graph.
+    if (w.nav.size === 0 || (now >= unstickUntil && flat(to, h.pos) <= NAV.directM && Math.abs(to.y - h.pos.y) < NAV.arriveDy)) return straight(to);
     if (!route || !routeGoal || flat(routeGoal, to) > NAV.goalMovedM || now - routeAt > ticks(NAV.replanS)) {
       route = w.nav.route(nodeNear(h.pos, badStart), nodeNear(to), costs, blocked);
       routeGoal = { ...to };
@@ -1285,6 +1328,20 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if (claim && !alive(c)) claim = null;
     const foe = t && t.kind === 'hero' ? t : null;
     let moveTo = goal;
+    // The wall watch (D-AI-023): a target in gun range for NAV.wallS, no damage dealt, no reload and hardly a step is a shot
+    // that can't land (a wall between). Flag it and plan afresh from another start node, on the graph only, for
+    // NAV.unstickS; a bot with nowhere to go walks at the target. A goal it has is kept: walking at a target it can't
+    // reach (a Nest two floors up) pinned bots under it.
+    if (!t || claim || h.weapon.reloading || reach(t) > gunRange || dmath.hypot(h.pos.x - still.x, h.pos.z - still.z) > NAV.stillM) hold(now);
+    else if (now - still.at >= ticks(NAV.wallS) && now - dealtAt >= ticks(NAV.wallS)) {
+      wallFlags[mode] = (wallFlags[mode] ?? 0) + 1;
+      unstickUntil = now + ticks(NAV.unstickS);
+      hold(now);
+      badStart.add(nodeNear(h.pos, badStart));
+      if (badStart.size > NAV.forgetBad) badStart.clear();
+      route = null;
+    }
+    if (t && !moveTo && now < unstickUntil) moveTo = { ...t.pos };
     const buddy = assist === null ? undefined : ctx.store.getKind(assist.ally, 'hero');
     if (assist && (!alive(buddy) || now > assist.until)) assist = null;
     if (assist && buddy) {
@@ -1423,14 +1480,17 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       blocked.clear();
       badStart.clear();
       latchFrom = null;
+      hold(clock.tick);
       if (yaw !== undefined) aim.yaw = yaw;
     },
     fired: () => kick(aim),
+    dealt: () => void (dealtAt = clock.tick),
     mode: () => mode,
-    debug: () => ({ mode, goal, target, claim, aimOk, losOk, step, route: route?.nodes.length ?? null, latchFrom, riding: h.motor.updraft !== null }),
+    debug: () => ({ mode, goal, target, claim, aimOk, losOk, step, route: route?.nodes.length ?? null, latchFrom, riding: h.motor.updraft !== null,
+      wallFlags: { ...wallFlags } }),
     hash(hh) {
       hh.value([mode, goal, target, claim, step, aim.yaw, aim.pitch, aim.errYaw, aim.errPitch, aim.target, aim.fireFrom, aim.seenYaw, aim.seenPitch, aim.seenAt, next, plan,
-        latchFrom, strafeDir, homeRetreat, jumpUntil, meleeUntil, castAt]);
+        latchFrom, strafeDir, homeRetreat, jumpUntil, meleeUntil, castAt, still, dealtAt, unstickUntil]);
     },
   };
 }

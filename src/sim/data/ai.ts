@@ -281,6 +281,14 @@ export const NAV = {
   /** No progress for this long: jump; for twice as long: replan from the nearest node. */
   stuckS: 1.2,
   stuckProgressM: 0.4,
+  /**
+   * The wall watch (D-AI-023): a target in gun range, no reload, under stillM moved and no damage dealt for wallS is a
+   * shot it can't land; for unstickS it routes on the graph, never in a straight line, and walks at the target if it has
+   * no goal.
+   */
+  wallS: 4,
+  stillM: 1,
+  unstickS: 4,
   /** Nearest-node search rings beyond the first. */
   searchRings: 3,
   /** Start and goal nodes: the first of this many nearest that a ray from eyeM above the point reaches. */
@@ -356,6 +364,18 @@ export const OBJECTIVE = {
   farmM: 60,
   /** Fights a camp from this far (outside a dormant camp's 35 m nothing lands). */
   farmStandM: 12,
+  /**
+   * D-AI-023: it stops there only with a clear shot at the creature and a walk to it of at most farmNavM; else it walks
+   * the route in until it has both (a wall between a camp and the street stranded bots).
+   */
+  farmNavM: 24,
+  /**
+   * The safe band (D-AI-023, map brief #37): an own-half camp marked `safe` counts safeBonusM nearer for a bot under
+   * safeHp, safeLevelGap or more levels under its flock's mean, or whose lane has lost more towers than the enemy's.
+   */
+  safeBonusM: 30,
+  safeHp: 0.6,
+  safeLevelGap: 2,
   /** Thicket tiers by level (GDD §11.3): tier 2 from level 5, tier 3 from 12 (9 with an ally near). */
   tier2Level: 5,
   tier3Level: 12,

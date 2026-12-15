@@ -4091,3 +4091,58 @@ was 246–270 ms against its 250 ms budget, with more floors to come; e2e/audio.
 **Left:** a jump-gap walk can still pass through a wall too tall to mantle when the street resumes past it within a
 dash-jump (over a cellar under the wall), and mantles are not checked for headroom over the start. No node is in the
 deep lines, so the mantles past their bars that the Level Designer reported are not in the graph.
+### D-AI-023 · 15/12/2026 — Farming bots shoot what they can hit: a clear shot to stand, the wall watch, the safe band (map review 2)
+**Context:** map review 2 (8 ring matches) found Dusk's bots standing at about (−144, 119) aiming at building 35's west
+wall, with the Granary camp (12, at (−155, 10, 117)) behind it: `farm()` stopped within 12 m flat of a camp whatever
+stood between, and the fire check held fire, so they stood there aiming. 2 Granary clears in 8 matches; Dusk's farm share
+7.9% against Dawn's 11.9%. The stuck watch (tools/stuck.ts) saw nothing: it watches fledglings and creatures, and the bot
+stood still on purpose. Bots also almost never went underground (6 of 373 deaths).
+**Decision:**
+1. **A clear shot to stand.** A farming bot stops for a camp only with the line its fire check uses (`clear`: muzzle to
+   the creature, `LAYERS_SOLID`) and a walk to it on the graph of at most `OBJECTIVE.farmNavM` (24 m; no graph or no
+   route counts as 0). Otherwise it walks its route at the creature, firing whenever it has the line, until it has both.
+   Nothing in it is map-specific; moving the Granary camp (the Level agent's) is not needed for it.
+2. **The wall watch.** A bot with a target in gun range, not reloading, that has moved under `NAV.stillM` (1 m) and
+   dealt no damage for `NAV.wallS` (4 s) is flagged (`debug().wallFlags`, by mode). It drops its route and its start
+   node and routes on the graph only (no straight walk inside 6 m) for `NAV.unstickS` (4 s); with no goal it walks at
+   the target. A goal it has is kept: a first version walked every flagged bot at its target and pinned bots under
+   Nests two floors up. `damage.applied` reaches the bot as `Bot.dealt()`. tools/stuck.ts is outside the AI's files
+   and is unchanged; `botsOf(ctx)[i].debug().wallFlags` holds the counts.
+3. **The safe band.** `ThicketAnchor.safe` (map brief #37; the Level agent adds the same two lines). An own-half safe
+   camp (the mirror is z = 0, as in D-AI-017's own-half rule on main) counts `OBJECTIVE.safeBonusM` (30 m) nearer for a
+   bot under `safeHp` (60% HP), `safeLevelGap` (2) or more levels under its flock's mean, or whose lane has lost more
+   towers than the enemy's. A preference, not a rule; no camp carries the flag yet, so it changes nothing until the
+   Level agent's camps land.
+4. **The under layer: no penalty to remove.** On the ring's graph (6,031 nodes, 680 under) the links between street and
+   under are stairs (22 each way, walk ×1), drops (99 in, ×1.5: an 11 m link is a run plus a 0.6 s fall at 20 m/s²),
+   ropes and ladders (6 each way, ×2: a 4.5 m/s climb against a 7 m/s run, plus the grab) and 3 mantles out (×4, as
+   everywhere). Nothing is charged for being under. Two of the 52 camps are under, so little draws a bot there: reward
+   placement (the Level agent's cellar camps).
+**Measured:** a probe in review 2's way (out/review-2/probe.mts: Seeds and camp clears from events; a solo kill has no
+assist and no ally within 40 m of killer or victim), seeds 1–6, 12 bots, up to 60 min. Before is 510fcb8 (the ring
+hashes match review 2's).
+
+| | Ring before | Ring after | Default before | Default after |
+|---|---|---|---|---|
+| Farm share of Seeds (Dawn / Dusk) | 9.8% (11.9 / 7.8) | 11.5% (12.5 / 10.5) | 10.0% (10.6 / 9.5) | 10.5% (10.8 / 10.1) |
+| Granary clears (camp 12) | 2 (1) | 26 (10) | – | – |
+| All camp clears | 195 | 233 | 288 | 269 |
+| Hero kills / solo kills | 253 / 36 | 277 / 41 | 299 / 30 | 242 / 18 |
+| Stuck units (tools/stuck.ts) | 0 | 0 | 0 | 0 |
+| Wall-watch flags | – | 463 | – | 128 |
+| Deaths under the street | 6 | 6 | 0 | 0 |
+| Wins Dawn–Dusk; mean length | 3–3; 31.2 min | 4–2; 30.6 min | 3–3; 29.4 min | 3–3; 27.2 min |
+
+**Tests:** `farm.test.ts`, default map, one bot: a wall between it and camp 25, it is on its way within 2 s and hits
+the camp, with no wall-watch flag; rooted at that wall, the watch flags it and, freed, it hits the camp; weak, it takes
+a safe camp 6 m farther, healthy the nearer one, and a safe camp 40 m farther never. Each failed on 510fcb8.
+`npm run sim -- --matches 6` (out/telemetry/d-ai-023/, gitignored): default 6 completed, 0 stuck, 3–3; ring 6 completed, 0 stuck, 4–2.
+**Left:** (1) Most of the remaining flags are lane, push and defend targets from `laneTarget`, which checks neither line
+nor height: menders 3.5 m up from the ring's hall lane at (−2, 6.5, ±20), Nests through floors. The watch re-routes
+those bots, but `laneTarget` should skip what can't be hit. (2) A bot on the Rookery roof at (−141, 25.4, −73) on the
+ring can lose its route to a far lane goal and stand there, with or without the watch (the graph has routes off it, so
+the fault is in `nodeNear` or `blocked`). On one seed it held Dawn bots there for 18 minutes. (3) A push bot reached a
+cellar at (−92, −3, −52) under its lane goal 28 m up and stayed: flat arrival ignores height. (4) The merge into main
+meets D-AI-017's own-half and no-seen-enemy line in the same `farm()` loop. Keep both. (5) The mantle cost (×4 over the
+whole link, mean 8.1 m) over-charges a 0.35 s mantle on every map. (6) The new constants live in data/ai.ts
+(OBJECTIVE.farmNavM, safeBonusM, safeHp, safeLevelGap; NAV.wallS, stillM, unstickS).
