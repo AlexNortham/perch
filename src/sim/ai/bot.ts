@@ -51,6 +51,8 @@ export interface Shared {
   readonly homeThreat: (team: PlayerTeam) => { readonly structure: StructureEntity; readonly defenders: number } | null;
   /** The awake Roc when the flock is taking it (index.ts `rocCall`, D-AI-013), else null. */
   readonly rocCall: (team: PlayerTeam) => UnitEntity | null;
+  /** The tick each hero was last hit by an enemy hero (D-AI-017). */
+  readonly hurt: ReadonlyMap<EntityId, Tick>;
 }
 
 /** A flock's siege (index.ts `siege`). */
@@ -213,6 +215,10 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   let seen: HeroEntity[] = [];
   /** The last tick's aim and line-of-sight verdicts on the target (debug only). */
   let aimOk = false;
+  /** At the last decision (D-AI-017): an ally within FIGHT.allyM, an objective within FIGHT.objectiveM, the Roc. */
+  let backed = false;
+  let staked = false;
+  let rocUnit: UnitEntity | undefined;
 
   const hpFrac = (): number => fraction(h);
   const shot = (): number => h.stats.final.weaponDamage * def.weapon.pellets;
@@ -246,6 +252,19 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     }
     return theirs === 0 ? Infinity : ours / theirs;
   }
+
+  /** Hit by an enemy hero in the last FIGHT.hurtS. */
+  const hurt = (e: HeroEntity): boolean => clock.tick - (w.hurt.get(e.id) ?? -Infinity) <= ticks(FIGHT.hurtS);
+  /** An objective within FIGHT.objectiveM of p: a tower, Shrine or Patron, the Roc, the Egg, a rune or an Ember. */
+  function stakeNear(p: Vec3): boolean {
+    if (w.towers.some((s) => alive(s) && flat(s.pos, p) <= FIGHT.objectiveM)) return true;
+    if (rocUnit && flat(rocUnit.pos, p) <= FIGHT.objectiveM) return true;
+    return ctx.store.list('pickup').some((k) => (k.pickup.type === 'egg' || k.pickup.type === 'rune' || k.pickup.type === 'ember') && flat(k.pos, p) <= FIGHT.objectiveM);
+  }
+  /** D-AI-017: something at stake in a fight with an enemy hero at p (an ally, an objective, or a hit on this bot). */
+  /** Pressing: an objective close or a hit on this bot. */
+  const pressing = (p: Vec3): boolean => staked || hurt(h) || stakeNear(p);
+  const atStake = (p: Vec3): boolean => backed || pressing(p);
 
   // ── Targets ───────────────────────────────────────────────────────────────────────────────────────────────
   function aimPoint(e: Entity, head: boolean): Vec3 {
@@ -353,7 +372,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     const exposed = towerThreat(h.pos) !== null;
     if (poke && !exposed) {
       for (const e of foes) {
-        if (reach(e) <= gunRange && hpFrac() >= fraction(e) * FIGHT.pokeHpRatio) offer(e, TARGET.poke - reach(e) / gunRange);
+        if (reach(e) <= gunRange && hpFrac() >= fraction(e) * FIGHT.pokeHpRatio && atStake(e.pos)) offer(e, TARGET.poke - reach(e) / gunRange);
       }
     }
     for (const s of ctx.store.list('structure')) {
@@ -475,6 +494,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     for (const e of foes) lastSeen.set(e.id, { pos: { ...e.pos }, at: now });
     const near = foes.filter((e) => flat(e.pos, h.pos) <= FIGHT.scoreRadiusM);
     const alliesNear = friends.filter((a) => flat(a.pos, h.pos) <= FIGHT.scoreRadiusM);
+    backed = friends.some((a) => a.id !== h.id && flat(a.pos, h.pos) <= FIGHT.allyM);
+    rocUnit = ctx.map.hollow ? ctx.store.list('unit').find((u) => u.unit.type === 'roc' && alive(u)) : undefined;
+    staked = stakeNear(h.pos);
     const score = near.length > 0 ? fightScore(foes, friends) : Infinity;
     const hp = hpFrac();
     const was = mode;
@@ -513,7 +535,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       // range on the way.
       goal = salve() ?? { ...home };
       rideOk = true;
-      if (prey && reach(prey) <= gunRange) target = prey.id;
+      if (prey && reach(prey) <= gunRange && atStake(prey.pos)) target = prey.id;
       return;
     }
     homeRetreat = false;
@@ -527,7 +549,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       const len = dmath.hypot(dx, dz) || 1;
       const back = s0.structure.body.radius + OBJECTIVE.homeStandM;
       goal = len > back ? { x: s0.pos.x + (dx / len) * back, y: s0.pos.y, z: s0.pos.z + (dz / len) * back } : null;
-      target = prey?.id ?? laneTarget(foes, true)?.id ?? null;
+      target = (prey && atStake(prey.pos) ? prey.id : null) ?? laneTarget(foes, true)?.id ?? null;
       strafe = d.strafe && prey !== null;
       return;
     }
@@ -536,12 +558,14 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     if (outnumbered || (!sg.commit && (score < FIGHT.retreatScore || (was === 'retreat' && near.length > 0 && score < FIGHT.regroupScore)))) {
       mode = 'retreat';
       goal = geom ? lanePoint(Math.max(0, myProgress() - FIGHT.fallBackM)) : { ...home };
-      if (prey && reach(prey) <= gunRange) target = prey.id;
+      if (prey && reach(prey) <= gunRange && atStake(prey.pos)) target = prey.id;
       return;
     }
-    // Fight: an enemy hero within FIGHT.engageM and the fight score at least FIGHT.engageScore.
+    // Fight (D-AI-017): an enemy hero within FIGHT.engageM, the fight score at least FIGHT.engageScore with something pressing
+    // (an objective, a hit on this bot), FIGHT.favourScore with only an ally close; alone, only a kill to finish.
     // Committed to an open enemy base, only an enemy this close stops the walk; others are shot on the way (siegeOn).
-    if (prey && score >= FIGHT.engageScore && !(atBase && flat(prey.pos, h.pos) > FIGHT.siegeEngageM)) {
+    const engage = prey !== null && (finishing || (score >= FIGHT.engageScore && pressing(prey.pos)) || (backed && score >= FIGHT.favourScore));
+    if (prey && engage && !(atBase && flat(prey.pos, h.pos) > FIGHT.siegeEngageM)) {
       mode = 'fight';
       strafe = d.strafe;
       // No line to it (a corner, a ledge, another level): shoot another hero in range that has one (a few rays at
@@ -575,7 +599,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     // Chase a lost fight target to where it was last seen (Raptor).
     if (d.lastSeen && was === 'fight') {
       for (const seen of lastSeen.values()) {
-        if (now - seen.at <= ticks(FIGHT.chaseS) && flat(seen.pos, h.pos) <= FIGHT.engageM) {
+        if (now - seen.at <= ticks(FIGHT.chaseS) && flat(seen.pos, h.pos) <= FIGHT.engageM && atStake(seen.pos)) {
           mode = 'fight';
           goal = { ...seen.pos };
           return;
@@ -614,8 +638,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     }
     // Objectives: the Egg, runes, Embers and the Roc.
     if (objectives(foes, friends, eggEntity, false)) return;
-    // Join a fight (GDD §11.3): an ally trading with an enemy hero within FIGHT.joinM draws a healthy bot, so lane trades
-    // grow into skirmishes and team fights.
+    // Join a fight (GDD §11.3, D-AI-017): a healthy bot answers an ally's fight it can reach in time and swing.
     const fray = hp >= FIGHT.joinHp ? joinable(foes, friends) : null;
     if (fray) {
       mode = 'fight';
@@ -656,21 +679,30 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     const shootable = reach(t) <= gunRange && inGate(t) && !(warded(t) && close(foes));
     // Otherwise an enemy hero in gun range, else what the lane offers (fledglings and pods; never a stop on the way).
     const prey = shootable ? null : fightTarget(foes);
-    target = shootable ? t.id : prey && reach(prey) <= gunRange ? prey.id : (laneTarget(foes, true)?.id ?? null);
+    target = shootable ? t.id : prey && reach(prey) <= gunRange && atStake(prey.pos) ? prey.id : (laneTarget(foes, true)?.id ?? null);
   }
 
   /**
-   * The nearest seen enemy hero within FIGHT.joinM, outside idle enemy tower reach, that an ally is fighting, or that
-   * stands in this bot's own lane with no more HP (a lane trade).
+   * D-AI-017: the nearest seen enemy hero, outside idle enemy tower reach, in a fight with allies (within
+   * FIGHT.scoreRadiusM of it, one side hit in the last FIGHT.hurtS) that this bot reaches in gun range before the fight is
+   * likely over, and that scores at least FIGHT.engageScore with it and under FIGHT.joinWonScore without it.
    */
   function joinable(foes: readonly HeroEntity[], friends: readonly HeroEntity[]): HeroEntity | null {
     let best: HeroEntity | null = null;
-    let bestD: number = FIGHT.joinM;
+    let bestD = Infinity;
+    const speed = Math.max(1, h.stats.final.moveSpeed);
     for (const e of foes) {
       const gap = flat(e.pos, h.pos);
-      if (gap > bestD || towerThreat(e.pos) !== null) continue;
-      const trade = lane === homeLane && !!geom && geom.project(e.pos).off <= LANE.corridorM && hpFrac() >= fraction(e);
-      if (!trade && !friends.some((a) => a.id !== h.id && flat(a.pos, e.pos) <= FIGHT.engageM)) continue;
+      if (gap >= bestD || towerThreat(e.pos) !== null) continue;
+      const allies = friends.filter((a) => a.id !== h.id && flat(a.pos, e.pos) <= FIGHT.scoreRadiusM);
+      const enemies = foes.filter((f) => flat(f.pos, e.pos) <= FIGHT.scoreRadiusM);
+      if (allies.length === 0 || ![...allies, ...enemies].some(hurt)) continue;
+      const sum = (xs: readonly HeroEntity[], f: (x: HeroEntity) => number): number => xs.reduce((p, x) => p + f(x), 0);
+      const lasts = Math.min(sum(allies, ehp) / Math.max(1, sum(enemies, dps)), sum(enemies, ehp) / Math.max(1, sum(allies, dps)));
+      if (Math.max(0, gap - gunRange) / speed > Math.min(FIGHT.joinMaxS, lasts)) continue;
+      const ours = sum(allies, (x) => ehp(x) * dps(x));
+      const theirs = Math.max(1, sum(enemies, (x) => ehp(x) * dps(x)));
+      if ((ours + ehp(h) * dps(h)) / theirs < FIGHT.engageScore || ours / theirs >= FIGHT.joinWonScore) continue;
       best = e;
       bestD = gap;
     }
@@ -853,6 +885,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       if (u.team !== 'neutral' || u.unit.camp == null || !alive(u) || !canSee(team, u)) continue;
       const anchor = ctx.map.thickets[u.unit.camp];
       if (!anchor || flat(anchor.pos, h.pos) > OBJECTIVE.farmM) continue;
+      // Safe farm only (D-AI-017): the own half (the map mirrors across z = 0), no seen enemy hero within engage range.
+      if (anchor.pos.z * home.z < 0 || seen.some((e) => flat(e.pos, anchor.pos) <= FIGHT.engageM)) continue;
       const ok = anchor.tier === 1 || (d.shops === 'own' && (anchor.tier === 2 ? level >= OBJECTIVE.tier2Level : level >= OBJECTIVE.tier3Level));
       if (ok && (!best || flat(u.pos, h.pos) < flat(best.pos, h.pos))) best = u;
     }

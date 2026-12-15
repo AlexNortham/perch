@@ -3751,3 +3751,47 @@ About 20 surfaces over 1,000 m² in all.
 and rasters only inside them. A strict pass (`auditCollisions(map, true)`, `npm run collision-audit -- --strict`) takes
 grass and moss alone, with no capping filter and a 0.75 m square at 0.35 m; `collision-audit.test.ts` expects 0 from both.
 **Left:** earth sett mounds and roof-ridge caps (brown, domed or 0.5 m wide) and moss strips 0.33 m over a ledge; none read as ground.
+### D-AI-017 · 14/12/2026 — Bots farm first: fights need something at stake (the user's pacing note)
+**Context:** the user: "i feel like i gain souls too quickly... too big focus on fighting and not playing passive and
+farming to get ahead, then taking teamfights you know you can win", then "i dont want it to turn into farming simulator.
+... when bots have a good amount of space and there is nothing pressing, like defending an objective or helping a
+teammate in a fight they could feasibly make a difference in, or safe, like pushing an undefended objective or pushing an
+objective with teammates, they will instead farm in safe areas to get ahead. i mainly just dont want bots to ignore farm
+and run it down one of the lanes trying to pick fights for no reason".
+**Decision:** each bot's macro choice keeps the user's order: pressing (defence, a joinable fight), then safe pushes, then
+farm. A bot never goes hunting down a lane alone.
+- **Starting a fight:** an enemy hero in range is fought only with something at stake: an objective within 30 m of the bot
+  or its prey (a tower, Shrine, Patron, the Roc, the Egg, a rune or an Ember), or an enemy hero's hit on the bot in the
+  last 3 s. Both need the usual fight score of 0.9. With only an ally within 20 m, the score must be 1.3 (a favourable
+  timing: numbers, health, levels). Alone, the only fight is finishing a kill. The same rule gates lane pokes, shots
+  while retreating, home defence and the walk to a siege, and chasing a lost target.
+- **Joining:** a bot joins an ally's fight (an ally within 30 m of an enemy hero, either side hit in the last 3 s) only if:
+  - it reaches gun range before the fight is likely over (the weaker side's effective HP over the other's DPS, at most
+    12 s);
+  - the fight scores at least 0.9 with it;
+  - the fight scores under 3 without it (already won).
+  The lane-trade join, where a bot walked up to 60 m to an enemy laner with less HP, is gone.
+- **Defence:** a lone enemy hero hitting a structure now draws the nearest bot; two or more still draw the 3 nearest.
+- **Farm:** camps only on the own half, with no seen enemy hero within 40 m. Lane waves and Nests are unchanged.
+- **Data:** FIGHT.allyM, objectiveM, hurtS, favourScore, joinMaxS, joinWonScore and OBJECTIVE.defendSoloBots are new.
+  FIGHT.joinM is gone.
+**Measured:** `tools/farm-first.ts` reads sim events, on 20 all-bot seeds on main's default map. Before is main 6091be6.
+
+| Measure | Before | After |
+|---|---|---|
+| Fights started alone (no ally within 20 m, no objective within 30 m) | 190 (5%, 8.5 a match) | 74 (2%, 3 a match) |
+| … of those, a target the bot picked, not a finishing kill | 147 | 21 |
+| Objective threats answered | 75% | 82% |
+| Fights joined by heroes with nothing pressing | 35% | 39% |
+| Farm share of earned Seeds at 5, 10 and 20 min (lane, camps, Nests) | 94%, 90%, 85% | 94%, 94%, 88% |
+| Kills by 10:00 (median) | 11 | 12 |
+| Kills a minute (median) | 1.41 | 1.39 |
+| Median length (target 33–40 min) | 35.8 min | 34.1 min |
+
+The other 53 alone engages are kills finished (19) and hits on a hero the bot wasn't aiming at (34: stray shots past a
+fledgling, areas).
+**Good farmer (measure only, no economy change):** passive income, every last hit and pod of a two-hero lane, and a sixth of the own
+half's camps. It would hold 6,087, 16,265 and 44,690 Seeds at 5, 10 and 20 min. Bots hold 3,677, 10,527 and 30,088,
+about 60–67% of it.
+**Tests:** `ai.test.ts` puts a lone bot 26 m from an even enemy with no structures: no fight. With an ally beside it, it
+fights. Release matches: 20/20 completed, 0 crashed, 0 stuck.

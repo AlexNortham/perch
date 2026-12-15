@@ -181,6 +181,32 @@ describe('§11.2 ally casts (D-AI-011)', () => {
   });
 });
 
+describe('D-AI-017 farm first: no fight without something at stake', () => {
+  it('a lone bot leaves an even enemy 26 m off alone, and takes it on with an ally beside it', async () => {
+    const fights = async (ally: boolean): Promise<boolean> => {
+      const roster: RosterSlot[] = [
+        { team: 'dawn', hero: 'owl', controller: 'hard' },
+        { team: 'dusk', hero: 'flamingo', controller: 'dummy' },
+        ...(ally ? [{ team: 'dawn' as const, hero: 'kingfisher' as const, controller: 'dummy' as const }] : []),
+      ];
+      const sim = await createSim({ seed: 3, map: 'arena', roster });
+      // In clear sight of the bot (the spawn rows face each other across the ramp); no structures on the arena.
+      const foe = sim.ctx.store.list('hero')[1]!;
+      sim.ctx.effects.apply({ kind: 'teleport', to: 'point', face: 'keep' }, { entity: foe.id, point: { x: 0, y: 0, z: 10 }, dir: { x: 0, y: 0, z: 1 } },
+        { source: foe.id, team: 'dusk', via: 'weapon', ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...foe.pos } });
+      sim.step(); // bots start on the first ai phase
+      for (let i = 0; i < 5 * 60; i++) {
+        sim.step();
+        sim.drainEvents();
+        if (botsOf(sim.ctx)[0]!.mode() === 'fight') return true;
+      }
+      return false;
+    };
+    expect(await fights(false)).toBe(false);
+    expect(await fights(true)).toBe(true);
+  });
+});
+
 describe('§11.2 aim', () => {
   it('waits out the reaction time, then tracks to within the difficulty error', async () => {
     const sim = await createSim({ seed: 1, map: 'arena', roster: [{ team: 'dawn', hero: 'owl', controller: 'human' }] });
