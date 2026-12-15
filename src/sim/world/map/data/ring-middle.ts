@@ -15,6 +15,7 @@ import * as dmath from '../../../core/dmath';
 import { mirrorPrim, TURN } from '../build';
 import { carve, OPEN, solidOf, turnRect, turnVoid, type Solid, type Void } from './carve';
 import { rect, shell, type Rect, type ShellSpec } from './interiors';
+import { hide } from './jungle';
 import type { ClimbSpec, SpecPart } from './kit';
 import { mirrorPart } from './kit';
 import { at, block, column, joinParts, part, ramp, v, vine } from './kit';
@@ -43,6 +44,9 @@ export const ARM = { x0: 72, x1: 150, z0: -3, z1: 5, half: 8, step: 6 } as const
 export const armZ = (x: number): number => ARM.z0 + ((x - ARM.x0) * (ARM.z1 - ARM.z0)) / (ARM.x1 - ARM.x0);
 /** Flank terraces (#6), the plaza (#10), the rise and covered street (#11), and where the crossing (#12) begins. */
 export const FLANK = rect(72, 178, -40, 44);
+/** A flight at the flank's west end (review 2 #13), from the flank up to the +10 street (about 33°): bots dwelt at the
+ * foot of its 2.2 m climb. */
+export const FLANK_STEP = { z: -30, half: 2, run: 3.4 } as const;
 export const PLAZA = rect(150, 168, -8, 18);
 export const RISE = rect(168, 180, -8, 18);
 export const COVERED = rect(180, 190, -8, 18);
@@ -84,10 +88,30 @@ export const REWARDS = [
   // On the crossing's slope, at its height there.
   { x: 198, z: -31, y: 4 + 1 / 18, tier: 1 },
 ] as const;
+/**
+ * The cellars' share of the camps and crates (brief #37, review 2 #9: 15% and 12% asked; 4% and 5% built), copy A:
+ * a tier-2 camp in the big cellar's east end and one in the small cellar's far corner (its twin's Den 17 m off), and
+ * twelve crates through the big cellar, its link and the small cellar. The districts give up a camp and six crates each.
+ */
+export const CELLAR_CAMPS = [{ x: 150, z: -28, tier: 2 }, { x: 114, z: 47, tier: 2 }] as const;
+export const CELLAR_CRATES: readonly (readonly [number, number])[] = [
+  [100, -20], [100, -36], [120, -20], [120, -36], [145, -20], [156, -36], [102.5, -44], [102.5, -54], [93, 29], [117, 29], [93, 48], [110, 48],
+];
 export const VAULTS = [
   { id: 'ring-vault-hall', r: rect(-66, -54, -32, -20), floor: RING_Y.plateau },
   { id: 'ring-vault-arm-s', r: rect(156, 168, -38, -26), floor: RING_Y.flank },
   { id: 'ring-vault-arm-n', r: rect(151, 163, 27, 39), floor: RING_Y.flank },
+] as const;
+/**
+ * Hide sheds in the band (brief #32, review 2 #6), copy A: one by each weak camp and each vault, its door toward the
+ * camp, its slit on the way in. Twins give the other half.
+ */
+export const BAND_HIDES = [
+  { r: rect(38, 42, -42, -38), y: RING_Y.plateau, door: { face: 'n', at: 40 }, slit: { face: 'w', at: -40, w: 2 } },
+  { r: rect(196, 200, -24, -20), y: RING_Y.crossing, door: { face: 's', at: 198 }, slit: { face: 'e', at: -22, w: 2 } },
+  { r: rect(-48, -44, -37, -33), y: RING_Y.plateau, door: { face: 'w', at: -35 }, slit: { face: 'n', at: -46, w: 2 } },
+  { r: rect(146, 150, -36, -32), y: RING_Y.flank, door: { face: 'e', at: -34 }, slit: { face: 'n', at: 148, w: 2 } },
+  { r: rect(168, 172, 30, 34), y: RING_Y.flank, door: { face: 'w', at: 32 }, slit: { face: 's', at: 170, w: 2 } },
 ] as const;
 /** The walkway over the crossing (#12): x 190 to 232, 6 m wide, pillars either side of the lane. */
 const WALKWAY = { x0: CROSS_X, x1: 232, half: 3, pillars: [192, 207, 220, 232], stair: 13 } as const;
@@ -380,9 +404,10 @@ function climbsAndVents(flags: RingFlags): { climbs: ClimbSpec[]; springs: Sprin
   const foot = RING_Y.cellar + 1;
   const walkIn = vine(WALK_IN.shaft.x1, (WALK_IN.shaft.z0 + WALK_IN.shaft.z1) / 2, RING_Y.plateau, 1, 0, foot);
   const den = vine((DEN_SHAFT.x0 + DEN_SHAFT.x1) / 2, DEN_SHAFT.z1, RING_Y.plateau, 0, 1, foot);
-  const steps = [walkIn, den].map((c) => (c.inX !== 0
+  const steps = [...[walkIn, den].map((c) => (c.inX !== 0
     ? block(Math.min(c.x, c.x - c.inX * 1.6), Math.max(c.x, c.x - c.inX * 1.6), c.z - 0.8, c.z + 0.8, RING_Y.cellar, foot, 'stone')
-    : block(c.x - 0.8, c.x + 0.8, Math.min(c.z, c.z - c.inZ * 1.6), Math.max(c.z, c.z - c.inZ * 1.6), RING_Y.cellar, foot, 'stone')));
+    : block(c.x - 0.8, c.x + 0.8, Math.min(c.z, c.z - c.inZ * 1.6), Math.max(c.z, c.z - c.inZ * 1.6), RING_Y.cellar, foot, 'stone'))),
+    ramp(FLANK.x0, FLANK.x0 + FLANK_STEP.run, FLANK_STEP.z - FLANK_STEP.half, FLANK_STEP.z + FLANK_STEP.half, RING_Y.flank, RING_Y.plateau, 'w', 'stone')];
   return {
     steps,
     climbs: [
@@ -516,6 +541,7 @@ const turnPart = (p: SpecPart): SpecPart => mirrorPart(p, {
 });
 
 const turnV = (p: Vec3): Vec3 => TURN.v(p);
+const toHalfV = (p: Vec3): Vec3 => (p.z > 0 ? turnV(p) : p);
 /** Copy A content in Dawn's half: what stands on Dusk's side (z > 0) goes in turned, and build.ts turns it back. */
 const toHalf = (p: BlockoutPrim): BlockoutPrim => (p.centre.z > 0 ? mirrorPrim(p, TURN) : p);
 const climbToHalf = (c: ClimbSpec): ClimbSpec => (c.z > 0 ? TURN.climb(c) : c);
@@ -618,13 +644,16 @@ export function middle(terrain: readonly BlockoutPrim[], flags: RingFlags = RING
       climbs: climbs.map(climbToHalf),
       springs: springs.map(springToHalf),
       nav: navPoints().map((p) => (p.z > 0 ? turnV(p) : p)),
-      thickets: REWARDS.map(({ x, y, z, tier }) => ({ pos: v(x, y, z), yaw: 0, tier })),
+      thickets: [...REWARDS.map(({ x, y, z, tier }) => ({ pos: v(x, y, z), yaw: 0, tier })),
+        ...CELLAR_CAMPS.map(({ x, z, tier }) => ({ pos: toHalfV(v(x, RING_Y.cellar, z)), yaw: 0, tier }))],
+      nests: CELLAR_CRATES.map(([x, z]) => ({ pos: toHalfV(v(x, RING_Y.cellar, z)), yaw: 0, variant: 'twig' as const })),
       // The middle band's two zones in Dawn's half (east and west), which its houses name (D-LEVEL-027).
       jungle: [['middle', 0, BAND_X], ['middle-w', -BAND_X, 0]].map(([id, x0, x1]) => ({
         id: id as string, half: 'dawn' as const, paths: [],
         outline: [v(x0 as number, RING_Y.plateau, -MID_Z), v(x1 as number, RING_Y.plateau, -MID_Z), v(x1 as number, RING_Y.plateau, 0), v(x0 as number, RING_Y.plateau, 0)],
       })),
-    }), ...houses().map((h) => ((h.buildings?.[0]?.footprint.centre.z ?? 0) > 0 ? turnPart(h) : h))),
+    }), ...[...houses(), ...BAND_HIDES.map((h, k) => hide(`ring-band-hide-${k}`, h.r.x0 < 0 ? 'middle-w' : 'middle', h.r, h.door, h.slit, h.y))]
+      .map((h) => ((h.buildings?.[0]?.footprint.centre.z ?? 0) > 0 ? turnPart(h) : h))),
     ground: [...dawnGround, ...dawnGround.map((p) => mirrorPrim(p, TURN))],
     layerVolumes: volumes,
     runeSpots: [at(PERCH.x, RING_Y.perch, PERCH.z, -Math.PI / 2), at(-PERCH.x, RING_Y.perch, -PERCH.z, Math.PI / 2)],
