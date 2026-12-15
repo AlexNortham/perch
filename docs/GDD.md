@@ -252,10 +252,10 @@ Traversal reference: [Deadlock Wiki movement guide](https://deadlock.wiki/Moveme
 | Roost hub (D-SYS-023) | Every lane boards from the spawn with no walking, as the reference's lane ziplines all start at the base: with your feet within 10 m of your Roost's hub and below it, holding Jump latches the cable of the lane you face (the one whose way out is nearest your facing, within 90°) at the hub, pulling you up at 30 m/s. The hold-Jump prompt shows for that lane. This works at 0:00 and on every respawn, for humans and bots. |
 | Latch lockouts | No latch for 3 s after taking damage from an enemy hero (fits the reference), or for 1.0 s after leaving an Updraft |
 | Direction | Toward the end the camera faces at the moment you latch |
-| Ride speed | 11 m/s |
-| Boost (D-SYS-031) | Dash while riding: ride speed ×1.8 (19.8 m/s), ramping in over 1 s, for 32 s, on or off the cable and through death; ready again 360 s after the press; first ready at 6:00; per hero; costs no stamina |
-| While riding (D-SYS-029) | No gun and no ability casts, from the latch on; no latch while casting. Reload, melee and item actives allowed. Parry is disabled. |
-| Knock-off (D-SYS-030) | Enemy hero damage on a rider drops it straight down for 15% of max health (Song) and a stun lasting until 2.5 s after it lands. Never on a ride boarded at a Roost hub, nor the 0:00 start ride (they still take the damage) |
+| Ride speed (D-SYS-033) | The reference's, whatever the hero: 18 m/s on Riverbank, 21 m/s on Hedgerow and Pinewood |
+| Boost (D-SYS-031, D-SYS-033) | Dash while riding, from the latch on: ride speed ×1.8 (32.4 m/s on Riverbank, 37.8 m/s on the outer lanes), ramping in over 1 s, for 32 s, on or off the cable and through death; ready again 360 s after the press; first ready at 6:00; per hero; costs no stamina |
+| While riding (D-SYS-029, D-SYS-032) | Nothing usable, from the latch on: no gun, no ability casts, no item actives, no light or heavy melee and no parry; no latch while casting. Reload and item passives go on. |
+| Knock-off (D-SYS-030) | Enemy hero damage on a rider drops it straight down for 15% of max health (Song) and a stun lasting until 2.5 s after it lands, which status resist doesn't shorten; Song resist alone cuts the damage. Never on a ride boarded at a Roost hub, nor the 0:00 start ride (they still take the damage) |
 | Dismount | A fresh Jump press (Jump released since latching, then pressed): jump off with +4 m/s up and 70% of ride velocity. Crouch: drop off with 70% of ride velocity. Holding Jump through the ride does nothing. Reaching the end of the line drops you at the station. |
 | Forced dismount | Stun, knockback, knock-up, pull, root or grounded |
 | Not allowed | Egg carrier |
@@ -2058,7 +2058,7 @@ Bots are utility-AI heroes that play whole matches with the same rules, inputs a
 | Decision interval | 0.5 s | 0.33 s | 0.2 s |
 | Ability use | Casts when a valid target is in range, no prediction | Casts when predicted hit chance ≥ 50%; uses disables on the nearest threat | Leads moving targets, chains disable then burst, holds ultimates for 2+ heroes or a confirmed kill |
 | Parry | never | 20% vs a visible heavy melee | 60% |
-| Movement | Walk, jump, Updrafts | + dash, slide, Chimneys, Vines | + dash-jump, mantle routes, Updraft boost, rooftops |
+| Movement | Walk, jump, Updrafts | + dash, slide, Chimneys, Vines | + dash-jump, mantle routes, rooftops (no bot boosts an Updraft ride, D-AI-022) |
 | Shopping | Only at the Home Roost | Any own shop | Any own shop; leaves lane to shop at 3,000+ unspent seeds |
 | Retreat HP | 25% | 35% | 40% |
 | Map awareness | What it sees | + minimap | + minimap and last-seen tracking |
@@ -2175,7 +2175,7 @@ doors, stairs, ladders, hatches, Springs and the Cellar Run through the nav link
 | **Hides** | Never | Retreats into a Hide within 20 m when chased below 30% HP | As Hunter, and waits in Hides beside lanes and Thickets to ambush (counts as an ambush spot) |
 | **Bough Springs** | Never | As nav links | As nav links, and to escape when chased |
 | **Lookouts** | Never | Never | Holds a Lookout while guarding an objective (Egg landing, Roc fight) if no enemy is visible |
-| **Updrafts** | Latches at stations | Latches anywhere under the cable | As Hunter, plus boosts and drop-attacks |
+| **Updrafts** | Latches at stations | Latches anywhere under the cable | As Hunter, plus drop-attacks; never boosts (D-AI-022) |
 | **Magpie Den** | Never | Shops there when it is the nearest usable shop | As Hunter |
 | **Feather runes** | Walks to them; claims with a heavy hit | Objective state (§11.3) | As Hunter; denies the enemy's preferred type by claiming it |
 
@@ -2643,7 +2643,7 @@ An item fails if it can't be shown with a screenshot, a test or a telemetry numb
 - [ ] Dash-jump carries about 7.3 m while airborne; slide from a run reaches 9 m/s and decays in ~1 s; slopes
       extend slides.
 - [ ] Hold Jump into a 2.2 m ledge to mantle in 0.35 s; a 2.6 m rise in the same approach never mantles.
-- [ ] Updraft: latch by holding Jump under the cable, ride at 11 m/s, no gun or casting while riding, a hit from an enemy hero knocks you off (not out of the Roost), the boost from 6:00, a fresh Jump press dismounts with an upward arc.
+- [ ] Updraft: latch by holding Jump under the cable, ride at 18 m/s (Riverbank) or 21 m/s (outer lanes), nothing usable while riding (gun, casting, items, melee), a hit from an enemy hero knocks you off (not out of the Roost), the boost from 6:00, a fresh Jump press dismounts with an upward arc.
 - [ ] Chimney lifts to a roof; Vine climbs at 4.5 m/s.
 - [ ] Camera: shoulder swap in 0.15 s; pull-in against a wall with no clipping; crosshair shots land where the
       crosshair is, including when standing behind cover (muzzle-blocked shots hit the cover).

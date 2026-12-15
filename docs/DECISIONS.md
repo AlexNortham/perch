@@ -3815,7 +3815,7 @@ and casting abilities on a zipline so check that". The root cause: `guns.ts` `ti
 `can` in `guns.ts` `tick`, and `tryCast` in `abilities/index.ts` (not `blocked()`, so a channel isn't interrupted). All
 four ability slots are blocked. `tryLatch` refuses while `abilities.casting !== null`, so a cast can't be carried onto the
 cable. The controller's cast dismount is gone. Bots don't hold Fire on the cable.
-**Not changed:** reload (the press and `progressReload` run above the gate), light and heavy melee, item actives and
+**Not changed:** (amended by D-SYS-032: item actives and melee are now blocked too) reload (the press and `progressReload` run above the gate), light and heavy melee, item actives and
 passives (the EP, 14/12). Parry stays off on the cable (`melee.ts`).
 **Departs from the reference:** no source says the reference blocks the gun or casting on a zipline, and the wiki points
 the other way. The stream shows three ability slots greyed while riding and a movement ability lit
@@ -3847,10 +3847,50 @@ the press (the EP's ruling; the spec inferred from the end of the boost). It sta
 `boostUnlockS` 6:00 of match time. The state lives on `Motor.updraftBoostReadyAt` and `updraftBoostUntil`, so a respawn
 keeps it and bots read it. `HeroView` copies both for the HUD (D-UI-010's pill, labelled with the `dash` binding).
 The damage lock on boosting is gone. Ride speed stays 11 m/s (the reference rides at 18 to 21 m/s; the EP will raise it).
+**Amended by D-SYS-033:** heroes ride at the reference's 18 m/s (Riverbank) and 21 m/s (Hedgerow, Pinewood), the boost is
+×1.8 of that, and it can be pressed from the latch on.
 **Tests:** `controller.test.ts`, `tests/rules/updraft-ride.test.ts`.
 ### D-AI-018 · 15/12/2026 — Bots don't fire on the cable and boost long rides
+**Superseded in part by D-AI-022:** bots no longer boost ("bots dont boost", the user, 15/12/2026).
 **Decision:** a riding bot never holds Fire (D-SYS-029; `cast()` already returned while riding). In `ride()`, a bot staying
 on presses Dash once the boost is ready (`Motor.updraftBoostReadyAt`, so never before 6:00) with at least `RIDE.boostMinM`
 60 m left to ride. It does this at every difficulty (the GDD's §11 table gave boosting to the top tier only). There is no
 new knock-off code: a bot already jumps off with an enemy hero within `RIDE.dangerM`.
 **Tests:** `tests/rules/updraft-ride.test.ts` (20 s of an all-bot match before and after 6:00).
+### D-SYS-032 · 15/12/2026 — Nothing usable on an Updraft: no item actives, no melee
+**Context:** the user: "nothing should be usable on the zipline, no items no melee." This amends D-SYS-029's "Not changed"
+(light and heavy melee and item actives were allowed on the cable).
+**Decision:** from the latch on (the pull-up counts), while `Motor.updraft !== null`, the shared gates refuse everything a
+rider could use: the gun and all four abilities (D-SYS-029, unchanged), item actives (`items/index.ts` `activate`, the one
+path every item active goes through, so the press does nothing and the item stays ready) and light and heavy melee and
+parry (`melee.ts` `tick`, which treats riding like a stun: a swing charging at the latch is dropped). Reload stays allowed.
+Item passives keep working. The HUD dims the item active slots as well as the ability icons while `OnUpdraft`
+(D-UI-011).
+**Tests:** `tests/rules/updraft-ride.test.ts` ("nothing usable on the cable"), `src/client/ui/styles.test.ts`.
+### D-SYS-033 · 15/12/2026 — The reference's ride speeds: 18 m/s on Riverbank, 21 m/s on Hedgerow and Pinewood
+**Context:** the user: "match the reference zipline speed." The reference rides at 18 m/s on the middle lane and 21 m/s on
+the outer lanes, whatever the hero (`docs/reference/zipline-reference.md`). D-SYS-031 kept PERCH's 11 m/s.
+**Decision:** heroes ride at their lane's `UPDRAFT_CLAIM.rideSpeed` (`data/world.ts`, already the fledglings' ride speed):
+18 m/s on Riverbank, 21 m/s on Hedgerow and Pinewood, with no hero or move-speed scaling. `UPDRAFT.rideSpeed` 11 is gone.
+The boost stays ×1.8 of the lane speed (32.4 and 37.8 m/s). The latch, the ride's end, the knock-off and the camera need no
+change at these speeds (the camera follows the interpolated position). The ride lines' boosted look now starts above
+27 m/s (`RIDE.boostSpeed` in `client/render/constants.ts`). Three fixes from the release review land with it:
+- The boost is accepted from the latch on, the pull-up included, as the HUD shows it ready then and Dash is not a
+  movement press on the cable (amends D-SYS-031's "after the latch's pull-up").
+- The knock-off's stun is "stunned until 2.5 s after landing" whatever the rider's status resist: it is a stun that
+  `statusResist` doesn't shorten (`StatusDef.resisted: false`), so it can't end mid-fall, and landing always refreshes it.
+  A stun cleansed in the fall isn't put back on landing (amends D-SYS-030).
+- The knock's 15% of max health is cut only by the rider's Song resist. Damage `via 'objective'` takes no scaling from the
+  source's stats (Song damage, lifesteal) and no amplification on the target (amends D-SYS-030).
+**Tests:** `tests/rules/updraft-ride.test.ts`, `controller.test.ts`, `tests/rules/no-interact.test.ts`,
+`src/client/render/ride.test.ts`.
+### D-AI-022 · 15/12/2026 — Bots don't boost, and get off when the ride stops serving them
+**Context:** the user: "bots dont boost." This supersedes D-AI-018's boost (`RIDE.boostMinM` is gone); bots still never
+hold Fire on the cable.
+**Decision:** a riding bot never presses Dash. `ride()` runs whatever the bot's goal or claim, and a riding bot jumps off
+when the ride stops serving it, in any mode: an enemy hero within `RIDE.dangerM` (a retreating rider no longer stays on),
+no goal, a claim to take (a rune, an Egg; a rider can't swing), the goal within `RIDE.offM`, or the goal behind it (the
+ride's direction is set at the latch). A bot hit by an enemy hero doesn't try to latch for `RIDE.underFireS` 6 s. Two
+fight fixes from the same review: a bot joining an ally's fight (D-AI-017) engages once the enemy is within
+`FIGHT.engageM`, and a solo defence order (D-AI-017) skips bots that are retreating.
+**Tests:** `tests/rules/updraft-ride.test.ts` ("bots on the cable"), `src/sim/ai/ai.test.ts`.

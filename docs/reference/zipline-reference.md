@@ -33,17 +33,21 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
   it is. Each flock's Roost spur and the 12 m past its gate are its base hold: the other flock can't claim them. Heroes
   don't claim.
 - **Heroes ride** only their own flock's stretches: they can't latch elsewhere (and the HUD prompt doesn't show), and a
-  ride ends where the flock's stretches end, setting the bird down as the start ride does. Their speed stays PERCH's
-  11 m/s; aligning it with the reference's 18 to 21 m/s is the EP's call.
-- **While riding** (D-SYS-029, the user): no gun and no ability casts, from the latch on; no latch while casting.
-  Reload, melee and item actives go on. The reference allows shooting and casting as far as the sources show.
-- **Knock-off** (D-SYS-030, the user): enemy hero damage at any point of a ride drops the rider straight down for 15%
-  of max health (Song) and a stun lasting until 2.5 s after landing, the reference's numbers. A ride boarded at a
-  Roost hub, and the 0:00 start ride, are never knocked off. The reference only knocks off in the first 3 s, then
-  makes the rider immune for about 54% more damage taken; `UPDRAFT.knockWindowS` (now `Infinity`) switches to its
-  window.
-- **Boost** (D-SYS-031, the reference's): Dash while riding, ×1.8 ride speed over a 1 s ramp, for 32 s on or off the
-  cable, 360 s cooldown from the press, first ready at 6:00. Bots boost rides of 60 m or more (D-AI-018).
+  ride ends where the flock's stretches end, setting the bird down as the start ride does. They ride at the reference's
+  zipline speed, whatever the hero (D-SYS-033, the user 15/12/2026: "match the reference zipline speed"): 18 m/s on
+  Riverbank and 21 m/s on Hedgerow and Pinewood, the fledglings' speeds.
+- **While riding** (D-SYS-029, D-SYS-032, the user: "nothing should be usable on the zipline, no items no melee"): from
+  the latch on, no gun, no ability casts, no item actives and no light or heavy melee (or parry); no latch while casting.
+  Reload and item passives go on. The HUD dims the ability icons and the item actives. The reference allows shooting and
+  casting as far as the sources show.
+- **Knock-off** (D-SYS-030, D-SYS-033, the user): enemy hero damage at any point of a ride drops the rider straight down
+  for 15% of max health (Song, cut only by Song resist) and a stun lasting until 2.5 s after landing, the reference's
+  numbers, which status resist doesn't shorten. A ride boarded at a Roost hub, and the 0:00 start ride, are never knocked
+  off. The reference only knocks off in the first 3 s, then makes the rider immune for about 54% more damage taken;
+  `UPDRAFT.knockWindowS` (now `Infinity`) switches to its window.
+- **Boost** (D-SYS-031, D-SYS-033, the reference's): Dash while riding, from the latch on, ×1.8 of the lane's ride speed
+  (32.4 m/s on Riverbank, 37.8 m/s on the outer lanes) over a 1 s ramp, for 32 s on or off the cable, 360 s cooldown
+  from the press, first ready at 6:00. Bots don't boost (D-AI-022, the user: "bots dont boost").
 - **Fledglings ride.** A new fledgling boards the cable at its gate and rides its flock's stretches at the reference's
   zipline speed (18 m/s on Riverbank, 21 m/s on the outer lanes) to 6 m short of the front, then drops and marches.
   Damage, a stun or a root drops it early. It hangs from the cable by a strap while riding.
