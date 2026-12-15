@@ -228,6 +228,12 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     }
   }, 120_000);
 
+  it('puts every flat district roof on the nav graph: each has a way up and down (review 2 #3)', () => {
+    const off = DISTRICTS.flatMap((d) => d.bl.filter((b) => b.roof === 'flat').filter(({ r: [x0, x1, z0, z1], top }) =>
+      !map.nav.nodes.some((n) => n.x > x0 && n.x < x1 && n.z > z0 && n.z < z1 && Math.abs(n.y - top) < 0.5)).map((b) => b.id));
+    expect(off).toEqual([]);
+  });
+
   it('opens every district door onto floor both sides: a walk through it, no stair within 1.5 m inside (review 2 #2)', () => {
     const all = indexPrims(map.prims);
     const ids = new Set(DISTRICTS.flatMap((d) => [...d.bl.map((b) => b.id), ...d.hides.map((_, k) => `${d.id}-hide-${k}`)]));
