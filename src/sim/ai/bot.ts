@@ -364,8 +364,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     const now = clock.tick;
     let best: Entity | null = null;
     let bestScore = -Infinity;
-    const offer = (e: Entity, score: number): void => {
-      if (score > bestScore) {
+    // D-AI-023: wave units and Nests only with a clear line (clear(), the fire check's ray), tried only for a new best.
+    const offer = (e: Entity, score: number, line = false): void => {
+      if (score > bestScore && (!line || clear(e, aimPoint(e, false)))) {
         bestScore = score;
         best = e;
       }
@@ -385,8 +386,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     for (const u of ctx.store.list('unit')) {
       if (u.team === team || u.team === 'neutral' || !alive(u) || !canSee(team, u) || reach(u) > gunRange) continue;
       const near = reach(u) / gunRange;
-      if (u.health.hp <= lastHit && draw(u.id) < d.lastHitRate) offer(u, TARGET.lastHit - near);
-      else offer(u, TARGET.wave - near - fraction(u) + (u.unit.type === 'mender' ? TARGET.mender : 0));
+      if (u.health.hp <= lastHit && draw(u.id) < d.lastHitRate) offer(u, TARGET.lastHit - near, true);
+      else offer(u, TARGET.wave - near - fraction(u) + (u.unit.type === 'mender' ? TARGET.mender : 0), true);
     }
     const exposed = towerThreat(h.pos) !== null;
     if (poke && !exposed) {
@@ -397,7 +398,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
     for (const s of ctx.store.list('structure')) {
       if (s.team === team || !alive(s) || reach(s) > gunRange || !known(s)) continue;
       if (s.structure.type === 'nest') {
-        if (s.structure.breakable?.by === 'any' && reach(s) <= OBJECTIVE.nestShootM) offer(s, TARGET.nest - reach(s) / gunRange);
+        if (s.structure.breakable?.by === 'any' && reach(s) <= OBJECTIVE.nestShootM) offer(s, TARGET.nest - reach(s) / gunRange, true);
         continue;
       }
       if (s.stats.conditions.has('invulnerable') && !s.structure.weakPoint) continue;

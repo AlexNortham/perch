@@ -1,7 +1,7 @@
 // D-AI-023: farming bots shoot only what they can hit (a clear line to the camp, the wall watch) and prefer the safe
 // band when weak. Default map, one bot, no waves (nothing to escort, so it farms), only the camps named spawned.
 import { describe, expect, it } from 'vitest';
-import type { HeroEntity, MapData, PlayerTeam, Sim } from '../core/contracts';
+import type { EntityId, HeroEntity, MapData, PlayerTeam, Sim } from '../core/contracts';
 import { createSim } from '../index';
 import { botsOf } from './index';
 import type { Bot } from './bot';
@@ -73,5 +73,27 @@ describe('D-AI-023 farming: a clear shot, the wall watch, the safe band', () => 
     expect(await pick({ x: 60, z: 140 }, 0.5)).toBe(34);
     expect(await pick({ x: 60, z: 140 }, 1)).toBe(35);
     expect(await pick({ x: 55, z: 115 }, 0.5), 'a preference, not a rule').toBe(35);
+  }, 60_000);
+
+  it('lane targets need a line too: a mender behind a wall is passed over for one in the open, farther off', async () => {
+    // Camp 25's room wall stands 2 m west of (-23, 162); the open mender is 15 m south, the walled one 9 m west. Rooted:
+    // a step north-west round the wall gives it a line to both.
+    const { sim, h, bot } = await farmer('dusk', [], { x: -23, z: 162 });
+    sim.ctx.stats.set(h.id, 'test:root', { conditions: ['rooted'] });
+    const unit = (x: number, z: number): EntityId => sim.ctx.store.spawn({
+      kind: 'unit', team: 'dawn', pos: { x, y: 0, z }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, radius: 0.4,
+      unit: { type: 'mender', lane: 'riverbank', height: 0.8, owner: null, summon: null, target: null, attacking: false },
+      health: { hp: 400, talonShield: 0, songShield: 0, barrier: 0, dead: false, respawnAt: null, inCombatUntil: 0 },
+      stats: sim.ctx.stats.create({ maxHealth: 400, moveSpeed: 0 }), statuses: [],
+    }).id;
+    const walled = unit(-32, 162);
+    const open = unit(-23, 147);
+    const picks = new Set<unknown>();
+    for (let i = 0; i < 60; i++) {
+      sim.step();
+      picks.add(bot().debug().target);
+    }
+    expect(picks.has(walled), 'never the walled mender').toBe(false);
+    expect(picks.has(open), 'the one it can hit').toBe(true);
   }, 60_000);
 });

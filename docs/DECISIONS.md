@@ -4292,3 +4292,37 @@ ride's direction is set at the latch). A bot hit by an enemy hero doesn't try to
 fight fixes from the same review: a bot joining an ally's fight (D-AI-017) engages once the enemy is within
 `FIGHT.engageM`, and a solo defence order (D-AI-017) skips bots that are retreating.
 **Tests:** `tests/rules/updraft-ride.test.ts` ("bots on the cable"), `src/sim/ai/ai.test.ts`.
+
+### D-AI-024 · 15/12/2026 — Lane targets need a line; farm-first and the farming fixes merged (D-AI-023 Left 1 and 4)
+**Context:** after D-AI-023, most wall-watch flags came from `laneTarget`. It picked wave units and Nests in gun range
+with no line or height check: menders a floor up from the ring's hall lane, Nests through floors. The bot then held
+fire on them. Main's release (57f6401: D-AI-017 farm-first, D-AI-018/022 cable bots) also had to come into bot/farm-los.
+**Decision:**
+1. **Lane targets need a line.** `laneTarget` takes a wave unit (last hit or wave) or a Nest only if `clear()`, the fire
+   check's own ray from the muzzle to the aim point, finds nothing solid between. The ray is cast only for a candidate
+   that would beat the best so far. Pods, pokes and towers are unchanged (towers have their range gate; heroes have
+   the fight's own line search).
+2. **The merge.** `farm()` keeps D-AI-017's own-half and no-seen-enemy filter with D-AI-023's clear-shot stand and
+   safe band. The band's own-half test went, since the filter covers it. `damage.applied` feeds both main's `hurt` map
+   and `Bot.dealt()`. The updraft files take main's D-SYS-031/033 versions, whose lane speeds (18 m/s Riverbank, 21 m/s
+   the sides) match D-LEVEL-016. The classic Hedgerow traversal-run test stays deleted, as on the map branch. D-AI-022's
+   retreating-rider test now puts its bot a third of the way along its lane's cable, so it passes on the classic map
+   and the rework.
+**Measured:** seeds 1–4, the D-AI-023 probe. "D-AI-023" is the D-AI-023 commit's own runs, without farm-first.
+
+| | Ring 510fcb8 | Ring D-AI-023 | Ring now | Default 510fcb8 | Default D-AI-023 | Default now |
+|---|---|---|---|---|---|---|
+| Farm share (Dawn / Dusk) | 8.9% (11.5 / 6.3) | 12.6% (12.8 / 12.4) | 12.1% (11.7 / 12.3) | 10.3% (11.0 / 9.6) | 10.4% (11.1 / 9.7) | 9.7% (9.5 / 10.0) |
+| Hero kills / solo kills | 172 / 25 | 180 / 26 | 129 / 15 | 191 / 17 | 177 / 11 | 153 / 11 |
+| Wall-watch flags | – | 186 | 124 | – | 89 | 27 |
+
+`npm run sim -- --matches 4` (out/telemetry/d-ai-024/): 8 completed, 0 crashed. Default: 0 stuck, 3–1. Ring: 2–2, and 1 stuck
+on seed 3, a Dusk scrapper that rode the Hedgerow cable to Dawn's end at 27:31 and got off onto the top of a Dawn Warden
+(−14.2, 24, −187.9, 7 m above the Warden's base), where it stalled. That is fledgling riding and Warden placement, not the
+bots. The merge commit alone plays seed 3 differently (27.8 min, 0 stuck), so the lane change only exposed it.
+**Tests:** `farm.test.ts`: rooted at camp 25's wall, a bot passes over the Dawn mender 9 m off behind the wall for the
+one 15 m off in the open. It failed before the change. The other three D-AI-023 tests pass on the merged code.
+**Left:** (1) The fledgling that got off the cable onto a Warden: whoever owns fledgling riding (D-SYS-021) or the
+ring's Warden placement (the Level agent). (2) Farm wall-watch flags went up on the ring (30 to 102, 62 of them on
+seed 3) with farm-first merged in; not looked into yet. Lane flags fell from 91 to 6. (3) The Rookery roof dwell (D-AI-023
+Left 2) is the Level agent's.
