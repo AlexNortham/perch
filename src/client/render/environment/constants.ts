@@ -28,16 +28,21 @@ export const SHADE = {
 /**
  * Detail bands (§11.4): band 0 is LOD0-only detail (trims, chamfered small pieces, small props, interiors), band 1
  * reaches LOD1 (frames, shutters, rails, medium props), band 2 is always drawn (skins, roofs, trees, landmarks).
+ * Band 3 is band 0's detail inside rooms (furniture, rugs, wall dressing), seen only from close by (D-LEVEL-029).
  * Visibility is the distance from the camera to the cell's bounds.
  */
-export type Band = 0 | 1 | 2;
-export const BANDS: readonly Band[] = [0, 1, 2];
+export type Band = 0 | 1 | 2 | 3;
+export const INTERIOR_BAND = 3;
+export const BANDS: readonly Band[] = [0, 1, 2, INTERIOR_BAND];
 
-/** Show distances (m) of bands 0 and 1 per quality; band 2 is always drawn, but at Low its cards (canopy, ivy) stop at `cards` m. Low draws band 2 only (§11.6: no trims). */
-export const BAND_REACH: Readonly<Record<Quality, { readonly near: number; readonly mid: number; readonly cards: number }>> = {
-  low: { near: 0, mid: 0, cards: 60 },
-  medium: { near: 30, mid: 70, cards: Infinity },
-  high: { near: 45, mid: 100, cards: Infinity },
+/**
+ * Show distances (m) of bands 0, 1 and 3 (`interior`) per quality; band 2 is always drawn, but at Low its cards
+ * (canopy, ivy) stop at `cards` m. Low draws band 2 only (§11.6: no trims).
+ */
+export const BAND_REACH: Readonly<Record<Quality, { readonly near: number; readonly mid: number; readonly interior: number; readonly cards: number }>> = {
+  low: { near: 0, mid: 0, interior: 0, cards: 60 },
+  medium: { near: 30, mid: 70, interior: 20, cards: Infinity },
+  high: { near: 45, mid: 100, interior: 30, cards: Infinity },
 };
 /** §11.4: 10 % hysteresis on every switch. */
 export const LOD_HYSTERESIS = 0.1;

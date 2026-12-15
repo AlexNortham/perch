@@ -138,6 +138,11 @@ export const POST = {
 export const CELL = { size: 64, aoReach: 1.5, aoVoxel: 0.75 } as const;
 /** §11.4 distance bands and the 10 % hysteresis on every LOD switch. */
 export const LOD = { near: 40, mid: 90, hysteresis: 0.1 } as const;
+/**
+ * The map layer's far LOD (D-LEVEL-029): cells `ratio` × CELL.size wide whose nearest point is beyond `reach` draw
+ * a plain version (no bevels, trims, contact loops or subdivision; columns of `sides`), one draw call per kind.
+ */
+export const COARSE = { ratio: 2, reach: LOD.mid, sides: 8 } as const;
 
 /** Shape builders (shapes.ts). */
 export const SHAPE = {
@@ -205,6 +210,8 @@ export const ART = {
   /** Only pieces this tall get the contact and damp loops; huge pieces subdivide this coarsely. */
   loopMinHeight: 1.5,
   hugeSegment: 16,
+  /** Pieces inside a building footprint (shells, D-LEVEL-029) subdivide to this many metres: AO at room scale. */
+  shellSegment: 8,
   topNormalY: 0.7,
   roofNormalY: 0.2,
   slabHeight: 0.8,

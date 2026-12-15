@@ -7,7 +7,7 @@ import type { Matrix4 } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
 import type { MapDressing } from '../../../sim/core/contracts';
 import { CAMERA } from '../../../sim/data/core';
-import { CAMERA_CLEAR, CAMP_CLEAR, CELL } from './constants';
+import { CAMERA_CLEAR, CAMP_CLEAR, CELL, INTERIOR_BAND } from './constants';
 import type { Band } from './constants';
 import { Mesher, groundOcclusion } from './mesher';
 
@@ -84,7 +84,7 @@ export class World {
     }
     b.mesher.occlusion = groundOcclusion(ground);
     b.mesher.ambient = 1;
-    b.mesher.minBevel = band === 0 ? 0 : band === 1 ? MIN_BEVEL_MID : MIN_BEVEL_FAR;
+    b.mesher.minBevel = band === 0 || band === INTERIOR_BAND ? 0 : band === 1 ? MIN_BEVEL_MID : MIN_BEVEL_FAR;
     b.mesher.frame.identity();
     b.mesher.keepOut = pass === 'cutout' ? this.inKeepOut : null;
     return b.mesher;

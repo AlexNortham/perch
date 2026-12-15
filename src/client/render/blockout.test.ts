@@ -1,5 +1,5 @@
 import { InstancedMesh, Mesh, PerspectiveCamera } from 'three';
-import type { BufferGeometry, Object3D } from 'three';
+import type { Box3, BufferGeometry, Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, MapData } from '../../sim/core/contracts';
 import { loadMap } from '../../sim/world/map';
@@ -119,6 +119,28 @@ describe('map layer', () => {
     const trims = meshes(b.root).filter((x) => x.name.endsWith(':opaque:mid'));
     expect(trims.length).toBeGreaterThan(0);
     expect(trims.every((x) => !x.visible)).toBe(true);
+    b.dispose();
+  }, FULL_MAP_MS);
+
+  it('draws each 128 m cell once: in full within 90 m of the eye, plain beyond, at a fraction of the triangles (D-LEVEL-029)', () => {
+    const b = buildBlockout(loadMap('main'), lib);
+    const all = meshes(b.root);
+    const coarse = all.filter((x) => x.name.startsWith('coarse:'));
+    const detail = all.filter((x) => x.name.startsWith('map:') && !x.name.endsWith(':shadow:far'));
+    const tris = (list: Mesh[]): number => list.reduce((s, x) => s + (x.geometry.index ? x.geometry.index.count : x.geometry.getAttribute('position').count) / 3, 0);
+    expect(coarse.length).toBeGreaterThan(0);
+    expect(tris(coarse)).toBeLessThan(tris(detail) / 2);
+    expect(coarse.every((x) => !x.castShadow)).toBe(true);
+    const superOf = (x: Mesh): string => (x.userData['cell'] as string).split(',').map((v) => Math.floor(Number(v) / 2)).join(',');
+    const cam = new PerspectiveCamera(70, 1, 0.1, 1000);
+    cam.position.set(20, 10, -150);
+    cam.updateMatrixWorld();
+    b.update(cam, 0);
+    const near = coarse.find((x) => (x.userData['lodBox'] as Box3).distanceToPoint(cam.position) === 0);
+    const far = coarse.find((x) => (x.userData['lodBox'] as Box3).distanceToPoint(cam.position) > 200);
+    expect([near?.visible, far?.visible]).toEqual([false, true]);
+    for (const c of coarse.filter((x) => x.visible)) expect(detail.filter((x) => superOf(x) === c.userData['cell'] && x.visible)).toEqual([]);
+    expect(detail.some((x) => near && superOf(x) === near.userData['cell'] && x.visible)).toBe(true);
     b.dispose();
   }, FULL_MAP_MS);
 });

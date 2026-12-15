@@ -5,6 +5,7 @@
 import { DataUtils } from 'three';
 import type { BufferAttribute } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
+import { INTERIOR_BAND } from './constants';
 import type { Band } from './constants';
 import { PASSES, World } from './world';
 import type { Pass } from './world';
@@ -83,7 +84,7 @@ export function packWorld(world: World): Baked {
     const entries: BakedEntry[] = [];
     for (const b of world.buckets.values()) {
       if (b.pass !== pass) continue;
-      triangles[b.band] += b.mesher.triangles;
+      triangles[b.band === INTERIOR_BAND ? 0 : b.band] += b.mesher.triangles;
       const g = b.mesher.build();
       if (!g?.index) continue;
       g.computeBoundingBox();

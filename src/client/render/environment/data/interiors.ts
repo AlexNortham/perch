@@ -7,7 +7,7 @@
  */
 import { Vector3 } from 'three';
 import type { BoxVolume, Room, Vec3 } from '../../../../sim/core/contracts';
-import { CAMP_CLEAR, SHADE } from '../constants';
+import { CAMP_CLEAR, INTERIOR_BAND, SHADE } from '../constants';
 import type { Band } from '../constants';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
@@ -113,8 +113,9 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
   const hx = v.size.x / 2;
   const hz = v.size.z / 2;
   const frame = placed(v.centre.x, 0, v.centre.z, v.yaw);
+  // A room's band-0 detail draws only from close by (band 3, D-LEVEL-029).
   const M = (band: Band, pass: Pass = 'opaque'): Mesher => {
-    const g = w.m(pass, band, v.centre.x, v.centre.z, floor);
+    const g = w.m(pass, band === 0 ? INTERIOR_BAND : band, v.centre.x, v.centre.z, floor);
     g.frame.copy(frame);
     g.ambient = SHADE.interior;
     return g;

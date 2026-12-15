@@ -4175,6 +4175,40 @@ both tests, so the 600 cap stands (no D-DIR amendment).
 **Tests:** the ring suites pass under PERCH_MAP=ring except the quarter budget. These include the built-map sightline
 test (no ray over 45 m), doors, floors, roofs on nav, farms and twin counts. The default suite passes.
 
+### D-LEVEL-029 · 15/12/2026 — Ring render cost: map draw calls met, frame time not level
+**Context:** D-LEVEL-028 measured the ring at 61 map draw calls and a frame mean about 20 ms against 16. The user's rule
+is no performance loss. The EP asked for 50 map draw calls or fewer at Medium from every camera, and a ring frame time
+level with the default map (mean, p95 and frames over 20 ms), with no change to the playable space or layout. The same
+harness was used (Edge, 1080p, Medium, `?scene=match&seed=1` with renderCam, alternating maps), at t 100, where both
+maps have about the same number of fledglings (default 36, ring 37).
+**Decision:**
+1. Blockout far LOD: each 128 m cell also builds a plain version (no bevels, trims, loops, AO rays or shadow pieces,
+   8-sided columns). Beyond 90 m of the eye it replaces that cell's detailed meshes (`updateLod`, `COARSE`).
+2. Environment: a room's band-0 detail is band 3 (`INTERIOR_BAND`) and draws from 20 m at Medium (30 at High, never at
+   Low).
+3. Pieces inside a building footprint subdivide to 8 m (`ART.shellSegment`); ramps and stairs cast as their slope.
+4. Camera collision uses an XZ grid broad phase instead of scanning every solid prim each frame.
+**Result** (3 alternating pairs; the default map listed first in each pair):
+- Map draw calls: ring 42 (B) and 42 to 43 (base mid lane), default 26 and 36. The target (50 or fewer) is met. The
+  default map also drops (it was 45 and 52).
+- Frame mean: B ring 14.6 to 15.2 ms, default 11.9 to 12.4; base ring 13.8 to 14.3, default 11.8 to 12.0. p95 25 ms
+  against 16.8. Over 20 ms: ring 7 to 10%, default 2 to 3%. Not level. The default map is no worse (11.85 before).
+- Attribution: the main thread is saturated on both maps, so small per-frame costs move whole vsync steps. True draws,
+  multi-draw sub-draws included, are level (ring 786 and 737, default 759 and 706), as is the scene graph (about
+  1,550 objects each). The ring draws twice the triangles: 1,160k against 570k in B (main-pass map 324k against
+  73k, environment 586k against 300k). Its render CPU per frame is 0.7 to 0.9 ms higher, spread evenly over GL
+  calls, which reads as GPU back-pressure. Its sim costs 17 to 31 ms/s more (mostly nav routes in src/sim/ai, out
+  of scope). The shadow pass adds only about 60k triangles; the blockout's shadow proxies are already plain, and their
+  draw counts are level (55 against 56).
+- The cut it would take: about half the ring's main-pass triangles. The extra triangles come from hollow, enterable,
+  furnished buildings: shells drawn by the blockout, facade frames and interiors. One route is to make buildings off
+  the routes solid blocks that the environment re-skins, as the default map's are. Another is to leave interiors
+  unfurnished or drop more upper storeys.
+- The quarter cap stays at 600 (no D-DIR amendment): the frame-time target is not met.
+**Tests:** tsc, lint and `npm test` pass. The ring suites pass under PERCH_MAP=ring except the quarter budget. A new
+blockout test covers the far LOD. 4 ring sims: 4 completed, 0 stuck. Frame time could not be measured again after the
+camera grid: the laptop went onto battery and Edge was held at 30 Hz.
+
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

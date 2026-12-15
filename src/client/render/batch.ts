@@ -13,7 +13,7 @@
  *   batch.add(paint(sillGeometry, 'ashlar'), { band: 'near' });
  *   const root = batch.build(lib, 'terrace-row');           // then each frame: updateBands(root, cameraPosition)
  */
-import { BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
 import type { BufferGeometry, Camera, Color, Material, Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeAOAllSteps, compactSteps } from './materials';
@@ -65,15 +65,17 @@ export class CellBatch {
   /**
    * With `shadowProxies`, painted meshes cast no shadows; pieces added with kind 'shadow' (plain collision-sized
    * shapes) cast instead, a fraction of the triangles in the shadow pass (§11.3: at most half the main pass).
+   * `coarse` builds a far version (D-LEVEL-029): no ray AO bake and no shadow pieces (the detailed batch casts).
    */
-  constructor(private readonly cellSize: number = CELL.size, private readonly opts: { readonly shadowProxies?: boolean } = {}) {}
+  constructor(private readonly cellSize: number = CELL.size, private readonly opts: { readonly shadowProxies?: boolean; readonly coarse?: boolean } = {}) {}
 
   /** Queue a painted geometry (world space). The batch owns it from here. */
   add(geometry: BufferGeometry, opts: PieceOptions = {}): void {
     const kind = opts.kind ?? 'opaque';
     const band = opts.band ?? 'far';
     const cast = opts.cast ?? kind === 'opaque';
-    const rays = opts.rays ?? (kind === 'opaque' && band === 'far');
+    if (kind === 'shadow' && this.opts.coarse) return;
+    const rays = !this.opts.coarse && (opts.rays ?? (kind === 'opaque' && band === 'far'));
     geometry.computeBoundingBox();
     geometry.boundingBox?.getCenter(this.centre);
     const cell = `${Math.floor(this.centre.x / this.cellSize)},${Math.floor(this.centre.z / this.cellSize)}`;
@@ -132,6 +134,7 @@ export class CellBatch {
       const g = yield* compactSteps(mergedG);
       const mesh = new Mesh(g, b.kind === 'cutout' ? lib.cutout : lib.opaque);
       mesh.name = `${name}:${b.cell}:${b.kind}:${b.band}`;
+      mesh.userData['cell'] = b.cell;
       if (b.kind === 'shadow') {
         mesh.layers.set(SHADOW_LAYER);
         mesh.castShadow = true;
@@ -154,6 +157,47 @@ export class CellBatch {
 }
 
 const eyeBox = new Vector3();
+
+/**
+ * Far LOD (D-LEVEL-029): each cell of `coarse` (CellBatch of a multiple of the detailed cell size) whose nearest
+ * point is beyond `reach` draws its plain version, and the detailed cells inside it hide (their shadow proxies stay).
+ * Call after updateBands.
+ */
+export function updateLod(detail: Object3D, coarse: Object3D, eye: Vector3, reach: number): void {
+  const far = new Map<string, boolean>();
+  for (const o of coarse.children) {
+    const cell = o.userData['cell'] as string;
+    let on = far.get(cell);
+    if (on === undefined) {
+      const box = o.userData['lodBox'] as Box3;
+      on = box.distanceToPoint(eye) > reach * (o.visible ? 1 - LOD.hysteresis : 1 + LOD.hysteresis);
+      far.set(cell, on);
+    }
+    o.visible = on;
+  }
+  const ratio = coarse.userData['ratio'] as number;
+  for (const o of detail.children) {
+    const cell = o.userData['cell'] as string | undefined;
+    if (cell === undefined || o.layers.mask === 1 << SHADOW_LAYER) continue;
+    const [x = 0, z = 0] = cell.split(',').map(Number);
+    if (far.get(`${Math.floor(x / ratio)},${Math.floor(z / ratio)}`)) o.visible = false;
+  }
+}
+
+/** Give every cell of a coarse batch's group the bounds of all its meshes (updateLod's distance). */
+export function prepareLod(coarse: Object3D, ratio: number): void {
+  const boxes = new Map<string, Box3>();
+  for (const o of coarse.children) {
+    if (!(o instanceof Mesh)) continue;
+    o.geometry.computeBoundingBox();
+    const cell = o.userData['cell'] as string;
+    const box = boxes.get(cell) ?? new Box3();
+    box.union(o.geometry.boundingBox ?? new Box3());
+    boxes.set(cell, box);
+  }
+  for (const o of coarse.children) o.userData['lodBox'] = boxes.get(o.userData['cell'] as string);
+  coarse.userData['ratio'] = ratio;
+}
 /** Show or hide band meshes under `root` by the eye's distance to each mesh's bounds, with LOD.hysteresis. */
 export function updateBands(root: Object3D, eye: Vector3): void {
   for (const o of root.children) {
