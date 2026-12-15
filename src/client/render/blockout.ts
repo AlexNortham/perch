@@ -277,6 +277,10 @@ function boxPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'box' }, i: number): void 
     case 'trunk':
       put(ctx, geo(), 'bark', common);
       return;
+    case 'glass':
+    case 'canvas':
+      put(ctx, geo(), tag, common);
+      return;
   }
 }
 
@@ -314,6 +318,11 @@ function rampPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'ramp' }, i: number): voi
     put(ctx, side, pal.gable, { seed: i, ground: bottom });
     return;
   }
+  // A glasshouse's panes and iron ribs (review 2 #8) are plain wedges, never steps.
+  if (p.material === 'glass' || p.material === 'metal') {
+    put(ctx, place(wedge(sx, sy, sz), p.centre, p.yaw), p.material === 'glass' ? 'glass' : 'iron', { seed: i });
+    return;
+  }
   const slope = Math.atan2(sy, sz);
   const id = p.material === 'wood' ? pal.wood : p.material === 'grass' ? 'earth' : pal.stone;
   if (slope > ART.stairMin && slope < ART.stairMax) {
@@ -340,7 +349,7 @@ function cylinderPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'cylinder' }, i: numb
     canopy(ctx, p, i);
     return;
   }
-  const id: MaterialId = p.material === 'wood' ? pal.wood : p.material === 'water' ? 'water' : p.material === 'metal' ? 'iron' : pal.stone;
+  const id: MaterialId = p.material === 'wood' ? pal.wood : p.material === 'water' ? 'water' : p.material === 'metal' ? 'iron' : p.material === 'glass' || p.material === 'canvas' ? p.material : pal.stone;
   put(ctx, column(p.radius, p.height).translate(base.x, base.y, base.z), id, { uv: 'cylinder', seed: i, ground: base.y, turn: p.material === 'wood' });
 }
 

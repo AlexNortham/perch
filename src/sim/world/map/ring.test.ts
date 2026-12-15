@@ -417,6 +417,37 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(Object.keys(map).some((k) => /farm/i.test(k))).toBe(false);
   });
 
+  it('builds the Granary as a farm (round silos with doors, sacks, a threshing floor, a crane) and glazes the Aviary Hall (review 2 #8)', () => {
+    const all = indexPrims(map.prims);
+    const granary = DISTRICTS.find((d) => d.farm.name === 'The Granary')!;
+    const solid = map.prims.filter((p) => p.solid);
+    // Round silos: 12 or more stone sides each, and a walk in through the door, both ways (g5 is no longer sealed).
+    expect(granary.silos.length).toBeGreaterThanOrEqual(2);
+    for (const [x, z, r, , face] of granary.silos) {
+      const sides = solid.filter((p) => p.shape === 'box' && p.material === 'stone' && Math.abs(Math.hypot(p.centre.x - x, p.centre.z - z) - (r - p.size.z / 2)) < 0.05);
+      expect(sides.length, `silo ${x},${z}`).toBeGreaterThanOrEqual(12);
+      const [dx, dz] = ({ e: [1, 0], w: [-1, 0], n: [0, 1], s: [0, -1] } as const)[face];
+      const [inner, outer] = [{ x, y: DISTRICT_Y, z }, { x: x + dx * (r + 1.5), y: DISTRICT_Y, z: z + dz * (r + 1.5) }];
+      expect([classifyLink(all, outer, inner), classifyLink(all, inner, outer)], `silo ${x},${z}`).toEqual(['walk', 'walk']);
+    }
+    // Sack stacks (sacking you can stand behind), the threshing floor's stone disc, a crane's post 8 m tall or more.
+    expect(granary.sacks.length).toBeGreaterThanOrEqual(2);
+    for (const [x0, x1, z0, z1] of granary.sacks) expect(solid.some((p) => p.material === 'canvas' && Math.abs(p.centre.x - (x0 + x1) / 2) < 0.01 && Math.abs(p.centre.z - (z0 + z1) / 2) < 0.01)).toBe(true);
+    expect(granary.discs.some(([x, z, r]) => r >= 5 && solid.some((p) => p.shape === 'cylinder' && p.material === 'stone' && p.centre.x === x && p.centre.z === z))).toBe(true);
+    expect(granary.cranes.length).toBeGreaterThanOrEqual(1);
+    for (const [x, z, top] of granary.cranes) {
+      expect(top - DISTRICT_Y).toBeGreaterThanOrEqual(8);
+      expect(columnClear(all, x, z, DISTRICT_Y + 0.05, top - 0.05)).toBe(false);
+    }
+    // The Aviary Hall: a glass gable over it with iron ribs.
+    const hall = DISTRICTS.flatMap((d) => d.bl).find((b) => b.name === 'Aviary Hall')!;
+    expect(hall.roof).toBe('glass');
+    const [x0, x1, z0, z1] = hall.r;
+    const over = map.prims.filter((p) => p.centre.x > x0 - 0.5 && p.centre.x < x1 + 0.5 && p.centre.z > z0 - 0.5 && p.centre.z < z1 + 0.5 && p.centre.y > hall.top);
+    expect(over.filter((p) => p.solid && p.material === 'glass').length).toBe(2);
+    expect(over.filter((p) => !p.solid && p.material === 'metal').length).toBeGreaterThanOrEqual(10);
+  });
+
   it('puts 6 or 7 camps per flock in the safe band (|z| 100 to 130) and tags exactly those safe', () => {
     for (const team of ['dawn', 'dusk'] as const) {
       const camps = DISTRICTS.filter((d) => d.team === team).flatMap((d) => d.camps);
