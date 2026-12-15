@@ -586,6 +586,8 @@ export function createGuns(
         !c.has('disarmed') &&
         !c.has('eggCarrier') &&
         h.motor.modeAllowsGun !== false &&
+        // No gun on an Updraft (D-SYS-029); reloading goes on.
+        h.motor.updraft === null &&
         now >= s.lockout &&
         s.melee === Melee.Idle &&
         s.parryClose < 0;

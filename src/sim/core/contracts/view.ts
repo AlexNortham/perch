@@ -144,6 +144,10 @@ export interface HeroView {
   readonly dashJumpReady?: boolean;
   /** Motor.updraftInReach !== null: the HUD shows the hold-Jump prompt (D-EP-039). */
   readonly updraftInReach?: boolean;
+  /** Motor.updraftBoostReadyAt: the tick the Updraft boost can next be pressed; before 6:00 the unlock (D-SYS-031). */
+  readonly updraftBoostReadyAt?: Tick;
+  /** Motor.updraftBoostUntil: the tick the active boost ends (active while tick < it); absent before the first. */
+  readonly updraftBoostUntil?: Tick;
   /** Keepsake count and per-stat totals for the HUD (GDD §7.13); absent before the first. */
   readonly keepsakes?: Readonly<Keepsakes>;
   readonly respawnAt: Tick | null;

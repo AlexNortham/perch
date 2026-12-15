@@ -253,12 +253,13 @@ Traversal reference: [Deadlock Wiki movement guide](https://deadlock.wiki/Moveme
 | Latch lockouts | No latch for 3 s after taking damage from an enemy hero (fits the reference), or for 1.0 s after leaving an Updraft |
 | Direction | Toward the end the camera faces at the moment you latch |
 | Ride speed | 11 m/s |
-| Boost | Dash while riding: 18 m/s for 3 s; 12 s cooldown per hero; costs no stamina; can't boost for 3 s after taking hero damage |
-| While riding | Gun, reload, melee and item actives allowed. Casting an ability dismounts (and then casts). Parry is disabled. |
+| Boost (D-SYS-031) | Dash while riding: ride speed ×1.8 (19.8 m/s), ramping in over 1 s, for 32 s, on or off the cable and through death; ready again 360 s after the press; first ready at 6:00; per hero; costs no stamina |
+| While riding (D-SYS-029) | No gun and no ability casts, from the latch on; no latch while casting. Reload, melee and item actives allowed. Parry is disabled. |
+| Knock-off (D-SYS-030) | Enemy hero damage on a rider drops it straight down for 15% of max health (Song) and a stun lasting until 2.5 s after it lands. Never on a ride boarded at a Roost hub, nor the 0:00 start ride (they still take the damage) |
 | Dismount | A fresh Jump press (Jump released since latching, then pressed): jump off with +4 m/s up and 70% of ride velocity. Crouch: drop off with 70% of ride velocity. Holding Jump through the ride does nothing. Reaching the end of the line drops you at the station. |
 | Forced dismount | Stun, knockback, knock-up, pull, root or grounded |
 | Not allowed | Egg carrier |
-| Match start | At 0:00, after the pre-match (§6.6), every bird (human and bot) is launched on its assigned lane's Updraft: it is on the cable at its Roost's hub, heading for the enemy end, with no latch to wait out and no input needed. Everything above applies from the first tick: Dash boosts, and a fresh Jump press or Crouch drops off. A bird that does nothing is dropped at the station by its own Hawk, and never past the cable's middle, so it lands in its own half before any contact (about 0:06). Respawns start on foot at the Home Roost, under the hub. The Practice Hub has no lanes and no pre-match, and starts on foot. |
+| Match start | At 0:00, after the pre-match (§6.6), every bird (human and bot) is launched on its assigned lane's Updraft: it is on the cable at its Roost's hub, heading for the enemy end, with no latch to wait out and no input needed. Everything above applies from the first tick: a fresh Jump press or Crouch drops off (the boost waits for 6:00). A bird that does nothing is dropped at the station by its own Hawk, and never past the cable's middle, so it lands in its own half before any contact (about 0:06). Respawns start on foot at the Home Roost, under the hub. The Practice Hub has no lanes and no pre-match, and starts on foot. |
 | Ownership (D-SYS-018) | Each cable is owned in 4 m stretches by Dawn, Dusk or no one, as the reference's line follows each team's trooper push. At 0:00 each flock owns its end up to its Hawk's station; the middle is no one's. |
 | Lane phase (D-SYS-023) | That split is fixed until a tower (Hawk or Heron, either flock's) in the cable's lane falls, as the reference's lane lines stay put through the laning phase until a Guardian falls. Nothing claims on a locked cable. The fall changes no stretch by itself; the claiming rules apply from then on. |
 | Claiming | On an open cable, a fledgling on foot within 6 m of the cable's line on the ground claims the stretch over it at once, unless the other flock's fledglings are under it too. Each flock's Roost spur and the 12 m past its gate are its base hold, which the other flock can't claim. Heroes don't claim. |
@@ -2642,7 +2643,7 @@ An item fails if it can't be shown with a screenshot, a test or a telemetry numb
 - [ ] Dash-jump carries about 7.3 m while airborne; slide from a run reaches 9 m/s and decays in ~1 s; slopes
       extend slides.
 - [ ] Hold Jump into a 2.2 m ledge to mantle in 0.35 s; a 2.6 m rise in the same approach never mantles.
-- [ ] Updraft: latch by holding Jump under the cable, ride at 11 m/s, boost to 18 m/s, shoot while riding, a fresh Jump press dismounts with an upward arc.
+- [ ] Updraft: latch by holding Jump under the cable, ride at 11 m/s, no gun or casting while riding, a hit from an enemy hero knocks you off (not out of the Roost), the boost from 6:00, a fresh Jump press dismounts with an upward arc.
 - [ ] Chimney lifts to a roof; Vine climbs at 4.5 m/s.
 - [ ] Camera: shoulder swap in 0.15 s; pull-in against a wall with no clipping; crosshair shots land where the
       crosshair is, including when standing behind cover (muzzle-blocked shots hit the cover).

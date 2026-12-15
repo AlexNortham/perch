@@ -1046,6 +1046,10 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         cmd.pressed |= Button.Jump;
         rideCooldown = now + ticks(RIDE.giveUpS);
         route = null;
+      } else if (now >= (h.motor.updraftBoostReadyAt ?? Infinity) && Math.abs(left) >= RIDE.boostMinM) {
+        // The long boost (D-SYS-031, D-AI-021), at every difficulty.
+        cmd.pressed |= Button.Dash;
+        cmd.held |= Button.Dash;
       }
       return true;
     }
@@ -1342,7 +1346,8 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       const size = (t.kind === 'structure' ? t.structure.body.radius : t.radius) / Math.max(1, dist3(p, h.pos));
       const ready = track(aim, h, body, led, lateral, size, now, d, rng);
       aimOk = ready;
-      if (ready && reach(t) <= gunRange && !h.weapon.reloading && lineOfSight(t, p, now)) cmd.held |= Button.Fire;
+      // No gun on the cable (D-SYS-029).
+      if (ready && reach(t) <= gunRange && !h.weapon.reloading && h.motor.updraft === null && lineOfSight(t, p, now)) cmd.held |= Button.Fire;
       cast(now, foe);
       // Light melee anything right on top of us while reloading.
       if (h.weapon.reloading && reach(t) <= FIGHT.meleeM && now >= meleeAt && t.kind !== 'pickup') {

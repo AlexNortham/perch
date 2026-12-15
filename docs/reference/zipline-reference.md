@@ -34,7 +34,16 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
   don't claim.
 - **Heroes ride** only their own flock's stretches: they can't latch elsewhere (and the HUD prompt doesn't show), and a
   ride ends where the flock's stretches end, setting the bird down as the start ride does. Their speed stays PERCH's
-  11 m/s (boost 18, D-EP-039, movement's data); aligning it with the reference's is the movement owner's call.
+  11 m/s; aligning it with the reference's 18 to 21 m/s is the EP's call.
+- **While riding** (D-SYS-029, the user): no gun and no ability casts, from the latch on; no latch while casting.
+  Reload, melee and item actives go on. The reference allows shooting and casting as far as the sources show.
+- **Knock-off** (D-SYS-030, the user): enemy hero damage at any point of a ride drops the rider straight down for 15%
+  of max health (Song) and a stun lasting until 2.5 s after landing, the reference's numbers. A ride boarded at a
+  Roost hub, and the 0:00 start ride, are never knocked off. The reference only knocks off in the first 3 s, then
+  makes the rider immune for about 54% more damage taken; `UPDRAFT.knockWindowS` (now `Infinity`) switches to its
+  window.
+- **Boost** (D-SYS-031, the reference's): Dash while riding, ×1.8 ride speed over a 1 s ramp, for 32 s on or off the
+  cable, 360 s cooldown from the press, first ready at 6:00. Bots boost rides of 60 m or more (D-AI-021).
 - **Fledglings ride.** A new fledgling boards the cable at its gate and rides its flock's stretches at the reference's
   zipline speed (18 m/s on Riverbank, 21 m/s on the outer lanes) to 6 m short of the front, then drops and marches.
   Damage, a stun or a root drops it early. It hangs from the cable by a strap while riding.
@@ -45,7 +54,7 @@ Anything marked **assumed** is not stated by a source and is PERCH's best readin
 - **Bots** ride only when their flock owns at least `RIDE.minM` of cable ahead of them toward their goal, and judge
   the wave's front from fledglings on foot.
 - **Not built:** the Express Line and boosted trooper waves after base guardians fall; the "nearby troopers dismount
-  too" rule; the reference's knock-off and boost numbers (PERCH keeps its own, D-EP-039).
+  too" rule; the reference's 3 s knock-off window and its extra damage after it.
 
 ## Spawn access and the lane-phase lock (W12, D-SYS-023)
 

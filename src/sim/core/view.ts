@@ -163,6 +163,8 @@ function heroView(ctx: SimContext, h: HeroEntity, scores: TelemetryCollector): H
     staminaMax: h.stats.final.stamina,
     dashJumpReady: h.motor.dashJumpReady ?? false,
     ...(h.motor.updraftInReach != null && { updraftInReach: true }),
+    ...(h.motor.updraftBoostReadyAt !== undefined && { updraftBoostReadyAt: h.motor.updraftBoostReadyAt }),
+    ...(h.motor.updraftBoostUntil !== undefined && { updraftBoostUntil: h.motor.updraftBoostUntil }),
     ...(h.keepsakes && { keepsakes: { count: h.keepsakes.count, totals: { ...h.keepsakes.totals } } }),
     respawnAt: h.health.respawnAt,
     talonShield: h.health.talonShield,

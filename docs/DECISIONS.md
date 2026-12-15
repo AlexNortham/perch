@@ -3807,3 +3807,51 @@ half's camps. It would hold 6,087, 16,265 and 44,690 Seeds at 5, 10 and 20 min. 
 about 60–67% of it.
 **Tests:** `ai.test.ts` puts a lone bot 26 m from an even enemy with no structures: no fight. With an ally beside it, it
 fights. Release matches: 20/20 completed, 0 crashed, 0 stuck.
+### D-SYS-029 · 15/12/2026 — No gun and no casting on an Updraft; no latch while casting
+**Context:** the user: "you shouldnt be able to shoot and cast abilities on a zipline", and "ive experienced firing guns
+and casting abilities on a zipline so check that". The root cause: `guns.ts` `tick` had no riding check at all, and
+`tryCast` had none either. A cast went off and only then dismounted the rider (the controller's `ability` handler, GDD
+§3.7's "casting dismounts").
+**Decision:** the two shared gates refuse while `Motor.updraft !== null`, from the latch on (the pull-up counts): the gun's
+`can` in `guns.ts` `tick`, and `tryCast` in `abilities/index.ts` (not `blocked()`, so a channel isn't interrupted). All
+four ability slots are blocked. `tryLatch` refuses while `abilities.casting !== null`, so a cast can't be carried onto the
+cable. The controller's cast dismount is gone. Bots don't hold Fire on the cable.
+**Not changed:** reload (the press and `progressReload` run above the gate), light and heavy melee, item actives and
+passives (the EP, 14/12). Parry stays off on the cable (`melee.ts`).
+**Departs from the reference:** no source says the reference blocks the gun or casting on a zipline, and the wiki points
+the other way. The stream shows three ability slots greyed while riding and a movement ability lit
+(`out/reference/mechanics/rules.md` §3, `spec.md`). PERCH follows the user and blocks all four.
+**Tests:** `tests/rules/updraft-ride.test.ts`; `controller.test.ts` (no latch mid-cast).
+### D-SYS-030 · 15/12/2026 — Enemy hero damage knocks a rider off, except on the ride out of the Roost
+**Context:** the user: "being shot while riding a zipline granted you arent riding it out of spawn after respawning will
+knock you off or stun you". The reference: an enemy hero's damage while attaching or in the first 3 s of a ride knocks the
+rider off, straight down, for 15% of max health (cut by spirit resistance), with a 2.5 s stun from landing; after 3 s the
+rider can't be knocked off but takes about 54% more damage. It has no written spawn rule. No patch after March 2026
+changed it (rules.md §4).
+**Decision:** for the whole ride, as the user says (the EP's ruling). Enemy hero damage of any amount above 0 knocks the
+rider off, unless the hit is lethal: straight down (no kept momentum), a `updraftKnock` movement action,
+`UPDRAFT.knockHealthFrac` 0.15 of max health as Song damage (`via 'objective'`, `proc`, credited to the attacker), and
+`STUN` at once, refreshed to `knockStunS` 2.5 s on landing. A cleansed stun isn't reapplied. `Ride.spawn` exempts a ride
+boarded at a Roost hub (the reach came from `updrafts.hub`) and the 0:00 start ride, for the whole ride. The damage still
+lands, and a real stun, root or grounding still drops the rider. Fledglings, towers, camps, allies and self-damage never
+knock off. The 3 s latch lockout after hero damage is unchanged.
+**Switch:** `UPDRAFT.knockWindowS` is `Infinity`. Setting it to 3 gives the reference's window. The reference's extra
+damage after the window isn't built.
+**Tests:** `tests/rules/updraft-ride.test.ts`, `controller.test.ts`.
+### D-SYS-031 · 15/12/2026 — The Updraft boost is the reference's: ×1.8 for 32 s, 360 s cooldown, unlocked at 6:00
+**Context:** the user: "there is a zipline speed boost mechanic on a large cooldown". This supersedes the boost numbers
+carried under D-EP-039: 18 m/s for 3 s, a 12 s cooldown, and no boost for 3 s after hero damage.
+**Decision:** Dash while riding (after the latch's pull-up) gives ×`boostMult` 1.8 ride speed (19.8 m/s on PERCH's 11),
+ramping in over `boostRampS` 1 s, for `boostS` 32 s. The boost is a buff on the hero: it keeps running off the cable and
+through death, and applies again on the next latch inside the 32 s. The next boost is ready `boostCooldownS` 360 s after
+the press (the EP's ruling; the spec inferred from the end of the boost). It starts on cooldown: first ready at
+`boostUnlockS` 6:00 of match time. The state lives on `Motor.updraftBoostReadyAt` and `updraftBoostUntil`, so a respawn
+keeps it and bots read it. `HeroView` copies both for the HUD (D-UI-010's pill, labelled with the `dash` binding).
+The damage lock on boosting is gone. Ride speed stays 11 m/s (the reference rides at 18 to 21 m/s; the EP will raise it).
+**Tests:** `controller.test.ts`, `tests/rules/updraft-ride.test.ts`.
+### D-AI-021 · 15/12/2026 — Bots don't fire on the cable and boost long rides
+**Decision:** a riding bot never holds Fire (D-SYS-029; `cast()` already returned while riding). In `ride()`, a bot staying
+on presses Dash once the boost is ready (`Motor.updraftBoostReadyAt`, so never before 6:00) with at least `RIDE.boostMinM`
+60 m left to ride. It does this at every difficulty (the GDD's §11 table gave boosting to the top tier only). There is no
+new knock-off code: a bot already jumps off with an enemy hero within `RIDE.dangerM`.
+**Tests:** `tests/rules/updraft-ride.test.ts` (20 s of an all-bot match before and after 6:00).

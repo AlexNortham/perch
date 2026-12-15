@@ -65,7 +65,7 @@ test('Play → Shrike card → Dawn lane: pointer lock, measured walk and dash, 
   expect(errors).toEqual([]);
 });
 
-test('Riverbank Updraft: mount at the real gate, ride, boost, shoot and jump off', async ({ page }, info) => {
+test('Riverbank Updraft: mount at the real gate, ride; no boost before 6:00, no gun on the cable; jump off and shoot', async ({ page }, info) => {
   await open(page, '/?zipline=0');
   await pickHero(page, 'Play', 'Shrike');
   await lockPointer(page);
@@ -98,9 +98,16 @@ test('Riverbank Updraft: mount at the real gate, ride, boost, shoot and jump off
   const boostSpeed = horizontalSpeed(cruised, boosted);
   await info.attach('measured Updraft', { body: JSON.stringify({ gate, mounted, riding, rideSpeed, boostSpeed }), contentType: 'application/json' });
   expect(rideSpeed, 'mounted hero travels along the line').toBeGreaterThan(9);
-  expect(boostSpeed, 'Shift increases mounted speed').toBeGreaterThan(rideSpeed * 1.25);
-  await fire(page);
-  expect((await hero(page)).flags & ViewFlag.OnUpdraft, 'normal weapon fire stays mounted').toBeTruthy();
+  // D-SYS-031: the boost starts on cooldown until 6:00.
+  expect(boostSpeed, 'Shift does nothing before 6:00').toBeLessThan(rideSpeed * 1.1);
+  // D-SYS-029: no gun on the cable.
+  const aiming = await hero(page);
+  await page.mouse.down();
+  const held = await afterTicks(page, aiming.tick, SPEED_SAMPLE_TICKS * 3);
+  await page.mouse.up();
+  expect(held.shotsFired, 'holding fire on the cable fires nothing').toBe(aiming.shotsFired);
+  expect(held.flags & ViewFlag.OnUpdraft, 'still mounted').toBeTruthy();
   await page.keyboard.press('Space');
   await expect.poll(async () => (await hero(page)).flags & ViewFlag.OnUpdraft, { message: 'Space dismounts' }).toBe(0);
+  await fire(page);
 });
