@@ -111,6 +111,12 @@ describe('wiki coverage', { timeout: GENERATION_TIMEOUT_MS }, () => {
     expect(problems).toEqual([]);
   });
 
+  it('says nothing is usable on an Updraft: no item actives, no melee (D-SYS-032)', () => {
+    const row = /While riding<\/td><td>([^<]*)/.exec(read('mechanics/movement.html'))?.[1] ?? '';
+    expect(row).toContain('no item actives, no melee');
+    expect(row).not.toMatch(/melee and item actives go on/);
+  });
+
   it('keeps reference-game names off every page', () => {
     for (const page of result.pages) expect(read(page), page).not.toMatch(/deadlock|valve|dota/i);
   });

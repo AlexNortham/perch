@@ -87,6 +87,8 @@ describe('W4 siege objectives', () => {
       sb.step(Math.ceil(0.3 * TICK_RATE) + 1);
       sb.release(rider, Button.Jump);
       expect(sb.hero(rider).motor.updraft).not.toBeNull();
+      // The boost unlocks at 6:00 (D-SYS-031); this ride is about clearance, so it is ready now.
+      sb.hero(rider).motor.updraftBoostReadyAt = 0;
       const crossed = new Set<EntityId>();
       for (let tick = 0; tick < 35 * TICK_RATE && sb.hero(rider).motor.updraft !== null; tick++) {
         // Boost as soon as the mount animation allows it: Dash is ignored while mounting (controller), and a held-Jump

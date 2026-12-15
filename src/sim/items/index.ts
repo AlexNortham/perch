@@ -195,7 +195,8 @@ export const createItemSystem: SystemFactory = (ctx) => {
 
   function activate(h: HeroEntity): void {
     const conditions = h.stats.conditions;
-    if (!h.command.pressed || h.health.dead || conditions.has('stunned') || conditions.has('eggCarrier')) return;
+    // Nor on an Updraft, from the latch on (D-SYS-032).
+    if (!h.command.pressed || h.health.dead || conditions.has('stunned') || conditions.has('eggCarrier') || h.motor.updraft !== null) return;
     for (const [index, button] of ITEM_BUTTONS.entries()) {
       const id = h.inventory.actives[index];
       if (!id || !(h.command.pressed & button)) continue;

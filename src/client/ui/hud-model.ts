@@ -2,6 +2,7 @@
 import { ViewFlag } from '../../sim/core/contracts';
 import type { HeroId, ItemDef, PlayerTeam, RecommendedBuild, SimView, StatId } from '../../sim/core/contracts';
 import { STAT_DEFAULTS } from '../../sim/core/contracts/stats';
+import { wholeRounds } from '../../sim/core/stats';
 import { HEROES } from '../../sim/heroes/registry';
 import type { EntityView } from '../../sim/core/contracts';
 import { TICK_RATE } from '../../sim/data/core';
@@ -107,6 +108,10 @@ export function objectiveBars(view: SimView, hitAt: ReadonlyMap<number, number>)
   }
   return found.sort((a, b) => Number(b.recent) - Number(a.recent) || a.dist - b.dist).slice(0, MAX_OBJECTIVE_BARS).map((f) => f.bar);
 }
+
+/** Seconds left on the local bird's stun for the draining label (D-UI-011): any status that stuns it, Carried included. */
+export const stunSeconds = (flags: number, statuses: readonly { readonly stuns?: true; readonly expiresAt: number }[], tick: number): number =>
+  (flags & ViewFlag.Stunned) !== 0 ? Math.max(0, ...statuses.filter((x) => x.stuns === true).map((x) => (x.expiresAt - tick) / TICK_RATE)) : 0;
 
 /** The strong effect on the local bird worth a word at the bottom of the screen (G10), or null. */
 export function statusWord(flags: number, statuses: readonly { readonly id: string }[]): string | null {
@@ -275,7 +280,9 @@ export function statSheet(hero: HeroId, owned: readonly ItemDef[]): StatRow[] {
         else if (m.op === 'pct') pct += m.value;
         else if (m.op === 'mul') mul *= m.value;
       }
-    return { id: row.id, label: row.label, base, value: (base + add) * (1 + pct) * mul, percent: row.percent };
+    const value = (base + add) * (1 + pct) * mul;
+    // The sim's own rounding (stats.ts recompute): the sheet shows the magazine the bird gets.
+    return { id: row.id, label: row.label, base, value: row.id === 'magazine' ? wholeRounds(value) : value, percent: row.percent };
   });
 }
 

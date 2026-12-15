@@ -102,7 +102,10 @@ function objectivesView(o: ObjectiveState): ObjectiveState {
 }
 
 function statusView(st: StatusInstance): StatusView {
-  return { id: st.def.id, name: st.def.name, negative: st.def.negative, stacks: st.stacks, expiresAt: st.expiresAt };
+  return {
+    id: st.def.id, name: st.def.name, negative: st.def.negative, stacks: st.stacks, expiresAt: st.expiresAt,
+    ...(st.def.modifiers?.conditions?.includes('stunned') && { stuns: true as const }),
+  };
 }
 
 function entityView(e: Entity): EntityView {
@@ -158,10 +161,13 @@ function heroView(ctx: SimContext, h: HeroEntity, scores: TelemetryCollector): H
     denies: s?.denies ?? 0,
     ammo: h.weapon.ammo,
     magazine: h.stats.final.magazine,
+    ...(h.weapon.reloading && { reloadProgress: h.weapon.reloadProgress ?? 0 }),
     stamina: h.motor.stamina,
     staminaMax: h.stats.final.stamina,
     dashJumpReady: h.motor.dashJumpReady ?? false,
     ...(h.motor.updraftInReach != null && { updraftInReach: true }),
+    ...(h.motor.updraftBoostReadyAt !== undefined && { updraftBoostReadyAt: h.motor.updraftBoostReadyAt }),
+    ...(h.motor.updraftBoostUntil !== undefined && { updraftBoostUntil: h.motor.updraftBoostUntil }),
     ...(h.keepsakes && { keepsakes: { count: h.keepsakes.count, totals: { ...h.keepsakes.totals } } }),
     respawnAt: h.health.respawnAt,
     talonShield: h.health.talonShield,

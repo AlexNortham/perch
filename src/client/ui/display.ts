@@ -98,3 +98,39 @@ export function keyLabel(code: string): string {
 /** Which hit marker a landed hit earns; lethal outranks beak outranks weak point. */
 export const hitKind = (e: { lethal: boolean; beakShot: boolean; weakPoint: boolean }): HitKind =>
   e.lethal ? 'lethal' : e.beakShot ? 'beak' : e.weakPoint ? 'weak' : 'normal';
+
+/** The reload fill, clamped to 0..1 (0 when the view carries none). */
+export const reloadFill = (progress: number | undefined): number => (progress === undefined ? 0 : Math.min(1, Math.max(0, progress)));
+
+/** The two HeroView ticks the zipline sim work adds; typed here so this file compiles with or without them. */
+export interface BoostFields {
+  readonly updraftBoostReadyAt?: number;
+  readonly updraftBoostUntil?: number;
+}
+
+export interface BoostDisplay {
+  readonly state: 'active' | 'ready' | 'cooldown' | 'locked';
+  /** "ACTIVE 3s", "READY", "BOOST 42s" or "UNLOCKS 5:10"; the key is added by the caller. */
+  readonly text: string;
+}
+
+/**
+ * The Updraft boost indicator while riding (the sim's long cooldown, unlocked at the match minute `unlockS`). Both ticks
+ * are optional on HeroView, so a build without them shows nothing (null).
+ */
+export function boostDisplay(h: BoostFields, tick: number, unlockS: number): BoostDisplay | null {
+  const { updraftBoostReadyAt: readyAt, updraftBoostUntil: until } = h;
+  if (readyAt === undefined && until === undefined) return null;
+  if (until !== undefined && until > tick) return { state: 'active', text: `ACTIVE ${clockLeft((until - tick) / TICK_RATE)}` };
+  const unlockTick = unlockS * TICK_RATE;
+  if (tick < unlockTick) return { state: 'locked', text: `UNLOCKS IN ${clockLeft((unlockTick - tick) / TICK_RATE)}` };
+  if (readyAt === undefined || readyAt <= tick) return { state: 'ready', text: 'READY' };
+  return { state: 'cooldown', text: `READY IN ${clockLeft((readyAt - tick) / TICK_RATE)}` };
+}
+
+const SECONDS_PER_MINUTE = 60;
+/** Seconds as "42s" under a minute, else "5:10". */
+function clockLeft(s: number): string {
+  const n = Math.ceil(s);
+  return n < SECONDS_PER_MINUTE ? `${n}s` : `${Math.floor(n / SECONDS_PER_MINUTE)}:${String(n % SECONDS_PER_MINUTE).padStart(2, '0')}`;
+}

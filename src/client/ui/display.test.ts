@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { abilityDisplay, ammoText, cooldownText, healthDisplay, hitKind, keyLabel, respawnSeconds, staminaPips } from './display';
+import { abilityDisplay, ammoText, boostDisplay, reloadFill, cooldownText, healthDisplay, hitKind, keyLabel, respawnSeconds, staminaPips } from './display';
 
 const slot = (over: Partial<Parameters<typeof abilityDisplay>[0]> = {}): Parameters<typeof abilityDisplay>[0] => ({
   ability: 'a',
@@ -67,5 +67,23 @@ describe('HUD display mapping', () => {
     expect(hitKind({ ...base, beakShot: true })).toBe('beak');
     expect(hitKind({ ...base, beakShot: true, lethal: true })).toBe('lethal');
     expect(hitKind({ ...base, weakPoint: true })).toBe('weak');
+  });
+});
+
+describe('reload fill and the Updraft boost indicator', () => {
+  it('clamps the reload fill', () => {
+    expect([reloadFill(undefined), reloadFill(-1), reloadFill(0.4), reloadFill(2)]).toEqual([0, 0, 0.4, 1]);
+  });
+  const T = 360 * 60;
+  it('shows nothing without the sim fields', () => {
+    expect(boostDisplay({}, T, 360)).toBeNull();
+  });
+  it('is locked before the unlock minute', () => {
+    expect(boostDisplay({ updraftBoostReadyAt: T }, T - 600, 360)).toEqual({ state: 'locked', text: 'UNLOCKS IN 10s' });
+  });
+  it('is ready, cooling down or active', () => {
+    expect(boostDisplay({ updraftBoostReadyAt: T }, T, 360)).toEqual({ state: 'ready', text: 'READY' });
+    expect(boostDisplay({ updraftBoostReadyAt: T + 90 * 60 }, T, 360)).toEqual({ state: 'cooldown', text: 'READY IN 1:30' });
+    expect(boostDisplay({ updraftBoostReadyAt: T + 360 * 60, updraftBoostUntil: T + 180 }, T, 360)).toEqual({ state: 'active', text: 'ACTIVE 3s' });
   });
 });

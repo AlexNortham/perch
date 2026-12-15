@@ -135,6 +135,10 @@ export interface Motor {
    * riding, else null. Holding Jump mounts it. The HUD prompts from it; bots read it.
    */
   updraftInReach: number | null;
+  /** The tick the Updraft boost can next be pressed; before 6:00 the unlock tick (D-SYS-031). */
+  updraftBoostReadyAt?: Tick;
+  /** The tick the active Updraft boost ends; absent before the first boost. Boosting while tick < it. */
+  updraftBoostUntil?: Tick;
   /** Index into MapData.climbs while climbing a Chimney or Vine, else null. */
   climb: number | null;
   /** Knocked up: airborne with no control until landing (GDD §5.9). */
@@ -163,6 +167,8 @@ export interface WeaponState {
   firing: boolean;
   /** Combat keeps this set during the melee swing. */
   meleePose?: 'charging' | 'light' | 'heavy' | 'parry';
+  /** Combat keeps this 0..1 while reloading (HUD fill); stale once `reloading` is false. */
+  reloadProgress?: number;
 }
 
 /** One ability slot's state. */

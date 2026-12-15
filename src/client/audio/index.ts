@@ -363,7 +363,7 @@ export const createAudio = (settings: Settings, opts: AudioOptions = {}): AudioO
           land: M.landing(M.landStrength(fall)), hardLand: M.landing(Math.max(M.HARD_LAND_MIN, M.landStrength(fall))),
           slide: M.slideStart, slideEnd: M.bySpeed(M.slideEnd, sp), slideHop: M.bySpeed(M.slideHop, sp), bunnyHop: M.bySpeed(M.bunnyHop, sp),
           mantle: M.mantle, mantleGlide: M.mantleGlide, carryStart: M.carryStart, carryEnd: M.carryEnd,
-          climbOn: M.climbGrip, climbOff: M.climbOff, updraftBoost: C.dash, updraftOn: N.latch, updraftOff: N.dismount,
+          climbOn: M.climbGrip, climbOff: M.climbOff, updraftBoost: C.dash, updraftOn: N.latch, updraftOff: N.dismount, updraftKnock: N.dismount,
         };
         const v0 = voice[e.action as string];
         if (v0) play(v0, Prio.Combat, at, Len.Cue);

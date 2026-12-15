@@ -161,9 +161,25 @@ export const FIGHT = {
   /** Parries a heavy wind-up from this close (the heavy lunge plus melee reach). */
   parryM: 6.5,
   meleeEveryS: 0.7,
-  /** Joins an ally fighting an enemy hero (or trades with its lane opponent) within this distance, with at least joinHp. */
-  joinM: 60,
+  /** Joins an ally's fight (below) with at least this HP fraction. */
   joinHp: 0.7,
+  /**
+   * D-AI-017, the user's farm-first rule: a bot starts a fight only with something at stake, an ally within allyM, an
+   * objective (a tower, Shrine, Patron, the Roc, the Egg, a rune or an Ember) within objectiveM of it or its prey, or an
+   * enemy hero's hit on it in the last hurtS; alone, only to finish a kill (finishRatio). No lane hunting.
+   */
+  allyM: 20,
+  objectiveM: 30,
+  hurtS: 3,
+  /** With only an ally close (nothing pressing), a fight needs this score: a favourable timing, not an even one. */
+  favourScore: 1.3,
+  /**
+   * D-AI-017: joins an ally's fight (an ally within scoreRadiusM of an enemy hero, either hit in the last hurtS) when it
+   * reaches gun range before the fight is likely over (the weaker side's effective HP over the other's DPS there, at most
+   * joinMaxS), and the fight scores at least engageScore with it and under joinWonScore without it.
+   */
+  joinMaxS: 12,
+  joinWonScore: 3,
   /** Below its retreat HP, a bot still finishes a target in gun range whose HP fraction is under this share of its own. */
   finishRatio: 0.5,
   /** With no line to its target, tries this many other heroes in range (one ray each), nearest first. */
@@ -281,6 +297,14 @@ export const NAV = {
   /** No progress for this long: jump; for twice as long: replan from the nearest node. */
   stuckS: 1.2,
   stuckProgressM: 0.4,
+  /**
+   * The wall watch (D-AI-023): a target in gun range, no reload, under stillM moved and no damage dealt for wallS is a
+   * shot it can't land; for unstickS it routes on the graph, never in a straight line, and walks at the target if it has
+   * no goal.
+   */
+  wallS: 4,
+  stillM: 1,
+  unstickS: 4,
   /** Nearest-node search rings beyond the first. */
   searchRings: 3,
   /** Start and goal nodes: the first of this many nearest that a ray from eyeM above the point reaches. */
@@ -322,6 +346,11 @@ export const RIDE = {
   /** Gives up latching after this long, and tries again after retryS. */
   giveUpS: 1.5,
   retryS: 6,
+  /**
+   * Doesn't latch for this long after an enemy hero's hit (D-AI-022): the latch's own 3 s lock, and past a knock-off's
+   * fall and stun (D-SYS-030), so a bot shot off by a gun beyond dangerM doesn't board into the same fire again.
+   */
+  underFireS: 6,
 } as const;
 
 /** Objectives (GDD §11.3, §11.7). */
@@ -356,6 +385,18 @@ export const OBJECTIVE = {
   farmM: 60,
   /** Fights a camp from this far (outside a dormant camp's 35 m nothing lands). */
   farmStandM: 12,
+  /**
+   * D-AI-023: it stops there only with a clear shot at the creature and a walk to it of at most farmNavM; else it walks
+   * the route in until it has both (a wall between a camp and the street stranded bots).
+   */
+  farmNavM: 24,
+  /**
+   * The safe band (D-AI-023, map brief #37): an own-half camp marked `safe` counts safeBonusM nearer for a bot under
+   * safeHp, safeLevelGap or more levels under its flock's mean, or whose lane has lost more towers than the enemy's.
+   */
+  safeBonusM: 30,
+  safeHp: 0.6,
+  safeLevelGap: 2,
   /** Thicket tiers by level (GDD §11.3): tier 2 from level 5, tier 3 from 12 (9 with an ally near). */
   tier2Level: 5,
   tier3Level: 12,
@@ -367,9 +408,13 @@ export const OBJECTIVE = {
   pingBots: 2,
   pingM: 120,
   pingS: 20,
-  /** Defends an allied structure under attack by this many enemy heroes with the defendBots nearest bots. */
+  /**
+   * Defends an allied structure under attack by this many enemy heroes with the defendBots nearest bots; a lone attacker
+   * draws the defendSoloBots nearest (D-AI-017: an objective under threat is pressing).
+   */
   defendHeroes: 2,
   defendBots: 3,
+  defendSoloBots: 1,
   defendM: 30,
   /** … that hit it in the last defendS, answered by bots within defendRangeM. */
   defendS: 3,

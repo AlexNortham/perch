@@ -24,8 +24,9 @@ import type {
 import { createSim } from '../index';
 import { ARENA } from '../world/map';
 import { STUN } from '../data/combat';
-import { AIR, BOOST, DASH, GROUND, PHYSICS_LAYERS, SLIDE, UPDRAFT } from '../data/movement';
+import { AIR, BOOST, DASH, GROUND, PHYSICS_LAYERS, SLIDE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
+import { UPDRAFT_CLAIM } from '../data/world';
 import { ticks } from '../core/math';
 
 const fixture = vi.hoisted(() => ({ map: null as MapData | null }));
@@ -675,16 +676,16 @@ describe('Updrafts (GDD §3.7)', () => {
     updrafts: [
       {
         lane: 'riverbank',
-        points: [{ x: 0, y: 12, z: -30 }, { x: 0, y: 12, z: 38 }],
-        stations: [{ x: 0, y: 12, z: -30 }, { x: 0, y: 12, z: 0 }, { x: 0, y: 12, z: 38 }],
+        points: [{ x: 0, y: 12, z: -30 }, { x: 0, y: 12, z: 30 }],
+        stations: [{ x: 0, y: 12, z: -30 }, { x: 0, y: 12, z: 0 }, { x: 0, y: 12, z: 30 }],
       },
     ],
     prims: [box({ x: 0, y: 5.25, z: 10 }, { x: 4, y: 10.5, z: 4 })],
   });
-  const RIDE = UPDRAFT.rideSpeed.riverbank;
-  const RIDE_BOOST = RIDE * UPDRAFT.boostRatio;
 
   const HOLD = { yaw: 0, held: Button.Jump };
+  /** The bench cable is Riverbank's: the reference's 18 m/s (D-SYS-033). */
+  const RIDE_SPEED = UPDRAFT_CLAIM.rideSpeed.riverbank;
   const hitBy = (b: Bench): void => {
     const other = b.other;
     if (!other) throw new Error('no enemy');
@@ -695,7 +696,7 @@ describe('Updrafts (GDD §3.7)', () => {
     });
   };
 
-  it('Jump held 0.2 s in reach latches and pulls up at 30 m/s; rides at the lane speed, boosts 18/11 of it for 3 s (12 s cooldown), drops off the end', async () => {
+  it('Jump held 0.2 s in reach latches and pulls up at 30 m/s; rides at the lane speed, 18 m/s on Riverbank (D-SYS-033), and drops off the end', async () => {
     const b = await bench(line, { x: 1, y: 0, z: -31 });
     expect(b.h.motor.updraftInReach, 'feet 1.4 m from the ground line, cable 12 m up').toBe(0);
     b.step(HOLD, 11);
@@ -709,20 +710,60 @@ describe('Updrafts (GDD §3.7)', () => {
     b.step(HOLD);
     expect(b.h.pos.y).toBeCloseTo(12, 6);
     b.step(HOLD, 30);
-    expect(b.h.vel.z, 'holding Jump on the ride does nothing').toBeCloseTo(RIDE, 6);
-    b.step({ yaw: 0, pressed: Button.Dash });
-    expect(b.h.vel.z).toBeCloseTo(RIDE_BOOST, 6);
-    expect(b.h.motor.stamina).toBe(3);
-    b.step({ yaw: 0 }, 30);
-    b.step({ yaw: 0, pressed: Button.Dash });
-    expect(b.actions.filter((a) => a === 'updraftBoost')).toHaveLength(1);
+    expect(b.h.vel.z, 'holding Jump on the ride does nothing').toBeCloseTo(RIDE_SPEED, 6);
     const z = b.h.pos.z;
     b.step({ yaw: 0 }, 60);
-    expect(b.h.pos.z - z).toBeCloseTo(RIDE_BOOST, 1);
-    b.step({ yaw: 0 }, 200);
+    expect(b.h.pos.z - z).toBeCloseTo(RIDE_SPEED, 6);
+    b.step({ yaw: 0 }, 400);
     expect(b.h.motor.updraft).toBeNull();
-    expect(b.actions).toEqual(['updraftOn', 'updraftBoost', 'updraftOff', 'hardLand']);
-    expect(b.h.pos.z).toBeCloseTo(38, 1);
+    expect(b.actions).toEqual(['updraftOn', 'updraftOff', 'hardLand']);
+    expect(b.h.pos.z).toBeCloseTo(30, 1);
+  });
+
+  it('the boost (D-SYS-031): Dash does nothing before 6:00; at 6:00 ×1.8 over a 1 s ramp for 32 s, on or off the cable; ready 360 s after the press, through a respawn', async () => {
+    const b = await bench(line, { x: 1, y: 0, z: -31 });
+    const clock = b.sim.ctx.clock as { tick: number; seconds: number };
+    /** The next step runs at `tick`. */
+    const at = (tick: number): void => {
+      clock.tick = tick - 1;
+      clock.seconds = clock.tick / 60;
+    };
+    const speed = (): number => Math.hypot(b.h.vel.x, b.h.vel.y, b.h.vel.z);
+    const boosts = (): number => b.actions.filter((a) => a === 'updraftBoost').length;
+    b.step(HOLD, 40);
+    expect(b.h.motor.updraftBoostReadyAt, 'on cooldown from 0:00 to 6:00').toBe(ticks(360));
+    b.step({ yaw: 0, pressed: Button.Dash });
+    at(ticks(360) - 1);
+    b.step({ yaw: 0, pressed: Button.Dash });
+    expect(boosts(), 'none before 6:00').toBe(0);
+    expect(speed()).toBeCloseTo(RIDE_SPEED, 6);
+    b.step({ yaw: 0, pressed: Button.Dash });
+    expect(boosts(), 'at 6:00').toBe(1);
+    expect(b.h.motor.updraftBoostUntil).toBe(ticks(360 + 32));
+    expect(b.h.motor.updraftBoostReadyAt, '360 s from the press').toBe(ticks(360 + 360));
+    expect(b.h.motor.stamina, 'no dash spent').toBe(3);
+    expect(speed(), 'the first of 60 ramp ticks').toBeCloseTo(RIDE_SPEED * (1 + 0.8 / 60), 6);
+    b.step({ yaw: 0 }, 59);
+    expect(speed(), '×1.8 after 1 s').toBeCloseTo(RIDE_SPEED * 1.8, 6);
+    // Off and back on inside the 32 s: still boosted.
+    b.step({ yaw: 0, pressed: Button.Crouch });
+    expect(b.h.motor.updraft).toBeNull();
+    b.step({ yaw: 0 }, 70);
+    b.step(HOLD, 60);
+    expect(b.h.motor.updraft, 're-latched').toBe(0);
+    b.step({ yaw: 0 }, 5);
+    expect(speed(), 'the buff runs on off the cable').toBeCloseTo(RIDE_SPEED * 1.8, 6);
+    at(ticks(360 + 32));
+    b.step({ yaw: 0, pressed: Button.Dash });
+    expect(speed(), 'over after 32 s').toBeCloseTo(RIDE_SPEED, 6);
+    expect(boosts(), 'on cooldown').toBe(1);
+    at(ticks(360 + 360) - 1);
+    b.step({ yaw: 0, pressed: Button.Dash });
+    expect(boosts()).toBe(1);
+    b.step({ yaw: 0, pressed: Button.Dash });
+    expect(boosts(), '360 s after the first press').toBe(2);
+    b.place({ x: 10, y: 0, z: 0 });
+    expect(b.h.motor.updraftBoostReadyAt, 'kept through a respawn').toBe(ticks(360 + 360 + 360));
   });
 
   it('a tap never latches, nor a press that starts a normal jump and lets go; out of reach, nothing', async () => {
@@ -762,11 +803,11 @@ describe('Updrafts (GDD §3.7)', () => {
     b.step({ yaw: Math.PI, held: Button.Jump }, 12);
     b.step({ yaw: Math.PI, held: Button.Jump, pressed: Button.Jump }, 40);
     expect(b.h.motor.updraft, 'a press while Jump was never released does nothing').toBe(0);
-    expect(b.h.vel.z).toBeCloseTo(-RIDE, 6);
+    expect(b.h.vel.z).toBeCloseTo(-RIDE_SPEED, 6);
     b.step({ yaw: Math.PI });
     b.step({ yaw: Math.PI, pressed: Button.Jump });
     expect(b.h.motor.updraft).toBeNull();
-    expect(b.h.vel.z).toBeCloseTo(-RIDE * UPDRAFT.dismountKeep, 6);
+    expect(b.h.vel.z).toBeCloseTo(-RIDE_SPEED * 0.7, 6);
     expect(b.h.vel.y).toBeCloseTo(4, 6);
     const y = b.h.pos.y;
     b.step({}, 5);
@@ -778,7 +819,7 @@ describe('Updrafts (GDD §3.7)', () => {
     b.step({ yaw: Math.PI, held: Button.Jump }, 60);
     b.step({ yaw: Math.PI, pressed: Button.Crouch });
     expect(b.h.motor.updraft).toBeNull();
-    expect(b.h.vel.z).toBeCloseTo(-RIDE * UPDRAFT.dismountKeep, 6);
+    expect(b.h.vel.z).toBeCloseTo(-RIDE_SPEED * 0.7, 6);
     expect(b.h.vel.y).toBeCloseTo(0, 6);
     b.step({ yaw: Math.PI, held: Button.Jump }, 50);
     expect(b.h.motor.updraft, 'inside the 1.0 s leave lockout').toBeNull();
@@ -786,30 +827,52 @@ describe('Updrafts (GDD §3.7)', () => {
     expect(b.h.motor.updraft, 'after it, with Jump still held').toBe(0);
   });
 
-  it('no latch for 3 s after enemy hero damage, no boost within 3 s of it; stun forces a dismount', async () => {
-    const b = await bench(line, { x: 0, y: 0, z: -29 }, { x: 20, y: 0, z: 20 });
+  it('no latch for 3 s after enemy hero damage; a hit knocks a rider straight down for 15% max health, stunned until 2.5 s after landing (D-SYS-030)', async () => {
+    const b = await bench(line, { x: 0, y: 0, z: -20 }, { x: 20, y: 0, z: 20 });
     hitBy(b);
     b.step(HOLD, 170);
     expect(b.h.motor.updraft, 'inside the 3 s damage lockout').toBeNull();
     b.step(HOLD, 20);
     expect(b.h.motor.updraft).toBe(0);
-    b.step({ yaw: 0 }, 30);
+    b.step({ yaw: 0 }, 60);
+    const hp = b.h.health.hp;
     hitBy(b);
-    b.step({ pressed: Button.Dash });
-    expect(b.actions).not.toContain('updraftBoost');
-    b.step({}, 179);
-    b.step({ pressed: Button.Dash });
-    expect(b.actions).toContain('updraftBoost');
-    b.sim.ctx.stats.set(b.h.id, 'test', { conditions: ['stunned'] });
+    expect(b.h.motor.updraft, 'knocked off').toBeNull();
+    expect(b.actions.slice(-2)).toEqual(['updraftOff', 'updraftKnock']);
+    expect(Math.hypot(b.h.vel.x, b.h.vel.y, b.h.vel.z), 'straight down').toBe(0);
     b.step();
+    expect(hp - b.h.health.hp, '15% of max health, Song').toBeCloseTo(0.15 * b.h.stats.final.maxHealth * (1 - b.h.stats.final.songResist), 0); // plus a tick of regen
+    expect(b.h.stats.conditions.has('stunned'), 'stunned in the fall').toBe(true);
+    const fall = b.sim.ctx.clock.tick;
+    while (!b.h.motor.grounded) b.step();
+    expect(b.sim.ctx.clock.tick - fall, 'a 12 m fall').toBeGreaterThan(50);
+    let stunned = 0;
+    while (b.h.stats.conditions.has('stunned')) {
+      b.step();
+      stunned++;
+    }
+    expect(stunned, '2.5 s from landing').toBeGreaterThanOrEqual(ticks(2.5) - 1);
+    expect(stunned).toBeLessThanOrEqual(ticks(2.5) + 1);
+    // While attaching too.
+    b.step(HOLD, 12);
+    expect(b.h.motor.updraft, 'latching').toBe(0);
+    hitBy(b);
     expect(b.h.motor.updraft).toBeNull();
+    const c = await bench(line, { x: 0, y: 0, z: -20 });
+    c.step(HOLD, 60);
+    c.sim.ctx.stats.set(c.h.id, 'test', { conditions: ['stunned'] });
+    c.step();
+    expect(c.h.motor.updraft).toBeNull();
   });
 
-  it('casting an ability dismounts; the Egg carrier cannot latch; the Interact bit does nothing (D-EP-039)', async () => {
+  it('no latch while casting (D-SYS-029); the Egg carrier cannot latch; the Interact bit does nothing (D-EP-039)', async () => {
     const b = await bench(line, { x: 1, y: 0, z: -31 });
-    b.step(HOLD, 30);
-    b.sim.ctx.bus.emit({ type: 'ability', caster: b.h.id, slot: 0, ability: 'owl.1', stage: 'start', point: { ...b.h.pos } });
-    expect(b.h.motor.updraft).toBeNull();
+    b.h.abilities.casting = 0;
+    b.step(HOLD, 60);
+    expect(b.h.motor.updraft, 'mid-cast').toBeNull();
+    b.h.abilities.casting = null;
+    b.step(HOLD, 2);
+    expect(b.h.motor.updraft, 'cast over, Jump still held').toBe(0);
     const c = await bench(line, { x: 1, y: 0, z: -31 });
     c.sim.ctx.stats.set(c.h.id, 'test', { conditions: ['eggCarrier'] });
     c.step(HOLD, 30);

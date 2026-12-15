@@ -31,6 +31,8 @@ export interface HeroState {
   spin: number;
   /** Reloading: tick the magazine completes, or the next round loads (per-round guns). */
   reloadAt: number;
+  /** Reloading: the tick the reload began (for the HUD fill). */
+  reloadFrom: number;
   mods: ModRec[];
   melee: MeleeStage;
   /** Charging: press tick. Light or heavy: tick the swing lands (−1 once it has). */

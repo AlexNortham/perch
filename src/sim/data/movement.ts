@@ -3,7 +3,6 @@
  * Units: metres, seconds, m/s, m/s², radians (names ending Deg are degrees). Per-hero speeds and stamina are stats
  * (moveSpeed, sprintSpeed, stamina, staminaRecharge) in each hero's data; everything shared lives here.
  */
-import type { LaneId } from '../core/contracts';
 
 export const DEGREES_PER_HALF_TURN = 180;
 const DEG = Math.PI / DEGREES_PER_HALF_TURN;
@@ -187,14 +186,27 @@ export const UPDRAFT = {
   /** No latch for this long after taking damage from an enemy hero, or after leaving an Updraft. */
   damageLockoutS: 3,
   leaveLockoutS: 1,
-  /** D-LEVEL-016: the reference's ride speeds on the rework's longer cables (~12 s base to mid, ~30 s a side lane). */
-  rideSpeed: { riverbank: 18, hedgerow: 21, pinewood: 21 } as Readonly<Record<LaneId, number>>,
-  /** A boost rides at this multiple of the lane's speed (18 against the old 11, so it feels the same). */
-  boostRatio: 18 / 11,
-  boostS: 3,
-  boostCooldownS: 12,
-  /** No boost for this long after taking hero damage. */
-  boostDamageLockS: 3,
+  // Ride speed is the lane's, UPDRAFT_CLAIM.rideSpeed in data/world.ts: the reference's 18 m/s on Riverbank and 21 m/s
+  // on the outer lanes, for heroes as for fledglings, whatever the hero's own speed (D-SYS-033).
+  /**
+   * The boost, the reference's (D-SYS-031): Dash pressed while riding multiplies the ride speed by boostMult, ramping in
+   * over boostRampS, for boostS, on or off the cable and through death; it is ready again boostCooldownS after the
+   * press. It starts on cooldown: first ready at boostUnlockS of match time (6:00).
+   */
+  boostMult: 1.8,
+  boostRampS: 1,
+  boostS: 32,
+  boostCooldownS: 360,
+  boostUnlockS: 360,
+  /**
+   * Knock-off (D-SYS-030): enemy hero damage on a rider drops it straight down, costs knockHealthFrac of max health
+   * (Song damage) and stuns it until knockStunS after it lands. Never on a ride that boarded at a Roost hub, nor the
+   * 0:00 start ride. PERCH knocks off for the whole ride (the user); the reference only in the first 3 s, after which
+   * the rider can't be knocked off but takes about 54% more damage (not built): set knockWindowS to 3 for its window.
+   */
+  knockWindowS: Infinity,
+  knockHealthFrac: 0.15,
+  knockStunS: 2.5,
   /** A fresh Jump press jumps off with +dismountUp m/s and dismountKeep of the ride velocity; Crouch drops off. */
   dismountUp: 4,
   dismountKeep: 0.7,

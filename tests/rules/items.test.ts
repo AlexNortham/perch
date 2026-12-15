@@ -163,7 +163,11 @@ describe('W5 one effect test per item: the stats column (§10)', { timeout: TIME
 
   it.each(CATALOGUE.map((r) => [r.id, r.name, r.tier] as const))('§10 %s (%s, tier %i): owning it gives the stats its row lists', async (id) => {
     const { before, after } = await owning(id);
-    for (const [stat, v] of STATS[id] ?? []) expectGain(`${id} ${stat}`, before[stat], after[stat], v);
+    for (const [stat, v] of STATS[id] ?? []) {
+      // Magazine is whole rounds, rounded up (stats.ts recompute): the row's gain, then ceil.
+      if (stat === 'magazine') expect(after[stat], `${id} magazine`).toBe(Math.ceil(before[stat] * (1 + v) - 1e-9));
+      else expectGain(`${id} ${stat}`, before[stat], after[stat], v);
+    }
   });
 });
 

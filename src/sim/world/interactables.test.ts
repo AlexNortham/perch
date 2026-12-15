@@ -8,6 +8,7 @@ import { SeenBy } from '../core/contracts';
 import type { EntityId, EventOf, MapData, StructureEntity, UnitEntity, Vec3 } from '../core/contracts';
 import { canSee } from '../core/vision';
 import { TICK_RATE } from '../data/core';
+import { COMBAT } from '../data/combat';
 import { CREATURES, FEEDERS, INTERACTABLES, NEST_RULES, NESTS, THICKET_FAMILIES } from '../data/world';
 import { createSandbox } from '../../../tests/helpers/sandbox';
 import type { Sandbox } from '../../../tests/helpers/sandbox';
@@ -117,6 +118,26 @@ describe('Bell Feeders and the Granary (GDD §7.14)', () => {
     expect(f.health.dead).toBe(true);
     expect(sb.hero(hero).keepsakes?.count, 'a heavy hit on the beat').toBe(FEEDERS.keepsakes.heavy);
     expect(ctx.objectives.interactableAt![0], 'a Granary Feeder waits for its Rats').toBeNull();
+  }, T);
+
+  it("the swing-back is amplified by the hero's Song amplification, up to the cap (only the Updraft knock-off is unscaled)", async () => {
+    const { sb, ctx, step } = await fixture(map);
+    const hero = sb.heroes[0]!;
+    tough(sb, hero);
+    ctx.objectives.interactableAt![0] = sb.sim.tick + 1;
+    step(2);
+    const f = sb.ctx.store.list('structure').find((s) => s.structure.variant === 'feeder')!;
+    const back = (amp: number): number => {
+      sb.modify(hero, 'qa-amp', { stats: [{ stat: 'songAmp', op: 'add', value: amp }] });
+      step();
+      sb.clearEvents();
+      melee(sb, hero, f.id);
+      step();
+      return sb.eventsOf('damage.applied').find((e) => e.target === hero && e.source === f.id)?.amount ?? 0;
+    };
+    const resist = 1 - sb.hero(hero).stats.final.songResist;
+    expect(back(0.2)).toBeCloseTo(FEEDERS.swingBack * 1.2 * resist, 5);
+    expect(back(COMBAT.ampCap + 1), 'capped').toBeCloseTo(FEEDERS.swingBack * (1 + COMBAT.ampCap) * resist, 5);
   }, T);
 
   it('an off-beat break pays no keepsakes; the Feeder and its Rats return together once both are down', async () => {

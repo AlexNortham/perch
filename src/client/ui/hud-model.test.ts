@@ -5,8 +5,10 @@ import { TICK_RATE } from '../../sim/data/core';
 import { BUILDS } from '../../sim/data/builds';
 import { ITEMS } from '../../sim/data/items';
 import { STRUCTURE_GATE } from '../../sim/data/world';
-import { nextQueued, objectiveFeedDeath, statSheet, clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, outOfGate, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
+import { nextQueued, objectiveFeedDeath, statSheet, clockText, countdownSecs, edgeMarker, recapRows, recommendedRows, entityName, leadPercent, ledgerRows, numberPx, outOfGate, pulseAlpha, meleeTargetNear, nextObjective, objectiveBars, OBJECTIVE_HIT_S, OBJECTIVE_NEAR_M, statusWord, stepChunk, stunSeconds, CHUNK_DRAIN_S, CHUNK_HOLD_S, FULL_CHUNK } from './hud-model';
 import { createStreaks } from './streaks';
+import { CARRIED } from '../../sim/data/combat';
+import { createSandbox } from '../../../tests/helpers/sandbox';
 
 const ent = (over: Partial<EntityView> & Pick<EntityView, 'id' | 'kind' | 'type'>): EntityView =>
   ({ team: 'dusk', pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, radius: 1, hp: 100, maxHp: 100, shield: 0, flags: 0, mode: null, seenBy: 0, ...over }) as EntityView;
@@ -222,6 +224,29 @@ describe('shop depth (gap audit 3 #8)', () => {
     const after = statSheet('owl', withItem ? [withItem] : []).find((r) => r.id === 'maxHealth');
     expect(after?.value).toBeGreaterThan(before?.value ?? 0);
     expect(before?.value).toBe(before?.base);
+  });
+
+  it('the sheet shows the whole magazine the sim gives, rounded up as stats.ts does (Shrike 24 + 15% = 28, Owl 6 + 25% = 8)', () => {
+    const owned = (...ids: string[]) => ids.map((id) => ITEMS.find((d) => d.id === id)!);
+    const magazine = (hero: 'shrike' | 'owl', ids: string[]) => statSheet(hero, owned(...ids)).find((r) => r.id === 'magazine')?.value;
+    expect(magazine('shrike', ['apex-talon'])).toBe(28);
+    expect(magazine('owl', ['quill-clip'])).toBe(8);
+    expect(magazine('shrike', [])).toBe(24);
+  });
+
+  it('the stun label times any status that stuns, Carried included (D-UI-011)', async () => {
+    const carried = { id: 'carried', stuns: true as const, expiresAt: 120 };
+    const slow = { id: 'slow', expiresAt: 600 };
+    expect(stunSeconds(ViewFlag.Stunned, [carried, slow], 60)).toBe(1);
+    expect(stunSeconds(0, [carried], 60), 'not stunned').toBe(0);
+    // The view marks it: Pelican's Gulp carries the bird with no 'stun' status at all.
+    const sb = await createSandbox({ heroes: ['shrike', 'pelican'] });
+    const [me, pelican] = sb.heroes as [number, number];
+    sb.apply({ kind: 'applyStatus', status: CARRIED, durationS: 1 }, me, sb.cause(pelican));
+    sb.step();
+    const statuses = sb.view.heroes.find((h) => h.id === me)!.statuses;
+    expect(statuses.map((s) => s.id)).toEqual(['carried']);
+    expect(stunSeconds(sb.view.entities.find((e) => e.id === me)!.flags, statuses, sb.view.tick)).toBeGreaterThan(0.9);
   });
 
   it('the buy queue picks the first item that can be bought now', () => {
