@@ -32,6 +32,8 @@ export interface StatusDef {
    * grounded or a slow (GDD §5.9, D-COMBAT-004); 'intangible' blocks every negative status.
    */
   readonly negative: boolean;
+  /** false: statusResist doesn't shorten it (the Updraft knock-off's stun, D-SYS-030). Default true. */
+  readonly resisted?: false;
   readonly stacking: StatusStacking;
   /** For 'stack'; 1 otherwise. */
   readonly maxStacks: number;

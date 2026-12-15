@@ -1,17 +1,24 @@
-// Updraft riding rules (D-SYS-029 to D-SYS-031, D-AI-018): no gun or casting while riding; enemy hero damage knocks a
-// rider off (not on the ride out of the Roost); the long boost, unlocked at 6:00; bots. Written test-first.
+// Updraft riding rules (D-SYS-029 to D-SYS-033, D-AI-018, D-AI-022): nothing usable while riding (gun, casting, item
+// actives, melee); enemy hero damage knocks a rider off (not on the ride out of the Roost); the long boost, unlocked at
+// 6:00; the reference ride speeds; bots, which never boost. Written test-first.
 import { describe, expect, it } from 'vitest';
 import { Button, type EntityId, type HeroEntity, type Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { STUN } from '../../src/sim/data/combat';
 import { allBotRoster, createSim } from '../../src/sim/index';
+import { botsOf } from '../../src/sim/ai/index';
+import { laneGeom } from '../../src/sim/ai/lanes';
 import { createSandbox, type Sandbox } from '../helpers/sandbox';
+import { spawnPickup } from '../../src/sim/world/neutral';
 
 const KNOCK_HEALTH = 0.15;
 const KNOCK_STUN_S = 2.5;
 const BOOST_UNLOCK_S = 360;
 const BOOST_S = 32;
 const BOOST_COOLDOWN_S = 360;
+/** The reference's lane zipline speeds (docs/reference/zipline-reference.md). */
+const RIVERBANK_MS = 18;
+const OUTER_MS = 21;
 
 const CABLE_ABOVE_M = 12;
 const t = (s: number) => Math.ceil(s * TICK_RATE);
@@ -99,17 +106,76 @@ describe('no gun and no casting while riding; reload and item actives go on (D-S
     expect(riding(sb, hero)).toBe(true);
   });
 
-  it('an item active still works on the cable (the EP, 14/12)', async () => {
+});
+
+describe('nothing usable on the cable: no item actives, no light or heavy melee (D-SYS-032, the user 15/12)', () => {
+  it('an item active works on the ground; on the cable, from the latch on, it does nothing and stays ready', async () => {
     const { sb, hero, under } = await line();
     const h = sb.hero(hero);
     h.inventory.items.push({ item: 'flurry-feathers', readyAt: 0 });
     h.inventory.actives[0] = 'flurry-feathers';
-    ride(sb, hero, under(0.2));
-    sb.clearEvents();
+    sb.place(hero, under(0.2));
+    sb.step(3);
     sb.press(hero, Button.Item1);
     sb.step();
-    expect(sb.eventsOf('item.activated')).toHaveLength(1);
+    expect(sb.eventsOf('item.activated'), 'control: works on the ground').toHaveLength(1);
+    h.inventory.items.find((o) => o.item === 'flurry-feathers')!.readyAt = 0;
+    sb.clearEvents();
+    // During the pull-up, then on the cable.
+    sb.hold(hero, Button.Jump);
+    expect(sb.stepUntil(() => riding(sb, hero), t(1))).not.toBeNull();
+    sb.press(hero, Button.Item1);
+    sb.step();
+    sb.release(hero, Button.Jump);
+    sb.step(t(1));
+    sb.press(hero, Button.Item1);
+    sb.step();
+    expect(sb.eventsOf('item.activated')).toHaveLength(0);
+    expect(h.inventory.items.find((o) => o.item === 'flurry-feathers')!.readyAt, 'no cooldown spent').toBe(0);
     expect(riding(sb, hero)).toBe(true);
+  });
+
+  it('light and heavy melee swing on the ground; on the cable neither swings, and a swing charging at the latch is dropped', async () => {
+    const { sb, hero, under } = await line();
+    const h = sb.hero(hero);
+    const swings = () => sb.eventsOf('melee').filter((e) => e.attacker === hero).length;
+    /** A tap. */
+    const light = (): void => {
+      sb.press(hero, Button.Melee);
+      sb.step(t(1));
+    };
+    /** Held past the heavy hold. */
+    const heavy = (): void => {
+      sb.press(hero, Button.Melee);
+      sb.hold(hero, Button.Melee);
+      sb.step(t(1));
+      sb.release(hero, Button.Melee);
+      sb.step(t(1.5));
+    };
+    sb.place(hero, under(0.2));
+    sb.step(3);
+    light();
+    heavy();
+    expect(swings(), 'control: both swing on the ground').toBe(2);
+    ride(sb, hero, under(0.2));
+    sb.clearEvents();
+    light();
+    heavy();
+    expect(swings()).toBe(0);
+    expect(h.weapon.meleePose, 'no swing pose').toBeUndefined();
+    expect(riding(sb, hero)).toBe(true);
+    // Charging on the ground, then latching: the swing never comes.
+    sb.press(hero, Button.Crouch);
+    sb.step(t(1.5));
+    sb.place(hero, under(0.6));
+    sb.step(3);
+    sb.clearEvents();
+    sb.press(hero, Button.Melee);
+    sb.hold(hero, Button.Melee | Button.Jump);
+    expect(sb.stepUntil(() => riding(sb, hero), t(1)), 'latched inside the 0.35 s heavy hold').toBeLessThan(t(0.35));
+    sb.release(hero, Button.Melee | Button.Jump);
+    sb.step(t(1.5));
+    expect(swings()).toBe(0);
   });
 });
 
@@ -191,6 +257,57 @@ describe('enemy hero damage knocks a rider off, except on the ride out of the Ro
     expect(riding(sb, hero)).toBe(true);
     expect(knocks(sb, hero)).toBe(0);
   });
+
+  it('status resist shortens no part of it: at the 0.6 cap the rider is stunned through the fall and until 2.5 s after landing', async () => {
+    const { sb, hero, foe, under, yaw } = await line();
+    const h = sb.hero(hero);
+    sb.modify(hero, 'qa-resist', { stats: [{ stat: 'statusResist', op: 'add', value: 0.9 }] });
+    ride(sb, hero, under(0.1), yaw);
+    sb.step(t(1));
+    hit(sb, foe, hero);
+    sb.step();
+    expect(riding(sb, hero)).toBe(false);
+    const fall = sb.stepUntil(() => h.motor.grounded || !h.stats.conditions.has('stunned'), t(3));
+    expect(h.motor.grounded, `stunned all the way down (${fall} ticks)`).toBe(true);
+    const stunned = sb.stepUntil(() => !h.stats.conditions.has('stunned'), t(5)) ?? Infinity;
+    expect(stunned).toBeGreaterThanOrEqual(t(KNOCK_STUN_S) - 1);
+    expect(stunned).toBeLessThanOrEqual(t(KNOCK_STUN_S) + 1);
+    // A plain stun is still cut to 40% (the control for the resist).
+    sb.apply({ kind: 'applyStatus', status: STUN, durationS: 1 }, hero, sb.cause(foe));
+    expect(sb.stepUntil(() => !h.stats.conditions.has('stunned'), t(2)), 'a plain 1 s stun at the cap').toBeLessThanOrEqual(t(0.4) + 1);
+  });
+
+  it('a stun cleansed in the fall is not put back on landing', async () => {
+    const { sb, hero, foe, under, yaw } = await line();
+    const h = sb.hero(hero);
+    ride(sb, hero, under(0.1), yaw);
+    sb.step(t(1));
+    hit(sb, foe, hero);
+    sb.step(3);
+    expect(h.stats.conditions.has('stunned')).toBe(true);
+    sb.apply({ kind: 'cleanse', remove: 'negative' }, hero, sb.cause(hero));
+    expect(sb.stepUntil(() => h.motor.grounded, t(3)), 'lands').not.toBeNull();
+    sb.step();
+    expect(h.stats.conditions.has('stunned')).toBe(false);
+  });
+
+  it('the knock costs 15% of max health cut only by Song resist: no attacker Song damage or lifesteal, no Song amplification on the rider', async () => {
+    const { sb, hero, foe, under, yaw } = await line();
+    const h = sb.hero(hero);
+    const attacker = sb.hero(foe);
+    sb.modify(foe, 'qa-song', { stats: [{ stat: 'songDamage', op: 'add', value: 0.4 }, { stat: 'songLifesteal', op: 'add', value: 0.5 }] });
+    sb.modify(hero, 'qa-amp', { stats: [{ stat: 'songAmp', op: 'add', value: 0.2 }, { stat: 'songResist', op: 'add', value: 0.1 }] });
+    attacker.health.hp = attacker.stats.final.maxHealth / 2;
+    const foeHp = attacker.health.hp;
+    ride(sb, hero, under(0.1), yaw);
+    const hp = h.health.hp;
+    hit(sb, foe, hero);
+    sb.step();
+    expect(riding(sb, hero)).toBe(false);
+    const st = h.stats.final;
+    expect(hp - h.health.hp).toBeCloseTo(10 * (1 - st.talonResist) + KNOCK_HEALTH * st.maxHealth * (1 - st.songResist), 6);
+    expect(attacker.health.hp, 'no lifesteal on the knock').toBe(foeHp);
+  });
 });
 
 describe('the boost: Dash on the cable, x1.8 for 32 s, 360 s cooldown, first ready at 6:00 (D-SYS-031)', () => {
@@ -220,43 +337,162 @@ describe('the boost: Dash on the cable, x1.8 for 32 s, 360 s cooldown, first rea
     expect(view().updraftBoostUntil).toBe(t(BOOST_UNLOCK_S + BOOST_S));
     expect(view().updraftBoostReadyAt).toBe(t(BOOST_UNLOCK_S + BOOST_COOLDOWN_S));
     sb.step(t(1));
-    expect(speed()).toBeCloseTo(11 * 1.8, 6);
+    expect(speed(), 'x1.8 of the lane speed').toBeCloseTo(RIVERBANK_MS * 1.8, 6);
     at(t(BOOST_UNLOCK_S + BOOST_COOLDOWN_S) - 1);
     sb.press(hero, Button.Dash);
     sb.step();
-    expect(speed(), '32 s are over').toBeCloseTo(11, 6);
+    expect(speed(), '32 s are over').toBeCloseTo(RIVERBANK_MS, 6);
     expect(boosts(), 'on cooldown').toBe(1);
     sb.press(hero, Button.Dash);
     sb.step();
     expect(boosts(), '360 s after the first press').toBe(2);
   });
+
+  it('a press during the latch pull-up boosts too, as the HUD shows the boost ready from the latch on', async () => {
+    const { sb, hero, under } = await line();
+    sb.hero(hero).motor.updraftBoostReadyAt = 0;
+    sb.place(hero, under(0.2));
+    sb.step(3);
+    sb.hold(hero, Button.Jump);
+    expect(sb.stepUntil(() => riding(sb, hero), t(1))).not.toBeNull();
+    expect(sb.hero(hero).pos.y, 'still pulling up').toBeLessThan(CABLE_ABOVE_M - 1);
+    sb.press(hero, Button.Dash);
+    sb.step();
+    expect(sb.eventsOf('movement').filter((e) => e.hero === hero && e.action === 'updraftBoost')).toHaveLength(1);
+  });
 });
 
-describe('bots on the cable (D-AI-018)', () => {
-  /** Twenty seconds of an all-bot match from `start`: boosts, and Fire held while riding. */
-  async function soak(start: number) {
+describe('the reference ride speed: 18 m/s on Riverbank, 21 m/s on Hedgerow and Pinewood, whatever the hero (D-SYS-033)', () => {
+  it.each([['riverbank', RIVERBANK_MS], ['hedgerow', OUTER_MS], ['pinewood', OUTER_MS]] as const)('%s: %d m/s for a slow and a fast bird', async (lane, ms) => {
+    for (const bird of ['shrike', 'hummingbird'] as const) {
+      const sb = await createSandbox({ map: 'main', heroes: [bird], options: { structures: false } });
+      const hero = sb.heroes[0]!;
+      sb.modify(hero, 'qa-fast', { stats: [{ stat: 'moveSpeed', op: 'add', value: bird === 'hummingbird' ? 4 : 0 }] });
+      const cable = sb.ctx.map.updrafts.find((u) => u.lane === lane)!;
+      const k = cable.points.findIndex((p, i) => p.y === CABLE_ABOVE_M && cable.points[i + 1]?.y === CABLE_ABOVE_M);
+      const a = cable.points[k]!;
+      const b = cable.points[k + 1]!;
+      const p = lerp(a, b, 0.1);
+      ride(sb, hero, { x: p.x + 1.5, y: p.y - CABLE_ABOVE_M, z: p.z }, Math.atan2(b.x - a.x, b.z - a.z));
+      sb.step(t(0.5));
+      const v = sb.hero(hero).vel;
+      expect(Math.hypot(v.x, v.y, v.z), bird).toBeCloseTo(ms, 6);
+    }
+  });
+});
+
+describe('bots on the cable (D-AI-018, D-AI-022)', () => {
+  it('after 6:00, with the boost ready, bots ride out but never boost, and never hold Fire, Melee or an item on the cable', async () => {
     const sim = await createSim({ seed: 5, roster: allBotRoster(5), options: { laneStart: false, prematchS: 0 } });
     const clock = sim.ctx.clock as { tick: number; seconds: number };
-    clock.tick = start;
-    clock.seconds = start / TICK_RATE;
+    clock.tick = t(BOOST_UNLOCK_S);
+    clock.seconds = BOOST_UNLOCK_S;
     let boosts = 0;
-    let fire = 0;
+    let rides = 0;
+    let used = 0;
     sim.ctx.bus.on('movement', (e) => {
       if (e.action === 'updraftBoost') boosts++;
+      if (e.action === 'updraftOn') rides++;
     });
+    const use = Button.Fire | Button.Melee | Button.Item1 | Button.Item2 | Button.Item3 | Button.Item4;
     for (let i = 0; i < t(20); i++) {
       sim.step();
-      for (const h of sim.ctx.store.list('hero')) if (h.motor.updraft !== null && (h.command.held & Button.Fire) !== 0) fire++;
+      for (const h of sim.ctx.store.list('hero')) if (h.motor.updraft !== null && (h.command.held & use) !== 0) used++;
     }
-    return { boosts, fire };
+    expect(rides, 'they ride').toBeGreaterThan(0);
+    expect(boosts).toBe(0);
+    expect(used).toBe(0);
+  }, 120_000);
+
+  /** One hard Dawn bot on its 0:00 start ride (not knocked off), and a Dusk dummy. */
+  async function startRide() {
+    const sim = await createSim({
+      seed: 3, map: 'main', options: { laneStart: true, prematchS: 0 },
+      roster: [{ team: 'dawn', hero: 'shrike', controller: 'hard' }, { team: 'dusk', hero: 'lyrebird', controller: 'dummy' }],
+    });
+    const [me, foe] = sim.ctx.store.list('hero') as [HeroEntity, HeroEntity];
+    for (let i = 0; i < t(1); i++) sim.step();
+    expect(me.motor.updraft, 'on the start ride').not.toBeNull();
+    const ridingFor = (s: number): number => {
+      let n = 0;
+      for (let i = 0; i < t(s); i++) {
+        sim.step();
+        if (me.motor.updraft !== null) n++;
+      }
+      return n;
+    };
+    return { sim, me, foe, ridingFor };
   }
 
-  it('bots never hold Fire on the cable, and boost riding out after 6:00 but not before', async () => {
-    const early = await soak(0);
-    expect(early.boosts, 'before 6:00').toBe(0);
-    expect(early.fire).toBe(0);
-    const late = await soak(t(BOOST_UNLOCK_S));
-    expect(late.boosts, 'after 6:00').toBeGreaterThan(0);
-    expect(late.fire).toBe(0);
-  }, 120_000);
+  it('a rider whose goal turns behind it gets off: dropping to retreat health on the ride out, it heads home on foot', async () => {
+    const { sim, me, ridingFor } = await startRide();
+    // Well out along the lane first, where home is far behind (near the Roost the goal is within RIDE.offM anyway).
+    const lane = laneGeom(sim.ctx.map.lanes.find((l) => l.id === me.hero.lane)!);
+    let n = 0;
+    while (lane.forward('dawn', lane.project(me.pos).s) < 30 && n++ < t(8)) sim.step();
+    expect(me.motor.updraft, '30 m down the lane, still on the start ride').not.toBeNull();
+    me.health.hp = me.stats.final.maxHealth * 0.1;
+    expect(ridingFor(1), 'off within a second').toBeLessThan(t(1));
+    expect(me.motor.updraft).toBeNull();
+  });
+
+  it('a rider with a rune to take gets off for it (it would ride past: a rider cannot swing)', async () => {
+    const { sim, me, ridingFor } = await startRide();
+    const ahead = { x: me.pos.x + me.vel.x, y: 0, z: me.pos.z + me.vel.z };
+    const ground = sim.ctx.physics.groundHeight(ahead.x, ahead.z, me.pos.y) ?? 0;
+    spawnPickup(sim.ctx, 'rune', { ...ahead, y: ground + 0.5 }, 0.5, { variant: 'swift', melee: 'heavy' });
+    expect(ridingFor(1), 'off within a second').toBeLessThan(t(1));
+    expect(me.motor.updraft).toBeNull();
+  });
+
+  /**
+   * One hard Dawn bot at retreat health on the ground under its lane's cable, 60 m short of the middle (between its Heron
+   * and Hawk, on its own flock's stretch), and a Dusk dummy far off at its spawn.
+   */
+  async function retreatingUnderCable() {
+    const sim = await createSim({
+      seed: 3, map: 'main', options: { laneStart: false, prematchS: 0 },
+      roster: [{ team: 'dawn', hero: 'shrike', controller: 'hard' }, { team: 'dusk', hero: 'lyrebird', controller: 'dummy' }],
+    });
+    const [me, foe] = sim.ctx.store.list('hero') as [HeroEntity, HeroEntity];
+    const cause = (h: HeroEntity) => ({ source: h.id, team: h.team, via: 'weapon' as const, ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...h.pos } });
+    const put = (h: HeroEntity, at: Vec3) =>
+      sim.ctx.effects.apply({ kind: 'teleport', to: 'point', face: 'keep' }, { entity: h.id, point: at, dir: { x: 0, y: 0, z: 1 } }, cause(h));
+    const x = { hedgerow: -95, riverbank: 0, pinewood: 95 }[me.hero.lane ?? 'riverbank'];
+    put(me, { x: x + 1.5, y: 0, z: -60 });
+    me.health.hp = me.stats.final.maxHealth * 0.15;
+    return { sim, me, foe, put, cause };
+  }
+
+  it('riding home is no escape from a close enemy hero: a retreating rider gets off rather than be knocked off', async () => {
+    const { sim, me, foe, put } = await retreatingUnderCable();
+    let n = 0;
+    while (me.motor.updraft === null && n++ < t(3)) sim.step();
+    expect(me.motor.updraft, 'boards for home').not.toBeNull();
+    for (let i = 0; i < t(0.5); i++) sim.step();
+    expect(me.motor.updraft, 'riding home').not.toBeNull();
+    let riding = 0;
+    for (let i = 0; i < t(1); i++) {
+      put(foe, { x: me.pos.x + 6, y: 0, z: me.pos.z });
+      sim.step();
+      if (me.motor.updraft !== null) riding++;
+    }
+    expect(riding, 'off within half a second of the enemy showing').toBeLessThan(t(0.5));
+  });
+
+  it('a bot hit by an enemy hero does not try to board for a while (the latch would refuse it, and a knock-off would follow)', async () => {
+    const { sim, me, foe, cause } = await retreatingUnderCable();
+    sim.step();
+    sim.ctx.effects.apply({ kind: 'damage', amount: 1, type: 'talon' }, { entity: me.id, point: { ...me.pos }, dir: { x: 0, y: 0, z: 1 } }, cause(foe));
+    sim.step(); // the hit resolves in the damage phase, after this tick's decisions
+    const bot = botsOf(sim.ctx)[0]!;
+    const from = { ...me.pos };
+    let latching = 0;
+    for (let i = 0; i < t(2); i++) {
+      sim.step();
+      if (bot.debug().latchFrom !== null || me.motor.updraft !== null) latching++;
+    }
+    expect(latching, 'never stands holding Jump under the cable').toBe(0);
+    expect(Math.hypot(me.pos.x - from.x, me.pos.z - from.z), 'walks home instead').toBeGreaterThan(5);
+  });
 });

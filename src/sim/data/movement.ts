@@ -186,7 +186,8 @@ export const UPDRAFT = {
   /** No latch for this long after taking damage from an enemy hero, or after leaving an Updraft. */
   damageLockoutS: 3,
   leaveLockoutS: 1,
-  rideSpeed: 11,
+  // Ride speed is the lane's, UPDRAFT_CLAIM.rideSpeed in data/world.ts: the reference's 18 m/s on Riverbank and 21 m/s
+  // on the outer lanes, for heroes as for fledglings, whatever the hero's own speed (D-SYS-033).
   /**
    * The boost, the reference's (D-SYS-031): Dash pressed while riding multiplies the ride speed by boostMult, ramping in
    * over boostRampS, for boostS, on or off the cable and through death; it is ready again boostCooldownS after the

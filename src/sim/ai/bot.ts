@@ -202,6 +202,10 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
   let latchFrom: Tick | null = null;
   let rideCooldown: Tick = 0;
   let jumpReleased = false;
+  /** Lane s grows the flock's way forward for Dawn, the other way for Dusk (lanes.ts). */
+  const forwardSign = team === 'dawn' ? 1 : -1;
+  /** Which way along the lane (s) the ride goes: set at the latch; the 0:00 start ride goes forward. */
+  let rideSign = forwardSign;
   /** Seeded once-per-entity draws (last hits, pods, denies), and enemy last-seen points. */
   const decided = new Map<EntityId, number>();
   const lastSeen = new Map<EntityId, { pos: Vec3; at: Tick }>();
@@ -1020,23 +1024,25 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
 
   /**
    * GDD §3.7: latch the lane's Updraft by holding Jump, ride, and jump off near the goal. True while handling it. In the
-   * Roost it boards from the hub over the spawn, facing the lane's way out (D-SYS-023).
+   * Roost it boards from the hub over the spawn, facing the lane's way out (D-SYS-023). A rider can't shoot, cast, use an
+   * item or swing (D-SYS-029, D-SYS-032) and an enemy hero's hit knocks it off (D-SYS-030), so it gets off with no goal,
+   * a pickup to swing at, the goal behind it or an enemy hero close, riding home included, and never boards under fire.
+   * It never boosts (D-AI-022).
    */
   function ride(now: Tick, danger: boolean): boolean {
     const updraft = w.updraftOf.get(lane);
-    if (!geom || updraft === undefined || !goal) return false;
-    const hub = h.motor.updraft === null ? hubYaw(updraft) : null;
+    if (!geom || updraft === undefined) return false;
+    const riding = h.motor.updraft !== null;
+    const hub = riding ? null : hubYaw(updraft);
     // Nothing to do unless riding, latching, at the hub or under this lane's cable (the common case, so check it first).
-    if (h.motor.updraft === null && latchFrom === null && h.motor.updraftInReach !== updraft && hub === null) return false;
+    if (!riding && latchFrom === null && h.motor.updraftInReach !== updraft && hub === null) return false;
     const me = geom.project(h.pos);
-    const left = geom.project(goal).s - me.s;
+    const left = goal ? geom.project(goal).s - me.s : 0;
     const sign = Math.sign(left) || 1;
     const d0 = geom.dir(me.s);
     const along = dmath.atan2(d0.x * sign, d0.z * sign);
-    const wanted = rideOk && (mode === 'lane' || mode === 'push' || mode === 'retreat');
-    // Riding home is the escape: a chaser doesn't stop it.
-    const threat = danger && mode !== 'retreat';
-    if (h.motor.updraft !== null) {
+    const wanted = rideOk && goal !== null && claim === null && (mode === 'lane' || mode === 'push' || mode === 'retreat');
+    if (riding) {
       latchFrom = null;
       lookAlong(aim, along, 0, d);
       if (!jumpReleased) {
@@ -1044,19 +1050,16 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
         jumpReleased = true;
         return true;
       }
-      if (Math.abs(left) <= RIDE.offM || threat || !wanted) {
+      if (!wanted || danger || Math.abs(left) <= RIDE.offM || sign !== rideSign) {
         cmd.held |= Button.Jump;
         cmd.pressed |= Button.Jump;
         rideCooldown = now + ticks(RIDE.giveUpS);
         route = null;
-      } else if (now >= (h.motor.updraftBoostReadyAt ?? Infinity) && Math.abs(left) >= RIDE.boostMinM) {
-        // The long boost (D-SYS-031, D-AI-018), at every difficulty.
-        cmd.pressed |= Button.Dash;
-        cmd.held |= Button.Dash;
       }
       return true;
     }
-    if (!wanted || threat || now < rideCooldown || Math.abs(left) < RIDE.minM || h.stats.conditions.has('eggCarrier') ||
+    const underFire = now - (w.hurt.get(h.id) ?? -Infinity) <= ticks(RIDE.underFireS);
+    if (!wanted || danger || underFire || now < rideCooldown || Math.abs(left) < RIDE.minM || h.stats.conditions.has('eggCarrier') ||
       (hub === null && (me.off > LANE.corridorM || ownRun(updraft, sign) < RIDE.minM))) {
       latchFrom = null;
       return false;
@@ -1069,7 +1072,9 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
       rideCooldown = now + ticks(RIDE.retryS);
       return false;
     }
-    // Face the end to ride toward (the ride goes the way the camera faces at the latch), hold Jump, stand still.
+    // Face the end to ride toward (the ride goes the way the camera faces at the latch), hold Jump, stand still. The
+    // cable runs in the lane path's order, so a hub ride goes the flock's way forward.
+    rideSign = hub === null ? sign : forwardSign;
     aim.yaw = hub ?? along;
     aim.pitch = 0;
     cmd.held |= Button.Jump;
@@ -1369,7 +1374,7 @@ export function createBot(w: Shared, h: HeroEntity, homeLane: LaneId, side: 1 | 
 
     // Movement: ride, or walk the route; strafe in fights.
     const danger = seen.some((e) => alive(e) && flat(e.pos, h.pos) <= RIDE.dangerM);
-    const riding = !claim && ride(now, danger);
+    const riding = ride(now, danger);
     const walk = !riding && moveTo ? steer(moveTo) : null;
     let wx = walk?.x ?? 0;
     let wz = walk?.z ?? 0;

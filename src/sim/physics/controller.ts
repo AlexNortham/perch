@@ -27,12 +27,14 @@ import type {
   MovementModeEffect,
   MovementModeKind,
   PhysicsService,
+  StatusDef,
   Vec3,
 } from '../core/contracts';
 import { lookDir } from '../core/aim';
 import { clamp, copy, ticks } from '../core/math';
 import { COMBAT, SLOW, STUN } from '../data/combat';
 import { TICK_SECONDS } from '../data/core';
+import { UPDRAFT_CLAIM } from '../data/world';
 import { AIR, BOOST, CHIMNEY, CONTROLLER, DASH, DISPLACE, GROUND, MANTLE, MOVE_FX, SLIDE, SPRING, TUNNEL, UPDRAFT, VINE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
 import type { MoveResult, Space } from './rapier';
@@ -52,6 +54,8 @@ const JUMP_SPEED = Math.sqrt(2 * AIR.gravity * AIR.jumpApex);
 const TOBOGGAN_HOP_SPEED = Math.sqrt(2 * AIR.gravity * AIR.tobogganHopApex);
 /** Mantle probes start this far above the highest reachable ledge. */
 const PROBE_PAD = 0.05;
+/** The Updraft knock-off's stun (D-SYS-030): a plain stun that statusResist doesn't shorten. */
+const KNOCK_STUN: StatusDef = { ...STUN, resisted: false };
 const DOWN = { x: 0, y: -1, z: 0 };
 
 const T = {
@@ -415,6 +419,11 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const ride = s.ride;
     if (ride && !ride.spawn && clock.tick < ride.safeAt && e.amount > 0 && !e.lethal) knockOff(h, s, e);
   });
+  // A cleansed knock-off stun isn't put back on landing (D-SYS-030); one that ran out in the fall is.
+  bus.on('status.ended', (e) => {
+    const s = states.get(e.target);
+    if (s && e.status === STUN.id && e.reason === 'cleansed') s.knockStun = null;
+  });
   bus.on('ability', (e) => {
     const h = store.getKind(e.caster, 'hero');
     const s = states.get(e.caster);
@@ -509,9 +518,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     s.fatigueAt = NEVER;
     s.spring = null;
     s.airDrag = false;
-    // Knocked off an Updraft: the stun runs on to knockStunS after landing (D-SYS-030), unless it was cleansed.
+    // Knocked off an Updraft: the stun runs on to knockStunS after landing (D-SYS-030), even if it ran out in the fall,
+    // unless it was cleansed (the 'status.ended' handler clears knockStun).
     if (s.knockStun) {
-      if (h.stats.conditions.has('stunned')) stun(h, s.knockStun);
+      stun(h, s.knockStun);
       s.knockStun = null;
     }
     // A displacement ends where it lands: its distance is the flat-ground distance (GDD §3.9), with no skid after.
@@ -606,8 +616,9 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     emit(h, 'updraftOff');
   };
 
+  /** The knock-off's stun: knockStunS whatever the rider's statusResist (D-SYS-030). */
   const stun = (h: HeroEntity, cause: EffectCause): void =>
-    ctx.effects.apply({ kind: 'applyStatus', status: STUN, durationS: UPDRAFT.knockStunS }, { entity: h.id, point: copy(h.pos), dir: DOWN }, cause);
+    ctx.effects.apply({ kind: 'applyStatus', status: KNOCK_STUN, durationS: UPDRAFT.knockStunS }, { entity: h.id, point: copy(h.pos), dir: DOWN }, cause);
 
   /**
    * Enemy hero damage knocks a rider off (D-SYS-030): straight down, knockHealthFrac of max health as Song damage, and
@@ -1385,6 +1396,15 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
     const pressed = h.command.pressed;
     // Holding Jump through the latch and the ride does nothing; once it is let go, the next press jumps off.
     if ((h.command.held & Button.Jump) === 0) ride.released = true;
+    const tick = clock.tick;
+    // The boost (D-SYS-031): a timed buff on the hero, ramping in, ready again a cooldown after the press. From the latch
+    // on, the pull-up included, as the HUD's pill shows it ready.
+    const m = h.motor;
+    if ((pressed & Button.Dash) !== 0 && tick >= (m.updraftBoostReadyAt ?? T.boostUnlock)) {
+      m.updraftBoostUntil = tick + T.boost;
+      m.updraftBoostReadyAt = tick + T.boostCooldown;
+      emit(h, 'updraftBoost');
+    }
     if (ride.mount > 0) {
       // The latch: nothing but looking until the hero reaches the cable.
       ride.mount--;
@@ -1405,17 +1425,10 @@ export function createController(ctx: CoreContext, space: Space, service: Physic
       leaveRide(h, s, true);
       return;
     }
-    const tick = clock.tick;
-    // The boost (D-SYS-031): a timed buff on the hero, ramping in, ready again a cooldown after the press.
-    const m = h.motor;
-    if ((pressed & Button.Dash) !== 0 && tick >= (m.updraftBoostReadyAt ?? T.boostUnlock)) {
-      m.updraftBoostUntil = tick + T.boost;
-      m.updraftBoostReadyAt = tick + T.boostCooldown;
-      emit(h, 'updraftBoost');
-    }
     const until = m.updraftBoostUntil ?? NEVER;
     const ramp = tick < until ? Math.min(1, (tick + T.boost + 1 - until) / T.boostRamp) : 0;
-    const speed = UPDRAFT.rideSpeed * (1 + (UPDRAFT.boostMult - 1) * ramp);
+    // The lane's speed, the reference's (D-SYS-033); the boost multiplies it.
+    const speed = UPDRAFT_CLAIM.rideSpeed[map.updrafts[ride.line]?.lane ?? 'riverbank'] * (1 + (UPDRAFT.boostMult - 1) * ramp);
     // Only as far as its flock owns the cable (D-SYS-018): set down where its stretches end.
     const owners = ctx.objectives.updrafts?.[ride.line];
     const owned = owners ? ownedTo(owners, ride.s, ride.dir, h.team) : undefined;

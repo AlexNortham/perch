@@ -474,8 +474,8 @@ export const UPDRAFT_CLAIM = {
   /** Each flock always owns this much of the cable from its own end; the other flock can't claim it (the reference's uncapturable nodes by each base). */
   baseHoldM: 12,
   /**
-   * Fledglings ride their lane's cable this fast (m/s): the reference's lane zipline speeds, 18 on the middle lane and 21
-   * on the outer ones, the same for troopers as for heroes (docs/reference/zipline-reference.md).
+   * Heroes and fledglings ride their lane's cable this fast (m/s): the reference's lane zipline speeds, 18 on the middle
+   * lane and 21 on the outer ones, whatever the hero's own speed (docs/reference/zipline-reference.md, D-SYS-033).
    */
   rideSpeed: { riverbank: 18, hedgerow: 21, pinewood: 21 } as Readonly<Record<LaneId, number>>,
   /** Fledglings ride from the gate to this far short of their flock's front, landing behind the fledglings holding it … */

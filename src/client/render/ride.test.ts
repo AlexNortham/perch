@@ -17,7 +17,7 @@ const frame = (e: EntityView): Frame => {
 const gl = { autoClear: true, render: () => undefined, compileAsync: () => Promise.resolve() } as unknown as WebGLRenderer;
 
 describe('Updraft ride overlay (G16)', () => {
-  for (const [name, speed] of [['ride', 11], ['boost', 18]] as const) {
+  for (const [name, speed] of [['ride', 21], ['boost', 37.8]] as const) {
     it(`${name}: lines stay outside the central 50 %, at most 3 px wide, 15 % of the height long and 25 % strong`, () => {
       const overlay = new RideOverlay();
       const mesh = (overlay as unknown as { mesh: InstancedMesh }).mesh;
@@ -42,7 +42,7 @@ describe('Updraft ride overlay (G16)', () => {
         }
       }
       expect(drawn).toBeGreaterThan(0);
-      if (speed > 14) expect(mesh.count).toBeGreaterThan(30);
+      if (speed > 27) expect(mesh.count).toBeGreaterThan(30);
     });
   }
 
@@ -53,7 +53,7 @@ describe('Updraft ride overlay (G16)', () => {
     const counting = { autoClear: true, render: () => void calls++, compileAsync: () => Promise.resolve() } as unknown as WebGLRenderer;
     overlay.render(counting, frame(hero(5, 0)), W, H);
     expect(calls).toBe(0);
-    for (let f = 0; f < 30; f++) overlay.render(counting, frame(hero(11, ViewFlag.OnUpdraft)), W, H);
+    for (let f = 0; f < 30; f++) overlay.render(counting, frame(hero(18, ViewFlag.OnUpdraft)), W, H);
     expect(mesh.count).toBeGreaterThan(0);
     calls = 0;
     for (let f = 0; f < 60; f++) overlay.render(counting, frame(hero(5, 0)), W, H);

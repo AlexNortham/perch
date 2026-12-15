@@ -8,7 +8,8 @@ import { createSandbox, type Sandbox } from '../helpers/sandbox';
 
 const LATCH_HOLD_S = 0.2;
 const CABLE_ABOVE_M = 12;
-const RIDE_MS = 11;
+/** Riverbank's ride speed, the reference's (D-SYS-033). */
+const RIDE_MS = 18;
 const JUMP_OFF_UP_MS = 4;
 const JUMP_OFF_KEEP = 0.7;
 const DAMAGE_LOCKOUT_S = 3;

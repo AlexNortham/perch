@@ -509,7 +509,8 @@ export const EFFECT_OWNERS = {
 /**
  * How the effect came about. GDD §5.1's isGun / isMelee / isAbility flags are via 'weapon' / 'melee' / (cause.ability
  * !== null). 'area' marks effects applied by a lasting area or an area burst and 'status' those from a status's
- * periodic effects: structures take no damage from either (GDD §7).
+ * periodic effects: structures take no damage from either (GDD §7). 'objective' marks a map mechanic's effect credited to
+ * a hero (the Updraft knock-off, a Bough Spring clip): neither the source's stats nor the target's amplification scale it.
  */
 export type EffectVia =
   | 'weapon'

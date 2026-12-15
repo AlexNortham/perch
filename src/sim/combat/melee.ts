@@ -152,7 +152,8 @@ export function createMelee(
       const now = ctx.clock.tick;
       const c = h.stats.conditions;
       const cmd = h.command;
-      if (c.has('stunned')) {
+      // Stunned, or on an Updraft from the latch on (D-SYS-032): no melee or parry, and one under way is dropped.
+      if (c.has('stunned') || h.motor.updraft !== null) {
         s.melee = Melee.Idle;
         s.parryOpen = -1;
         s.parryClose = -1;
@@ -176,7 +177,7 @@ export function createMelee(
         now >= s.parryReady &&
         now >= s.lockout &&
         !c.has('eggCarrier') &&
-        h.motor.updraft === null && !h.motor.mantling
+        !h.motor.mantling
       ) {
         h.weapon.meleePose = 'parry';
         damage.inCombat(h);

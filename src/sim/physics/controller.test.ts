@@ -26,6 +26,7 @@ import { ARENA } from '../world/map';
 import { STUN } from '../data/combat';
 import { AIR, BOOST, DASH, GROUND, PHYSICS_LAYERS, SLIDE } from '../data/movement';
 import { MOVE_MASK } from './rapier';
+import { UPDRAFT_CLAIM } from '../data/world';
 import { ticks } from '../core/math';
 
 const fixture = vi.hoisted(() => ({ map: null as MapData | null }));
@@ -683,6 +684,8 @@ describe('Updrafts (GDD §3.7)', () => {
   });
 
   const HOLD = { yaw: 0, held: Button.Jump };
+  /** The bench cable is Riverbank's: the reference's 18 m/s (D-SYS-033). */
+  const RIDE_SPEED = UPDRAFT_CLAIM.rideSpeed.riverbank;
   const hitBy = (b: Bench): void => {
     const other = b.other;
     if (!other) throw new Error('no enemy');
@@ -693,7 +696,7 @@ describe('Updrafts (GDD §3.7)', () => {
     });
   };
 
-  it('Jump held 0.2 s in reach latches and pulls up at 30 m/s; rides 11 m/s and drops off the end', async () => {
+  it('Jump held 0.2 s in reach latches and pulls up at 30 m/s; rides at the lane speed, 18 m/s on Riverbank (D-SYS-033), and drops off the end', async () => {
     const b = await bench(line, { x: 1, y: 0, z: -31 });
     expect(b.h.motor.updraftInReach, 'feet 1.4 m from the ground line, cable 12 m up').toBe(0);
     b.step(HOLD, 11);
@@ -707,10 +710,10 @@ describe('Updrafts (GDD §3.7)', () => {
     b.step(HOLD);
     expect(b.h.pos.y).toBeCloseTo(12, 6);
     b.step(HOLD, 30);
-    expect(b.h.vel.z, 'holding Jump on the ride does nothing').toBeCloseTo(11, 6);
+    expect(b.h.vel.z, 'holding Jump on the ride does nothing').toBeCloseTo(RIDE_SPEED, 6);
     const z = b.h.pos.z;
     b.step({ yaw: 0 }, 60);
-    expect(b.h.pos.z - z).toBeCloseTo(11, 6);
+    expect(b.h.pos.z - z).toBeCloseTo(RIDE_SPEED, 6);
     b.step({ yaw: 0 }, 400);
     expect(b.h.motor.updraft).toBeNull();
     expect(b.actions).toEqual(['updraftOn', 'updraftOff', 'hardLand']);
@@ -733,15 +736,15 @@ describe('Updrafts (GDD §3.7)', () => {
     at(ticks(360) - 1);
     b.step({ yaw: 0, pressed: Button.Dash });
     expect(boosts(), 'none before 6:00').toBe(0);
-    expect(speed()).toBeCloseTo(11, 6);
+    expect(speed()).toBeCloseTo(RIDE_SPEED, 6);
     b.step({ yaw: 0, pressed: Button.Dash });
     expect(boosts(), 'at 6:00').toBe(1);
     expect(b.h.motor.updraftBoostUntil).toBe(ticks(360 + 32));
     expect(b.h.motor.updraftBoostReadyAt, '360 s from the press').toBe(ticks(360 + 360));
     expect(b.h.motor.stamina, 'no dash spent').toBe(3);
-    expect(speed(), 'the first of 60 ramp ticks').toBeCloseTo(11 * (1 + 0.8 / 60), 6);
+    expect(speed(), 'the first of 60 ramp ticks').toBeCloseTo(RIDE_SPEED * (1 + 0.8 / 60), 6);
     b.step({ yaw: 0 }, 59);
-    expect(speed(), '×1.8 after 1 s').toBeCloseTo(19.8, 6);
+    expect(speed(), '×1.8 after 1 s').toBeCloseTo(RIDE_SPEED * 1.8, 6);
     // Off and back on inside the 32 s: still boosted.
     b.step({ yaw: 0, pressed: Button.Crouch });
     expect(b.h.motor.updraft).toBeNull();
@@ -749,10 +752,10 @@ describe('Updrafts (GDD §3.7)', () => {
     b.step(HOLD, 60);
     expect(b.h.motor.updraft, 're-latched').toBe(0);
     b.step({ yaw: 0 }, 5);
-    expect(speed(), 'the buff runs on off the cable').toBeCloseTo(19.8, 6);
+    expect(speed(), 'the buff runs on off the cable').toBeCloseTo(RIDE_SPEED * 1.8, 6);
     at(ticks(360 + 32));
     b.step({ yaw: 0, pressed: Button.Dash });
-    expect(speed(), 'over after 32 s').toBeCloseTo(11, 6);
+    expect(speed(), 'over after 32 s').toBeCloseTo(RIDE_SPEED, 6);
     expect(boosts(), 'on cooldown').toBe(1);
     at(ticks(360 + 360) - 1);
     b.step({ yaw: 0, pressed: Button.Dash });
@@ -800,11 +803,11 @@ describe('Updrafts (GDD §3.7)', () => {
     b.step({ yaw: Math.PI, held: Button.Jump }, 12);
     b.step({ yaw: Math.PI, held: Button.Jump, pressed: Button.Jump }, 40);
     expect(b.h.motor.updraft, 'a press while Jump was never released does nothing').toBe(0);
-    expect(b.h.vel.z).toBeCloseTo(-11, 6);
+    expect(b.h.vel.z).toBeCloseTo(-RIDE_SPEED, 6);
     b.step({ yaw: Math.PI });
     b.step({ yaw: Math.PI, pressed: Button.Jump });
     expect(b.h.motor.updraft).toBeNull();
-    expect(b.h.vel.z).toBeCloseTo(-7.7, 6);
+    expect(b.h.vel.z).toBeCloseTo(-RIDE_SPEED * 0.7, 6);
     expect(b.h.vel.y).toBeCloseTo(4, 6);
     const y = b.h.pos.y;
     b.step({}, 5);
@@ -816,7 +819,7 @@ describe('Updrafts (GDD §3.7)', () => {
     b.step({ yaw: Math.PI, held: Button.Jump }, 60);
     b.step({ yaw: Math.PI, pressed: Button.Crouch });
     expect(b.h.motor.updraft).toBeNull();
-    expect(b.h.vel.z).toBeCloseTo(-7.7, 6);
+    expect(b.h.vel.z).toBeCloseTo(-RIDE_SPEED * 0.7, 6);
     expect(b.h.vel.y).toBeCloseTo(0, 6);
     b.step({ yaw: Math.PI, held: Button.Jump }, 50);
     expect(b.h.motor.updraft, 'inside the 1.0 s leave lockout').toBeNull();
@@ -1365,8 +1368,8 @@ describe('Hedgerow traversal run (GDD §3.10) on Old Mossmarket', () => {
     sb.press(me, Button.Dash);
     sb.stepUntil(() => h().pos.z >= -35, 120);
     expect(h().pos.y, 'the rider passes 2 m over the 10 m tower cap').toBeCloseTo(12, 3);
-    expect(flatSpeed(h()), 'boosting, still ramping to 19.8 m/s').toBeGreaterThan(13);
-    expect(flatSpeed(h())).toBeLessThan(19.8);
+    expect(flatSpeed(h()), 'boosting from the lane speed (Hedgerow, 21 m/s), still ramping to x1.8').toBeGreaterThan(UPDRAFT_CLAIM.rideSpeed.hedgerow);
+    expect(flatSpeed(h())).toBeLessThan(UPDRAFT_CLAIM.rideSpeed.hedgerow * 1.8);
     sb.press(me, Button.Jump);
     sb.step();
     expect(sb.stepUntil(() => h().motor.grounded, 300), 'a jump off falls back through the line without remounting').not.toBeNull();
