@@ -2,10 +2,11 @@
  * Bot navigation on MapData.nav (GDD §6.7): nearest-node lookup and A* over the links a difficulty may take. The
  * index is built once per map (maps are cached, so every match on 'main' shares it) and holds no match state.
  */
-import type { MapData, NavLink, NavLinkKind, Vec3 } from '../core/contracts';
+import type { MapData, MapLayer, NavLink, NavLinkKind, Vec3 } from '../core/contracts';
 import * as dmath from '../core/dmath';
 import { NAV } from '../data/ai';
-import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../data/world';
+import { STRUCTURE_BODY, STRUCTURE_RADIUS, TELEPORT } from '../data/world';
+import { layerAt } from '../world/map/layers';
 
 export interface Route {
   /** Node indices from start to goal, both included. */
@@ -17,9 +18,14 @@ export interface Route {
 export interface Nav {
   readonly size: number;
   node(i: number): Vec3;
+  /** The node's floor layer (D-AI-020). */
+  layer(i: number): MapLayer;
   /** The best node to start from or aim for near p (−1 on a map without a graph). */
   nearest(p: Vec3): number;
-  /** Up to k nodes near p, best first (height counts NAV.heightWeight times more than horizontal distance). */
+  /**
+   * Up to k nodes near p, best first (height counts NAV.heightWeight times more than horizontal distance, and a node
+   * on another floor, beyond NAV.floorDy, NAV.otherFloorM more).
+   */
   near(p: Vec3, k: number): number[];
   /**
    * Cheapest route under `cost` (per link kind; Infinity = never), avoiding the `blocked` link indices, or null when
@@ -28,6 +34,8 @@ export interface Nav {
   route(from: number, to: number, cost: Readonly<Record<NavLinkKind, number>>, blocked?: ReadonlySet<number>): Route | null;
   /** The index of the link a → b, or −1. */
   link(a: number, b: number): number;
+  /** Is link k a teleporter pad's (D-AI-020)? The bot stands on the pad through the channel. */
+  teleport(k: number): boolean;
 }
 
 const KINDS: readonly NavLinkKind[] = ['walk', 'jump', 'dashJump', 'mantle', 'chimney', 'vine', 'updraft', 'drop'];
@@ -75,6 +83,7 @@ function buildNav(map: MapData): Nav {
   const to = new Int32Array(links.length);
   const len = new Float64Array(links.length);
   const kind = new Uint8Array(links.length);
+  const pad = new Uint8Array(links.length);
   // The graph is built from prims; towers are entities with colliders the graph doesn't know. Every link across a big
   // one (the Patron on its dais) is left out; the graph threads lanes through the small ones' anchors, so bots keep
   // those links and steer round the towers on the way (brain.ts).
@@ -93,7 +102,9 @@ function buildNav(map: MapData): Nav {
     const a = nodes[l.from]!;
     const b = nodes[l.to]!;
     to[k] = l.to;
-    len[k] = through(a, b) ? Infinity : dmath.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    len[k] = through(a, b) ? Infinity
+      : l.teleporter !== undefined ? TELEPORT.channelS * NAV.channelMps : dmath.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+    pad[k] = l.teleporter !== undefined ? 1 : 0;
     kind[k] = KINDS.indexOf(l.kind);
   }
   const cells = new Map<number, number[]>();
@@ -158,7 +169,8 @@ function buildNav(map: MapData): Nav {
     const found: { id: number; d: number }[] = [];
     const score = (id: number): number => {
       const q = nodes[id]!;
-      return dmath.hypot(q.x - p.x, q.z - p.z) + Math.abs(q.y - p.y) * NAV.heightWeight;
+      const dy = Math.abs(q.y - p.y);
+      return dmath.hypot(q.x - p.x, q.z - p.z) + dy * NAV.heightWeight + (dy > NAV.floorDy ? NAV.otherFloorM : 0);
     };
     for (let ring = 0; ring <= NAV.searchRings; ring++) {
       // A node in this ring is at least (ring − 1) cells away, and a score is never less than the flat distance: stop
@@ -225,9 +237,11 @@ function buildNav(map: MapData): Nav {
     return { nodes: out, kinds };
   }
 
+  const layers = nodes.map((p) => layerAt(map, p));
   return {
     size: n,
     node: (i) => nodes[i]!,
+    layer: (i) => layers[i]!,
     nearest: (p) => near(p, 1)[0] ?? -1,
     near,
     route,
@@ -235,5 +249,6 @@ function buildNav(map: MapData): Nav {
       for (let k = first[a]!; k < first[a + 1]!; k++) if (to[k] === b) return k;
       return -1;
     },
+    teleport: (k) => pad[k] === 1,
   };
 }

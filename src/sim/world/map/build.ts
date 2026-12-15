@@ -5,7 +5,7 @@
  */
 import type {
   Anchor, BlockoutPrim, BotSpot, Climb, Lane, LaneId, Ledge, MapData, NavGraph, NavLink, NavLinkKind, Room, ShopAnchor,
-  StructureAnchor, Team, TeamAnchor, Updraft, Vec3,
+  StructureAnchor, Team, TeamAnchor, Teleporter, Updraft, Vec3,
 } from '../../core/contracts';
 import type { MapDressing } from './dressing';
 import type { ClimbSpec, LinkSpec, MapSpec, SpecPart } from './data/kit';
@@ -330,8 +330,12 @@ interface NavInput {
   /** Prims that seed generated nodes (building shells are left out: their nodes are authored). */
   readonly prims: readonly BlockoutPrim[];
   readonly lanes: readonly Lane[];
-  /** Ground points that must be in the graph if standable: anchors and authored waypoints (y is a height hint). */
+  /** Authored waypoints (y is a height hint): a node on every standable floor at or under it (D-AI-020). */
+  readonly hints: readonly Vec3[];
+  /** Anchors that must be in the graph if standable: one node, on the floor at or just under the point. */
   readonly points: readonly Vec3[];
+  /** Pads linked to their pairs (D-AI-020). */
+  readonly teleporters: readonly Teleporter[];
   readonly climbs: readonly ClimbSpec[];
   /** Authored links (hatch drops, Bough Springs); both halves present. */
   readonly links: readonly LinkSpec[];
@@ -381,6 +385,14 @@ function candidates(input: NavInput): Vec3[] {
       out.push(v(p.centre.x + ix, top, p.centre.z + iz));
       // Long ramps also get a node halfway up, or their ends would be too far apart to link.
       if (p.size.z + NAV.rampEndOffset * 2 > NAV.linkRadius / 2) out.push(v(p.centre.x, p.centre.y, p.centre.z));
+      // Longer still (the arena ramps, D-AI-020): a node every laneSpacing up it, so neighbours stay within linkRadius.
+      if (p.size.z / 2 + NAV.rampEndOffset > NAV.linkRadius) {
+        const n = Math.ceil(p.size.z / NAV.laneSpacing);
+        for (let k = 1; k < n; k++) {
+          const lz = (p.size.z * k) / n - p.size.z / 2;
+          out.push(v(p.centre.x + dmath.sin(p.yaw) * lz, primBottom(p) + (p.size.y * k) / n, p.centre.z + dmath.cos(p.yaw) * lz));
+        }
+      }
       continue;
     }
     if (p.size.y < NAV.buildingMinHeight) continue;
@@ -436,15 +448,9 @@ export function buildNav(input: NavInput): NavGraph {
   const cell = NAV.mergeDist;
   const grid = new Map<string, Vec3[]>();
   const key = (cx: number, cz: number) => `${cx},${cz}`;
-  const placed = [...input.points, ...climbSpots];
-  for (const [i, c] of [...placed, ...candidates(input)].entries()) {
-    // Trig leaves points meant for z = 0 a hair off it.
-    const z = Math.abs(c.z) < LEVEL_EPS ? 0 : c.z;
-    if (z > 0 && !input.whole) continue;
-    // Placed points (anchors, climbs) are trusted where they are; generated ones need room around them.
-    const y = standAt(index, c.x, z, c.y + REACH.step, i < placed.length ? 0 : NAV.nodeClearance);
-    if (y === null) continue;
-    const p = v(c.x, y, z);
+  const hints = input.hints.length;
+  const placed = [...input.hints, ...input.points, ...climbSpots];
+  const add = (p: Vec3): void => {
     const cx = Math.floor(p.x / cell);
     const cz = Math.floor(p.z / cell);
     let dup = false;
@@ -453,9 +459,22 @@ export function buildNav(input: NavInput): NavGraph {
         dup = (grid.get(key(cx + i, cz + k)) ?? []).some((n) => (n.x - p.x) ** 2 + (n.y - p.y) ** 2 + (n.z - p.z) ** 2 < cell * cell);
       }
     }
-    if (dup) continue;
+    if (dup) return;
     nodes.push(p);
     grid.set(key(cx, cz), [...(grid.get(key(cx, cz)) ?? []), p]);
+  };
+  for (const [i, c] of [...placed, ...candidates(input)].entries()) {
+    // Trig leaves points meant for z = 0 a hair off it.
+    const z = Math.abs(c.z) < LEVEL_EPS ? 0 : c.z;
+    if (z > 0 && !input.whole) continue;
+    // Placed points (anchors, climbs) are trusted where they are; generated ones need room around them.
+    const radius = i < placed.length ? 0 : NAV.nodeClearance;
+    // D-AI-020: waypoints and generated points seed every stacked floor under them (halls, cellars, the arena), not
+    // just the highest; anchors keep the one floor they stand on.
+    const every = i < hints || i >= placed.length;
+    for (let y = standAt(index, c.x, z, c.y + REACH.step, radius); y !== null; y = every ? standAt(index, c.x, z, y - LEVEL_EPS, radius) : null) {
+      add(v(c.x, y, z));
+    }
   }
   const dawn = nodes.length;
   /** Index of each node's Dusk image (centre nodes are their own when mirrored; turned, each other's). */
@@ -474,8 +493,9 @@ export function buildNav(input: NavInput): NavGraph {
   }
   const ground = nodes.length;
   const links: NavLink[] = [];
-  const link = (from: number, to: number, kind: NavLinkKind, spring?: number) => {
-    if (from >= 0 && to >= 0 && from !== to) links.push(spring === undefined ? { from, to, kind } : { from, to, kind, spring });
+  const link = (from: number, to: number, kind: NavLinkKind, spring?: number, teleporter?: number) => {
+    if (from < 0 || to < 0 || from === to) return;
+    links.push({ from, to, kind, ...(spring === undefined ? {} : { spring }), ...(teleporter === undefined ? {} : { teleporter }) });
   };
   /** Links among Dawn and centre nodes also give their Dusk images. */
   const linkBoth = (from: number, to: number, kind: NavLinkKind) => {
@@ -488,22 +508,39 @@ export function buildNav(input: NavInput): NavGraph {
     if (mf !== from || mt !== to) link(mf, mt, kind);
   };
   const dist = (a: Vec3, b: Vec3) => Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2 + (b.z - a.z) ** 2);
+  // Neighbours within linkRadius, ascending, from buckets one linkRadius wide (D-AI-020: the stacked floors' extra
+  // nodes made the all-pairs scan a fifth of the ring's build).
   const near: number[][] = nodes.map(() => []);
   const r2 = NAV.linkRadius ** 2;
+  const bucketOf = (q: Vec3) => [Math.floor(q.x / NAV.linkRadius), Math.floor(q.z / NAV.linkRadius)] as const;
+  const buckets = new Map<string, number[]>();
   for (let i = 0; i < ground; i++) {
-    for (let j = i + 1; j < ground; j++) {
-      const a = nodes[i];
-      const b = nodes[j];
-      if (a && b && (b.x - a.x) ** 2 + (b.z - a.z) ** 2 <= r2) {
-        near[i]?.push(j);
-        near[j]?.push(i);
+    const k = key(...bucketOf(nodes[i]!));
+    const list = buckets.get(k);
+    if (list) list.push(i);
+    else buckets.set(k, [i]);
+  }
+  for (let i = 0; i < ground; i++) {
+    const a = nodes[i]!;
+    const [bx, bz] = bucketOf(a);
+    const out = near[i]!;
+    for (let di = -1; di <= 1; di++) {
+      for (let dk = -1; dk <= 1; dk++) {
+        for (const j of buckets.get(key(bx + di, bz + dk)) ?? []) {
+          const b = nodes[j]!;
+          if (j !== i && (b.x - a.x) ** 2 + (b.z - a.z) ** 2 <= r2) out.push(j);
+        }
       }
     }
+    out.sort((p, q) => p - q);
   }
   for (let i = 0; i < ground; i++) {
     const a = nodes[i];
     if (!a) continue;
-    for (const j of near[i] ?? []) {
+    const around = near[i] ?? [];
+    /** Distance from a to each neighbour, once per node rather than once per pair. */
+    const fromA = around.map((k) => dist(a, nodes[k]!));
+    for (const j of around) {
       const b = nodes[j];
       if (j <= i || !b) continue;
       // Pairs with no Dawn node are the mirror of a Dawn pair, linked by linkBoth.
@@ -514,11 +551,12 @@ export function buildNav(input: NavInput): NavGraph {
       let via = false;
       const lo = Math.min(a.y, b.y) - REACH.step;
       const hi = Math.max(a.y, b.y) + REACH.step;
-      for (const k of near[i] ?? []) {
+      for (let m = 0; m < around.length; m++) {
+        const k = around[m]!;
         const c = nodes[k];
         // Only a node at about the same height stands in for a link: one on the storey below doesn't.
         if (k === j || !c || c.y < lo || c.y > hi) continue;
-        const ac = dist(a, c);
+        const ac = fromA[m]!;
         if (ac < d && ac + dist(c, b) <= limit) {
           via = true;
           break;
@@ -540,6 +578,11 @@ export function buildNav(input: NavInput): NavGraph {
     if (kind === 'vine') link(top, bottom, 'vine');
   }
   for (const l of input.links) link(nearest(nodes, l.from), nearest(nodes, l.to), l.kind, l.spring);
+  // Teleporter pads (D-AI-020): one way to the pair; the pair's own entry gives the way back.
+  input.teleporters.forEach((t, i) => {
+    const to = input.teleporters[t.pair];
+    if (to) link(nearest(nodes, t.pos), nearest(nodes, to.pos), 'walk', undefined, i);
+  });
   // Updraft stations are nodes on the line: mount from the ground below, ride between stations, drop off.
   for (const u of input.updrafts) {
     let prev = -1;
@@ -613,6 +656,7 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
   const interactables = all.interactables ?? [];
   const springs = all.springs ?? [];
   const rooms = all.rooms ?? [];
+  const teleporters = centre.teleporters ?? [];
   const anchors: Anchor[] = [
     ...spawns, ...shops, ...structures, ...thickets, ...nests, ...centre.runeSpots, ...centre.eggPerches, ...interactables,
   ];
@@ -620,13 +664,15 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
   const navInput: NavInput = {
     index, sym, whole: spec.navWhole ?? false, prims: all.prims, lanes, climbs: climbSpecs, updrafts, root, rooms,
     links: [...(all.links ?? []), ...springs.map((s, i) => ({ from: s.pad, to: s.land, kind: 'walk' as const, spring: i }))],
+    hints: all.nav,
     points: [
-      ...all.nav,
       ...anchors.map((a) => a.pos),
       ...botSpots.map((b) => b.pos),
       ...springs.flatMap((s) => [s.pad, s.land]),
       ...(centre.hollow ? [centre.hollow.centre] : []),
+      ...teleporters.map((t) => t.pos),
     ],
+    teleporters,
   };
   // The nav graph is most of the build cost and only bots read it: build it on first access, once.
   let nav: NavGraph | undefined;
@@ -659,7 +705,7 @@ export function buildWorld(spec: MapSpec): { readonly map: MapData; readonly dre
     jungle: all.jungle ?? [],
     interactables,
     springs,
-    ...(centre.teleporters ? { teleporters: centre.teleporters } : {}),
+    ...(centre.teleporters ? { teleporters } : {}),
     ...(spec.nestValue !== undefined ? { nestValue: spec.nestValue } : {}),
     dressing: { buildings: all.dress ?? [], props: all.props ?? [] },
   };

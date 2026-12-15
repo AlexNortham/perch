@@ -3900,3 +3900,34 @@ spread by farthest point. Nav runs down every street. The tallies are unchanged 
 cover is now A 43%, B 41%, C 41% and D 42% (open 55–58%, 1F 20–25%, 2F/3F 15–22%, solid 1%), and a ring test holds it
 at 40–50%. A grass skirt outside each wall segment fills the corners up to the bounds.
 **Left:** the reference's 20–25% solid (the user's no-filler rule keeps it at 1%); arcades and balconies; dressing.
+
+### D-AI-020 · 15/12/2026 — Bots navigate stacked floors: layers, every floor seeded, a 3D nearest node, ropes and pads (map assessment 13.2, item 1)
+**Context:** the restructured map stacks floors: the hall lane at +6.5 over the inner level at −1.5 over the arena at
+−18, plus cellars, passages and deep lines, with ropes indoors, launch vents and teleporter pads. Bots knew only the
+highest ground under each waypoint, never took ropes (their cost was Infinity) and had no teleporter links.
+**Decision:**
+1. **Layer contract (frozen).** `MapLayer = 'street' | 'under' | 'deep'` and `MapData.layerVolumes` (axis-aligned
+   boxes; the first that holds a point wins; 'street' outside them all) in contracts/map.ts, and `layerAt(map, pos)` in
+   src/sim/world/map/layers.ts. The Level Designer fills the volumes; the minimap and `Nav.layer(i)` read them.
+2. **Every floor seeded.** Authored waypoints (`nav` hints such as the ring's lattice) and generated points (corners,
+   ramp ends, lane samples) now put a node on every standable floor under them, not just the highest. Anchors keep
+   their one floor. A ramp longer than two link radii gets a node every 10 m up it (the arena ramps).
+3. **A 3D nearest node.** A node more than `NAV.floorDy` (2 m) above or below the point scores `NAV.otherFloorM`
+   (60 m) worse, so a node through a slab never beats one on the bot's own floor (stacked floors are ≥ 3.5 m apart).
+4. **Links.** Stairs, ramps, one-way drops and mantles come from the ground profile as before. Mantles stay capped at
+   the controller's 2.4 m (`MANTLE.maxHeight`, measured from the last ground): the brief's 3.6 m (`REACH.jumpMantle`)
+   is a height no hero can mantle. Ropes, Vines and ladders cost ×2 (a 4.5 m/s climb against a ~7 m/s run) and every
+   difficulty takes them. Launch vents stay one-way Spring links to their fixed landing. Teleporter pads link to their
+   pair (`NavLink.teleporter`), costed as the 1.5 s channel at 7 m/s.
+5. **Bots on those links** (movement only; no decision logic changed). On a teleporter link the bot stands on the pad
+   through the channel, and gives the link up after the usual stuck time. On a rope its route climbs, it faces the
+   rope, because the climb runs on forward and a fight's aim would climb it backwards; it presses no Jump into a rope
+   (a Jump on the grab lets go). A rope grabbed by strafing into it in a fight is let go: over five 10-minute rework
+   seeds the time bots hung on ropes went 6.4 s (before) → 88.8 s (ropes on routes, no rule) → 1.9 s.
+6. **Build time.** The neighbour search is bucketed, each node's neighbour distances are taken once, and `surfacesAt`
+   finds the prims over a point once. The graphs are unchanged (hashes checked on classic, rework and ring). The ring's
+   nav build was 269 ms before, over the 250 ms budget; it is now about 220 ms. `main.perf.test.ts` now times each
+   spec against its own cached build: it compared the classic spec with the default, which is now the rework.
+**Left:** the classic map (PERCH_MAP=classic) has had a 19-node graph since 22449e3. Its Roost's only way back from
+the lanes was a 3 m jump onto the Patron dais, and `NAV.extraLinks` are added only after the build has pruned what
+can't get back. Chimneys stay at Infinity.

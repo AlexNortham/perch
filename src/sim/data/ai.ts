@@ -44,7 +44,7 @@ export interface Difficulty {
   readonly rotates: boolean;
 }
 
-const WALK_LINKS: readonly NavLinkKind[] = ['walk', 'drop', 'jump', 'mantle'];
+const WALK_LINKS: readonly NavLinkKind[] = ['walk', 'drop', 'jump', 'mantle', 'vine'];
 
 export const DIFFICULTIES: Readonly<Record<BotDifficulty, Difficulty>> = {
   easy: {
@@ -248,8 +248,13 @@ export const SHOP = {
 
 /** Navigation on MapData.nav (GDD §6.7). */
 export const NAV = {
-  /** Cost multiplier per link kind (Infinity = never taken). */
-  cost: { walk: 1, drop: 1.5, jump: 4, mantle: 4, dashJump: 6, vine: Infinity, chimney: Infinity, updraft: Infinity } as Readonly<Record<NavLinkKind, number>>,
+  /**
+   * Cost multiplier per link kind (Infinity = never taken). Vines, ladders and ropes (D-AI-020): a 4.5 m/s climb
+   * against a ~7 m/s run, plus the grab.
+   */
+  cost: { walk: 1, drop: 1.5, jump: 4, mantle: 4, dashJump: 6, vine: 2, chimney: Infinity, updraft: Infinity } as Readonly<Record<NavLinkKind, number>>,
+  /** A teleporter link's channel time counts as this many metres a second of walking (D-AI-020). */
+  channelMps: 7,
   /** Bucket size for the nearest-node lookup, and the stride that packs a bucket's (x, z) into one key. */
   cellM: 8,
   keyStride: 4096,
@@ -258,6 +263,12 @@ export const NAV = {
   arriveDy: 1.6,
   /** Nearest-node search: height difference counts this much more than horizontal distance. */
   heightWeight: 3,
+  /**
+   * D-AI-020, stacked floors: a node more than floorDy above or below the point is on another floor (floors are at
+   * least 3.5 m apart) and scores otherFloorM worse, so a node through the slab never beats one on the bot's own floor.
+   */
+  floorDy: 2,
+  otherFloorM: 60,
   /** Within this distance of the goal it walks straight at it. */
   directM: 6,
   /** Replans this often, or when the goal moves this far. */
