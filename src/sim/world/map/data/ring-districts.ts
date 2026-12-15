@@ -10,7 +10,7 @@
  * normal pay, themed, no minimap marker, no special rules). This file only builds them; stalls, which the plans leave
  * out, go in the streets.
  */
-import type { BlockoutPrim, InteractableAnchor, NestAnchor, PlayerTeam, ShopAnchor, Spring, ThicketAnchor, ThicketTier, Vec3 } from '../../../core/contracts';
+import type { BlockoutPrim, InteractableAnchor, NestAnchor, PlayerTeam, ShopAnchor, Spring, ThicketAnchor, ThicketFamily, ThicketTier, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import type { ClimbSpec, LinkSpec, Side, SpecPart } from './kit';
 import { block, column, joinParts, part, ramp, slab, v, vine } from './kit';
@@ -25,6 +25,16 @@ export const DISTRICT_Y = 10;
 export const CRATE_VALUE = 0.19;
 /** Stalls per kit, in the streets (the plans leave them out). */
 export const STALLS = { plain: 2, rich: 3 } as const;
+/**
+ * The indoor tier-2 families (GDD §7.8), by the building the camp stands in: rats in the smaller rooms and toads (16 m
+ * tongues) in the larger. Twins match by count: A and B 2 rats and 1 toad each, C and D 1 and 1, so each flock has 3
+ * rats and 2 toads. C has one more indoor tier-2 camp than D, where D has one more outdoors, so C's Weigh House loft
+ * (c-e3) stays weasels and each flock keeps 5 weasel camps in its districts. Unlisted camps default by tier.
+ */
+const FAMILY: Readonly<Record<string, ThicketFamily>> = {
+  a1: 'rats', a8: 'rats', a4: 'toads', b5: 'rats', b7: 'rats', b1: 'toads',
+  'c-g4': 'rats', 'c-e2': 'toads', 'd-t1': 'rats', 'd-nw2': 'toads',
+};
 
 export type Rect4 = readonly [number, number, number, number];
 type Face = Side;
@@ -305,7 +315,8 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
   const thickets: ThicketAnchor[] = [
     ...p.camps.map(([x, y, z, tier, id, storey, safe]) => {
       const building = at(id);
-      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(building === undefined ? {} : { building, storey }), ...(safe ? { safe } : {}) };
+      const family = id === null ? undefined : FAMILY[id];
+      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(family ? { family } : {}), ...(building === undefined ? {} : { building, storey }), ...(safe ? { safe } : {}) };
     }),
     ...p.vaults.map(([x, y, z, id, storey]) => ({ pos: v(x, y, z), yaw: 0, tier: 3 as const, building: index.get(id)!, storey })),
   ];
