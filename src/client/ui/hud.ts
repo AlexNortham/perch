@@ -541,7 +541,7 @@ export function createHud(actions: AppActions): Hud {
 
       // Shown while riding, and while the boost buff runs on after leaving the cable.
       const bf = h as BoostFields;
-      const boostShown = (ent.flags & ViewFlag.OnUpdraft) !== 0 || (bf.updraftBoostUntil ?? 0) > curr.tick;
+      const boostShown = (ent.flags & ViewFlag.OnUpdraft) !== 0 || (bf.updraftBoostUntil !== undefined && bf.updraftBoostUntil > curr.tick);
       const boost = boostShown ? boostDisplay(bf, curr.tick, BOOST_UNLOCK_S) : null;
       setBoostShown(boost !== null);
       if (boost !== null) {
