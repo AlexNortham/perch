@@ -5,7 +5,8 @@
 // Run with PERCH_PENDING=1 npx vitest run tests/rules/interactables.test.ts
 import { describe, expect, it } from 'vitest';
 import { canSee } from '../../src/sim/core/vision';
-import { type EntityId, type InteractableAnchor, type PickupEntity, type StatId, type StructureEntity } from '../../src/sim/core/contracts';
+import { type EntityId, type InteractableAnchor, type MapData, type PickupEntity, type StatId, type StructureEntity, type Vec3 } from '../../src/sim/core/contracts';
+import { loadRework, loadRing } from '../../src/sim/world/map';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { COMBAT } from '../../src/sim/data/combat';
 import { ECONOMY } from '../../src/sim/data/economy';
@@ -116,6 +117,18 @@ const feeders = (sb: Sandbox): StructureEntity[] =>
   sb.ctx.store.list('structure').filter((s) => s.structure.variant === 'feeder' && !s.removed);
 /** The rework's Feeders in Dawn's half (D-LEVEL-016); Dusk's mirror them in z. */
 const FEEDERS_DAWN = [[-92, 0, -58], [48, 0, -112]] as const;
+/** Each map's Dusk twin of a point: the ring turns (x, z) to (−x, −z), the rework mirrors z. Twins match by count per quarter. */
+const MAPS = [
+  { name: 'ring', map: loadRing(), twin: (p: Vec3): Vec3 => ({ x: -p.x, y: p.y, z: -p.z }), feeders: 8, lookouts: 14 },
+  { name: 'rework', map: loadRework(), twin: (p: Vec3): Vec3 => ({ x: p.x, y: p.y, z: -p.z }), feeders: 4, lookouts: 4 },
+] as const;
+const kindOn = (map: MapData, kind: InteractableAnchor['kind']) => (map.interactables ?? []).filter((i) => i.kind === kind);
+/** Quarters whose count differs from their twin quarter's. */
+const twinned = (anchors: readonly InteractableAnchor[], twin: (p: Vec3) => Vec3) => [[1, -1], [-1, -1], [-1, 1], [1, 1]].filter(([sx, sz]) => {
+  const t = twin({ x: sx!, y: 0, z: sz! });
+  const n = (x: number, z: number) => anchors.filter((a) => Math.sign(a.pos.x) === x && Math.sign(a.pos.z) === z).length;
+  return n(sx!, sz!) !== n(Math.sign(t.x), Math.sign(t.z));
+});
 
 async function feederWorld() {
   const sb = await world({ heroes: ['shrike', { hero: 'kingfisher', team: 'dawn' }, 'lyrebird'] });
@@ -129,16 +142,25 @@ async function feederWorld() {
 }
 
 describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.14 where: 4 on the map, two per half, mirrored in z; none is tied to a camp on this map (D-LEVEL-016)', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    const anchors = feederAnchors(sb);
-    expect(anchors).toHaveLength(4);
-    for (const [x, y, z] of FEEDERS_DAWN) {
-      for (const sz of [-1, 1]) {
-        expect(anchors.some((a) => Math.abs(a.pos.x - x) < 1.5 && Math.abs(a.pos.y - y) < 1 && Math.abs(a.pos.z - sz * z) < 1.5), `(${x}, ${y}, ${sz * z})`).toBe(true);
-      }
+  it('§7.14 where: 8 on the ring, two per quarter, each in a vault room beside its tier-3 camp (D-LEVEL-032); 4 on the rework (D-LEVEL-016); twin quarters hold as many; none tied to a camp', () => {
+    for (const { name, map, twin, feeders: n } of MAPS) {
+      const anchors = kindOn(map, 'feeder');
+      expect(anchors, name).toHaveLength(n);
+      expect(twinned(anchors, twin), `${name}: each quarter has as many Feeders as its twin`).toHaveLength(0);
+      expect(anchors.filter((a) => a.camp !== undefined), `${name}: no camp hybrids`).toHaveLength(0);
     }
-    expect(anchors.filter((a) => a.camp !== undefined), 'no camp hybrids').toHaveLength(0);
+    const ring = MAPS[0].map;
+    for (const [sx, sz] of [[1, -1], [-1, -1], [-1, 1], [1, 1]]) {
+      expect(kindOn(ring, 'feeder').filter((a) => Math.sign(a.pos.x) === sx && Math.sign(a.pos.z) === sz), `two in the quarter (${sx}, ${sz})`).toHaveLength(2);
+    }
+    for (const a of kindOn(ring, 'feeder')) {
+      const camp = ring.thickets.some((t) => t.tier === 3 && Math.abs(t.pos.y - a.pos.y) < 1 && Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z) < 8);
+      expect(camp, `the ring's Feeder at (${a.pos.x}, ${a.pos.y}, ${a.pos.z}) stands in a vault beside its tier-3 camp`).toBe(true);
+    }
+    const rework = kindOn(MAPS[1].map, 'feeder');
+    for (const [x, y, z] of FEEDERS_DAWN) {
+      expect(rework.some((a) => Math.abs(a.pos.x - x) < 1.5 && Math.abs(a.pos.y - y) < 1 && Math.abs(a.pos.z - z) < 1.5), `rework (${x}, ${y}, ${z})`).toBe(true);
+    }
   });
 
   it('§7.14 spawn at 8:00 with 480 HP; only melee damages it (a light hit 60, a heavy hit 120); bullets and abilities do nothing', async () => {
@@ -146,7 +168,8 @@ describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
     advanceTo(sb, mmss(7, 59));
     expect(feeders(sb)).toHaveLength(0);
     advanceTo(sb, mmss(8, 1));
-    expect(feeders(sb)).toHaveLength(4);
+    expect(feederAnchors(sb).length, 'the map has Feeders').toBeGreaterThan(0);
+    expect(feeders(sb), 'every Feeder of the map').toHaveLength(feederAnchors(sb).length);
     const [hero] = sb.heroes as [EntityId];
     const f = feeders(sb)[0]!;
     expect(f.stats.final.maxHealth).toBe(480);
@@ -289,9 +312,19 @@ describe('W5 Berries (§7.15)', { timeout: TIMEOUT_MS }, () => {
 });
 
 describe('W5 Lookouts (§7.15)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.15 map: 4 Lookouts', async () => {
-    const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    expect((sb.ctx.map.interactables ?? []).filter((i) => i.kind === 'lookout')).toHaveLength(4);
+  it('§7.15 map: 14 Lookouts on the ring, 3 per district on roofs and one on each rune perch deck (D-LEVEL-032); 4 on the rework; twin quarters hold as many', () => {
+    for (const { name, map, twin, lookouts: n } of MAPS) {
+      const anchors = kindOn(map, 'lookout');
+      expect(anchors, name).toHaveLength(n);
+      expect(twinned(anchors, twin), `${name}: each quarter has as many Lookouts as its twin`).toHaveLength(0);
+    }
+    const ring = MAPS[0].map;
+    const onRoof = kindOn(ring, 'lookout').filter((a) => (ring.buildings ?? []).some((b) => b.roof.walkable && Math.abs(b.roof.y - a.pos.y) < 0.1
+      && Math.abs(a.pos.x - b.footprint.centre.x) < b.footprint.size.x / 2 && Math.abs(a.pos.z - b.footprint.centre.z) < b.footprint.size.z / 2));
+    expect(onRoof, 'the districts\' 12 stand on walkable roofs').toHaveLength(12);
+    for (const r of ring.runeSpots) {
+      expect(kindOn(ring, 'lookout').some((a) => Math.abs(a.pos.y - r.pos.y) < 0.1 && Math.hypot(a.pos.x - r.pos.x, a.pos.z - r.pos.z) < 6), 'one on each rune perch deck').toBe(true);
+    }
   });
 
   it('§7.15 within 3 m of a Lookout the sight radius is 60 m instead of 40 m: an enemy 50 m away is seen only from the Lookout', async () => {

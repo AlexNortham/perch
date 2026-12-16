@@ -12,14 +12,14 @@
  *
  * Opt-in: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client) is 'ring'.
  */
-import type { BlockoutPrim, LaneId, Spring, StructureAnchor, Vec3 } from '../../../core/contracts';
+import type { BlockoutPrim, InteractableAnchor, LaneId, Spring, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import { mirrorPrim, pointOnPath, projectOnPath, TURN } from '../build';
 import type { MapSpec, Side, SpecPart } from './kit';
 import { at, block, column, joinParts, part, ramp, slab, v } from './kit';
 import { rect, shell, stairPrim, type Rect } from './interiors';
 import { CRATE_VALUE, DISTRICTS, district, type Footprint } from './ring-districts';
-import { HALL, inMiddle, middle, MID_Z, RING_DEEP, RING_FLAGS, RING_Y, type RingFlags } from './ring-middle';
+import { HALL, inMiddle, middle, MID_Z, PERCH, RING_DEEP, RING_FLAGS, RING_Y, type RingFlags } from './ring-middle';
 import { indexPrims, standAt, type PrimIndex } from '../geometry';
 import { mergeBoxes } from './carve';
 
@@ -500,6 +500,17 @@ function spawnTier(): SpecPart {
 }
 const SPAWN_TIER = spawnTier();
 
+/**
+ * D-LEVEL-032: the band's Bell Feeders and Lookout in Dawn's half (Dusk's are their turns). A Feeder in each outer vault
+ * arm, 4 m from its camp, where the reference's melee machine stands; a Lookout on the rune perch deck 5 m from the
+ * rune, where the reference's bridge buff sits on its raised bridge. The districts' are in ring-districts.ts.
+ */
+const BAND_INTERACTABLES: InteractableAnchor[] = [
+  { kind: 'feeder', pos: v(166, RING_Y.flank, -32), yaw: 0 },
+  { kind: 'feeder', pos: v(-157, RING_Y.flank, -29), yaw: 0 },
+  { kind: 'lookout', pos: v(-PERCH.x, RING_Y.perch, -PERCH.z - 5), yaw: 0 },
+];
+
 /** The ring's spec with the given flags (RING_FLAGS by default: vault ropes and crawl gaps off). */
 export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
   const mid = flags === RING_FLAGS ? MIDDLE : middle(TERRAIN, flags, terrace);
@@ -522,6 +533,7 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
         prims: [...terrace, ...plinths],
         nav: [...grid, ...[-12, 0, 12].map((dx) => v(B.x + dx, RING_Y.base, B.z + 25))],
         botSpots: [...safeSpots, ...[-15, 0, 15].map((dx) => ({ kind: 'safe' as const, pos: v(B.x + dx, RING_Y.base, B.z + 20) }))],
+        interactables: BAND_INTERACTABLES,
       }))),
       lanes: RING_LANES,
       spawns: SPAWN_ROW.map((dx) => at(B.x + dx, BASE_TIER.floor, B.spawnZ)),

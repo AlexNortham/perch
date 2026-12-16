@@ -10,7 +10,7 @@
  * normal pay, themed, no minimap marker, no special rules). This file only builds them; stalls, which the plans leave
  * out, go in the streets.
  */
-import type { BlockoutPrim, InteractableAnchor, NestAnchor, PlayerTeam, ShopAnchor, Spring, ThicketAnchor, ThicketTier, Vec3 } from '../../../core/contracts';
+import type { BlockoutPrim, InteractableAnchor, NestAnchor, PlayerTeam, ShopAnchor, Spring, ThicketAnchor, ThicketFamily, ThicketTier, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import type { ClimbSpec, LinkSpec, Side, SpecPart } from './kit';
 import { block, column, joinParts, part, ramp, slab, v, vine } from './kit';
@@ -25,6 +25,38 @@ export const DISTRICT_Y = 10;
 export const CRATE_VALUE = 0.19;
 /** Stalls per kit, in the streets (the plans leave them out). */
 export const STALLS = { plain: 2, rich: 3 } as const;
+/**
+ * The indoor tier-2 families (GDD §7.8), by the building the camp stands in: rats in the smaller rooms and toads (16 m
+ * tongues) in the larger. Twins match by count: A and B 2 rats and 1 toad each, C and D 1 and 1, so each flock has 3
+ * rats and 2 toads. C has one more indoor tier-2 camp than D, where D has one more outdoors, so C's Weigh House loft
+ * (c-e3) stays weasels and each flock keeps 5 weasel camps in its districts. Unlisted camps default by tier.
+ */
+const FAMILY: Readonly<Record<string, ThicketFamily>> = {
+  a1: 'rats', a8: 'rats', a4: 'toads', b5: 'rats', b7: 'rats', b1: 'toads',
+  'c-g4': 'rats', 'c-e2': 'toads', 'd-t1': 'rats', 'd-nw2': 'toads',
+};
+/**
+ * D-LEVEL-032: each district's Bell Feeder (GDD §7.14), [x, y, z, building id, storey]: in its vault, where the plans
+ * list the vault kit's soul machines and the reference puts its melee machines. Not tied to the vault's camp. The
+ * band's four (its vault arms) are in ring.ts.
+ */
+const FEEDERS: Readonly<Record<string, readonly (readonly [number, number, number, string, number])[]>> = {
+  'district-a': [[75, 15, -50, 'a2n', 1]],
+  'district-b': [[-110, 25, 92, 'b6', 3]],
+  'district-c': [[-89, 25, -56, 'c-t1', 3]],
+  'district-d': [[92, 10, 68, 'd-v1', 0]],
+};
+/**
+ * D-LEVEL-032: three Lookouts per district (GDD §7.15), [x, y, z] on a roof (D-LEVEL-027 caps street sightlines at
+ * 45 m): the district's 30 m tower and two roofs under or by the reference's high heal perches, rope tops and vent
+ * landings. The band's two (the rune perch decks) are in ring.ts.
+ */
+const LOOKOUTS: Readonly<Record<string, readonly (readonly [number, number, number])[]>> = {
+  'district-a': [[166, 30.4, -48], [170, 20.4, -97], [108, 25.4, -96]],
+  'district-b': [[-110, 30.4, 90], [-112, 25.4, 64], [-146, 25.4, 118]],
+  'district-c': [[-86, 30.4, -48], [-80, 20.4, -103], [-110, 25.4, -78]],
+  'district-d': [[52, 30.4, 142], [68, 20.4, 141], [148, 25.4, 70]],
+};
 
 export type Rect4 = readonly [number, number, number, number];
 type Face = Side;
@@ -305,7 +337,8 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
   const thickets: ThicketAnchor[] = [
     ...p.camps.map(([x, y, z, tier, id, storey, safe]) => {
       const building = at(id);
-      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(building === undefined ? {} : { building, storey }), ...(safe ? { safe } : {}) };
+      const family = id === null ? undefined : FAMILY[id];
+      return { pos: v(x, y, z), yaw: 0, tier: tier as ThicketTier, ...(family ? { family } : {}), ...(building === undefined ? {} : { building, storey }), ...(safe ? { safe } : {}) };
     }),
     ...p.vaults.map(([x, y, z, id, storey]) => ({ pos: v(x, y, z), yaw: 0, tier: 3 as const, building: index.get(id)!, storey })),
   ];
@@ -315,7 +348,11 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
     const storey = i < 0 ? -1 : shells[i]!.floors.findIndex((f) => Math.abs(f - y) < 0.3);
     return { pos: v(x, y, z), yaw: 0, variant, ...(i >= 0 && storey >= 0 ? { building: i, storey } : {}) };
   });
-  const berries: InteractableAnchor[] = p.heals.map(([x, y, z]) => ({ kind: 'berry', pos: v(x, y, z), yaw: 0 }));
+  const interactables: InteractableAnchor[] = [
+    ...p.heals.map(([x, y, z]): InteractableAnchor => ({ kind: 'berry', pos: v(x, y, z), yaw: 0 })),
+    ...(FEEDERS[p.id] ?? []).map(([x, y, z, id, storey]): InteractableAnchor => ({ kind: 'feeder', pos: v(x, y, z), yaw: 0, building: index.get(id)!, storey })),
+    ...(LOOKOUTS[p.id] ?? []).map(([x, y, z]): InteractableAnchor => ({ kind: 'lookout', pos: v(x, y, z), yaw: 0 })),
+  ];
   const springs: Spring[] = p.vents.map(([px, py, pz, lx, ly, lz, apexY, radius]) => ({ pad: v(px, py, pz), radius, land: v(lx, ly, lz), apexY }));
   const climbs: ClimbSpec[] = [
     ...p.ropes.map(([x, z, floor, roof, inX, inZ]) => vine(x, z, roof, inX, inZ, floor)),
@@ -375,7 +412,7 @@ export function district(p: DistrictPlan, inFoot: Footprint): District {
       : v(a0 - x0 <= x1 - a1 ? a1 + 1.2 : a0 - 1.2, y0, up === 'n' ? c0 + 1 : c1 - 1);
     return [mid, side];
   }));
-  const own = part({ prims, nav: [...nav, ...flights, ...ropeStops.flatMap((st) => st.slice(1, -1))], links: ropeLinks, thickets, nests: crates, interactables: berries, springs, climbs, jungle: [{ id: zone, half: p.team, outline, paths: [] }] });
+  const own = part({ prims, nav: [...nav, ...flights, ...ropeStops.flatMap((st) => st.slice(1, -1))], links: ropeLinks, thickets, nests: crates, interactables, springs, climbs, jungle: [{ id: zone, half: p.team, outline, paths: [] }] });
   const sheds = p.hides.map(([x0, x1, z0, z1, face, door], k) => {
     const long = z1 - z0 > x1 - x0;
     return hide(`${p.id}-hide-${k}`, zone, rect(x0, x1, z0, z1), { face, at: door }, long ? { face: 'n', at: (x0 + x1) / 2, w: 2 } : { face: 'e', at: (z0 + z1) / 2, w: 2 }, DISTRICT_Y);
