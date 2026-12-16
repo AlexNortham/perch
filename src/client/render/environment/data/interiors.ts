@@ -7,7 +7,7 @@
  */
 import { Vector3 } from 'three';
 import type { BoxVolume, Room, Vec3 } from '../../../../sim/core/contracts';
-import { CAMP_CLEAR, INTERIOR_BAND, SHADE } from '../constants';
+import { CAMERA_CLEAR, CAMP_CLEAR, INTERIOR_BAND, SHADE } from '../constants';
 import type { Band } from '../constants';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
@@ -17,8 +17,9 @@ import { barrel, hangingFeeder, inPrim, lantern } from './buildings';
 import { nest, perchRail } from './nest';
 import { bowl, bunting, crateAt, openSack, sack } from './props';
 import { POT, ROPE, TWIG } from './styles';
+import { CAMERA } from '../../../../sim/data/core';
 import { carve, rect } from '../../../../sim/world/map/data/interiors';
-import { inFootprint, topAt } from '../../../../sim/world/map/geometry';
+import { footprintBounds, inFootprint, primTop, topAt } from '../../../../sim/world/map/geometry';
 
 interface Blocker {
   readonly x: number;
@@ -102,6 +103,11 @@ export function dressInteriors(w: World): void {
   });
 }
 
+/** Furniture stays this far (m) beyond the camera's reach (boom plus shoulder) round every spawn, below CAMERA_CLEAR.height. */
+const SPAWN_VIEW_MARGIN = 0.5;
+const inSpawnView = (w: World, x: number, y: number, z: number, r: number): boolean =>
+  w.map.spawns.some((s) => y + r > s.pos.y - 1 && y - r < s.pos.y + CAMERA_CLEAR.height && Math.hypot(x - s.pos.x, z - s.pos.z) < CAMERA.boomMax + CAMERA.shoulderRight + SPAWN_VIEW_MARGIN + r);
+
 function clear(blockers: readonly Blocker[], x: number, y: number, z: number, r: number): boolean {
   return !blockers.some((b) => y > b.y0 && y < b.y1 && Math.hypot(b.x - x, b.z - z) < b.r + r);
 }
@@ -128,13 +134,20 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
   };
   const free = (x: number, z: number, r: number, y = floor + 0.6): boolean => {
     const p = world(x, z);
-    return clear(blockers, p.x, y, p.z, r) && !solids.some((q) => inPrim(q, { x: p.x, y, z: p.z }, r * 0.6));
+    return clear(blockers, p.x, y, p.z, r) && !solids.some((q) => inPrim(q, { x: p.x, y, z: p.z }, r * 0.6)) && !inSpawnView(w, p.x, y, p.z, r);
   };
+  // Only a ramp or a solid whose top is this floor can be stood on at its height (load time: the footprint test is dear).
+  const span = Math.hypot(hx, hz) + 1;
+  const floors = solids.filter((q) => {
+    if (q.shape !== 'ramp' && Math.abs(primTop(q) - floor) > FLOOR_TOLERANCE) return false;
+    const f = footprintBounds(q);
+    return f.maxX > v.centre.x - span && f.minX < v.centre.x + span && f.maxZ > v.centre.z - span && f.minZ < v.centre.z + span;
+  });
   // Floor to stand on at (x, z) and r × 0.6 round it: an upper storey's slab stops short of a stairwell or a
   // double-height hall, and nothing is drawn standing on air.
   const floored = (x: number, z: number, r: number): boolean => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx = 0, dz = 0]) => {
     const p = world(x + dx * r * 0.6, z + dz * r * 0.6);
-    return solids.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
+    return floors.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
   });
   const height = ceil - floor;
 
@@ -174,7 +187,7 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
     // houses), in 0.5 m strips along x.
     const ground = (x: number, z: number): boolean => {
       const p = world(x, z);
-      return solids.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
+      return floors.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
     };
     const y = floor + 0.012;
     for (const r of carve(rect(-hx, hx, -hz, hz), open)) {

@@ -4717,3 +4717,18 @@ total, the 2,500 nav nodes and the 60 map draw calls at Medium stand unchanged.
 - GPU render: ring 9.5 ms against default 9.0–9.2 ms.
 **Why:** the 600 split was a proxy for the Mossmarket layout. The real targets (60 draw calls or fewer, 60 FPS) are met
 with headroom.
+
+### D-LEVEL-033 · 16/12/2026 — Release gate: spawn and camp clearance, environment generation back under its share
+**Context:** the release gate on map/integrate (50bf394) failed three environment.perf items. (1) At Dawn's spawn
+(42.5, −232) the camera of the 2.3 m body met a room's shelf: furniture checked only its room's blockers, not the
+camera space round a spawn. (2) The tier-3 camp at (162, −32) had its −1.57 side crossed by a town-wall trunk: the
+trunk skipped the keep-out only at its foot, 6 m below the camp's block top. (3) A cold generation took 6.2–6.7 s
+against the 6 s share (main 57f6401, the old map: 1.6–1.7 s, alternated, on mains). The far forms cost 0.35 s of it;
+3.7 s was furnish's floor test, the footprint test (two dmath calls) over every solid near each room, per sample.
+**Decision:**
+1. A room's furniture stays out of the camera's reach round every spawn (boom plus shoulder plus 0.5 m, up to
+   CAMERA_CLEAR.height), as cards already did.
+2. A town-wall trunk is tested against the keep-out every 4 m up its height, not only at its foot.
+3. furnish tests a floor only against solids whose top is that floor (or ramps) and whose footprint bounds meet the
+   room. The geometry is byte-identical (same hash); generation takes 3.6–3.8 s.
+**Twins:** Dusk's spawn and the camp at (−162, 32) pass the same tests.
