@@ -46,6 +46,8 @@ import type { FledglingDef, FledglingType } from '../data/world';
 import { holdAtLedge } from './neutral';
 import { aimHeight } from './vision';
 import type { UnitRide, UpdraftClaims } from './updrafts';
+import { createWalkback, heldAtWall, newWalk } from './walkback';
+import type { Walk } from './walkback';
 import * as dmath from '../core/dmath';
 
 const SECONDS_PER_MINUTE = 60;
@@ -234,6 +236,8 @@ interface Fledgling {
   sightOf: EntityId | null;
   sightAt: Tick;
   sightClear: boolean;
+  /** Walking back to its lane round what walled it off (walkback.ts). */
+  readonly walk: Walk;
 }
 
 export interface Fledglings {
@@ -256,6 +260,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   const movement: CharacterMove = { pos: { x: 0, y: 0, z: 0 }, grounded: false, wall: null };
   const ledge: Vec3 = { x: 0, y: 0, z: 0 };
   const retarget = ticks(AI.retargetS);
+  const walkback = createWalkback(ctx);
   const shunFor = ticks(UNREACHABLE_S);
   const hurtWindow = ticks(AI.hurtWindowS);
   const everyAt = (at: Tick) => ticks(WAVES.every.reduce((b, x) => (at >= ticks(x.fromS) ? x : b)).s);
@@ -402,6 +407,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       sightOf: null,
       sightAt: 0,
       sightClear: true,
+      walk: newWalk(),
     });
   };
 
@@ -500,6 +506,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   };
 
   const setTarget = (f: Fledgling, t: Damageable | null, rank: number): void => {
+    if (t) f.walk.via = null;
     f.target = t;
     f.rank = t ? rank : NONE;
     f.e.unit.target = t ? t.id : null;
@@ -542,6 +549,7 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       mx *= max / l;
       mz *= max / l;
     }
+    const want = dmath.hypot(mx, mz);
     e.vel.y = e.vel.y - DISPLACE.gravity * TICK_SECONDS;
     delta.x = mx;
     delta.y = e.vel.y * TICK_SECONDS;
@@ -553,6 +561,13 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
       mx = r.pos.x - e.pos.x;
       mz = r.pos.z - e.pos.z;
       held = mx === 0 && mz === 0;
+    }
+    // At a wall (physics refuses a step into a solid) it slides along it or stops; all but stopped, it is held, as at
+    // a ledge, so a chaser lets go of a target across the wall instead of grinding into it.
+    if (r.wall) {
+      mx = r.pos.x - e.pos.x;
+      mz = r.pos.z - e.pos.z;
+      held ||= heldAtWall(r, e.pos.x, e.pos.z, want);
     }
     // A displaced fledgling that ends up under a floor finds no ground below and falls forever, keeping its target and
     // hold slot (D-AI-010). Below the map's killY it is put back on the ground under it.
@@ -573,8 +588,11 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     return held;
   };
 
-  /** March along the track: arc at the march speed, sideways toward the file, round footprints, up to the hold line. */
-  const march = (f: Fledgling, step: number): void => {
+  /**
+   * March along the track: arc at the march speed, sideways toward the file, round footprints, up to the hold line. True
+   * when held (moveBy).
+   */
+  const march = (f: Fledgling, step: number): boolean => {
     const e = f.e;
     const t = f.track;
     const { s, lat } = f.at;
@@ -584,9 +602,28 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
     const want = avoid(t, ns, f.file);
     const lateral = AI.lateralSpeed * TICK_SECONDS;
     const nl = lat + Math.max(-lateral, Math.min(lateral, want - lat));
-    if (Math.abs(ns - s) < EPS && Math.abs(nl - lat) < EPS) return stand(f);
+    if (Math.abs(ns - s) < EPS && Math.abs(nl - lat) < EPS) {
+      stand(f);
+      return false;
+    }
     pointAt(t, ns, nl, dest);
-    moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step * AI.catchUp);
+    return moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step * AI.catchUp);
+  };
+
+  /**
+   * Walled off on its way back to the lane or along it (a Hawk between it and its file, the cliff under a ramp it chased
+   * a hero down), a fledgling takes a walking route to its track ahead (walkback.ts).
+   */
+  const route = (f: Fledgling): void =>
+    walkback.route(f.walk, f.e.pos, f.e.unit.height * AI.shotHeight,
+      pointAt(f.track, Math.min(f.track.length, f.at.s + AI.returnLookahead), f.file, dest));
+
+  /** Along its route, node by node. */
+  const follow = (f: Fledgling, step: number): void => {
+    const e = f.e;
+    const n = walkback.next(f.walk, e.pos);
+    if (!n) stand(f);
+    else if (moveBy(f, n.x - e.pos.x, n.z - e.pos.z, step * AI.catchUp)) walkback.held(f.walk, e.pos);
   };
 
   /**
@@ -674,11 +711,13 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
               f.nextPick = ctx.clock.tick + retarget;
             }
           }
+        } else if (f.walk.via) {
+          follow(f, step);
         } else if (f.returning || f.at.off > f.track.lane.halfWidth) {
           pointAt(f.track, f.at.s + AI.returnLookahead, f.file, dest);
-          moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step);
-        } else {
-          march(f, step);
+          if (moveBy(f, dest.x - e.pos.x, dest.z - e.pos.z, step)) route(f);
+        } else if (march(f, step)) {
+          route(f);
         }
       }
     },
@@ -743,6 +782,8 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
         h.num(f.assault ? 1 : 0);
         h.num(f.ride ? f.ride.s : -1);
         h.num(f.shunUntil);
+        h.num(walkback.node(f.walk));
+        h.num(f.walk.routeAt);
       }
       for (const t of tracks) h.value(t.holding);
       h.value(hurtAt);

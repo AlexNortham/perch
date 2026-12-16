@@ -4631,3 +4631,36 @@ ring.ts's half part, turned for Dusk by build.ts.
 **Tests:** the interactables Feeder and Lookout rows read the counts from both maps (ring 8 and 14, rework 4 and 4), and
 twin quarters hold as many. On the ring, each Feeder is beside a tier-3 camp, the districts' 12 Lookouts are on
 walkable roofs and one is on each rune deck. The Feeder mechanics and the 60 m sight rows pass on both maps.
+
+### D-CTRL-010 · 16/12/2026 — A unit never steps into a solid; walled off, it walks back on the nav graph
+**Context:** the ring's seed-4 stall (map/integrate, hash 1362fa17e60cf1d9): 3 Dawn Scrappers stuck at (−82.2, 10,
+172.5), inside the Dusk base block. A unit's cheap move (D-CTRL-002) follows the ground column cache, which still held
+the +10 grass buried under the +17 block. So a Scrapper chasing heroes by the Dusk switchback ramps met the stone block
+under the upper ramp, kept its height and walked on inside the solid to the Warden's centre. D-AI-025's chases take
+units off their lanes, where the walls are, more often.
+**Decision:**
+1. **No step into a solid** (physics/rapier.ts). A unit's step is refused where its body, from a step over its feet up
+   to its height, would be inside a solid: a wall taller than step-up, a ramp's wedge, a low ceiling. It slides along
+   the wall (the tangent, from a ray's normal) if that is free, else stops; `out.wall` is the wall's normal. A unit
+   already inside a solid walks on, so it can always get out. A displaced unit is units.ts's to stop. The check looks
+   only where one of the four cache cells round the point has a surface that high (one cell let a unit 0.08 m into the
+   Patron's side). There it tests the point against the solids (a ramp's hull: rays meet only its hollow twin,
+   D-PHYS-008), then casts one ray up.
+2. **Held at a wall** (world/walkback.ts). A unit stopped by a wall, or sliding along it at under a quarter of its step,
+   is held there. A fledgling chasing a target lets it go, as at a drop (Hotfix 3.5).
+3. **Walking back.** Two kinds of held unit take a walking route on the nav graph (no jumps, drops, cables or teleporter
+   pads):
+   - a fledgling with no target, marching or on its way back to the lane, to its track 3 m ahead;
+   - a camp creature, on its way home. An indoor camp's creatures don't: the room holds them, and a route out of the door
+     pinned a rat at its room's wall.
+
+   The unit starts from the first of the 4 nearest nodes in plain sight and plans at most once a second. A node it is
+   pressed against within 3 m counts as passed: the graph runs through small towers' anchors. It leaves the route when
+   it is held off it or picks a target. Without the route, a unit that ended up behind a Hawk, the Patron or a cliff
+   stood there: once its target was gone it had no goal, and no stuck report.
+4. **Results** (seeds 1 to 6 each, against map/integrate f815226). Ring: 0 stuck (4 before: seed 4's 3, seed 5's 1);
+   dawn 5 / dusk 1 → 4 / 2; mean match 28.5 → 28.4 min. Rework: 0 stuck before and after; dusk 4 / dawn 2 before and
+   after (seeds 2 and 3 swap winners); mean 28.4 → 31.1 min. Sim speed: ring about 290 → 490 ticks/s, rework about 660 →
+   615.
+**Why:** D-CTRL-002 let units ignore walls because their lanes kept them clear of walls. Off the lane, a straight chase
+or walk back went through the Patron, Hawks, cliffs and buildings.
