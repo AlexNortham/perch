@@ -10,7 +10,7 @@
  * Dawn's half is authored (z < 0) and turned for Dusk by build.ts (`symmetry: 'turn'`); `centre` holds what crosses
  * z = 0 and must be its own half-turn image. Lane 'pinewood' runs on the +x side (Dawn's left), 'hedgerow' on −x.
  *
- * Opt-in: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client) is 'ring'.
+ * The default: loadMap('main') builds this unless PERCH_MAP (Node) or VITE_PERCH_MAP (the client) names another map.
  */
 import type { BlockoutPrim, InteractableAnchor, LaneId, Spring, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';

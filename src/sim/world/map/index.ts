@@ -54,14 +54,16 @@ export const ARENA: MapData = {
 };
 
 /**
- * D-LEVEL-016: the reworked map is the default. The old map stays reachable for now: PERCH_MAP=classic (Node: tests,
- * tools, the headless sim) or VITE_PERCH_MAP=classic (the client) makes loadMap('main') build it.
+ * The ring (D-LEVEL-017) is the default. The older maps stay reachable by name: PERCH_MAP=rework (the D-LEVEL-016
+ * rework, the default before the ring) or PERCH_MAP=classic (Node: tests, tools, the headless sim), or the same value
+ * in VITE_PERCH_MAP (the client), makes loadMap('main') build that map instead. Any other value builds the ring.
  */
 const ENV = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PERCH_MAP
   ?? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PERCH_MAP;
 export const MAP_CLASSIC = ENV === 'classic';
-/** D-LEVEL-017: the restructured map (the ring), opt-in with PERCH_MAP=ring until its districts land. */
-export const MAP_RING = ENV === 'ring';
+export const MAP_REWORK = ENV === 'rework';
+/** D-LEVEL-017: the restructured map (the ring), the default; PERCH_MAP=ring still names it. */
+export const MAP_RING = !MAP_CLASSIC && !MAP_REWORK;
 /** D-CAM-005: the camera test piece (a cellar, a passage and a rope shaft), opt-in with PERCH_MAP=testpiece. */
 export const MAP_TESTPIECE = ENV === 'testpiece';
 export { TESTPIECE };
@@ -87,7 +89,7 @@ export function loadMap(id: MapId): MapData {
   if (MAP_TESTPIECE) return TESTPIECE; // for every id, so the Practice Hub (which runs on the arena) lands in it too
   if (id === 'arena') return ARENA;
   if (MAP_RING) return loadRing();
-  if (!MAP_CLASSIC) return loadRework();
+  if (MAP_REWORK) return loadRework();
   main ??= buildWorld(MAIN_SPEC);
   return main.map;
 }

@@ -247,6 +247,8 @@ The headless CLI prints ticks per second; QA tracks it in the soak test.
 - **A status**: a `StatusDef` in data (shared ones in `src/sim/data/combat.ts`), applied with `applyStatus`.
 - **An effect kind, event, component field, stat or condition**: an interface request (INTERFACES.md §10).
 - **A map**: `MapData` from `src/sim/world/map` (`loadMap(id)`), its look in `MapData.dressing`; 'arena' stays a flat test map.
+  `loadMap('main')` builds the ring; `PERCH_MAP` (Node: tests, tools, the sim) or `VITE_PERCH_MAP` (the client) set to
+  `rework`, `classic` or `testpiece` picks another map.
 - **A client module**: implement its interface in `src/client/app/contracts.ts`; the app already calls it.
 
 ## 10. Test strategy

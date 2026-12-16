@@ -10,8 +10,8 @@ import { STRUCTURE_BODY, STRUCTURE_RADIUS, UPDRAFT_CLAIM, WAVES } from '../../da
 import { columnClear, indexPrims, standAt } from './geometry';
 import { loadRing } from './index';
 
-// D-LEVEL-017: the ring, phase 1 (the skeleton). Opt-in (PERCH_MAP=ring) until its districts land, so these tests load
-// it directly.
+// D-LEVEL-017: the ring, phase 1 (the skeleton). The default map, but these tests load it directly so they hold whatever
+// PERCH_MAP says.
 const map = loadRing();
 // The skeleton's ground: every prim but the districts' halls and masses.
 const DISTRICT_PRIMS = new Set(BUILT.flatMap((d) => [...d.part.prims, ...(d.part.fabric ?? [])]));

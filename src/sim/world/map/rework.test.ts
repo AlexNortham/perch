@@ -7,8 +7,8 @@ import { REACH } from './data/traversal';
 import { blocksMovement, columnClear, indexPrims, primBottom, primTop, standAt, surfacesAt } from './geometry';
 import { loadRework } from './index';
 
-// D-LEVEL-016: the reworked map, phase A. It is opt-in (PERCH_MAP=rework) until the swap, so these tests load it
-// directly.
+// D-LEVEL-016: the reworked map, phase A. It is opt-in (PERCH_MAP=rework) since the ring became the default, so these
+// tests load it directly.
 const map = loadRework();
 const index = indexPrims(map.prims);
 const GATE_THROAT = 6;

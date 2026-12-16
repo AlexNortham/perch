@@ -4,7 +4,7 @@
  * the lanes (added one at a time). Dawn's half is authored (z < 0) and mirrored for Dusk by build.ts; `centre` holds
  * what sits on z = 0 and must be its own mirror image.
  *
- * Opt-in until the swap: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client) is 'rework'.
+ * The default until the ring: loadMap('main') builds this when PERCH_MAP (Node) or VITE_PERCH_MAP (the client) is 'rework'.
  */
 import type { BlockoutPrim, ShopAnchor, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
