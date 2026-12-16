@@ -86,12 +86,18 @@ export function dressNature(w: World): void {
       default: break;
     }
   });
+  // It stays here, among the other generators: its leaf cards share far-copy counters (FAR_LEAF.keep) with theirs, so
+  // moving it would change which far cards are kept.
+  jungleCanopy(w);
+}
+
+/** Ground cover: nature's part that covers no prim and draws no band-2 leaves, so it runs after `covered` is posted (bake.ts). */
+export function dressGround(w: World): void {
   try {
     groundCover(w);
   } finally {
     lift = 0;
   }
-  jungleCanopy(w);
 }
 
 // ── Trunks ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -656,6 +662,9 @@ export function distToPath(path: readonly Vec3[], x: number, z: number): number 
  * Ground layer and understory (§6.3, §6.4): grass tufts, ferns, leaf litter, pebbles, mushrooms and dropped feathers
  * over jungle zones and lane verges; never in the middle 70 % of a lane, inside buildings or solid prims.
  */
+/** Ground cover lines a lane out to this many half-widths from its centre line. */
+const VERGE_OUT = 2.2;
+
 function groundCover(w: World): void {
   const zones = w.map.jungle ?? [];
   const lanes = w.map.lanes;
@@ -678,6 +687,21 @@ function groundCover(w: World): void {
       }
     }
   }
+  // Per grid cell, only the lanes that can come within VERGE_OUT of it (distance to a path changes no faster than the
+  // point moves): the rest leave a sample's laneD at or past the verge's outer edge whatever it is (load time).
+  const reach = Math.SQRT1_2 * GRID;
+  const lanesNear = new Map<string, typeof lanes>();
+  const nearLanes = (px: number, pz: number): typeof lanes => {
+    const [gx, gz] = [Math.floor(px / GRID), Math.floor(pz / GRID)];
+    const key = `${gx},${gz}`;
+    let list = lanesNear.get(key);
+    if (!list) {
+      const [cx, cz] = [(gx + 0.5) * GRID, (gz + 0.5) * GRID];
+      list = lanes.filter((l) => distToPath(l.path, cx, cz) - reach < VERGE_OUT * l.halfWidth);
+      lanesNear.set(key, list);
+    }
+    return list;
+  };
   const { min, max } = w.map.bounds;
   const step = 2.0;
   for (let x = min.x + 2; x < max.x - 2; x += step) {
@@ -686,8 +710,8 @@ function groundCover(w: World): void {
       const px = x + (hash2(k, 1) - 0.5) * step;
       const pz = z + (hash2(k, 2) - 0.5) * step;
       const jungle = zones.some((j) => insidePoly(j.outline, px, pz));
-      const laneD = Math.min(...lanes.map((l) => distToPath(l.path, px, pz) / l.halfWidth));
-      const verge = laneD > 0.85 && laneD < 2.2;
+      const laneD = Math.min(Infinity, ...nearLanes(px, pz).map((l) => distToPath(l.path, px, pz) / l.halfWidth));
+      const verge = laneD > 0.85 && laneD < VERGE_OUT;
       if (!jungle && !verge) continue;
       if (laneD < 0.85) continue;
       if (Math.abs(px) < 24 && Math.abs(pz) < 24) continue;

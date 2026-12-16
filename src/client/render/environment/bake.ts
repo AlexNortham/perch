@@ -11,7 +11,7 @@ import { PASSES, World } from './world';
 import type { Pass } from './world';
 import { dressBuildings } from './data/buildings';
 import { dressProps } from './data/props';
-import { dressNature } from './data/nature';
+import { dressGround, dressNature } from './data/nature';
 import { dressObjectives } from './data/objectives';
 import { dressInteriors } from './data/interiors';
 import { dressWalls } from './data/walls';
@@ -23,23 +23,28 @@ const EMPTY_DRESSING = { buildings: [], props: [] } as const;
 
 /**
  * Build every generator's geometry for the map (pure: no GL, runs in unit tests). `stage`, if given, runs after each
- * generator with its name, so a tool can tell which generator drew what (the collision audit).
+ * generator with its name, so a tool can tell which generator drew what (the collision audit). `covered` runs once
+ * `world.covered` is final: the generators that cover prims run first, so the worker can post it and the blockout can
+ * start while interiors and ground cover (which only draw) are still generating (load time).
  */
-export function generate(map: MapData, stage: (name: string, world: World) => void = () => undefined): World {
+export function generate(map: MapData, stage: (name: string, world: World) => void = () => undefined, covered: (world: World) => void = () => undefined): World {
   // The dressing descriptor (MapData.dressing, D-ARCH-028); a map without one gets bare generators.
   const world = new World(map, map.dressing ?? EMPTY_DRESSING);
   const steps: readonly [string, () => void][] = [
     ['buildings', () => dressBuildings(world)],
-    ['interiors', () => dressInteriors(world)],
     ['props', () => dressProps(world)],
     ['nature', () => dressNature(world)],
     ['objectives', () => dressObjectives(world)],
     ['walls', () => dressWalls(world)],
     ['lanes', () => dressLanes(world)],
     ['pinewood', () => dressPinewood(world, bridgeDecks(world))],
+    // Nothing from here on covers a prim or registers a perch before life reads them.
+    ['interiors', () => dressInteriors(world)],
+    ['ground', () => dressGround(world)],
     ['life', () => dressLife(world)],
   ];
   for (const [name, run] of steps) {
+    if (name === 'interiors') covered(world);
     run();
     stage(name, world);
   }

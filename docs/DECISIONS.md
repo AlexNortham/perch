@@ -4732,6 +4732,19 @@ against the 6 s share (main 57f6401, the old map: 1.6–1.7 s, alternated, on ma
 3. furnish tests a floor only against solids whose top is that floor (or ramps) and whose footprint bounds meet the
    room. The geometry is byte-identical (same hash); generation takes 3.6–3.8 s.
 **Twins:** Dusk's spawn and the camp at (−162, 32) pass the same tests.
+### D-LEVEL-034 · 16/12/2026 — Start-up: the bake posts `covered` before interiors and ground cover
+**Context:** the quiet final e2e on map/integrate 5ba9c98 had 8 app specs time out waiting for ready. Ring time-to-ready
+(lane scene, mains) was 10.9 s solo and 25–36 s with 8 workers: the main thread waited for the worker's `covered`
+(generate, 3.7 s) before slicing the blockout (3.8 s). The user ruled the load time fine and chose to ship the overlap.
+**Decision:**
+1. generate runs the generators that add to `covered` first (buildings, props, nature, objectives, walls, lanes,
+   pinewood), posts `covered`, then runs interiors, ground cover and life while the main thread builds the blockout.
+   Ground cover culls lanes per 8 m cell (same output). The jungle canopy stays in nature: its leaf cards share the
+   far-copy counter (FAR_LEAF.keep), and moving it changed which 1-in-3 far cards were kept. Geometry is identical
+   bucket for bucket on both maps, and so are `covered` and the perches.
+2. e2e specs share one READY_TIMEOUT_MS (e2e/game.ts): 90 s, about three times the 8-worker worst below.
+**Results:** ring ready 8.1–8.3 s solo, 17–31 s with 8 workers. Shots at the base and two mid-lanes, before and after,
+differ only by animation (out/review-3/startup/).
 ### D-AI-026 · 16/12/2026 — Release gate on map/integrate (50bf394): fledglings fall straight, over or under counts as held; cheaper unit moves and sight rays
 **Context:** release-matches seed 11 (ring) had 9 stuck: Slingers and Menders on the hall roof's 14.4 m tier and in the
 hall lane straight under them, 7.9 m apart, each chasing one below or above. world.perf failed twice on the ring: the
