@@ -1,10 +1,19 @@
 // D-AI-023: farming bots shoot only what they can hit (a clear line to the camp, the wall watch) and prefer the safe
-// band when weak. Default map, one bot, no waves (nothing to escort, so it farms), only the camps named spawned.
-import { describe, expect, it } from 'vitest';
+// band when weak. One bot, no waves (nothing to escort, so it farms), only the camps named spawned. The camps and spots
+// below are the rework's, so these tests build the rework whatever PERCH_MAP says (the ring is the default).
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EntityId, HeroEntity, MapData, PlayerTeam, Sim } from '../core/contracts';
-import { createSim } from '../index';
-import { botsOf } from './index';
 import type { Bot } from './bot';
+
+let createSim: typeof import('../index').createSim;
+let botsOf: typeof import('./index').botsOf;
+beforeAll(async () => {
+  vi.stubEnv('PERCH_MAP', 'rework');
+  vi.resetModules();
+  ({ createSim } = await import('../index'));
+  ({ botsOf } = await import('./index'));
+});
+afterAll(() => vi.unstubAllEnvs());
 
 async function farmer(team: PlayerTeam, camps: readonly number[], at: { x: number; z: number }, safe: readonly number[] = []):
   Promise<{ sim: Sim; h: HeroEntity; bot: () => Bot }> {

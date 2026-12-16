@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Button, type EntityId, type HeroEntity, type Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { STUN, UNSTOPPABLE } from '../../src/sim/data/combat';
+import { UPDRAFT } from '../../src/sim/data/movement';
 import { allBotRoster, createSim } from '../../src/sim/index';
 import { botsOf } from '../../src/sim/ai/index';
 import { laneGeom } from '../../src/sim/ai/lanes';
@@ -20,9 +21,43 @@ const BOOST_COOLDOWN_S = 360;
 const RIVERBANK_MS = 18;
 const OUTER_MS = 21;
 
-const CABLE_ABOVE_M = 12;
 const t = (s: number) => Math.ceil(s * TICK_RATE);
 const lerp = (a: Vec3, b: Vec3, f: number): Vec3 => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f });
+
+/**
+ * The cable's longest segment with the ground in latch reach all along it (the cable's height above the ground differs
+ * per map: the ring's middle span runs over a sunken street): its first point's index.
+ */
+function laneRun(sb: Sandbox, points: readonly Vec3[]): number {
+  let k = -1;
+  let best = -1;
+  points.forEach((a, i) => {
+    const b = points[i + 1];
+    if (!b || Math.hypot(b.x - a.x, b.z - a.z) <= best) return;
+    for (let f = 0; f <= 1; f += 0.05) {
+      const above = lerp(a, b, f).y - underRun(sb, points, i, f).y;
+      if (above < UPDRAFT.reachAboveMin || above > UPDRAFT.reachAboveMax - 1) return;
+    }
+    best = Math.hypot(b.x - a.x, b.z - a.z);
+    k = i;
+  });
+  expect(k, 'a cable segment in latch reach').toBeGreaterThanOrEqual(0);
+  return k;
+}
+
+/**
+ * On the ground under the segment from points[k], `f` of the way along, 1.5 m to the side (across it). The cable's
+ * height above the ground differs per map, so the ground is read from the physics world.
+ */
+function underRun(sb: Sandbox, points: readonly Vec3[], k: number, f: number): Vec3 {
+  const a = points[k]!;
+  const b = points[k + 1]!;
+  const p = lerp(a, b, f);
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  const x = p.x - ((b.z - a.z) / len) * 1.5;
+  const z = p.z + ((b.x - a.x) / len) * 1.5;
+  return { x, y: sb.ctx.physics.groundHeight(x, z, p.y) ?? p.y, z };
+}
 
 async function line(laneStart = false) {
   const sb = await createSandbox({
@@ -30,15 +65,14 @@ async function line(laneStart = false) {
   });
   const [hero, foe, ally] = sb.heroes as [EntityId, EntityId, EntityId];
   const cable = sb.ctx.map.updrafts.find((u) => u.lane === 'riverbank')!;
-  const k = cable.points.findIndex((p, i) => p.y === CABLE_ABOVE_M && cable.points[i + 1]?.y === CABLE_ABOVE_M);
-  /** On the ground under the cable's first lane segment, `f` of the way along, 1.5 m to the side. */
-  const under = (f: number): Vec3 => {
-    const p = lerp(cable.points[k]!, cable.points[k + 1]!, f);
-    return { x: p.x + 1.5, y: p.y - CABLE_ABOVE_M, z: p.z };
-  };
+  const k = laneRun(sb, cable.points);
+  /** On the ground under that segment of the cable, `f` of the way along. */
+  const under = (f: number): Vec3 => underRun(sb, cable.points, k, f);
   /** Facing along that segment, away from the Roost. */
   const yaw = Math.atan2(cable.points[k + 1]!.x - cable.points[k]!.x, cable.points[k + 1]!.z - cable.points[k]!.z);
-  return { sb, hero, foe, ally, cable, under, yaw };
+  /** The cable's height `f` of the way along that segment. */
+  const top = (f: number): number => lerp(cable.points[k]!, cable.points[k + 1]!, f).y;
+  return { sb, hero, foe, ally, cable, under, yaw, top };
 }
 
 const hit = (sb: Sandbox, source: EntityId, target: EntityId, amount = 10): void =>
@@ -394,13 +428,13 @@ describe('the boost: Dash on the cable, x1.8 for 32 s, 360 s cooldown, first rea
   });
 
   it('a press during the latch pull-up boosts too, as the HUD shows the boost ready from the latch on', async () => {
-    const { sb, hero, under } = await line();
+    const { sb, hero, under, top } = await line();
     sb.hero(hero).motor.updraftBoostReadyAt = 0;
     sb.place(hero, under(0.2));
     sb.step(3);
     sb.hold(hero, Button.Jump);
     expect(sb.stepUntil(() => riding(sb, hero), t(1))).not.toBeNull();
-    expect(sb.hero(hero).pos.y, 'still pulling up').toBeLessThan(CABLE_ABOVE_M - 1);
+    expect(sb.hero(hero).pos.y, 'still pulling up').toBeLessThan(top(0.2) - 1);
     sb.press(hero, Button.Dash);
     sb.step();
     expect(sb.eventsOf('movement').filter((e) => e.hero === hero && e.action === 'updraftBoost')).toHaveLength(1);
@@ -414,11 +448,10 @@ describe('the reference ride speed: 18 m/s on Riverbank, 21 m/s on Hedgerow and 
       const hero = sb.heroes[0]!;
       sb.modify(hero, 'qa-fast', { stats: [{ stat: 'moveSpeed', op: 'add', value: bird === 'hummingbird' ? 4 : 0 }] });
       const cable = sb.ctx.map.updrafts.find((u) => u.lane === lane)!;
-      const k = cable.points.findIndex((p, i) => p.y === CABLE_ABOVE_M && cable.points[i + 1]?.y === CABLE_ABOVE_M);
+      const k = laneRun(sb, cable.points);
       const a = cable.points[k]!;
       const b = cable.points[k + 1]!;
-      const p = lerp(a, b, 0.1);
-      ride(sb, hero, { x: p.x + 1.5, y: p.y - CABLE_ABOVE_M, z: p.z }, Math.atan2(b.x - a.x, b.z - a.z));
+      ride(sb, hero, underRun(sb, cable.points, k, 0.1), Math.atan2(b.x - a.x, b.z - a.z));
       sb.step(t(0.5));
       const v = sb.hero(hero).vel;
       expect(Math.hypot(v.x, v.y, v.z), bird).toBeCloseTo(ms, 6);
