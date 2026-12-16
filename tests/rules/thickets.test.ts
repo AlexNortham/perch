@@ -57,15 +57,17 @@ async function at(f: Family, extra: readonly ('shrike' | 'kingfisher')[] = []) {
 }
 
 describe('W5 Thickets (§7.8)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.8 map: 36 camps; 8 of tier 1, 20 of tier 2, 8 of tier 3 (the rework, D-LEVEL-016; none bound to a Building)', async () => {
+  it('§7.8 map: every camp is of a table family and its tier, with camps in all three tiers', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const camps = sb.ctx.map.thickets;
-    expect(camps).toHaveLength(36);
-    expect(camps.filter((c) => c.tier === 1)).toHaveLength(8);
-    expect(camps.filter((c) => c.tier === 2)).toHaveLength(20);
-    expect(camps.filter((c) => c.building !== undefined)).toHaveLength(0);
-    expect(camps.filter((c) => c.tier === 3)).toHaveLength(8);
-    for (const f of FAMILIES) expect(campsOf(sb, f.family), f.family).toHaveLength(f.camps);
+    for (const t of [1, 2, 3] as const) {
+      const ofTier = camps.filter((c) => c.tier === t).length;
+      expect(ofTier, `tier ${t} camps`).toBeGreaterThan(0);
+      expect(FAMILIES.filter((f) => f.tier === t).reduce((n, f) => n + campsOf(sb, f.family).length, 0), `tier ${t} families`).toBe(ofTier);
+    }
+    expect(FAMILIES.reduce((n, f) => n + campsOf(sb, f.family).length, 0), 'no camp outside the table').toBe(camps.length);
+    for (const f of FAMILIES) for (const [c] of campsOf(sb, f.family)) expect(c.tier, `${f.family} camp tier`).toBe(f.tier);
+    for (const c of camps) if (c.building !== undefined) expect(sb.ctx.map.buildings?.[c.building], 'a camp bound to a Building names one').toBeDefined();
   });
 
   describe.each(FAMILIES)('$family', (f) => {

@@ -2,7 +2,7 @@
  * Lane geometry for the rules suites: progress along a lane polyline (from a flock's own gate), distance from the
  * path, and points on it. Lanes are authored Dawn gate → Dusk gate; Dusk walks them in reverse (MapData.lanes).
  */
-import type { Lane, LaneId, MapData, PlayerTeam, Vec3 } from '../../src/sim/core/contracts';
+import { LAYERS_SOLID, type Lane, type LaneId, type MapData, type PlayerTeam, type Vec3 } from '../../src/sim/core/contracts';
 
 export function laneOf(map: MapData, id: LaneId): Lane {
   const lane = map.lanes.find((l) => l.id === id);
@@ -73,4 +73,29 @@ export function pointAt(lane: Lane, s: number): { point: Vec3; dir: Vec3 } {
 /** p + along × dir + across × (dir turned 90° to the right of a Dawn walker). */
 export function offset(p: Vec3, dir: Vec3, along: number, across = 0): Vec3 {
   return { x: p.x + dir.x * along - dir.z * across, y: p.y, z: p.z + dir.z * along + dir.x * across };
+}
+
+/**
+ * A flat, straight, open-sky stretch of Riverbank `length` m long, nearest 30% of the lane from Dawn's gate: somewhere
+ * two heroes can stand and shoot along the lane on any map. `point` is its Dawn end, `dir` points toward Dusk, `yaw`
+ * faces that way (yaw 0 is +z).
+ */
+export function openStretch(
+  map: MapData,
+  physics: { raycast: (o: Vec3, d: Vec3, max: number, mask: number) => unknown },
+  length = 36,
+): { point: Vec3; dir: Vec3; yaw: number } {
+  const lane = laneOf(map, 'riverbank');
+  const total = laneLength(lane);
+  const open = (p: Vec3): boolean => physics.raycast({ x: p.x, y: p.y + 1.5, z: p.z }, { x: 0, y: 1, z: 0 }, 30, LAYERS_SOLID) === null;
+  const starts = Array.from({ length: Math.floor(total - length) + 1 }, (_, s) => s).sort((a, b) => Math.abs(a - 0.3 * total) - Math.abs(b - 0.3 * total));
+  for (const s of starts) {
+    const a = pointAt(lane, s);
+    const ok = [0, 4, 8, 12, 16, 20, 24, 28, 32, length].every((d) => {
+      const q = pointAt(lane, s + d);
+      return Math.abs(q.point.y - a.point.y) < 0.01 && q.dir.x * a.dir.x + q.dir.z * a.dir.z > 0.9999 && open(q.point);
+    });
+    if (ok) return { ...a, yaw: Math.atan2(a.dir.x, a.dir.z) };
+  }
+  throw new Error(`no flat straight open stretch on Riverbank of '${map.id}'`);
 }

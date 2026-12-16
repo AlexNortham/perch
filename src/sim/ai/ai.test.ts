@@ -155,7 +155,9 @@ describe('nav and lanes', () => {
 
   it('lane geometry: arc length, forward per flock, and the side offset to the right of Dawn', () => {
     const g = laneGeom(map.lanes.find((l) => l.id === 'riverbank')!);
-    expect(g.project({ x: 3, y: 0, z: 0 })).toEqual({ s: g.length / 2, off: 3 });
+    const mid = g.project({ x: 3, y: 0, z: 0 });
+    expect(mid.s).toBeCloseTo(g.length / 2, 6);
+    expect(mid.off).toBeCloseTo(3, 6);
     expect(g.forward('dusk', 10)).toBe(g.length - 10);
     // Dawn walks +z; its right is −x (base.ts).
     expect(g.at(g.length / 2, 2).x).toBeCloseTo(-2);

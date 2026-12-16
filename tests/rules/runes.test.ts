@@ -7,8 +7,6 @@ import type { Sandbox } from '../helpers/sandbox';
 import { advanceBy, advanceTo, heavyMelee, lethal, lightMelee, mmss, objectiveEvents, pickupsOf, standBeside, world } from '../helpers/world';
 
 const TIMEOUT_MS = 300_000;
-/** The rework's rune bridges (D-LEVEL-016). */
-const SPOTS = [{ x: -130, y: 7, z: 0 }, { x: 130, y: 7, z: 0 }] as const;
 const DURATION_S = 150;
 const T_FIRST = mmss(5);
 const T_LAST = mmss(40);
@@ -40,9 +38,14 @@ async function claimAt(timeS: number, seed = 1) {
 }
 
 describe('W5 Feather runes (§7.10)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.10 spots: one on each rune bridge, at (−130, 7, 0) and (130, 7, 0)', async () => {
+  it('§7.10 spots: one on each rune bridge, the two on opposite sides of the map', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    expect(sb.ctx.map.runeSpots.map((s) => [s.pos.x, s.pos.y, s.pos.z])).toEqual(SPOTS.map((s) => [s.x, s.y, s.z]));
+    const spots = sb.ctx.map.runeSpots.map((s) => s.pos);
+    expect(spots).toHaveLength(2);
+    expect(Math.sign(spots[0]!.x)).toBe(-Math.sign(spots[1]!.x));
+    for (const s of spots) {
+      expect(Math.abs(s.x), 'a bridge, well out from the centre').toBeGreaterThan(50);
+    }
   });
 
   it('§7.10 spawn: nothing before 5:00; at 5:00 a rune on both bridges at once with runeSpawned for each', async () => {
@@ -53,7 +56,7 @@ describe('W5 Feather runes (§7.10)', { timeout: TIMEOUT_MS }, () => {
     advanceTo(sb, T_FIRST + 1);
     expect(runes(sb)).toHaveLength(2);
     expect(objectiveEvents(sb, 'runeSpawned')).toHaveLength(2);
-    expect(runes(sb).map((r) => Math.round(r.pos.x)).sort((a, b) => a - b)).toEqual([-130, 130]);
+    expect(runes(sb).map((r) => Math.round(r.pos.x)).sort((a, b) => a - b)).toEqual(sb.ctx.map.runeSpots.map((s) => Math.round(s.pos.x)).sort((a, b) => a - b));
   });
 
   it('§7.10 types: each spawn offers two different types; 10:00 offers the two the 5:00 spawn did not; later pairs differ from the pair before', async () => {

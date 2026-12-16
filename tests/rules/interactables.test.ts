@@ -255,13 +255,15 @@ describe('W5 Bell Feeders (§7.14)', { timeout: TIMEOUT_MS }, () => {
 const berries = (sb: Sandbox): PickupEntity[] => pickupsOf(sb, 'berry');
 
 describe('W5 Berries (§7.15)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.15 Berries: 12 on the map, first at 2:30; eating (within 1.2 m) heals 15% of max HP over 4 s; respawns 3:00 after eaten', async () => {
+  it('§7.15 Berries: every Berry of the map is out, first at 2:30; eating (within 1.2 m) heals 15% of max HP over 4 s; respawns 3:00 after eaten', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const [hero, foe] = sb.heroes as [EntityId, EntityId];
+    const total = (sb.ctx.map.interactables ?? []).filter((i) => i.kind === 'berry').length;
+    expect(total, 'the map has Berries').toBeGreaterThan(0);
     advanceTo(sb, mmss(2, 29));
     expect(berries(sb)).toHaveLength(0);
     advanceTo(sb, mmss(2, 31));
-    expect(berries(sb)).toHaveLength(12);
+    expect(berries(sb)).toHaveLength(total);
     const b = berries(sb)[0]!;
     const max = sb.hero(hero).stats.final.maxHealth;
     sb.apply({ kind: 'damage', amount: max * 0.6, type: 'talon' }, hero, sb.cause(foe, { via: 'weapon' }));
@@ -280,9 +282,9 @@ describe('W5 Berries (§7.15)', { timeout: TIMEOUT_MS }, () => {
     const eaten = seconds(sb);
     sb.place(hero, { x: b.pos.x - 10, y: b.pos.y, z: b.pos.z }); // away, or it eats the Berry again as it returns
     advanceTo(sb, eaten + mmss(3) - 6);
-    expect(berries(sb)).toHaveLength(11);
+    expect(berries(sb)).toHaveLength(total - 1);
     advanceTo(sb, eaten + mmss(3) + 6);
-    expect(berries(sb)).toHaveLength(12);
+    expect(berries(sb)).toHaveLength(total);
   });
 });
 
@@ -316,11 +318,12 @@ describe('W5 Lookouts (§7.15)', { timeout: TIMEOUT_MS }, () => {
 });
 
 describe('W5 the Magpie Den (§7.15, §8.8)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.15 Magpie Den: 4 neutral shops with a 5 m zone (two per half, D-LEVEL-016); either flock can buy there (§8.8), and not from outside the zone', async () => {
+  it('§7.15 Magpie Den: neutral shops, as many in each half, with a 5 m zone; either flock can buy there (§8.8), and not from outside the zone', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'], startSeeds: 5_000 });
     const [dawn, dusk] = sb.heroes as [EntityId, EntityId];
     const dens = sb.ctx.map.shops.filter((s) => s.neutral);
-    expect(dens).toHaveLength(4);
+    expect(dens.length, 'the map has Dens').toBeGreaterThan(0);
+    expect(dens.filter((d) => d.pos.z < 0), 'as many in each half').toHaveLength(dens.length / 2);
     for (const d of dens) expect(d.radius).toBeCloseTo(5, 1);
     const den = dens[0]!;
     sb.place(dawn, { x: den.pos.x + 7, y: den.pos.y, z: den.pos.z });

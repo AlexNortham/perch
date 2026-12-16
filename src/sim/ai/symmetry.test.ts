@@ -11,8 +11,8 @@ import { botsOf } from './index';
 const other = (t: PlayerTeam): PlayerTeam => (t === 'dawn' ? 'dusk' : 'dawn');
 const slot = (team: PlayerTeam) => [{ team, hero: 'owl' as const, controller: 'normal' as const }];
 const laneOf = (seed: number, team: PlayerTeam) => assignLanes(seed, slot(team), ['hedgerow', 'riverbank', 'pinewood'], (id) => HEROES[id].def.archetype)[0];
-/** A seed that lanes the lone Owl alike on both flocks (core seeds each flock's lanes apart, D-ARCH-034). */
-const SEED = Array.from({ length: 100 }, (_, i) => i + 1).find((s) => laneOf(s, 'dawn') === laneOf(s, 'dusk'))!;
+/** A seed that lanes the lone Owl on Riverbank for both flocks: the lane every map mirrors onto itself (core seeds each flock's lanes apart, D-ARCH-034). */
+const SEED = Array.from({ length: 100 }, (_, i) => i + 1).find((s) => laneOf(s, 'dawn') === 'riverbank' && laneOf(s, 'dusk') === 'riverbank')!;
 
 async function lone(team: PlayerTeam): Promise<Sim> {
   return createSim({

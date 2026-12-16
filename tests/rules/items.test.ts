@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ITEM_BUTTONS, type EntityId, type HeroId, type ItemId, type StatId } from '../../src/sim/core/contracts';
 import { ITEMS } from '../../src/sim/data/items';
 import { TICK_RATE } from '../../src/sim/data/core';
+import { offset, openStretch } from '../helpers/lanes';
 import { createSandbox, type Sandbox } from '../helpers/sandbox';
 import { heavyMelee } from '../helpers/world';
 import { CATALOGUE } from './items.data';
@@ -84,6 +85,7 @@ async function shop(hero: HeroId = 'shrike', regen = false): Promise<Shop> {
   });
   const [buyer, foe, ally] = sb.heroes as [EntityId, EntityId, EntityId];
   const roost = sb.ctx.map.shops.find((s) => s.kind === 'roost' && s.team === 'dawn')!;
+  const at = openStretch(sb.ctx.map, sb.ctx.physics);
   return {
     sb, buyer, foe, ally,
     buy(id, expectOwned = true) {
@@ -93,9 +95,9 @@ async function shop(hero: HeroId = 'shrike', regen = false): Promise<Shop> {
       if (expectOwned) expect(sb.hero(buyer).inventory.items.some((i) => i.item === id), `${id} bought`).toBe(true);
     },
     lane(distance = 10) {
-      sb.place(buyer, { x: 0, y: 0, z: -65 }, 0);
-      sb.place(foe, { x: 0, y: 0, z: -65 + distance }, Math.PI);
-      sb.place(ally, { x: 4, y: 0, z: -65 + 6 }, Math.PI);
+      sb.place(buyer, at.point, at.yaw);
+      sb.place(foe, offset(at.point, at.dir, distance), at.yaw + Math.PI);
+      sb.place(ally, offset(at.point, at.dir, 6, 4), at.yaw + Math.PI);
       sb.step(3);
     },
   };

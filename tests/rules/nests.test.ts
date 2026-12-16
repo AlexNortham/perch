@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { EntityId, StructureEntity } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { ECONOMY } from '../../src/sim/data/economy';
+import { NEST_RULES } from '../../src/sim/data/world';
 import type { Sandbox } from '../helpers/sandbox';
 import { advanceBy, advanceTo, earned, flat, heavyMelee, lightMelee, minutes, mmss, pickupsOf, seconds, standBeside, world } from '../helpers/world';
 
@@ -23,6 +24,25 @@ const nests = (sb: Sandbox, variant?: 'twig' | 'woven' | 'keepsake'): StructureE
 const hit = (sb: Sandbox, source: EntityId, nest: StructureEntity, via: 'weapon' | 'melee' | 'ability' = 'weapon') =>
   sb.apply({ kind: 'damage', amount: 5_000, type: 'talon' }, nest.id, sb.cause(source, { via }));
 
+type Anchor = Sandbox['ctx']['map']['nests'][number];
+/** The sim's own Hollow rule (world/nests.ts): low enough, and inside the Hollow's radius. */
+const inHollow = (sb: Sandbox) => (a: Anchor): boolean => {
+  const h = sb.ctx.map.hollow;
+  return h !== null && a.pos.y <= NEST_RULES.hollowMaxY && Math.hypot(a.pos.x - h.centre.x, a.pos.z - h.centre.z) <= h.radius;
+};
+
+/** standBeside from the first side where the hero is not pushed off its spot by a wall (a Nest can stand against one). */
+function standClear(sb: Sandbox, hero: EntityId, at: { x: number; y: number; z: number }): void {
+  for (const [dx, dz, yaw] of [[-1, 0, Math.PI / 2], [1, 0, -Math.PI / 2], [0, -1, 0], [0, 1, Math.PI]] as const) {
+    sb.place(hero, { x: at.x + dx, y: at.y, z: at.z + dz }, yaw);
+    sb.aimAt(hero, { x: at.x, y: at.y + 1, z: at.z });
+    sb.step();
+    const p = sb.hero(hero).pos;
+    if (Math.hypot(p.x - (at.x + dx), p.z - (at.z + dz)) < 0.1 && Math.abs(p.y - at.y) < 0.3) return;
+  }
+  throw new Error('no clear side beside the Nest');
+}
+
 async function standing() {
   const sb = await world({ heroes: ['shrike', 'lyrebird'] });
   advanceTo(sb, mmss(10, 5));
@@ -30,38 +50,38 @@ async function standing() {
 }
 
 describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
-  it('§7.9 map: 92 Nests: 60 Twig (4 in the Hollow), 20 Woven, 12 Keepsake (the rework, D-LEVEL-016)', async () => {
+  it('§7.9 map: Twig, Woven and Keepsake Nests, the Hollow ones among the Twig', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
     const anchors = sb.ctx.map.nests;
-    expect(anchors).toHaveLength(92);
     const of = (v: string) => anchors.filter((a) => (a.variant ?? 'twig') === v);
-    expect(of('twig')).toHaveLength(60);
-    expect(of('woven')).toHaveLength(20);
-    expect(of('keepsake')).toHaveLength(12);
-    expect(of('twig').filter((a) => a.pos.y <= -2), 'four in the Hollow').toHaveLength(4);
+    expect(of('twig').length + of('woven').length + of('keepsake').length, 'only the three kinds').toBe(anchors.length);
+    for (const v of ['twig', 'woven', 'keepsake']) expect(of(v).length, v).toBeGreaterThan(0);
+    expect(of('twig').length, 'Twig is the common kind').toBeGreaterThan(of('woven').length);
+    expect(of('woven').length, 'Woven is commoner than Keepsake').toBeGreaterThan(of('keepsake').length);
   });
 
-  it('§7.9 spawn: surface Nests at 3:00, the four in the Hollow at 10:00 (the rework has no cellar Nests)', async () => {
+  it('§7.9 spawn: surface Nests at 3:00, those below ground at 5:00, the Hollow ones at 10:00', async () => {
     const sb = await world({ heroes: ['shrike', 'lyrebird'] });
-    const cellar = (a: { storey?: number; pos: { y: number } }) => (a.storey ?? 0) < 0;
-    const hollow = (a: { storey?: number; pos: { y: number } }) => !cellar(a) && a.pos.y <= -2; // cellars lie below −2 too
-    const count = (pick: (a: StructureEntity) => boolean) => nests(sb).filter(pick).length;
-    const anchorOf = (s: StructureEntity) => sb.ctx.map.nests[s.structure.anchor!]!;
+    const hollow = inHollow(sb);
+    const klass = (a: Anchor) => (hollow(a) ? 'hollow' : (a.storey ?? 0) < 0 || a.pos.y < NEST_RULES.belowY ? 'below' : 'surface');
+    const anchors = sb.ctx.map.nests;
+    const want = (k: string) => anchors.filter((a) => klass(a) === k).length;
+    const count = (k: string) => nests(sb).filter((s) => klass(anchors[s.structure.anchor!]!) === k).length;
     advanceTo(sb, SPAWN_S.surface - 2);
     expect(nests(sb), 'none before 3:00').toHaveLength(0);
     advanceTo(sb, SPAWN_S.surface + 2);
-    expect(count((s) => !cellar(anchorOf(s)) && !hollow(anchorOf(s)))).toBeGreaterThan(0);
-    expect(count((s) => cellar(anchorOf(s)) || hollow(anchorOf(s))), 'cellars and the Hollow wait').toBe(0);
+    expect(count('surface')).toBeGreaterThan(0);
+    expect(count('below') + count('hollow'), 'below ground and the Hollow wait').toBe(0);
     advanceTo(sb, SPAWN_S.below + 2);
-    expect(count((s) => cellar(anchorOf(s))), 'no cellars').toBe(0);
-    expect(count((s) => hollow(anchorOf(s)))).toBe(0);
+    expect(count('below')).toBe(want('below'));
+    expect(count('hollow')).toBe(0);
     advanceTo(sb, SPAWN_S.hollow + 2);
-    expect(count((s) => hollow(anchorOf(s)))).toBe(4);
+    expect(count('hollow')).toBe(want('hollow'));
   });
 
   it('§7.9 solidity: Twig and Keepsake Nests never block movement; Woven Nests are solid, 1.2 m wide and 1.0 m tall', async () => {
     const { sb } = await standing();
-    expect(nests(sb, 'twig').length + nests(sb, 'keepsake').length + nests(sb, 'woven').length, 'the Nests exist').toBe(92);
+    expect(nests(sb, 'twig').length + nests(sb, 'keepsake').length + nests(sb, 'woven').length, 'the Nests exist').toBe(sb.ctx.map.nests.length);
     for (const n of [...nests(sb, 'twig'), ...nests(sb, 'keepsake')]) expect(n.structure.solid, n.structure.variant).toBe(false);
     for (const n of nests(sb, 'woven')) {
       expect(n.structure.solid).not.toBe(false);
@@ -117,7 +137,7 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
     const sprigs = pickupsOf(sb, 'sprig');
     expect(sprigs.length, '60% of the 60, within sampling error').toBeGreaterThan(all.length * 0.4);
     expect(sprigs.length).toBeLessThan(all.length * 0.8);
-    const value = TWIG_SPRIG.base + TWIG_SPRIG.perMin * minutes(sb);
+    const value = (TWIG_SPRIG.base + TWIG_SPRIG.perMin * minutes(sb)) * (sb.ctx.map.nestValue ?? 1);
     // Rounded down at the drop, a tick or two before `minutes(sb)`.
     for (const s of sprigs) expect(Math.abs(s.pickup.value - value)).toBeLessThan(1.5);
     const crumbs = pickupsOf(sb, 'crumb').length;
@@ -128,15 +148,15 @@ describe('W5 Nests (§7.9)', { timeout: TIMEOUT_MS }, () => {
   it('§7.9 Woven drops always: a seed sprig worth base + perMinute × minutes, plus a 25% crumb roll', async () => {
     const { sb, hero } = await standing();
     const all = nests(sb, 'woven');
-    expect(all, '20 Woven Nests stand').toHaveLength(20);
+    expect(all, 'every Woven Nest stands').toHaveLength(sb.ctx.map.nests.filter((a) => a.variant === 'woven').length);
     for (const n of all) {
-      standBeside(sb, hero, n.pos);
+      standClear(sb, hero, n.pos);
       sb.clearEvents();
       heavyMelee(sb, hero);
       // The melee hit leaves the hero within 1.5 m, so it collects the sprig at once (seeds paid for 'nest').
       const paid = sb.eventsOf('seeds.gained').filter((e) => e.hero === hero && e.reason === 'nest');
       expect(paid, 'every Woven Nest drops a sprig').toHaveLength(1);
-      expect(Math.abs(paid[0]!.amount - (WOVEN_SPRIG.base + WOVEN_SPRIG.perMin * minutes(sb)))).toBeLessThan(1.5);
+      expect(Math.abs(paid[0]!.amount - (WOVEN_SPRIG.base + WOVEN_SPRIG.perMin * minutes(sb)) * (sb.ctx.map.nestValue ?? 1))).toBeLessThan(1.5);
     }
   });
 

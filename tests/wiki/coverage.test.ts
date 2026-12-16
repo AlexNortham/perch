@@ -76,7 +76,7 @@ describe('wiki coverage', { timeout: GENERATION_TIMEOUT_MS }, () => {
     for (const v of Object.keys(NESTS)) expect(page, `nest ${v}`).toContain(`${v} nest`);
     const map = loadMap('main');
     const buildings = read('map/buildings.html').toLowerCase();
-    for (const a of new Set((map.buildings ?? []).map((b) => b.archetype))) expect(buildings, `building ${a}`).toContain(a.replace(/-/g, ' '));
+    for (const a of new Set((map.buildings ?? []).map((b) => b.archetype))) expect(buildings, `building ${a}`).toContain(a.toLowerCase().replace(/-/g, ' '));
     expect(ids(read('map/buildings.html')).has('cellar-run')).toBe(true);
     expect(ids(read('map/buildings.html')).has('magpie-den')).toBe(true);
     expect(existsSync(join(out, 'units/bots.html'))).toBe(true);

@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest';
 import { Button, ITEM_BUTTONS, type EntityId, type HeroId, type ItemId } from '../core/contracts';
 import { ticks } from '../core/math';
+import { offset, openStretch } from '../../../tests/helpers/lanes';
 import { createSandbox } from '../../../tests/helpers/sandbox';
 
 async function shop(hero: HeroId = 'shrike', extra: readonly HeroId[] = []) {
@@ -9,6 +10,7 @@ async function shop(hero: HeroId = 'shrike', extra: readonly HeroId[] = []) {
     options: { structures: false, startSeeds: 400_000, unlockAbilities: true } });
   const [buyer, foe, ally] = sb.heroes as [EntityId, EntityId, EntityId];
   const roost = sb.ctx.map.shops.find((s) => s.kind === 'roost' && s.team === 'dawn')!;
+  const at = openStretch(sb.ctx.map, sb.ctx.physics);
   const buy = (...ids: ItemId[]) => {
     for (const id of ids) {
       sb.place(buyer, roost.pos);
@@ -17,13 +19,13 @@ async function shop(hero: HeroId = 'shrike', extra: readonly HeroId[] = []) {
     }
   };
   const lane = (distance = 10) => {
-    sb.place(buyer, { x: 0, y: 0, z: -65 }, 0);
-    sb.place(foe, { x: 0, y: 0, z: -65 + distance }, Math.PI);
-    if (ally) sb.place(ally, { x: 4, y: 0, z: -59 }, Math.PI);
+    sb.place(buyer, at.point, at.yaw);
+    sb.place(foe, offset(at.point, at.dir, distance), at.yaw + Math.PI);
+    if (ally) sb.place(ally, offset(at.point, at.dir, 6, 4), at.yaw + Math.PI);
     sb.step(3);
   };
   const key = (id: ItemId) => ITEM_BUTTONS[sb.hero(buyer).inventory.actives.indexOf(id)]!;
-  return { sb, buyer, foe, ally: ally as EntityId, buy, lane, key, h: () => sb.hero(buyer) };
+  return { sb, buyer, foe, ally: ally as EntityId, at, buy, lane, key, h: () => sb.hero(buyer) };
 }
 const owned = (s: Awaited<ReturnType<typeof shop>>, id: ItemId) => s.h().inventory.items.some((i) => i.item === id);
 
@@ -123,8 +125,8 @@ it('trigger uses, via and withinM: a one-use rider ends after one hit; a gun-onl
 it('riders: Hooked Spur slows on a heavy hit, Forager’s Talon and Skipping Stone add damage, Carrion Feast heals on a kill', async () => {
   const s = await shop();
   s.buy('hooked-spur');
-  s.sb.place(s.buyer, { x: 0, y: 0, z: -65 }, 0);
-  s.sb.place(s.foe, { x: 0, y: 0, z: -62.5 }, Math.PI);
+  s.sb.place(s.buyer, s.at.point, s.at.yaw);
+  s.sb.place(s.foe, offset(s.at.point, s.at.dir, 2.5), s.at.yaw + Math.PI);
   s.sb.step(3);
   s.sb.press(s.buyer, Button.Melee);
   s.sb.hold(s.buyer, Button.Melee);
@@ -136,7 +138,7 @@ it('riders: Hooked Spur slows on a heavy hit, Forager’s Talon and Skipping Sto
 
   const f = await shop();
   f.buy('foragers-talon', 'carrion-feast');
-  f.sb.place(f.buyer, { x: 0, y: 0, z: -65 }, 0);
+  f.sb.place(f.buyer, f.at.point, f.at.yaw);
   f.sb.step(2);
   f.sb.apply({ kind: 'damage', amount: 300, type: 'talon' }, f.buyer, f.sb.cause(f.foe, { via: 'weapon' }));
   f.sb.step();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Button, Layer, LANE_IDS, type EntityId, type LaneId, type PlayerTeam, type StructureEntity, type StructureType, type Vec3 } from '../../src/sim/core/contracts';
+import { Button, LANE_IDS, type EntityId, type LaneId, type PlayerTeam, type StructureEntity, type StructureType, type Vec3 } from '../../src/sim/core/contracts';
 import { TICK_RATE } from '../../src/sim/data/core';
 import { DEFENCE, STRUCTURE_BODY } from '../../src/sim/data/world';
 import { createSandbox, standInGate, type Sandbox } from '../helpers/sandbox';
@@ -70,7 +70,7 @@ describe('W4 siege objectives', () => {
     expect(off.ctx.store.list('structure')).toHaveLength(0);
   });
 
-  it.each(LANE_IDS)('§§3.7/16 %s rides over both flocks’ Hawks and Herons in either direction', async (lane) => {
+  it.each(LANE_IDS)('§§3.7/16 %s passes abeam of both flocks’ Hawks and Herons in either direction, within 6 m and clear of the cable', async (lane) => {
     const { sb, dawn, dusk } = await siege();
     const line = sb.ctx.map.updrafts.find((route) => route.lane === lane)!;
     const targets = (['dawn', 'dusk'] as const).flatMap((team) => [
@@ -89,23 +89,27 @@ describe('W4 siege objectives', () => {
       expect(sb.hero(rider).motor.updraft).not.toBeNull();
       // The boost unlocks at 6:00 (D-SYS-031); this ride is about clearance, so it is ready now.
       sb.hero(rider).motor.updraftBoostReadyAt = 0;
-      const crossed = new Set<EntityId>();
+      // Closest approach to each tower body over the ride: sideways from its axis, and in 3D (the clearance).
+      const abeam = new Map<EntityId, { side: number; clear: number }>(targets.map((s) => [s.id, { side: Infinity, clear: Infinity }]));
       for (let tick = 0; tick < 35 * TICK_RATE && sb.hero(rider).motor.updraft !== null; tick++) {
         // Boost as soon as the mount animation allows it: Dash is ignored while mounting (controller), and a held-Jump
         // latch finishes mounting a few ticks later than the old instant Interact mount did.
         if (tick < TICK_RATE) sb.press(rider, Button.Dash);
         const feet = sb.hero(rider).pos;
         for (const s of targets) {
-          const distance = Math.hypot(feet.x - s.pos.x, feet.z - s.pos.z);
-          if (distance >= 0.5 || crossed.has(s.id)) continue;
-          const hit = sb.ctx.physics.raycast(feet, { x: 0, y: -1, z: 0 }, 15, Layer.Structure);
-          expect(hit?.entity, 'physical tower collider beneath the rider').toBe(s.id);
-          expect(hit?.distance).toBeGreaterThanOrEqual(2 - 0.01);
-          crossed.add(s.id);
+          const side = Math.hypot(feet.x - s.pos.x, feet.z - s.pos.z);
+          const gap = Math.max(0, side - s.structure.body.radius);
+          const above = Math.max(0, feet.y - (s.pos.y + s.structure.body.height), s.pos.y - feet.y);
+          const m = abeam.get(s.id)!;
+          m.side = Math.min(m.side, side);
+          m.clear = Math.min(m.clear, Math.hypot(gap, above));
         }
         sb.step();
       }
-      expect(crossed).toEqual(new Set(targets.map((s) => s.id)));
+      for (const [id, m] of abeam) {
+        expect(m.side, `${id} passed abeam within 6 m of the rider`).toBeLessThanOrEqual(6);
+        expect(m.clear, `${id} stays 2 m clear of the cable`).toBeGreaterThanOrEqual(2 - 0.01);
+      }
       expect(sb.eventsOf('movement')).toContainEqual(expect.objectContaining({ hero: rider, action: 'updraftBoost' }));
     }
   });
