@@ -232,7 +232,7 @@ export function createVision(ctx: SimContext, hides: Hides | null = null): { upd
     dir.x = dx / d;
     dir.y = dy / d;
     dir.z = dz / d;
-    return ctx.physics.raycast(from, dir, d, LAYERS_SOLID, target) === null && (curtains.length === 0 || !ivy(x, y, z, px, py, pz, d));
+    return !ctx.physics.blocked(from, dir, d, LAYERS_SOLID, target) && (curtains.length === 0 || !ivy(x, y, z, px, py, pz, d));
   };
 
   // Fog Bank has a resolved radius (sphere or upright cylinder). Compare each eye to the same volume as its subject.

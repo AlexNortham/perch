@@ -165,6 +165,9 @@ export function createHarness(opts: HarnessOptions = {}): Harness {
       const point = { x: origin.x + dir.x * best, y: origin.y + dir.y * best, z: origin.z + dir.z * best };
       return { distance: best, point, normal: { x: 0, y: 1, z: 0 }, entity: null };
     },
+    blocked(o, d, max, mask, ignore) {
+      return this.raycast(o, d, max, mask, ignore) !== null;
+    },
     shapeCast: () => null,
     overlap: (_s, _c, _m, out) => {
       out.length = 0;

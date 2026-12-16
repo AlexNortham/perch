@@ -75,6 +75,9 @@ const FEET_CLEAR = 0.05;
 const WALL_RAY_PAD = 0.5;
 /** The stat source units.ts roots a displaced unit under: its own ray keeps it out of walls. */
 const DISPLACED = 'physics:displaced';
+/** unitBlocked's coarse grid of solids' tops: its square, and the margin on its boxes and tops (wider than f32 rounding). */
+const COARSE_M = 2;
+const COARSE_PAD = 0.01;
 
 const yawRot = (yaw: number) => ({ x: 0, y: dmath.sin(yaw * HALF), z: 0, w: dmath.cos(yaw * HALF) });
 
@@ -283,6 +286,42 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
   };
 
   /**
+   * The highest top a solid's bounds can give a column near each COARSE_M square: a column's surfaces lie inside its
+   * solids' footprint boxes, so where this is under a unit's reach, so is every column round it, and unitBlocked answers
+   * without looking at them (the same answer, cheaper; the four columns were most of a marching wave's move cost). A box
+   * is grown by a cell, as the columns unitBlocked reads stand up to a cell off the point. Structures only raise it: a
+   * removed one leaves its squares high, which only means the columns are read there.
+   */
+  const coarseX = Math.ceil((map.bounds.max.x - map.bounds.min.x) / COARSE_M) + 1;
+  const coarseZ = Math.ceil((map.bounds.max.z - map.bounds.min.z) / COARSE_M) + 1;
+  const coarseTop = new Float64Array(coarseX * coarseZ).fill(-Infinity);
+  const raise = (minX: number, maxX: number, minZ: number, maxZ: number, top: number): void => {
+    const grow = cell + COARSE_PAD;
+    const x0 = Math.max(0, Math.floor((minX - grow - map.bounds.min.x) / COARSE_M));
+    const x1 = Math.min(coarseX - 1, Math.floor((maxX + grow - map.bounds.min.x) / COARSE_M));
+    const z0 = Math.max(0, Math.floor((minZ - grow - map.bounds.min.z) / COARSE_M));
+    const z1 = Math.min(coarseZ - 1, Math.floor((maxZ + grow - map.bounds.min.z) / COARSE_M));
+    for (let ix = x0; ix <= x1; ix++) {
+      for (let iz = z0; iz <= z1; iz++) {
+        const k = ix * coarseZ + iz;
+        coarseTop[k] = Math.max(coarseTop[k] as number, top + COARSE_PAD);
+      }
+    }
+  };
+  for (const p of map.prims) {
+    if (!p.solid) continue;
+    if (p.shape === 'cylinder') {
+      raise(p.centre.x - p.radius, p.centre.x + p.radius, p.centre.z - p.radius, p.centre.z + p.radius, p.centre.y + p.height * HALF);
+      continue;
+    }
+    const c = Math.abs(dmath.cos(p.yaw));
+    const s = Math.abs(dmath.sin(p.yaw));
+    const hx = (p.size.x * c + p.size.z * s) * HALF;
+    const hz = (p.size.x * s + p.size.z * c) * HALF;
+    raise(p.centre.x - hx, p.centre.x + hx, p.centre.z - hz, p.centre.z + hz, p.centre.y + p.size.y * HALF);
+  }
+
+  /**
    * A unit's body at (x, z), from a step over `feet` up to `height`, meets a solid (a wall over a buried floor, a low
    * ceiling). Only where one of the four cells round (x, z) has a surface that high can it (one cell alone let a unit
    * 0.08 m into the Patron's side): there a point test at the bottom of that span against the solids (a ramp's hull: rays
@@ -291,10 +330,13 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
   const bodyRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
   const wallRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
   const unitBlocked = (x: number, z: number, feet: number, height: number): boolean => {
+    const from = feet + GROUND.stepUp + FEET_CLEAR;
+    const cx = Math.floor((x - map.bounds.min.x) / COARSE_M);
+    const cz = Math.floor((z - map.bounds.min.z) / COARSE_M);
+    if (cx >= 0 && cx < coarseX && cz >= 0 && cz < coarseZ && (coarseTop[cx * coarseZ + cz] as number) <= from) return false;
     const d = cell * HALF;
     const top = Math.max(unitGround(x - d, z - d, Infinity) ?? -Infinity, unitGround(x + d, z - d, Infinity) ?? -Infinity,
       unitGround(x - d, z + d, Infinity) ?? -Infinity, unitGround(x + d, z + d, Infinity) ?? -Infinity);
-    const from = feet + GROUND.stepUp + FEET_CLEAR;
     if (top <= from) return false;
     bodyRay.origin.x = x;
     bodyRay.origin.y = from;
@@ -303,6 +345,10 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
     statics.intersectionsWithPoint(bodyRay.origin, () => !(inside = true), undefined, MOVE_GROUPS);
     return inside || statics.castRay(bodyRay, Math.max(FEET_CLEAR, feet + height - from), true, undefined, MOVE_RAY_GROUPS) !== null;
   };
+
+  /** A unit step to (x, z) with ground g under it, its feet falling to y, leaves its body clear of the solids. */
+  const unitFree = (x: number, z: number, g: number | null, y: number, height: number): boolean =>
+    !unitBlocked(x, z, g !== null && y <= g + GROUND.snapDown ? g : y, height);
 
   // ---- Queries. ----
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
@@ -333,6 +379,26 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
       if (hit) best = rayHit(origin, dir, hit.timeOfImpact, hit.normal, bodyOwner.get(hit.collider.handle) ?? null);
     }
     return best;
+  };
+
+  let anyHit = false;
+  const stopAtHit = (): boolean => {
+    anyHit = true;
+    return false;
+  };
+  const blocked: PhysicsService['blocked'] = (origin, dir, maxDistance, mask, ignore) => {
+    setVec(ray.origin, origin);
+    setVec(ray.dir, dir);
+    anyHit = false;
+    if ((mask & STATIC_LAYERS) !== 0) {
+      syncStatic();
+      statics.intersectionsWithRay(ray, maxDistance, true, stopAtHit, undefined, rayGroups(mask & STATIC_LAYERS), structureCollider(ignore));
+    }
+    if (!anyHit && (mask & Layer.Hero) !== 0) {
+      syncBodies();
+      bodies.intersectionsWithRay(ray, maxDistance, true, stopAtHit, undefined, queryGroups(Layer.Hero), heroBody(ignore));
+    }
+    return anyHit;
   };
 
   const shapeCast: PhysicsService['shapeCast'] = (shape, origin, dir, maxDistance, mask, ignore) => {
@@ -480,10 +546,9 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
     let x = e.pos.x + delta.x;
     let z = e.pos.z + delta.z;
     let g = unitGround(x, z, reach);
-    const free = (): boolean => !unitBlocked(x, z, g !== null && y <= g + GROUND.snapDown ? g : y, height);
     out.wall = null;
     const steered = (delta.x !== 0 || delta.z !== 0) && !(e.kind === 'unit' && e.stats.sources.has(DISPLACED));
-    if (steered && !free() && !unitBlocked(e.pos.x, e.pos.z, e.pos.y, height)) {
+    if (steered && !unitFree(x, z, g, y, height) && !unitBlocked(e.pos.x, e.pos.z, e.pos.y, height)) {
       // The wall's normal: a ray along the step, just over a step it could climb. No normal, no slide.
       const l = dmath.hypot(delta.x, delta.z);
       setVec(wallRay.origin, { x: e.pos.x, y: e.pos.y + GROUND.stepUp + FEET_CLEAR, z: e.pos.z });
@@ -496,7 +561,7 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
       x = e.pos.x + delta.x - into * nx;
       z = e.pos.z + delta.z - into * nz;
       g = unitGround(x, z, reach);
-      if (!free()) {
+      if (!unitFree(x, z, g, y, height)) {
         x = e.pos.x;
         z = e.pos.z;
         g = unitGround(x, z, reach);
@@ -514,6 +579,7 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
   return {
     service: {
       raycast: guard('raycast', raycast),
+      blocked: guard('blocked', blocked),
       shapeCast: guard('shapeCast', shapeCast),
       overlap: guard('overlap', overlap),
       moveCharacter: guard('moveCharacter', moveCharacter),
@@ -551,6 +617,7 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
       staticOwner.set(c.handle, id);
       structures.set(id, c);
       staticDirty = true;
+      raise(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, pos.y + height);
     }),
     remove: guard('remove', (id: EntityId): void => {
       const s = structures.get(id);

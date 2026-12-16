@@ -153,6 +153,9 @@ export function fakePhysics(boxes: Box[]): PhysicsService {
       }
       return best;
     },
+    blocked(o, d, max, mask, ignore) {
+      return this.raycast(o, d, max, mask, ignore) !== null;
+    },
     shapeCast: () => null,
     overlap: (_s, _c, _m, out) => {
       out.length = 0;
