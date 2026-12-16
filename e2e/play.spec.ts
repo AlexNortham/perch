@@ -45,12 +45,12 @@ function clearHeading(map: MapData, s: TeamAnchor): number {
 }
 
 /** The map's walking route from the spawn to the node under an Updraft's first station, its gate, then the gate. */
-function routeToGate(map: MapData, s: TeamAnchor, gate: Vec3): Vec3[] {
+function routeToGate(map: MapData, from: Vec3, gate: Vec3): Vec3[] {
   const nav = navFor(map);
   // The station's own node hangs on the cable: the gate's is the nearest below it.
   const foot = nav.near(gate, GATE_NODES).find((i) => nav.node(i).y < gate.y - 1);
   if (foot === undefined) throw new Error('no nav node under the gate');
-  return [...walkRoute(map, s.pos, foot), gate];
+  return [...walkRoute(map, from, foot), gate];
 }
 
 const horizontalSpeed = (a: HeroHook, b: HeroHook): number =>
@@ -109,7 +109,7 @@ test('Riverbank Updraft: mount at the real gate, ride; no boost before 6:00, no 
 
   // The map's own walking route from the spawn down to the gate (the ring's: west along the spawn floor, down the outer
   // stair to the court; the rework's: west along the spawn row and down the Roost's western ramp).
-  await walkTo(page, routeToGate(map, map.spawns.find((s) => s.team === 'dawn')!, gate), ROUTE_TIMEOUT_MS);
+  await walkTo(page, (from) => routeToGate(map, from, gate), ROUTE_TIMEOUT_MS);
   const approached = await hero(page);
   expect(Math.hypot(approached.pos.x - gate.x, approached.pos.z - gate.z), 'walk reaches the gate station').toBeLessThan(2);
   // D-EP-039: no Interact key. A held Jump (at least 0.2 s, GDD §3.7) latches the Updraft.

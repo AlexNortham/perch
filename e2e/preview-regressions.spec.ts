@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { ViewFlag, type Vec3 } from '../src/sim/core/contracts';
+import { ViewFlag } from '../src/sim/core/contracts';
 import { navFor } from '../src/sim/ai/nav';
 import { loadMap } from '../src/sim/world/map';
 import { pointOnPath, projectOnPath } from '../src/sim/world/map/build';
@@ -148,8 +148,7 @@ test.describe('M1 preview fixes', () => {
     const riverbank = map.lanes.find((l) => l.id === 'riverbank')!;
     const gate = map.updrafts.find((u) => u.lane === 'riverbank')!.stations[0]!;
     const stop = pointOnPath(riverbank.path, projectOnPath(riverbank.path, gate) + LANE_STOP_M);
-    const from = await page.evaluate<Vec3>('window.__perch.hero.pos');
-    await walkTo(page, [...walkRoute(map, from, navFor(map).nearest(stop)), stop], LANE_WALK_MS);
+    await walkTo(page, (from) => [...walkRoute(map, from, navFor(map).nearest(stop)), stop], LANE_WALK_MS);
 
     const crouch = await crouchKey(page);
     await page.keyboard.down('KeyW');

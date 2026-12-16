@@ -91,6 +91,8 @@ export async function aimAtDummy(page: Page, which: 'enemy' | 'ally'): Promise<v
 
 const STEER_MS = 100;
 const WAYPOINT_RADIUS_M = 1.5;
+/** How far under its route walkTo lets the hero drop (off a stair's side, say) before it re-routes from where it landed. */
+const FELL_M = 2;
 const DEGREES_PER_COUNT = 0.06;
 const PITCH_LIMIT_DEG = 80;
 
@@ -123,18 +125,27 @@ export async function face(page: Page, yaw: number): Promise<void> {
 }
 
 /**
- * Hold W and steer with real mouse movement through (x, z) waypoints, facing each in turn until the hero is within
- * WAYPOINT_RADIUS_M of it. Stops W at the last.
+ * Hold W and steer with real mouse movement through the waypoints `route` gives from the hero's position, facing each in
+ * turn until the hero is within WAYPOINT_RADIUS_M of it (flat distance). Stops W at the last. A slow page steers only a
+ * few times a second and can carry the hero off the side of a stair: then it asks `route` again from where it landed.
  */
-export async function walkTo(page: Page, waypoints: readonly { x: number; z: number }[], timeoutMs: number): Promise<void> {
+export async function walkTo(page: Page, route: (from: Vec3) => readonly Vec3[], timeoutMs: number): Promise<void> {
   const deadline = Date.now() + timeoutMs;
+  let waypoints = route((await hero(page)).pos);
   let next = 0;
   await page.keyboard.down('KeyW');
   try {
     while (next < waypoints.length) {
-      expect(Date.now(), `reached waypoint ${next} of ${waypoints.length} in time`).toBeLessThan(deadline);
       const pos = (await hero(page)).pos;
       const goal = waypoints[next]!;
+      const at = (v: Vec3) => `(${v.x.toFixed(1)}, ${v.y.toFixed(1)}, ${v.z.toFixed(1)})`;
+      expect(Date.now(), `reached waypoint ${next} of ${waypoints.length} ${at(goal)} in time, from ${at(pos)}`).toBeLessThan(deadline);
+      // Again while still falling: a route asked for in mid-air can start on the stair overhead.
+      if (pos.y < Math.min(goal.y, waypoints[next - 1]?.y ?? goal.y) - FELL_M) {
+        waypoints = route(pos);
+        next = 0;
+        continue;
+      }
       if (Math.hypot(goal.x - pos.x, goal.z - pos.z) < WAYPOINT_RADIUS_M) { next++; continue; }
       await face(page, Math.atan2(goal.x - pos.x, goal.z - pos.z));
       await page.waitForTimeout(STEER_MS);
@@ -144,6 +155,9 @@ export async function walkTo(page: Page, waypoints: readonly { x: number; z: num
   }
 }
 
+/** walkRoute's start: the best of this many nodes near the hero within LEVEL_DY_M of its feet. */
+const START_NODES = 64;
+const LEVEL_DY_M = 1.5;
 /** A walk link passing this near a tower (beyond its radius) is left out. */
 const TOWER_CLEAR_M = 1;
 const WALK_ONLY = { walk: 1, jump: Infinity, dashJump: Infinity, mantle: Infinity, chimney: Infinity, vine: Infinity, updraft: Infinity, drop: Infinity } satisfies Record<NavLinkKind, number>;
@@ -162,7 +176,9 @@ export function walkRoute(map: MapData, from: Vec3, to: number): Vec3[] {
     return Math.hypot(a.x + dx * k - t.x, a.z + dz * k - t.z) < t.r;
   });
   const blocked = new Set(map.nav.links.flatMap((l) => (through(nav.node(l.from), nav.node(l.to)) ? [nav.link(l.from, l.to)] : [])));
-  const route = nav.route(nav.nearest(from), to, WALK_ONLY, blocked);
+  // Start from a node at the hero's level, not one over its head (a stair above it, after a fall off its side).
+  const start = nav.near(from, START_NODES).find((i) => Math.abs(nav.node(i).y - from.y) < LEVEL_DY_M) ?? nav.nearest(from);
+  const route = nav.route(start, to, WALK_ONLY, blocked);
   if (!route) throw new Error(`no walking route from ${from.x}, ${from.z}`);
   return route.nodes.map((i) => nav.node(i));
 }
