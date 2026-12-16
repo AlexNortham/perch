@@ -138,6 +138,44 @@ describe('PhysicsService on the arena', () => {
     expect(unit.pos.y).toBeCloseTo(1, 1);
     expect(ctx.physics.moveCharacter(id, { x: 0, y: 0, z: 0 }).wall).toBeNull();
   });
+
+  // The ring's seed-4 stall (map/integrate 1362fa17e60cf1d9): a Scrapper met the stone block under a Dusk ramp, whose
+  // column still held the +10 grass buried under it, and walked on inside the base block at its old height.
+  it('a unit pushed at a wall taller than stepUp stops or slides at it, never inside it, and still climbs a low step', async () => {
+    const floor = { shape: 'box', centre: { x: 0, y: -0.5, z: 0 }, size: { x: 44, y: 1, z: 44 }, yaw: 0, material: 'ground', solid: true } as const;
+    // A block x 2 to 6 from y −5 to 7: the floor's top runs on under it. A 0.3 m step at z −8 to −6. A ramp x −16 to −8,
+    // z 8 to 12, rising 0 to 4 m eastward: rays meet only its hollow twin, so its inside must still count as solid.
+    const block = { ...floor, centre: { x: 4, y: 1, z: 0 }, size: { x: 4, y: 12, z: 30 }, material: 'stone' } as const;
+    const step = { ...floor, centre: { x: -4, y: 0.15, z: -7 }, size: { x: 4, y: 0.3, z: 2 }, material: 'stone' } as const;
+    const wedge = ramp(-16, -8, 8, 12, 0, 4, 'e', 'stone');
+    const { ctx } = await arena({ ...ARENA, bounds: { min: { x: -22, y: -10, z: -22 }, max: { x: 22, y: 20, z: 22 } }, killY: -10, prims: [floor, block, step, wedge] });
+    const inside = (p: Vec3): boolean => (p.x > 2 && p.x < 6 && p.y < 7 && Math.abs(p.z) < 15)
+      || (p.x > -16 && p.x < -8 && p.z > 8 && p.z < 12 && p.y < ((p.x + 16) / 8) * 4 - 0.01);
+    const push = (id: EntityId, d: Vec3, ticks: number): { wall: boolean } => {
+      const u = ctx.store.get(id)!;
+      let wall = false;
+      for (let i = 0; i < ticks; i++) {
+        const m = ctx.physics.moveCharacter(id, d);
+        Object.assign(u.pos, m.pos);
+        wall ||= m.wall !== null;
+        expect(inside(u.pos), `inside a solid at (${u.pos.x}, ${u.pos.y}, ${u.pos.z})`).toBe(false);
+      }
+      return { wall };
+    };
+    const head = spawnUnit(ctx, { x: -2, y: 0, z: 0 });
+    expect(push(head, { x: 0.1, y: -0.1, z: 0 }, 60).wall, 'met the wall').toBe(true);
+    expect(ctx.store.get(head)!.pos.x, 'stopped at its face').toBeLessThan(2);
+    expect(ctx.store.get(head)!.pos.y).toBeCloseTo(0, 6);
+    const slant = spawnUnit(ctx, { x: 1, y: 0, z: 0 });
+    push(slant, { x: 0.1, y: -0.1, z: 0.1 }, 30);
+    expect(ctx.store.get(slant)!.pos.z, 'slid along it').toBeGreaterThan(2.5);
+    const climber = spawnUnit(ctx, { x: -4, y: 0, z: -10 });
+    push(climber, { x: 0, y: -0.1, z: 0.1 }, 30);
+    expect(ctx.store.get(climber)!.pos.y, 'up the 0.3 m step').toBeCloseTo(0.3, 4);
+    const side = spawnUnit(ctx, { x: -10, y: 0, z: 6 });
+    expect(push(side, { x: 0, y: -0.1, z: 0.1 }, 40).wall, "met the ramp's side").toBe(true);
+    expect(ctx.store.get(side)!.pos.z).toBeLessThan(8);
+  });
 });
 
 describe('Rapier safety (D-PHYS-008)', () => {

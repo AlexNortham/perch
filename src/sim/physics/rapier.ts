@@ -7,7 +7,8 @@
  *    removed. It also holds one controller proxy per hero with no layer bits, so no query ever sees a proxy.
  *  - `bodies`: hero capsules (Layer.Hero), synced from the hero entities and stepped only when a query asks for
  *    Layer.Hero after heroes moved.
- * Units have no colliders: `moveCharacter` moves them over cached ground heights (cheap path, no walls).
+ * Units have no colliders: `moveCharacter` moves them over cached ground heights (cheap path), and refuses a step that
+ * would put the body inside a solid (D-CTRL-010).
  * Prims with `blocks` and the Egg-carrier blockers sit on physics' own layers (PHYSICS_LAYERS, D-SYS-010): movement
  * uses MOVE_MASK, so shot-window fillers stop heroes and units but not LAYERS_SOLID queries (bullets, sight, areas),
  * and ivy curtains stop only queries that ask for the sight layer.
@@ -68,6 +69,12 @@ const WALKABLE_NY = dmath.cos(GROUND.maxSlope) - NORMAL_EPS;
 /** Room checks lift the capsule this far so resting on the floor isn't an overlap. */
 const FIT_LIFT = CONTROLLER.skin * 2;
 const COLUMN_PAD = 1;
+/** A unit's body is looked at from this far over a step above its feet (a kerb it can climb is not a wall). */
+const FEET_CLEAR = 0.05;
+/** A refused unit step looks for the wall this far past its end. */
+const WALL_RAY_PAD = 0.5;
+/** The stat source units.ts roots a displaced unit under: its own ray keeps it out of walls. */
+const DISPLACED = 'physics:displaced';
 
 const yawRot = (yaw: number) => ({ x: 0, y: dmath.sin(yaw * HALF), z: 0, w: dmath.cos(yaw * HALF) });
 
@@ -275,6 +282,28 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
     return null;
   };
 
+  /**
+   * A unit's body at (x, z), from a step over `feet` up to `height`, meets a solid (a wall over a buried floor, a low
+   * ceiling). Only where one of the four cells round (x, z) has a surface that high can it (one cell alone let a unit
+   * 0.08 m into the Patron's side): there a point test at the bottom of that span against the solids (a ramp's hull: rays
+   * meet only its hollow twin, D-PHYS-008), then one ray up for a ceiling over it.
+   */
+  const bodyRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
+  const wallRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+  const unitBlocked = (x: number, z: number, feet: number, height: number): boolean => {
+    const d = cell * HALF;
+    const top = Math.max(unitGround(x - d, z - d, Infinity) ?? -Infinity, unitGround(x + d, z - d, Infinity) ?? -Infinity,
+      unitGround(x - d, z + d, Infinity) ?? -Infinity, unitGround(x + d, z + d, Infinity) ?? -Infinity);
+    const from = feet + GROUND.stepUp + FEET_CLEAR;
+    if (top <= from) return false;
+    bodyRay.origin.x = x;
+    bodyRay.origin.y = from;
+    bodyRay.origin.z = z;
+    let inside = false;
+    statics.intersectionsWithPoint(bodyRay.origin, () => !(inside = true), undefined, MOVE_GROUPS);
+    return inside || statics.castRay(bodyRay, Math.max(FEET_CLEAR, feet + height - from), true, undefined, MOVE_RAY_GROUPS) !== null;
+  };
+
   // ---- Queries. ----
   const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 1, z: 0 });
   const heroBody = (id: EntityId | undefined): Collider | undefined => (id === undefined ? undefined : heroes.get(id)?.body);
@@ -440,19 +469,45 @@ export async function createSpace(ctx: CoreContext): Promise<Space> {
       else out.wall = null;
       return out;
     }
-    // Cheap path (units): follow the cached ground; steps up to stepUp, snaps down by snapDown; no walls (world's
-    // steering keeps units on their lanes and in their camps; a displaced unit's walls are units.ts's ray).
+    // Cheap path (units): follow the cached ground; steps up to stepUp, snaps down by snapDown (a displaced unit's walls
+    // are units.ts's ray). A step that would put its body inside a solid (a wall taller than stepUp, whose column still
+    // holds a floor buried under it) is refused: it slides along the wall (so round a Warden or the Patron) if that is
+    // free, else stops; out.wall is the wall's normal. A unit inside a solid already walks on, so it can always get out.
     syncStatic();
-    const x = e.pos.x + delta.x;
-    const z = e.pos.z + delta.z;
     const y = e.pos.y + delta.y;
-    const g = unitGround(x, z, Math.max(y, e.pos.y) + GROUND.stepUp);
+    const reach = Math.max(y, e.pos.y) + GROUND.stepUp;
+    const height = e.kind === 'unit' ? e.unit.height : GROUND.stepUp;
+    let x = e.pos.x + delta.x;
+    let z = e.pos.z + delta.z;
+    let g = unitGround(x, z, reach);
+    const free = (): boolean => !unitBlocked(x, z, g !== null && y <= g + GROUND.snapDown ? g : y, height);
+    out.wall = null;
+    const steered = (delta.x !== 0 || delta.z !== 0) && !(e.kind === 'unit' && e.stats.sources.has(DISPLACED));
+    if (steered && !free() && !unitBlocked(e.pos.x, e.pos.z, e.pos.y, height)) {
+      // The wall's normal: a ray along the step, just over a step it could climb. No normal, no slide.
+      const l = dmath.hypot(delta.x, delta.z);
+      setVec(wallRay.origin, { x: e.pos.x, y: e.pos.y + GROUND.stepUp + FEET_CLEAR, z: e.pos.z });
+      setVec(wallRay.dir, { x: delta.x / l, y: 0, z: delta.z / l });
+      const hit = statics.castRayAndGetNormal(wallRay, l + WALL_RAY_PAD, true, undefined, MOVE_RAY_GROUPS);
+      const h = hit ? dmath.hypot(hit.normal.x, hit.normal.z) : 0;
+      const nx = hit && h > NORMAL_EPS ? hit.normal.x / h : -delta.x / l;
+      const nz = hit && h > NORMAL_EPS ? hit.normal.z / h : -delta.z / l;
+      const into = Math.min(0, delta.x * nx + delta.z * nz);
+      x = e.pos.x + delta.x - into * nx;
+      z = e.pos.z + delta.z - into * nz;
+      g = unitGround(x, z, reach);
+      if (!free()) {
+        x = e.pos.x;
+        z = e.pos.z;
+        g = unitGround(x, z, reach);
+      }
+      setVec(out.wall ??= { x: 0, y: 0, z: 0 }, { x: nx, y: 0, z: nz });
+    }
     const grounded = g !== null && y <= g + GROUND.snapDown;
     out.pos.x = x;
-    out.pos.y = grounded ? g : y;
+    out.pos.y = grounded && g !== null ? g : y;
     out.pos.z = z;
     out.grounded = grounded;
-    out.wall = null;
     return out;
   };
 

@@ -27,10 +27,14 @@ import type { Granary } from './nests';
 import { clampToBox, flatDistSq, frameOf, holdAtLedge, minutes, targetOf, worldCause } from './neutral';
 import type { BoxFrame } from './neutral';
 import { aimHeight } from './vision';
+import { createWalkback, heldAtWall, newWalk } from './walkback';
+import type { Walk } from './walkback';
 import * as dmath from '../core/dmath';
 
 /** Below this length a vector has no direction. */
 const EPS = 1e-6;
+/** A creature looks for a route from half its height up (walkback.ts). */
+const EYE = 0.5;
 /** The stat source physics roots a unit under while it moves it (physics/units.ts, D-ARCH-014). */
 const DISPLACED = 'physics:displaced';
 /** A chasing creature stops this fraction of its reach from its target. */
@@ -50,6 +54,8 @@ interface Creature {
   target: HeroEntity | null;
   /** Line of sight to the target at the last retarget. */
   sees: boolean;
+  /** Walking home round what walled it off (walkback.ts). */
+  readonly walk: Walk;
 }
 
 interface Camp {
@@ -99,6 +105,7 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
   const puddles: Puddle[] = [];
   const delta = { x: 0, y: 0, z: 0 };
   const moved: CharacterMove = { pos: { x: 0, y: 0, z: 0 }, grounded: false, wall: null };
+  const walkback = createWalkback(ctx);
   const from = { x: 0, y: 0, z: 0 };
   const dir = { x: 0, y: 0, z: 0 };
   const check = ticks(T.checkS);
@@ -133,7 +140,7 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
         statuses: [],
       });
       c.creatures.push({ e, def, home, cause: worldCause(e.id, 'neutral', home, 'unit'), nextAttack: now, nextSpecial: now, windup: null,
-        target: null, sees: false });
+        target: null, sees: false, walk: newWalk() });
       campOf.set(e.id, c);
     });
     c.state = 'asleep';
@@ -305,7 +312,8 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
   };
 
   const goal = { x: 0, y: 0, z: 0 };
-  const step = (k: Creature, c: Camp, tx: number, tz: number, speed: number): void => {
+  /** Steps toward (tx, tz); true when held at a wall (walkback.ts). */
+  const step = (k: Creature, c: Camp, tx: number, tz: number, speed: number): boolean => {
     const e = k.e;
     // Indoors it heads for the nearest point of its room, so it stops at the wall instead of running on the spot
     // against it (Hotfix 3.5).
@@ -325,8 +333,10 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     delta.y = e.vel.y * TICK_SECONDS;
     delta.z = mz;
     const r = ctx.physics.moveCharacter(e.id, delta, moved);
+    const held = heldAtWall(r, e.pos.x, e.pos.z, dmath.hypot(mx, mz));
     // Never off an edge into a drop below its camp's ground (the river gorge, Hotfix 3.5).
-    if (holdAtLedge(ctx, e, r, k.home.y - GROUND.stepUp)) {
+    // … nor into a wall: physics slides it along or stops it (its velocity is the step it took).
+    if (holdAtLedge(ctx, e, r, k.home.y - GROUND.stepUp) || r.wall) {
       mx = r.pos.x - e.pos.x;
       mz = r.pos.z - e.pos.z;
     }
@@ -345,10 +355,25 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     e.vel.x = mx / TICK_SECONDS;
     e.vel.z = mz / TICK_SECONDS;
     if (Math.abs(mx) + Math.abs(mz) > EPS) e.yaw = dmath.atan2(mx, mz);
+    return held;
   };
 
   /** Stands where it is, but still falls (Hotfix 3.5). */
-  const stand = (k: Creature, c: Camp): void => step(k, c, k.e.pos.x, k.e.pos.z, 0);
+  const stand = (k: Creature, c: Camp): void => {
+    step(k, c, k.e.pos.x, k.e.pos.z, 0);
+  };
+
+  /**
+   * Home, round a wall in the way on a walking route (a building between it and its camp after a chase). Not indoors:
+   * its room holds it, and a route out through the door would pin it at the room's wall (ring seed 4, camp 14).
+   */
+  const walkHome = (k: Creature, c: Camp, speed: number): void => {
+    const e = k.e;
+    const n = walkback.next(k.walk, e.pos);
+    if (!step(k, c, (n ?? k.home).x, (n ?? k.home).z, speed) || c.room) return;
+    if (n) walkback.held(k.walk, e.pos);
+    else walkback.route(k.walk, e.pos, e.unit.height * EYE, k.home);
+  };
 
   ctx.bus.on('damage.applied', (ev) => {
     if (ev.targetKind !== 'unit') return;
@@ -399,8 +424,11 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
           }
           const speed = e.stats.final.moveSpeed * (1 - Math.min(1, e.stats.final.slow));
           if (c.state === 'home') {
-            if (flatDistSq(e.pos, k.home) > T.homeM ** 2) step(k, c, k.home.x, k.home.z, speed);
-            else stand(k, c);
+            if (flatDistSq(e.pos, k.home) > T.homeM ** 2) walkHome(k, c, speed);
+            else {
+              k.walk.via = null;
+              stand(k, c);
+            }
             continue;
           }
           const w = k.windup;
@@ -478,7 +506,9 @@ export function createThickets(ctx: SimContext, granary: Granary): Thickets {
     hash(h) {
       for (const c of camps) {
         h.value([c.state, c.dmgScale, c.lastHurt, c.idleSince, c.nextPick, c.hits]);
-        for (const k of c.creatures) h.value([k.e.id, k.nextAttack, k.nextSpecial, k.windup, k.target?.id ?? -1, k.sees]);
+        for (const k of c.creatures) {
+          h.value([k.e.id, k.nextAttack, k.nextSpecial, k.windup, k.target?.id ?? -1, k.sees, walkback.node(k.walk), k.walk.routeAt]);
+        }
       }
       h.value(puddles.map((p) => [p.pos, p.until, p.dps, p.cause.source]));
     },
