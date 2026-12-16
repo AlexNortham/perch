@@ -20,11 +20,12 @@ const REWORK = loadRework();
 const REWORK_INDEX = REWORK === map ? index : indexPrims(REWORK.prims);
 
 describe("loadMap('main')", () => {
-  it('stays inside the GDD §6.12 prim budget: 3,000 solid prims, 600 per quarter', () => {
+  // D-DIR-019 amends D-DIR-013's 600 per quarter: the cap follows measured render cost (the ring's busiest quarter, 751).
+  it('stays inside the GDD §6.12 prim budget: 3,000 solid prims, 775 per quarter', () => {
     expect(map.prims.filter((p) => p.solid).length).toBeLessThanOrEqual(3000);
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
       const quarter = map.prims.filter((p) => Math.sign(p.centre.x) === sx && Math.sign(p.centre.z) === sz);
-      expect(quarter.length, `quarter ${sx},${sz}`).toBeLessThanOrEqual(600);
+      expect(quarter.length, `quarter ${sx},${sz}`).toBeLessThanOrEqual(775);
     }
   });
 

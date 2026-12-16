@@ -4705,3 +4705,15 @@ units off their lanes, where the walls are, more often.
    615.
 **Why:** D-CTRL-002 let units ignore walls because their lanes kept them clear of walls. Off the lane, a straight chase
 or walk back went through the Patron, Hawks, cliffs and buildings.
+
+### D-DIR-019 · 16/12/2026 — EP amendment to D-DIR-013: the per-quarter prim cap follows measured render cost
+**Context:** D-DIR-013 set ≤ 3,000 solid prims and ≤ 600 per quarter. With the ring as the default map, its quarters
+hold 739, 714, 751 and 682 prims (2,878 solid in all), so `main.test.ts` failed the 600 cap. The rework holds 368–394.
+**Decision:** the per-quarter cap is the ring's busiest quarter rounded up to the next 25: **775**. The 3,000 solid prim
+total, the 2,500 nav nodes and the 60 map draw calls at Medium stand unchanged.
+**Evidence:** 3 alternating rounds, mains, Medium, t=100, ring against default:
+- map draw calls: ring 27–28, default 23–24 (limit 60);
+- frame mean: ring 11.2–11.3 ms against default 10.5–10.8 ms, with 2.4–3.1 % of frames over 20 ms against 1.6–2.4 %;
+- GPU render: ring 9.5 ms against default 9.0–9.2 ms.
+**Why:** the 600 split was a proxy for the Mossmarket layout. The real targets (60 draw calls or fewer, 60 FPS) are met
+with headroom.
