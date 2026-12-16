@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockoutPrim, Vec3 } from '../../core/contracts';
 import { classifyLink, pathLength, pointOnPath } from './build';
-import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y } from './data/ring';
+import { BUILT, footprint, RING_BASE, RING_LANE, RING_R, RING_Y, STEP_UPS } from './data/ring';
 import { DISTRICT_Y, DISTRICTS, solidsOf, type Rect4 } from './data/ring-districts';
 import { HALL, LANE_CUT, SHALLOW, STAIR_HOUSES, STAIRS_DOWN, WALK_IN } from './data/ring-middle';
 import { REACH } from './data/traversal';
@@ -72,7 +72,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(ground(60, -40)).toBe(RING_Y.plateau);
   });
 
-  it('gives the lanes their widths (mid 19 m, sides 13 m), joins each through z = 0 and keeps them walkable at 5 to 9°', () => {
+  it('gives the lanes their widths (mid 19 m, sides 13 m), joins each through z = 0 and keeps them walkable at 5 to 9°, the base step-ups at 36° at most', () => {
     expect(lane('riverbank').halfWidth * 2).toBe(19);
     expect(lane('hedgerow').halfWidth * 2).toBe(13);
     expect(lane('pinewood').halfWidth).toBe(RING_LANE.side);
@@ -84,13 +84,16 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
         // Read under the path, not on the hall roof or the crossing walkway over it.
         ys.push(ground(p.x, p.z, p.y + 1) ?? Number.NaN);
       }
+      // Each base's step-ups (D-LEVEL-028) ramp the lane 7 m up to its gate at 31 to 34°, within the 36° stair cap.
+      const near = (s: number, m: number) => { const p = pointOnPath(l.path, s); return STEP_UPS.some(({ r }) => [p, { x: -p.x, z: -p.z }].some((q) => q.x > r.x0 - m && q.x < r.x1 + m && q.z > r.z0 - m && q.z < r.z1 + m)); };
       const steps = ys.slice(1).map((y, i) => Math.abs(y - ys[i]!));
-      expect(Math.max(...steps), l.id).toBeLessThanOrEqual(REACH.step);
+      expect(Math.max(...steps.filter((_, i) => !near(i, 1))), l.id).toBeLessThanOrEqual(REACH.step);
       // The hall's cut (|z| 24 to 36, review 1) ramps the mid lane down 3.5 m at about 16°; elsewhere 9° at most.
       const cut = (s: number) => { const p = pointOnPath(l.path, s); return Math.abs(p.x) <= LANE_CUT.x1 && Math.abs(p.z) >= HALL.lane - 5 && Math.abs(p.z) <= HALL.cut + 5; };
       const grades = ys.slice(5).map((y, i) => (Math.atan(Math.abs(y - ys[i]!) / 5) * 180) / Math.PI);
-      expect(Math.max(...grades.filter((_, i) => !cut(i))), l.id).toBeLessThanOrEqual(9);
-      expect(Math.max(...grades), l.id).toBeLessThanOrEqual(17);
+      expect(Math.max(...grades.filter((_, i) => !cut(i) && !near(i, 6))), l.id).toBeLessThanOrEqual(9);
+      expect(Math.max(...grades.filter((_, i) => !near(i, 6))), l.id).toBeLessThanOrEqual(17);
+      expect(Math.max(...grades), l.id).toBeLessThanOrEqual(36);
     }
   });
 
@@ -176,7 +179,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
     expect(long).toEqual([]);
   }, 60_000);
 
-  it('lands no cable dismount inside a structure: stations and ends (drop or jump), fledgling drops clear of Wardens and Shrines (D-LEVEL-027)', () => {
+  it('lands no cable dismount inside a structure: stations and ends (drop or jump), fledgling drops 1 m clear (Wardens 4 m) (D-LEVEL-027)', () => {
     const all = indexPrims(map.prims);
     const structures = map.structures.map((q) => ({
       name: `${q.team} ${q.type} ${pt(q.pos)}`, type: q.type, x: q.pos.x, z: q.pos.z, lo: q.pos.y - 1, hi: q.pos.y + STRUCTURE_BODY[q.type].height + 0.5,
@@ -228,9 +231,12 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
         const lands = [...(drop === null ? [] : [{ x: p.x, y: drop, z: p.z }]), ...dirs.map((d) => jump(p, ux * d, uz * d))];
         for (const l of lands) if (l) for (const n of inside(l.x, l.y, l.z)) bad.push(`${u.lane} ${kind} ${pt(p)} lands in ${n}`);
       }
-      // Fledglings drop straight down from anywhere a front leaves them, either file of the cable: never within 4 m of a
-      // Warden or Shrine (room for a knock or a drift; the Herons and Hawks stand on the lane, under it, as the reference's).
-      for (let i = 0; i + 1 < pts.length; i++) {
+      // Fledglings drop straight down from anywhere a front leaves them on the lane's stretch of cable (they board on the
+      // lane, past the Patron), either file: never within 1 m of a structure, 4 m of a Warden or Shrine (a knock, a drift).
+      const lane = map.lanes.find((l) => l.id === u.lane)!.path;
+      const near = (q: Vec3) => pts.reduce((best, p, k) => (Math.hypot(p.x - q.x, p.z - q.z) < Math.hypot(pts[best]!.x - q.x, pts[best]!.z - q.z) ? k : best), 0);
+      const [i0, i1] = [near(lane[0]!), near(lane[lane.length - 1]!)].sort((a, b) => a - b) as [number, number];
+      for (let i = i0; i < i1; i++) {
         const a = pts[i]!;
         const b = pts[i + 1]!;
         const len = Math.hypot(b.x - a.x, b.z - a.z);
@@ -242,7 +248,7 @@ describe('the ring (D-LEVEL-017, phase 1)', () => {
             const fx = x - ((b.z - a.z) / len) * side;
             const fz = z + ((b.x - a.x) / len) * side;
             const g = standAt(all, fx, fz, y);
-            if (g !== null) for (const n of inside(fx, g, fz, ['warden', 'shrine'], 4)) bad.push(`${u.lane} fledgling drop ${r1(fx)},${r1(fz)} lands in ${n}`);
+            if (g !== null) for (const n of [...inside(fx, g, fz, ['warden', 'shrine'], 4), ...inside(fx, g, fz, ['heron', 'hawk', 'patron'], 1)]) bad.push(`${u.lane} fledgling drop ${r1(fx)},${r1(fz)} lands in ${n}`);
           }
         }
       }

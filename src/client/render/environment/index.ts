@@ -18,10 +18,11 @@ import type { Quality } from '../../app/contracts';
 import { getMaterialLibrary } from '../materials';
 import type { MaterialLibrary } from '../materials';
 import { CAMERA } from '../../../sim/data/core';
-import { BAND_REACH, CAMERA_CLEAR, LOD_HYSTERESIS } from './constants';
+import { BAND_REACH, CAMERA_CLEAR, LOD_HYSTERESIS, bandShown } from './constants';
 import type { Band } from './constants';
 import type { Pass } from './world';
 import { bake } from './bake';
+import { roomSight } from './rooms';
 import type { Baked, BakedEntry } from './bake';
 
 export { generate } from './bake';
@@ -45,6 +46,8 @@ export interface Environment {
 interface Entry {
   readonly id: number;
   readonly band: Band;
+  /** The room whose interior this is, or −1 (D-LEVEL-031: drawn only while the camera can see into it). */
+  readonly room: number;
   readonly box: Box3;
   shown: boolean;
 }
@@ -145,7 +148,7 @@ function* batch(pass: Pass, baked: readonly BakedEntry[], lib: MaterialLibrary):
     const id = mesh.addInstance(mesh.addGeometry(g));
     mesh.setMatrixAt(id, new Matrix4().compose(c, new Quaternion(), new Vector3(e.extent, e.extent, e.extent)));
     g.dispose();
-    entries.push({ id, band: e.band, box, shown: true });
+    entries.push({ id, band: e.band, room: e.room, box, shown: true });
     yield;
   }
   // The batch copies the half-float uv bits as they are; tell WebGL what they are.
@@ -217,6 +220,7 @@ export function blockoutOf(map: MapData, covered: readonly number[]): MapData {
 function* environment(map: MapData, quality: Quality, baked: Baked): Generator<void, Environment> {
   let lib = getMaterialLibrary(quality);
   let reach = BAND_REACH[quality];
+  const sight = roomSight(map);
   const root = new Group();
   root.name = 'environment';
   // Its own §11.3 category: the batch geometry holds every cell and band, so mesh-level counts are capacity, not drawn.
@@ -246,11 +250,10 @@ function* environment(map: MapData, quality: Quality, baked: Baked): Generator<v
         }
         cam.setFromMatrixPosition(camera.matrixWorld);
         aimFade(camera, mesh.material as Material);
+        sight.update(cam);
         for (const e of entries) {
-          if (e.band === 2 && (pass !== 'cutout' || reach.cards === Infinity)) continue;
-          const d = e.box.distanceToPoint(cam);
-          const r = e.band === 0 ? reach.near : e.band === 1 ? reach.mid : reach.cards;
-          const show = e.shown ? d < r * (1 + LOD_HYSTERESIS) : d < r * (1 - LOD_HYSTERESIS);
+          if (e.band === 2) continue;
+          const show = bandShown(e.band, e.box.distanceToPoint(cam), reach, e.shown ? 1 + LOD_HYSTERESIS : 1 - LOD_HYSTERESIS) && (e.room < 0 || sight.seen(e.room));
           if (show !== e.shown) {
             e.shown = show;
             mesh.setVisibleAt(e.id, show);

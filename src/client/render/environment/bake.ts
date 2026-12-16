@@ -5,6 +5,7 @@
 import { DataUtils } from 'three';
 import type { BufferAttribute } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
+import { INTERIOR_BAND, LEAF_BAND, LEAF_FAR_BAND } from './constants';
 import type { Band } from './constants';
 import { PASSES, World } from './world';
 import type { Pass } from './world';
@@ -48,6 +49,8 @@ export function generate(map: MapData, stage: (name: string, world: World) => vo
 /** One cell and band of one pass, packed: positions relative to the entry's world bounds (`centre`, `extent`). */
 export interface BakedEntry {
   readonly band: Band;
+  /** The room whose interior this is (index into map.rooms), or −1. */
+  readonly room: number;
   /** World bounds: min x, y, z, max x, y, z. */
   readonly box: readonly number[];
   readonly centre: readonly number[];
@@ -83,7 +86,8 @@ export function packWorld(world: World): Baked {
     const entries: BakedEntry[] = [];
     for (const b of world.buckets.values()) {
       if (b.pass !== pass) continue;
-      triangles[b.band] += b.mesher.triangles;
+      // Band 5 is band 4's far stand-in, never drawn with it: not counted.
+      if (b.band !== LEAF_FAR_BAND) triangles[b.band === INTERIOR_BAND ? 0 : b.band === LEAF_BAND ? 2 : b.band] += b.mesher.triangles;
       const g = b.mesher.build();
       if (!g?.index) continue;
       g.computeBoundingBox();
@@ -91,6 +95,7 @@ export function packWorld(world: World): Baked {
       const attr = (name: string): BufferAttribute => g.getAttribute(name) as BufferAttribute;
       entries.push({
         band: b.band,
+        room: b.room,
         box: [min.x, min.y, min.z, max.x, max.y, max.z],
         ...pack(attr('position').array as Float32Array, attr('uv').array as Float32Array, [min.x, min.y, min.z], [max.x, max.y, max.z]),
         normal: attr('normal').array as Int8Array,

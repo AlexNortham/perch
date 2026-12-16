@@ -290,14 +290,15 @@ function hide(c: Ctx): void {
   const f = bframe(c);
   const g = c.M(2, f, 'cast');
   const top = c.d.roof.top;
-  // A woven reed roof: a rolled thatch cap with a ridge roll, moss on it.
-  g.paint(STRAW, c.seed).box(0, top + 0.15, 0, c.sx + 0.5, 0.36, c.sz + 0.5, 0.15);
+  // A woven reed roof: a rolled thatch cap with a ridge roll, moss on it. The cap stands 0.23 m over the roof's
+  // collider, so feet sink no deeper and the moss stays under 0.35 m (D-LEVEL-031).
+  g.paint(STRAW, c.seed).box(0, top + 0.1, 0, c.sx + 0.5, 0.26, c.sz + 0.5, 0.13);
   const along = c.sx >= c.sz;
   const len = (along ? c.sx : c.sz) + 0.5;
-  g.paint({ mat: 'thatch', shade: 0.85 }, c.seed).tube(along ? [new Vector3(-len / 2, top + 0.4, 0), new Vector3(len / 2, top + 0.4, 0)] : [new Vector3(0, top + 0.4, -len / 2), new Vector3(0, top + 0.4, len / 2)], 0.22, 7);
+  g.paint({ mat: 'thatch', shade: 0.85 }, c.seed).tube(along ? [new Vector3(-len / 2, top + 0.3, 0), new Vector3(len / 2, top + 0.3, 0)] : [new Vector3(0, top + 0.3, -len / 2), new Vector3(0, top + 0.3, len / 2)], 0.22, 7);
   const gm = c.M(1, f);
   gm.paint(MOSS, c.seed);
-  for (let k = 0; k < 3; k++) gm.within(placed((hash2(c.seed, k) - 0.5) * c.sx * 0.6, top + 0.33, (hash2(c.seed, k + 5) - 0.5) * c.sz * 0.6, 0), () => gm.lathe([[0.5, 0], [0.3, 0.05], [0.001, 0.07]], 7));
+  for (let k = 0; k < 3; k++) gm.within(placed((hash2(c.seed, k) - 0.5) * c.sx * 0.6, top + 0.23, (hash2(c.seed, k + 5) - 0.5) * c.sz * 0.6, 0), () => gm.lathe([[0.5, 0], [0.3, 0.05], [0.001, 0.07]], 7));
   // Woven screens of reed bundles along the walls' feet.
   const gt = c.M(1, f);
   gt.paint(TWIG, c.seed);

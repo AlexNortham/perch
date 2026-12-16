@@ -3,7 +3,7 @@ import type { BufferGeometry, InstancedMesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ViewFlag } from '../../../sim/core/contracts';
 import type { EntityView, SimView, StructureInfo, StructureType } from '../../../sim/core/contracts';
-import { STRUCTURE_RADIUS } from '../../../sim/data/world';
+import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../../../sim/data/world';
 import { loadMap } from '../../../sim/world/map';
 import type { Frame } from '../../app/contracts';
 import { runDeferred } from '../../app/stages';
@@ -98,22 +98,35 @@ describe('structure models (style guide §9, D-ART-016)', { timeout: BUILD_MS },
     }
   });
 
-  it('leaves the 12 m Updraft clear above every tower at the real map anchors', () => {
+  // The height of every Updraft line where it passes over a structure's footprint (its cylinder radius), every 0.25 m.
+  const over = (at: { readonly x: number; readonly z: number }, r: number): number[] => loadMap('main').updrafts.flatMap((u) => u.points.slice(1).flatMap((b, i) => {
+    const a = u.points[i] ?? b;
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25));
+    return Array.from({ length: n + 1 }, (_, k) => k / n)
+      .filter((t) => Math.hypot(a.x + (b.x - a.x) * t - at.x, a.z + (b.z - a.z) * t - at.z) < r)
+      .map((t) => a.y + (b.y - a.y) * t);
+  }));
+
+  // GDD §3.7: Updrafts run 12 m above the lane path, so a tower stays under 12 m from its own base (the ring's stand
+  // on a +17 base, Mossmarket's on y 0), and any line that passes over one clears its top (D-SYS-023).
+  it('leaves the 12 m Updraft clear above every tower at the real map anchors (D-SYS-023)', () => {
     const map = loadMap('main');
     for (const s of map.structures) {
       if (s.type === 'patron') continue;
       const model = kit.create(structure(s.type, s.team));
       model.position.set(s.pos.x, s.pos.y, s.pos.z);
-      expect(height(model), `${s.team} ${s.type}`).toBeLessThan(UPDRAFT_Y);
+      const top = height(model);
+      expect(top - s.pos.y, `${s.team} ${s.type}`).toBeLessThan(UPDRAFT_Y);
+      for (const y of over(s.pos, STRUCTURE_RADIUS[s.type === 'nest' ? 'shrine' : s.type])) expect(y, `${s.team} ${s.type}`).toBeGreaterThan(top);
     }
   });
 
-  it('keeps both Patrons off every Updraft line footprint', () => {
+  // D-SYS-023: the Roost hub spurs run over the Patron by design, ROOST_HUB_UP above the lane cables, so the rule is
+  // that a line over it clears its body (the collider). The statue's head (23 m) still meets the spurs on both maps.
+  it('keeps every Updraft line over a Patron above the Patron\'s body (D-SYS-023)', () => {
     const map = loadMap('main');
     for (const s of map.structures.filter((a) => a.type === 'patron')) {
-      for (const u of map.updrafts) {
-        for (const p of u.points) expect(Math.hypot(p.x - s.pos.x, p.z - s.pos.z)).toBeGreaterThan(STRUCTURE_RADIUS.patron);
-      }
+      for (const y of over(s.pos, STRUCTURE_RADIUS.patron)) expect(y, `${s.team} patron`).toBeGreaterThan(s.pos.y + STRUCTURE_BODY.patron.height);
     }
   });
 

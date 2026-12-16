@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Button, IDLE_COMMAND, ViewFlag } from '../core/contracts';
 import type { LaneId, PlayerTeam, Sim, Vec3 } from '../core/contracts';
-import { arcLengthAt, makeLine, mayRide, ownedTo, projectFlat, segmentAt, segmentCount } from '../core/updrafts';
+import { arcLengthAt, makeLine, mayRide, ownedTo, pointOnLine, projectFlat, segmentAt, segmentCount } from '../core/updrafts';
 import { TICK_RATE } from '../data/core';
 import { UPDRAFT_CLAIM } from '../data/world';
 import { allBotRoster, createSim, humanRoster } from '../index';
 import { createSandbox } from '../../../tests/helpers/sandbox';
+import { pointOnPath, projectOnPath } from './map/build';
 
 const SEG = UPDRAFT_CLAIM.segmentM;
 /** Waves and structures on, nothing else moving: the Play match without bots, the pre-match or the start ride. */
@@ -77,7 +78,10 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
       expect(station('dusk') - back, `${u.lane}: Dusk's end`).toBeGreaterThanOrEqual(0);
       expect(station('dusk') - back, `${u.lane}: Dusk's end`).toBeLessThan(SEG + 1);
       expect(own.slice(reach / SEG, back / SEG).every((t) => t === null), `${u.lane}: the middle is no one's`).toBe(true);
-      expect(Math.abs(own.filter((t) => t === 'dawn').length - own.filter((t) => t === 'dusk').length), `${u.lane}: even, but for the short last stretch`).toBeLessThanOrEqual(1);
+      // Even, but for the short last stretch and the halves' difference out to their Hawks (on the ring each side lane
+      // is one flock's long half and the other's short one, D-LEVEL-017).
+      const skew = Math.abs(station('dawn') - (line.length - station('dusk'))) / SEG;
+      expect(Math.abs(own.filter((t) => t === 'dawn').length - own.filter((t) => t === 'dusk').length), `${u.lane}: even, but for the short last stretch`).toBeLessThanOrEqual(skew + 1);
     }
     const view = sim.view.objectives.updrafts!;
     expect(view).toEqual(sim.ctx.objectives.updrafts);
@@ -93,12 +97,13 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
     const k = segmentAt(own, arcAt(sim, i, 0, 0));
     const side = sim.ctx.map.updrafts.findIndex((u) => u.lane === 'pinewood');
     const sideOwn = sim.ctx.objectives.updrafts![side]!;
-    // Pinewood crosses the band at x 185 on the rework (D-LEVEL-016).
-    const sideK = segmentAt(sideOwn, arcAt(sim, side, 185, 0));
+    // Where Pinewood crosses z = 0 (x 185 on the rework, D-LEVEL-016; 212 on the ring).
+    const crossX = sim.ctx.map.lanes.find((l) => l.id === 'pinewood')!.path.reduce((b, p) => (Math.abs(p.z) < Math.abs(b.z) ? p : b)).x;
+    const sideK = segmentAt(sideOwn, arcAt(sim, side, crossX, 0));
     expect(sim.ctx.objectives.updraftsOpen, 'every cable locked at 0:00').toEqual([false, false, false]);
     stand(sim, 'dawn', { x: 1, y: 0, z: 0 });
     stand(sim, 'dusk', { x: 0, y: 0, z: -60 });
-    stand(sim, 'dawn', { x: 185, y: 0, z: 1 }, 'pinewood');
+    stand(sim, 'dawn', { x: crossX, y: 0, z: 1 }, 'pinewood');
     const start = own.slice();
     for (let t = 0; t < TICK_RATE; t++) sim.step();
     expect(own, 'locked: fledglings on foot claim nothing, even under the other flock\'s stretch').toEqual(start);
@@ -172,8 +177,14 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
     const mine = () => sim.ctx.store.list('unit').filter((u) => u.team === 'dawn' && u.unit.lane === 'riverbank');
     expect(mine().length).toBeGreaterThan(0);
     expect(mine().every((u) => u.unit.updraft === i), 'all ride').toBe(true);
-    const y = line.points[2]!.y + UPDRAFT_CLAIM.hangAboveM;
-    expect(mine().every((u) => Math.abs(u.pos.y - y) < 1e-6), 'hanging under the cable').toBe(true);
+    // Each hangs under the cable where it is (the ring's cables fall away from the gate, D-LEVEL-017).
+    const on = { x: 0, y: 0, z: 0 };
+    const tan = { x: 0, y: 0, z: 0 };
+    const hangs = (u: { pos: Vec3 }) => {
+      pointOnLine(line, arcAt(sim, i, u.pos.x, u.pos.z), on, tan);
+      return Math.abs(u.pos.y - on.y - UPDRAFT_CLAIM.hangAboveM) < 1e-3;
+    };
+    expect(mine().every(hangs), 'hanging under the cable').toBe(true);
     const rider = mine()[0]!;
     expect(sim.view.entities.find((e) => e.id === rider.id)!.flags & ViewFlag.OnUpdraft, 'the view shows the ride').toBeTruthy();
     // Shoot one down: it drops at once and lands on the lane.
@@ -182,7 +193,8 @@ describe('Updraft ownership in a match (D-SYS-018)', () => {
       { source: null, team: 'dusk', via: 'objective', ability: null, item: null, values: null, songPower: 0, proc: false, origin: { ...hurt.pos } });
     stepTo(sim, 32 * TICK_RATE);
     expect(hurt.unit.updraft ?? null, 'hurt: dropped').toBeNull();
-    expect(hurt.pos.y, 'and on the ground').toBeLessThan(1);
+    const lane = sim.ctx.map.lanes.find((l) => l.id === 'riverbank')!.path;
+    expect(hurt.pos.y - pointOnPath(lane, projectOnPath(lane, hurt.pos)).y, 'and on the ground').toBeLessThan(1);
     // The rest drop UPDRAFT_CLAIM.dropShortM short of the front: Dawn's stretches end by its Hawk until they land.
     const front = ownedTo(owners(sim), 0, 1, 'dawn');
     const dropped = new Map<number, number>();

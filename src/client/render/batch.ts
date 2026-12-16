@@ -13,7 +13,7 @@
  *   batch.add(paint(sillGeometry, 'ashlar'), { band: 'near' });
  *   const root = batch.build(lib, 'terrace-row');           // then each frame: updateBands(root, cameraPosition)
  */
-import { BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
+import { Box3, BufferAttribute, Frustum, Group, InstancedMesh, Matrix4, Mesh, Sphere, Vector3 } from 'three';
 import type { BufferGeometry, Camera, Color, Material, Object3D } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bakeAOAllSteps, compactSteps } from './materials';
@@ -65,15 +65,17 @@ export class CellBatch {
   /**
    * With `shadowProxies`, painted meshes cast no shadows; pieces added with kind 'shadow' (plain collision-sized
    * shapes) cast instead, a fraction of the triangles in the shadow pass (§11.3: at most half the main pass).
+   * `coarse` builds a far version (D-LEVEL-029): no ray AO bake and no shadow pieces (the detailed batch casts).
    */
-  constructor(private readonly cellSize: number = CELL.size, private readonly opts: { readonly shadowProxies?: boolean } = {}) {}
+  constructor(private readonly cellSize: number = CELL.size, private readonly opts: { readonly shadowProxies?: boolean; readonly coarse?: boolean } = {}) {}
 
   /** Queue a painted geometry (world space). The batch owns it from here. */
   add(geometry: BufferGeometry, opts: PieceOptions = {}): void {
     const kind = opts.kind ?? 'opaque';
     const band = opts.band ?? 'far';
     const cast = opts.cast ?? kind === 'opaque';
-    const rays = opts.rays ?? (kind === 'opaque' && band === 'far');
+    if (kind === 'shadow' && this.opts.coarse) return;
+    const rays = !this.opts.coarse && (opts.rays ?? (kind === 'opaque' && band === 'far'));
     geometry.computeBoundingBox();
     geometry.boundingBox?.getCenter(this.centre);
     const cell = `${Math.floor(this.centre.x / this.cellSize)},${Math.floor(this.centre.z / this.cellSize)}`;
@@ -132,6 +134,7 @@ export class CellBatch {
       const g = yield* compactSteps(mergedG);
       const mesh = new Mesh(g, b.kind === 'cutout' ? lib.cutout : lib.opaque);
       mesh.name = `${name}:${b.cell}:${b.kind}:${b.band}`;
+      mesh.userData['cell'] = b.cell;
       if (b.kind === 'shadow') {
         mesh.layers.set(SHADOW_LAYER);
         mesh.castShadow = true;
@@ -154,6 +157,119 @@ export class CellBatch {
 }
 
 const eyeBox = new Vector3();
+
+/** A far block's four cells in ring order, so any run of neighbours around it is one index range (D-LEVEL-030). */
+const RING: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+/** A 2 × 2 block of far cells: its cells in ring order and one mesh per kind and band, each drawing a range of them. */
+interface Block {
+  readonly cells: readonly string[];
+  readonly meshes: readonly Mesh[];
+}
+
+/**
+ * Far LOD (D-LEVEL-029/030): a detailed cell whose nearest point is beyond `reach` hides and its block's far mesh draws
+ * it instead (the shadow proxies stay). A block draws one ring run of cells, the longest run of far cells; a far cell
+ * outside it stays detailed. Call after updateBands, with `coarse` prepared by prepareLod.
+ */
+export function updateLod(detail: Object3D, coarse: Object3D, eye: Vector3, reach: number): void {
+  const blocks = coarse.userData['blocks'] as readonly Block[];
+  const boxes = coarse.userData['boxes'] as ReadonlyMap<string, Box3>;
+  const drawn = coarse.userData['drawn'] as Map<string, boolean>;
+  for (const { cells, meshes } of blocks) {
+    // Each cell's wish (null: no far geometry there), with hysteresis on what it drew last frame.
+    const far = cells.map((c) => {
+      const box = boxes.get(c);
+      return box ? box.distanceToPoint(eye) > reach * (drawn.get(c) ? 1 - LOD.hysteresis : 1 + LOD.hysteresis) : null;
+    });
+    // The longest ring run holding no near cell (runs grow from each start until a near cell stops them).
+    const best = { start: 0, length: 0, count: 0 };
+    for (let start = 0; start < RING.length; start++) {
+      let count = 0;
+      for (let length = 1; length <= RING.length; length++) {
+        const wish = far[(start + length - 1) % RING.length];
+        if (wish === false) break;
+        if (wish === true) count++;
+        if (count > best.count) {
+          best.start = start;
+          best.length = length;
+          best.count = count;
+        }
+      }
+    }
+    cells.forEach((c, i) => drawn.set(c, best.count > 0 && far[i] === true && (i - best.start + RING.length) % RING.length < best.length));
+    for (const m of meshes) {
+      const starts = m.userData['starts'] as readonly number[];
+      const total = starts[RING.length] ?? 0;
+      const from = starts[best.start] ?? 0;
+      const end = best.start + best.length;
+      const to = end <= RING.length ? (starts[end] ?? 0) : total + (starts[end - RING.length] ?? 0);
+      m.geometry.setDrawRange(from, to - from);
+      m.visible = best.count > 0 && to > from;
+    }
+  }
+  for (const o of detail.children) {
+    const cell = o.userData['cell'] as string | undefined;
+    if (cell !== undefined && o.layers.mask !== 1 << SHADOW_LAYER && drawn.get(cell)) o.visible = false;
+  }
+}
+
+/**
+ * Merge a far CellBatch group (cells the size of the detailed ones) into 2 × 2 blocks for updateLod: per block, kind
+ * and band one mesh whose index holds its cells in ring order, written twice; each cell's square for the distance.
+ */
+export function prepareLod(coarse: Group): void {
+  const boxes = new Map<string, Box3>();
+  const groups = new Map<string, { block: string; meshes: Map<string, Mesh> }>();
+  for (const o of [...coarse.children]) {
+    if (!(o instanceof Mesh)) continue;
+    const cell = o.userData['cell'] as string;
+    const [x = 0, z = 0] = cell.split(',').map(Number);
+    // The cell's own square (heights from its pieces): a long piece reaching out of a far cell doesn't keep it near.
+    o.geometry.computeBoundingBox();
+    const box = boxes.get(cell) ?? new Box3(new Vector3(x * CELL.size, Infinity, z * CELL.size), new Vector3((x + 1) * CELL.size, -Infinity, (z + 1) * CELL.size));
+    box.min.y = Math.min(box.min.y, o.geometry.boundingBox?.min.y ?? 0);
+    box.max.y = Math.max(box.max.y, o.geometry.boundingBox?.max.y ?? 0);
+    boxes.set(cell, box);
+    const block = `${Math.floor(x / 2)},${Math.floor(z / 2)}`;
+    const key = `${block}:${o.name.split(':').slice(2).join(':')}`;
+    const g = groups.get(key) ?? { block, meshes: new Map<string, Mesh>() };
+    g.meshes.set(cell, o);
+    groups.set(key, g);
+    coarse.remove(o);
+  }
+  const blocks = new Map<string, { cells: string[]; meshes: Mesh[] }>();
+  for (const [key, { block, meshes }] of groups) {
+    const [bx = 0, bz = 0] = block.split(',').map(Number);
+    const cells = RING.map(([dx, dz]) => `${bx * 2 + dx},${bz * 2 + dz}`);
+    const parts = cells.map((c) => meshes.get(c)).filter((m): m is Mesh => m !== undefined);
+    const first = parts[0];
+    if (!first) continue;
+    const merged = parts.length > 1 ? mergeGeometries(parts.map((m) => m.geometry)) : first.geometry;
+    const index = merged?.index;
+    if (!merged || !index) continue;
+    const starts = [0];
+    for (const c of cells) starts.push((starts[starts.length - 1] ?? 0) + (meshes.get(c)?.geometry.index?.count ?? 0));
+    const twice = new (index.array.constructor as Uint32ArrayConstructor)(index.count * 2);
+    twice.set(index.array);
+    twice.set(index.array, index.count);
+    merged.setIndex(new BufferAttribute(twice, 1));
+    if (parts.length > 1) for (const m of parts) m.geometry.dispose();
+    const mesh = new Mesh(merged, first.material);
+    mesh.name = `${first.name.split(':')[0] ?? 'coarse'}:${key}`;
+    mesh.castShadow = first.castShadow;
+    mesh.receiveShadow = first.receiveShadow;
+    if (first.customDepthMaterial) mesh.customDepthMaterial = first.customDepthMaterial;
+    mesh.userData = { ...first.userData, cell: block, starts, cells };
+    coarse.add(mesh);
+    const b = blocks.get(block) ?? { cells, meshes: [] };
+    b.meshes.push(mesh);
+    blocks.set(block, b);
+  }
+  coarse.userData['blocks'] = [...blocks.values()];
+  coarse.userData['boxes'] = boxes;
+  coarse.userData['drawn'] = new Map<string, boolean>();
+}
 /** Show or hide band meshes under `root` by the eye's distance to each mesh's bounds, with LOD.hysteresis. */
 export function updateBands(root: Object3D, eye: Vector3): void {
   for (const o of root.children) {

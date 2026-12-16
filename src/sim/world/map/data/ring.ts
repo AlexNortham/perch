@@ -15,12 +15,13 @@
 import type { BlockoutPrim, LaneId, Spring, StructureAnchor, Vec3 } from '../../../core/contracts';
 import * as dmath from '../../../core/dmath';
 import { mirrorPrim, pointOnPath, projectOnPath, TURN } from '../build';
-import type { MapSpec, SpecPart } from './kit';
-import { at, block, column, joinParts, part, slab, v } from './kit';
-import { rect, shell, stairPrim } from './interiors';
+import type { MapSpec, Side, SpecPart } from './kit';
+import { at, block, column, joinParts, part, ramp, slab, v } from './kit';
+import { rect, shell, stairPrim, type Rect } from './interiors';
 import { CRATE_VALUE, DISTRICTS, district, type Footprint } from './ring-districts';
 import { HALL, inMiddle, middle, MID_Z, RING_DEEP, RING_FLAGS, RING_Y, type RingFlags } from './ring-middle';
 import { indexPrims, standAt, type PrimIndex } from '../geometry';
+import { mergeBoxes } from './carve';
 
 export { RING_FLAGS, RING_Y, type RingFlags };
 const PI = Math.PI;
@@ -29,8 +30,8 @@ export const RING_R = 245;
 const WALL = { thick: 4, top: 60, segments: 48 } as const;
 /** Bottom of every ground mass. */
 const DEEP = RING_DEEP;
-/** Dawn's base: the terrace's centre, its radius and the slope ring down to the plateau (7 m over 57 m, 7°). */
-export const RING_BASE = { x: 35, z: -220, r: 62, slope: 57, sectors: 24, spawnZ: -232, patronZ: -220 } as const;
+/** Dawn's base: the Patron's spot (the terrace is BASE_RECT, D-LEVEL-028), the spawn row's z. */
+export const RING_BASE = { x: 35, z: -220, spawnZ: -232, patronZ: -220 } as const;
 /** Lane widths (study §4, range-sphere checked, e783eb6): mid 19 m, side lanes 13 m. */
 export const RING_LANE = { mid: 9.5, side: 6.5 } as const;
 
@@ -44,23 +45,10 @@ export const RING_LANE = { mid: 9.5, side: 6.5 } as const;
  */
 type Kind = 'cliff' | 'slope' | 'hidden';
 type Corner = readonly [number, number, Kind];
+/** The wall's outer face, which is also the bounds (a square of this half-size). */
 const RA = RING_R + WALL.thick;
-const DEG = PI / 180;
-/** The wall's corner at z on the side sx, and its angle (degrees, 0 = +z, 90 = +x). */
+/** The wall's outer face at z on the side sx. */
 const wallX = (sx: number, z: number): number => sx * Math.sqrt(RA * RA - z * z);
-const wallDeg = (sx: number, z: number): number => dmath.atan2(wallX(sx, z), z) / DEG;
-/** Corners along the wall from z0 to z1 on the side sx, at most ARC_STEP° apart, the first of kind k. */
-const ARC_STEP = 7.5;
-function arc(sx: number, z0: number, z1: number, k: Kind, sx1 = sx): Corner[] {
-  const a0 = wallDeg(sx, z0);
-  let a1 = wallDeg(sx1, z1);
-  if (sx !== sx1 && a1 < a0) a1 += 360;
-  const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / ARC_STEP));
-  return Array.from({ length: n }, (_, i) => {
-    const a = (a0 + ((a1 - a0) * i) / n) * DEG;
-    return [RA * dmath.sin(a), RA * dmath.cos(a), i === 0 ? k : 'cliff'] as const;
-  });
-}
 
 /**
  * The plateau (+10). It meets the middle band along z = −45 (hidden: the band carries on at +10) and slopes down to
@@ -68,13 +56,19 @@ function arc(sx: number, z0: number, z1: number, k: Kind, sx1 = sx): Corner[] {
  */
 const PLATEAU: readonly Corner[] = [
   [-150, -MID_Z, 'hidden'], [172, -MID_Z, 'slope'], [172, -100, 'slope'], [188, -112, 'slope'], [206, -118, 'slope'],
-  ...arc(1, -118, -122, 'cliff', -1),
+  // Under the wall and out to the bounds' corners: nothing to rim along the wall, and no skirt beyond it (the GDD §6.12
+  // prim budget, D-LEVEL-027).
+  [wallX(1, -118), -118, 'hidden'], [RA, -118, 'hidden'], [RA, -RA, 'hidden'], [-RA, -RA, 'hidden'], [-RA, -122, 'hidden'],
+  [wallX(-1, -122), -122, 'cliff'],
   [-200, -120, 'slope'], [-180, -114, 'slope'], [-162, -102, 'slope'], [-150, -84, 'slope'],
 ];
-/** The outer Hawks' lowlands (+6): against the band's crossing slopes at z = −45, the rest under the plateau. */
+/**
+ * The outer Hawks' lowlands (+6): against the band's crossing slopes at z = −45, out under the wall to the bounds, the
+ * rest under the plateau.
+ */
 const LOWLANDS: readonly (readonly Corner[])[] = [
-  [[140, -MID_Z, 'hidden'], ...arc(1, -MID_Z, -170, 'cliff'), [wallX(1, -170), -170, 'hidden'], [140, -170, 'hidden']],
-  [[-120, -MID_Z, 'hidden'], ...arc(-1, -MID_Z, -170, 'cliff'), [wallX(-1, -170), -170, 'hidden'], [-120, -170, 'hidden']],
+  [[140, -MID_Z, 'hidden'], [RA, -MID_Z, 'hidden'], [RA, -170, 'hidden'], [140, -170, 'hidden']],
+  [[-120, -MID_Z, 'hidden'], [-RA, -MID_Z, 'hidden'], [-RA, -170, 'hidden'], [-120, -170, 'hidden']],
 ];
 
 /** Flat rims this deep line each outline inside; the fill between them is cut in strips this tall. */
@@ -155,26 +149,34 @@ const TERRAIN = [
 ];
 
 /**
- * Dawn's base: a round terrace and a ring of wedges falling 7° to the plateau (only those inside the wall). Each wedge
- * starts a little inside the terrace's rim, so that no sliver between two wedges is left open; it stands 0.1 m proud
- * of the terrace there.
+ * Dawn's base (ground v2, D-LEVEL-028; the reference's walled base): a +17 rectangle 73 m ahead of the Patron, out under
+ * the wall to the bounds behind it, a 7 m cliff all round but for a step-up at each lane's gate. A step-up falls from
+ * its top edge 17 to 13 over 6 m (34°), holds a 1 m landing, then 13 to 10 over 5 m (31°).
  */
 const B = RING_BASE;
-const WEDGE_IN = B.r * dmath.cos(PI / B.sectors) - 0.1;
+const BASE_RECT = rect(-22, 90.5, -RA, -147);
+const STEP = { upper: 6, landing: 1, lower: 5, y: 13 } as const;
+export const STEP_UPS: readonly { lane: LaneId; r: Rect; down: Side }[] = [
+  { lane: 'riverbank', r: rect(22.5, 47.5, -147, -135), down: 'n' },
+  { lane: 'pinewood', r: rect(90.5, 102.5, -188.5, -163.5), down: 'e' },
+  { lane: 'hedgerow', r: rect(-34, -22, -194.5, -172.5), down: 'w' },
+];
+const UP: Record<Side, Side> = { n: 's', s: 'n', e: 'w', w: 'e' };
+function stepUp({ r, down }: (typeof STEP_UPS)[number]): BlockoutPrim[] {
+  /** The part from a to b metres out from the top edge. */
+  const out = (a: number, b: number): [number, number, number, number] =>
+    down === 'n' ? [r.x0, r.x1, r.z0 + a, r.z0 + b] : down === 's' ? [r.x0, r.x1, r.z1 - b, r.z1 - a]
+      : down === 'e' ? [r.x0 + a, r.x0 + b, r.z0, r.z1] : [r.x1 - b, r.x1 - a, r.z0, r.z1];
+  const { upper, landing, lower, y } = STEP;
+  return [
+    ramp(...out(0, upper), y, RING_Y.base, UP[down], 'stone'),
+    block(...out(0, upper + landing), DEEP, y, 'stone'),
+    ramp(...out(upper + landing, upper + landing + lower), RING_Y.plateau, y, UP[down], 'stone'),
+  ];
+}
 const terrace: BlockoutPrim[] = [
-  column(B.x, B.z, B.r, DEEP, RING_Y.base, 'stone'),
-  ...Array.from({ length: B.sectors }, (_, k) => {
-    const phi = (2 * PI * k) / B.sectors;
-    const rOut = B.r + B.slope;
-    const len = rOut - WEDGE_IN;
-    const rise = ((RING_Y.base - RING_Y.plateau) * len) / B.slope;
-    const rMid = (rOut + WEDGE_IN) / 2;
-    return {
-      shape: 'ramp' as const, material: 'grass' as const, solid: true, yaw: phi + PI,
-      centre: v(B.x + rMid * dmath.sin(phi), RING_Y.plateau + rise / 2, B.z + rMid * dmath.cos(phi)),
-      size: v(2 * rOut * dmath.tan(PI / B.sectors) + 1, rise, len),
-    };
-  }).filter((w) => dmath.hypot(w.centre.x, w.centre.z) < RING_R),
+  block(BASE_RECT.x0, BASE_RECT.x1, BASE_RECT.z0, BASE_RECT.z1, DEEP, RING_Y.base, 'stone'),
+  ...STEP_UPS.flatMap(stepUp),
 ];
 
 /** The boundary: a ring of tall wall segments just outside the play circle (backdrop, nothing behind it). */
@@ -185,27 +187,6 @@ const wall: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
   return {
     shape: 'box' as const, material: 'stone' as const, solid: true, yaw: a,
     centre: v(r * dmath.sin(a), (DEEP + WALL.top) / 2, r * dmath.cos(a)), size: v(len, WALL.top - DEEP, WALL.thick),
-  };
-});
-
-/**
- * The corners between the wall and the square bounds (the backdrop floor's hole is the bounds): a grass skirt outside
- * each wall segment out to the bounds, just under the backdrop floor so the two never fight where they overlap. Each
- * box covers its segment's whole wedge out to where the wedge's farther edge meets the bounds (the corners, at 45°, fall
- * on segment edges since the segment count is a multiple of 8), so the skirts leave no gap.
- */
-const SKIRT = { top: -0.35, margin: 1 } as const;
-const skirts: BlockoutPrim[] = Array.from({ length: WALL.segments }, (_, i) => {
-  const h = PI / WALL.segments;
-  const a = (2 * i + 1) * h;
-  const reach = (t: number) => (RING_R + WALL.thick) / Math.max(Math.abs(dmath.sin(t)), Math.abs(dmath.cos(t)));
-  const r0 = RING_R + WALL.thick / 2;
-  const r1 = Math.max(reach(a - h), reach(a + h)) + SKIRT.margin;
-  const r = (r0 + r1) / 2;
-  return {
-    shape: 'box' as const, material: 'grass' as const, solid: true, yaw: a,
-    centre: v(r * dmath.sin(a), (DEEP + SKIRT.top) / 2, r * dmath.cos(a)),
-    size: v(2 * r1 * dmath.tan(h) + SKIRT.margin, SKIRT.top - DEEP, r1 - r0),
   };
 });
 
@@ -222,8 +203,21 @@ const underHall = (x: number, z: number): boolean => Math.abs(x) < HALL.short[0]
 const groundY = (x: number, z: number): number =>
   standAt(GROUND_INDEX, x, z, (underHall(x, z) ? RING_Y.plateau : RING_Y.base) + 0.5) ?? RING_Y.plateau;
 const SEG = 6;
-/** A polyline through the given (x, z) corners, split into ≤ SEG m pieces, each point on the ground. */
-function lanePath(corners: readonly (readonly [number, number])[]): Vec3[] {
+/**
+ * Where segment a → b crosses its lane's step-up breaks (its top edge, its landing's edges and its foot), as fractions
+ * along it, so the path follows the ramps rather than cutting under the top edge. Each lane runs out past its step
+ * once, so the breaks' lines need no limit across the step.
+ */
+function stepCuts(id: LaneId, a: readonly [number, number], b: readonly [number, number]): number[] {
+  const st = STEP_UPS.find((s) => s.lane === id)!;
+  const k = st.down === 'e' || st.down === 'w' ? 0 : 1;
+  const edge = { n: st.r.z0, s: st.r.z1, e: st.r.x0, w: st.r.x1 }[st.down];
+  const sign = st.down === 'n' || st.down === 'e' ? 1 : -1;
+  return [0, STEP.upper, STEP.upper + STEP.landing, STEP.upper + STEP.landing + STEP.lower].map((d) => edge + sign * d)
+    .filter((c) => (a[k] - c) * (b[k] - c) < 0).map((c) => (c - a[k]) / (b[k] - a[k]));
+}
+/** A lane's polyline through the given (x, z) corners, split into ≤ SEG m pieces and at its step-up, each point on the ground. */
+function lanePath(id: LaneId, corners: readonly (readonly [number, number])[]): Vec3[] {
   const out: Vec3[] = [];
   corners.forEach(([x, z], i) => {
     const next = corners[i + 1];
@@ -232,9 +226,10 @@ function lanePath(corners: readonly (readonly [number, number])[]): Vec3[] {
       return;
     }
     const n = Math.max(1, Math.ceil(dmath.hypot(next[0] - x, next[1] - z) / SEG));
-    for (let k = 0; k < n; k++) {
-      const px = x + ((next[0] - x) * k) / n;
-      const pz = z + ((next[1] - z) * k) / n;
+    const ts = [...Array.from({ length: n }, (_, k) => k / n), ...stepCuts(id, [x, z], next)].sort((a, b) => a - b);
+    for (const t of ts) {
+      const px = x + (next[0] - x) * t;
+      const pz = z + (next[1] - z) * t;
       out.push(v(Math.round(px * 100) / 100, groundY(px, pz), Math.round(pz * 100) / 100));
     }
   });
@@ -253,7 +248,7 @@ const PATHS: Record<LaneId, readonly (readonly [number, number])[]> = {
     [-183, -103], [-190, -80], [-195, -55], [-202, -35], [-208, -15], [-X0, 0]],
 };
 export const RING_LANES = (['hedgerow', 'riverbank', 'pinewood'] as const).map((id) => ({
-  id, path: lanePath(PATHS[id]), halfWidth: id === 'riverbank' ? RING_LANE.mid : RING_LANE.side,
+  id, path: lanePath(id, PATHS[id]), halfWidth: id === 'riverbank' ? RING_LANE.mid : RING_LANE.side,
 }));
 
 /** Towers (study §3, Dawn's own, at 440 m): each is put on its lane at the nearest point to the measured spot. */
@@ -274,6 +269,9 @@ const TOWER_SPOTS: { lane: LaneId; type: 'warden' | 'heron' | 'hawk'; x: number;
  * the cable's bend in from the Roost and the base vent's gallery).
  */
 const WARDEN_APART = 8;
+/** Herons stand this far right of the lane's centre line (as each lane runs out from Dawn), Hawks this far left (the
+ * outer Hawk out at its lane's widest point), clear of the cable for the same reason (D-LEVEL-027). */
+const TOWER_ASIDE = { heron: 5.5, hawk: -5 } as const;
 const laneOf = (id: LaneId) => RING_LANES.find((l) => l.id === id)!;
 function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   const path = laneOf(id).path;
@@ -286,7 +284,7 @@ function onLane(id: LaneId, x: number, z: number, aside = 0): Vec3 {
   return v(Math.round(px * 10) / 10, groundY(px, pz), Math.round(pz * 10) / 10);
 }
 const towers0: Omit<StructureAnchor, 'team'>[] = TOWER_SPOTS.flatMap((t) =>
-  (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [0]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
+  (t.type === 'warden' ? [-WARDEN_APART, WARDEN_APART] : [TOWER_ASIDE[t.type]]).map((aside) => ({ type: t.type, lane: t.lane, pos: onLane(t.lane, t.x, t.z, aside), yaw: 0 })));
 /**
  * The Wardens stand near the gates, on the base's slope: each on a stone plinth (D-LEVEL-027) whose flat top, on the
  * eighth-metre grid, is just over the highest ground within its radius, so its footprint is level and clear.
@@ -329,14 +327,16 @@ const SPAWN_ROW = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
 const SHRINE = { aside: 30, back: 8 } as const;
 
 /**
- * District footprints (D-LEVEL-019): the plateau between the lanes, this clear of every lane's edge and of the base
- * slopes, and out of the middle band, flood-filled on a grid of this cell from each district's seed.
+ * District footprints (D-LEVEL-019): the plateau between the lanes, this clear of every lane's edge, and out of the
+ * middle band, flood-filled on a grid of this cell from each district's seed. Inside the old base slope's foot (`freed`,
+ * r 121 about each Patron: ground v2 freed it, D-LEVEL-028) the ground keeps `wide` m off the lanes' edges and the base
+ * and its step-ups.
  */
-const FOOT = { cell: 2, lane: 2, base: 2 } as const;
+const FOOT = { cell: 2, lane: 2, wide: 4, freed: 121 } as const;
 const LANE_LINES = [...RING_LANES, ...RING_LANES.map((l) => ({ ...l, path: l.path.map((p) => v(-p.x, p.y, -p.z)) }))];
-function clearOfLanes(x: number, z: number): boolean {
+function clearOfLanes(x: number, z: number, margin: number): boolean {
   for (const l of LANE_LINES) {
-    const reach = (l.halfWidth + FOOT.lane) ** 2;
+    const reach = (l.halfWidth + margin) ** 2;
     for (let i = 1; i < l.path.length; i++) {
       const a = l.path[i - 1]!;
       const b = l.path[i]!;
@@ -348,11 +348,15 @@ function clearOfLanes(x: number, z: number): boolean {
   }
   return true;
 }
-const BASE_CLEAR = (B.r + B.slope + FOOT.base) ** 2;
-/** District ground: plateau, off the middle band (and what it reserves), the bases' slopes and the lanes. */
-export const districtGround = (x: number, z: number): boolean =>
-  x * x + z * z < RING_R * RING_R && !inMiddle(x, z) && standAt(GROUND_INDEX, x, z, RING_Y.plateau + 0.5) === RING_Y.plateau
-  && (x - B.x) ** 2 + (z - B.z) ** 2 >= BASE_CLEAR && (x + B.x) ** 2 + (z + B.z) ** 2 >= BASE_CLEAR && clearOfLanes(x, z);
+/** The squared distance from (x, z) to r. */
+const off = (r: Rect, x: number, z: number): number => Math.max(r.x0 - x, 0, x - r.x1) ** 2 + Math.max(r.z0 - z, 0, z - r.z1) ** 2;
+const BASE_PARTS = [BASE_RECT, ...STEP_UPS.map((s) => s.r)];
+/** District ground: plateau, off the middle band (and what it reserves), the lanes, and the bases and their step-ups. */
+export function districtGround(x: number, z: number): boolean {
+  if (x * x + z * z >= RING_R * RING_R || inMiddle(x, z) || standAt(GROUND_INDEX, x, z, RING_Y.plateau + 0.5) !== RING_Y.plateau) return false;
+  if (Math.min((x - B.x) ** 2 + (z - B.z) ** 2, (x + B.x) ** 2 + (z + B.z) ** 2) >= FOOT.freed ** 2) return clearOfLanes(x, z, FOOT.lane);
+  return BASE_PARTS.every((r) => off(r, x, z) >= FOOT.wide ** 2 && off(r, -x, -z) >= FOOT.wide ** 2) && clearOfLanes(x, z, FOOT.wide);
+}
 export function footprint([sx, sz]: readonly [number, number]): Footprint {
   const c = FOOT.cell;
   const key = (i: number, j: number) => `${i},${j}`;
@@ -399,11 +403,14 @@ function settle<T extends { readonly pos: Vec3 }>(idx: PrimIndex, a: T): T {
 }
 const halfPrims = [...MIDDLE.half.prims, ...(MIDDLE.half.fabric ?? []), ...terrace];
 const SETTLE_INDEX = indexPrims([...halfPrims, ...halfPrims.map((p) => mirrorPrim(p, TURN)),
-  ...RAW_BUILT.flatMap((b) => [...b.part.prims, ...(b.part.fabric ?? [])]), ...wall, ...skirts]);
+  ...RAW_BUILT.flatMap((b) => [...b.part.prims, ...(b.part.fabric ?? [])]), ...wall]);
+/** A part with its boxes joined where they meet face to face (the GDD §6.12 prim budget, D-LEVEL-027). */
+const tidy = (p: SpecPart): SpecPart => ({ ...p, prims: mergeBoxes(p.prims), fabric: mergeBoxes(p.fabric ?? []) });
+
 export const BUILT = RAW_BUILT.map((b) => ({
   ...b,
   part: {
-    ...b.part,
+    ...tidy(b.part),
     thickets: b.part.thickets.map((t) => settle(SETTLE_INDEX, t)),
     nests: b.part.nests.map((n) => settle(SETTLE_INDEX, n)),
     interactables: (b.part.interactables ?? []).map((i) => settle(SETTLE_INDEX, i)),
@@ -430,7 +437,7 @@ export const BASE_VENTS = [
   { pad: [85, -195], land: [114, -167], from: [53, -233] },
   { pad: [-16, -195], land: [-52, -186.5], from: [17, -233] },
 ] as const;
-const GALLERY = { w: 5, plat: 3, post: 0.35, postEvery: 8, apexUp: 6, padR: 1.5 } as const;
+const GALLERY = { w: 5, plat: 3, post: 0.35, postEvery: 16, apexUp: 6, padR: 1.5 } as const;
 const SHRINE_SPOTS = [-1, 1].map((sx) => [B.x + sx * 30, B.z - 8] as const);
 
 function gallery({ pad: [px, pz], land: [lx, lz], from: [fx, fz] }: (typeof BASE_VENTS)[number]): SpecPart {
@@ -511,11 +518,11 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
     killY: DEEP,
     layerVolumes: mid.layerVolumes,
     half: {
-      ...joinParts(mid.half, SPAWN_TIER, part({
+      ...tidy(joinParts(mid.half, SPAWN_TIER, part({
         prims: [...terrace, ...plinths],
         nav: [...grid, ...[-12, 0, 12].map((dx) => v(B.x + dx, RING_Y.base, B.z + 25))],
         botSpots: [...safeSpots, ...[-15, 0, 15].map((dx) => ({ kind: 'safe' as const, pos: v(B.x + dx, RING_Y.base, B.z + 20) }))],
-      })),
+      }))),
       lanes: RING_LANES,
       spawns: SPAWN_ROW.map((dx) => at(B.x + dx, BASE_TIER.floor, B.spawnZ)),
       shops: [
@@ -532,7 +539,7 @@ export function ringSpec(flags: RingFlags = RING_FLAGS): MapSpec {
       ],
     },
     centre: {
-      ...joinParts(part({ nav: anchors }), ...BUILT.map((d) => d.part), part({ prims: [...wall, ...skirts] })),
+      ...joinParts(part({ nav: anchors }), ...BUILT.map((d) => d.part), part({ prims: wall })),
       shops: BUILT.flatMap((d) => d.shops),
       runeSpots: mid.runeSpots,
       eggPerches: mid.eggPerches,

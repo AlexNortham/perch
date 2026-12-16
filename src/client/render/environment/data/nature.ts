@@ -9,11 +9,13 @@ import { Vector3 } from 'three';
 import type { BlockoutPrim, CylinderPrim, Vec3 } from '../../../../sim/core/contracts';
 import type { PropAnchor } from '../../../../sim/core/contracts';
 import { CAMP_CLEAR } from '../constants';
+import { crownOf } from '../../constants';
 import type { Band } from '../constants';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
 import { hash2 } from '../world';
 import type { Pass, World } from '../world';
+import { inFootprint, topAt } from '../../../../sim/world/map/geometry';
 import { inPrim, inVolume } from './buildings';
 import { nest } from './nest';
 import { BARK, FEATHER, HEDGE, IVY_DARK, MOSS, TWIG } from './styles';
@@ -22,18 +24,32 @@ const LEAF_TINTS = [0x7a9a62, 0x6a8a5a, 0x86a66a, 0x5f8458] as const;
 const DEEP = 0x56784e;
 const SUNLIT = 0x9cbc78;
 
+/** Ground cover is written at y 0 and lifted onto the terrain under it (groundCover sets this per sample). */
+let lift = 0;
+
 function m(w: World, band: Band, x: number, z: number, pass: Pass = 'opaque', ground = 0): Mesher {
-  return w.m(pass, band, x, z, ground);
+  const g = w.m(pass, band, x, z, ground + lift);
+  if (lift !== 0) g.frame.makeTranslation(0, lift, 0);
+  return g;
 }
 
 export function dressNature(w: World): void {
   const crowns = w.map.prims.map((q, i) => [q, i] as const).filter(([q]) => q.shape === 'cylinder' && q.material === 'foliage' && !q.solid);
+  // A trunk with no crown prim over it and open air on top (not a stilt under a deck, not a giant) gets the blockout's
+  // crown: the ring's trees carry none (the GDD §6.12 prim budget, D-LEVEL-027).
+  const bare = (q: CylinderPrim): boolean => {
+    const top = q.centre.y + q.height / 2;
+    return q.radius < 4
+      && !crowns.some(([f]) => f.shape === 'cylinder' && Math.hypot(f.centre.x - q.centre.x, f.centre.z - q.centre.z) < f.radius && f.centre.y + f.height / 2 > top)
+      && !w.map.prims.some((p) => p !== q && p.solid && inPrim(p, { x: q.centre.x, y: top + 0.2, z: q.centre.z }));
+  };
   w.map.prims.forEach((q, i) => {
     if (w.covered.has(i)) return;
     if (q.material === 'trunk') {
       if (q.shape === 'cylinder') {
         trunk(w, q, i);
         w.covered.add(i);
+        if (bare(q)) crown(w, crownOf(q), i);
       } else barkBox(w, q, i);
     } else if (q.material === 'foliage' && q.shape === 'box' && q.solid && !q.blocks) {
       hedge(w, q, i);
@@ -70,7 +86,11 @@ export function dressNature(w: World): void {
       default: break;
     }
   });
-  groundCover(w);
+  try {
+    groundCover(w);
+  } finally {
+    lift = 0;
+  }
   jungleCanopy(w);
 }
 
@@ -641,6 +661,9 @@ function groundCover(w: World): void {
   const lanes = w.map.lanes;
   const buildings = w.map.buildings ?? [];
   const solids = w.map.prims.filter((q) => q.solid && q.material !== 'grass' && q.material !== 'ground' && (q.shape !== 'box' || q.size.y < 30));
+  // The terrain (grass and ground prims): cover lies on its top, and nowhere without it (cellars, decks, the ring's
+  // +10 districts and lanes on road, D-LEVEL-031).
+  const terrain = w.map.prims.filter((q) => q.solid && (q.material === 'grass' || q.material === 'ground'));
   // A coarse grid of the solids (by bounding radius) keeps the per-sample checks short (load time).
   const GRID = 8;
   const cellsOf = new Map<string, typeof solids>();
@@ -669,8 +692,11 @@ function groundCover(w: World): void {
       if (laneD < 0.85) continue;
       if (Math.abs(px) < 24 && Math.abs(pz) < 24) continue;
       if (buildings.some((b) => inVolume(b.footprint, { x: px, y: b.footprint.centre.y, z: pz }, 0.4))) continue;
-      const probe = { x: px, y: 0.3, z: pz };
+      const top = Math.max(...terrain.filter((q) => inFootprint(q, px, pz)).map((q) => topAt(q, px, pz)));
+      if (top === -Infinity) continue;
+      const probe = { x: px, y: top + 0.3, z: pz };
       if ((cellsOf.get(`${Math.floor(px / GRID)},${Math.floor(pz / GRID)}`) ?? []).some((q) => inPrim(q, probe, 0.25))) continue;
+      lift = top;
       // A Thicket camp's yard is kept like a path: litter only, nothing that stands up round its creatures.
       const yard = w.map.thickets.some((t) => Math.hypot(t.pos.x - px, t.pos.z - pz) < CAMP_CLEAR.radius);
       const pathD = yard ? 0 : Math.min(Infinity, ...zones.flatMap((j) => j.paths.map((pp) => distToPath(pp, px, pz))));

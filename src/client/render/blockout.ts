@@ -29,12 +29,12 @@ import type { Camera, Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BlockoutPrim, Climb, MapData, MaterialTag, PlayerTeam, Vec3 } from '../../sim/core/contracts';
 import { indexPrims, surfacesAt } from '../../sim/world/map/geometry';
-import { CellBatch, LodInstances, updateBands } from './batch';
+import { CellBatch, LodInstances, prepareLod, updateBands, updateLod } from './batch';
 import { runNow } from '../app/stages';
 import { bakeAO, compactGeometry, paint, retarget } from './materials';
 import type { MaterialId, MaterialLibrary, PaintOptions } from './materials';
 import { chamferBox, column, leafClump, stairs, trunk, tube, wedge } from './shapes';
-import { ART, BACKDROP, CELL, SHADOW_PROXY_SIDES, CHIMNEY_RADIUS, LANE_ART, SHOP_ART, STATION_ART, SUN, UPDRAFT_HEIGHT, VINE_ART } from './constants';
+import { ART, BACKDROP, crownOf, CELL, COARSE, SHADOW_PROXY_SIDES, CHIMNEY_RADIUS, LANE_ART, SHOP_ART, STATION_ART, SUN, UPDRAFT_HEIGHT, VINE_ART } from './constants';
 import { SHIMMER_FRAGMENT, SHIMMER_VERTEX } from './shimmer';
 import { RIDE } from './rigs/ride';
 
@@ -169,6 +169,8 @@ interface Ctx {
   readonly low: boolean;
   /** Inside a building footprint: the environment layer's facades carry the trims there (its request, W5b). */
   readonly inBuilding: (p: Vec3) => boolean;
+  /** The far LOD's pass (D-LEVEL-029): Low's detail, with plain unsubdivided faces, wedges for stairs, 8-sided columns. */
+  readonly coarse?: boolean;
 }
 
 /** Paint and queue one piece; walls standing on something get the contact band and damp gradient. */
@@ -206,8 +208,9 @@ function boxPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'box' }, i: number): void 
   const bottom = p.centre.y - sy / 2;
   const big = Math.max(sx, sz) > ART.hugePiece;
   const chamfer = ctx.low ? 0 : Math.max(ART.chamferMin, Math.min(ART.chamferMax, minDim * ART.chamferShare));
-  const loops = sy >= ART.loopMinHeight ? [ART.contactLoop, ART.dampLoop] : [];
-  const geo = (): BufferGeometry => place(chamferBox(sx, sy, sz, { chamfer, bottom: bottom > ART.groundEps, loops, ...(big && { segment: ART.hugeSegment }) }), p.centre, p.yaw);
+  const loops = !ctx.coarse && sy >= ART.loopMinHeight ? [ART.contactLoop, ART.dampLoop] : [];
+  const segment = ctx.coarse ? Infinity : big ? ART.hugeSegment : ctx.inBuilding(p.centre) ? ART.shellSegment : undefined;
+  const geo = (): BufferGeometry => place(chamferBox(sx, sy, sz, { chamfer, bottom: bottom > ART.groundEps, loops, ...(segment !== undefined && { segment }) }), p.centre, p.yaw);
   const tag: MaterialTag = p.material;
   const slab = sy < ART.slabHeight && footprint > ART.slabFootprint;
   const common = { seed: i, yaw: p.yaw, ground: bottom, ...(big && { rays: false }) } as const;
@@ -311,38 +314,37 @@ function hedgeFringe(ctx: Ctx, p: BlockoutPrim & { shape: 'box' }, seed: number)
 function rampPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'ramp' }, i: number): void {
   const pal = PALETTES[ctx.district(p.centre.x, p.centre.z)];
   const { x: sx, y: sy, z: sz } = p.size;
+  const seg = ctx.coarse ? Infinity : undefined;
   const bottom = p.centre.y - sy / 2;
   if (p.material === 'roof') {
-    const [top, side] = splitUp(place(wedge(sx, sy, sz), p.centre, p.yaw), ART.roofNormalY);
+    const [top, side] = splitUp(place(wedge(sx, sy, sz, seg), p.centre, p.yaw), ART.roofNormalY);
     put(ctx, top, pal.roof, { seed: i });
     put(ctx, side, pal.gable, { seed: i, ground: bottom });
     return;
   }
   // A glasshouse's panes and iron ribs (review 2 #8) are plain wedges, never steps.
   if (p.material === 'glass' || p.material === 'metal') {
-    put(ctx, place(wedge(sx, sy, sz), p.centre, p.yaw), p.material === 'glass' ? 'glass' : 'iron', { seed: i });
+    put(ctx, place(wedge(sx, sy, sz, seg), p.centre, p.yaw), p.material === 'glass' ? 'glass' : 'iron', { seed: i });
     return;
   }
   const slope = Math.atan2(sy, sz);
   const id = p.material === 'wood' ? pal.wood : p.material === 'grass' ? 'earth' : pal.stone;
-  if (slope > ART.stairMin && slope < ART.stairMax) {
+  if (slope > ART.stairMin && slope < ART.stairMax && !ctx.coarse) {
     for (const s of stairs(sx, sy, sz)) put(ctx, place(s, p.centre, p.yaw), id, { seed: i, ground: bottom });
     return;
   }
-  put(ctx, place(wedge(sx, sy, sz), p.centre, p.yaw), p.material === 'grass' ? 'grass' : id, { seed: i });
+  put(ctx, place(wedge(sx, sy, sz, seg), p.centre, p.yaw), p.material === 'grass' ? 'grass' : id, { seed: i });
 }
 
 function cylinderPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'cylinder' }, i: number): void {
   const pal = PALETTES[ctx.district(p.centre.x, p.centre.z)];
   const base = { x: p.centre.x, y: p.centre.y - p.height / 2, z: p.centre.z };
+  const plain = (): BufferGeometry => new CylinderGeometry(p.radius, p.radius, p.height, COARSE.sides, 1).toNonIndexed().translate(base.x, base.y + p.height / 2, base.z);
   if (p.material === 'trunk') {
-    put(ctx, trunk(p.radius, p.height, i).translate(base.x, base.y, base.z), 'bark', { uv: 'cylinder', seed: i });
+    put(ctx, ctx.coarse ? plain() : trunk(p.radius, p.height, i).translate(base.x, base.y, base.z), 'bark', { uv: 'cylinder', seed: i });
     const top = p.centre.y + p.height / 2;
     const covered = ctx.foliage.some((f) => f.shape === 'cylinder' && Math.hypot(f.centre.x - p.centre.x, f.centre.z - p.centre.z) < f.radius && f.centre.y + f.height / 2 > top);
-    if (!covered) {
-      const r = p.radius * ART.crownOfTrunk;
-      canopy(ctx, { ...p, material: 'foliage', solid: false, radius: r, height: r * ART.crownHeight, centre: { x: p.centre.x, y: top + r * ART.crownLift, z: p.centre.z } }, i);
-    }
+    if (!covered) canopy(ctx, crownOf(p), i);
     return;
   }
   if (p.material === 'foliage') {
@@ -350,7 +352,7 @@ function cylinderPrim(ctx: Ctx, p: BlockoutPrim & { shape: 'cylinder' }, i: numb
     return;
   }
   const id: MaterialId = p.material === 'wood' ? pal.wood : p.material === 'water' ? 'water' : p.material === 'metal' ? 'iron' : p.material === 'glass' || p.material === 'canvas' ? p.material : pal.stone;
-  put(ctx, column(p.radius, p.height).translate(base.x, base.y, base.z), id, { uv: 'cylinder', seed: i, ground: base.y, turn: p.material === 'wood' });
+  put(ctx, ctx.coarse ? plain() : column(p.radius, p.height).translate(base.x, base.y, base.z), id, { uv: 'cylinder', seed: i, ground: base.y, turn: p.material === 'wood' });
 }
 
 /** A decorative foliage cylinder becomes a canopy of leaf clumps (§6.1): cards with an opaque dark core each. */
@@ -379,9 +381,8 @@ function shadowProxy(ctx: Ctx, p: BlockoutPrim): void {
   if (p.shape === 'box') {
     ctx.batch.add(place(new BoxGeometry(p.size.x, p.size.y, p.size.z), p.centre, p.yaw), { kind: 'shadow' });
   } else if (p.shape === 'ramp') {
-    const slope = Math.atan2(p.size.y, p.size.z);
-    const steps = p.material !== 'roof' && slope > ART.stairMin && slope < ART.stairMax;
-    for (const g of steps ? stairs(p.size.x, p.size.y, p.size.z) : [wedge(p.size.x, p.size.y, p.size.z)]) ctx.batch.add(place(g, p.centre, p.yaw), { kind: 'shadow' });
+    // Ramps and stairs cast as their slope (D-LEVEL-029): a step's shadow edge is a few pixels in the shadow map.
+    ctx.batch.add(place(wedge(p.size.x, p.size.y, p.size.z, Infinity), p.centre, p.yaw), { kind: 'shadow' });
   } else if (p.material !== 'foliage') {
     ctx.batch.add(new CylinderGeometry(p.radius, p.radius, p.height, SHADOW_PROXY_SIDES).translate(p.centre.x, p.centre.y, p.centre.z), { kind: 'shadow' });
   }
@@ -543,6 +544,7 @@ function vines(ctx: Ctx, climbs: readonly Climb[]): void {
 
 /** Seed stalls at shops (§5.6): four posts and a striped canvas awning in faded flock tint, a painted floor ring. */
 function shops(ctx: Ctx, map: MapData): void {
+  const index = indexPrims(map.prims);
   for (const s of map.shops) {
     const k = s.kind === 'roost' ? SHOP_ART.roostScale : 1;
     const at = v3(s.pos);
@@ -556,17 +558,21 @@ function shops(ctx: Ctx, map: MapData): void {
     const roofG = new CylinderGeometry(0, half * Math.SQRT2 * SHOP_ART.overhang, SHOP_ART.rise * k, SHOP_ART.awningSides, 1, true).toNonIndexed();
     roofG.rotateY(Math.PI / SHOP_ART.awningSides + s.yaw).translate(at.x, at.y + SHOP_ART.height * k + (SHOP_ART.rise * k) / 2, at.z);
     put(ctx, roofG, 'canvas', { tint, rays: false });
-    put(ctx, flatRing(s.radius - SHOP_ART.ringWidth, s.radius).translate(at.x, at.y + SHOP_ART.ringLift, at.z), 'flagstone', { tint, rays: false, cast: false });
+    // The ring is painted only on the shop's floor: the ring's Roost shop reaches past its hall's back wall (D-LEVEL-031).
+    const floor = (x: number, z: number): boolean => surfacesAt(index, at.x + x, at.z + z).some((top) => Math.abs(top - at.y) <= LANE_ART.ground);
+    put(ctx, flatRing(s.radius - SHOP_ART.ringWidth, s.radius, floor).translate(at.x, at.y + SHOP_ART.ringLift, at.z), 'flagstone', { tint, rays: false, cast: false });
   }
 }
 
-/** A flat ring on the ground, facing up. */
-function flatRing(inner: number, outer: number): BufferGeometry {
+/** A flat ring on the ground, facing up: the segments whose middle passes `keep` (local x, z). */
+function flatRing(inner: number, outer: number, keep: (x: number, z: number) => boolean = () => true): BufferGeometry {
   const pos: number[] = [];
   const n = SHOP_ART.ringSides;
   for (let k = 0; k < n; k++) {
     const [a0, a1] = [(k / n) * Math.PI * 2, ((k + 1) / n) * Math.PI * 2];
     const p = (r: number, a: number): number[] => [Math.cos(a) * r, 0, -Math.sin(a) * r];
+    const [mx = 0, , mz = 0] = p((inner + outer) / 2, (a0 + a1) / 2);
+    if (!keep(mx, mz)) continue;
     pos.push(...p(inner, a0), ...p(outer, a0), ...p(outer, a1), ...p(inner, a0), ...p(outer, a1), ...p(inner, a1));
   }
   const g = new BufferGeometry();
@@ -687,22 +693,29 @@ export function* blockoutSteps(map: MapData, lib: MaterialLibrary): Generator<un
     shadowProxy(ctx, p);
     yield;
   }
-  for (let i = 0; i < map.prims.length; i++) {
-    const p = map.prims[i];
-    if (!p) continue;
-    if (p.shape === 'box') boxPrim(ctx, p, i);
-    else if (p.shape === 'ramp') rampPrim(ctx, p, i);
-    else cylinderPrim(ctx, p, i);
+  // The detailed layer, then its far version (D-LEVEL-029) from the same pieces in plain shapes.
+  const coarse: Ctx = { ...ctx, batch: new CellBatch(CELL.size, { shadowProxies: true, coarse: true }), low: true, coarse: true };
+  const layers: Group[] = [];
+  for (const c of [ctx, coarse]) {
+    for (let i = 0; i < map.prims.length; i++) {
+      const p = map.prims[i];
+      if (!p) continue;
+      if (p.shape === 'box') boxPrim(c, p, i);
+      else if (p.shape === 'ramp') rampPrim(c, p, i);
+      else cylinderPrim(c, p, i);
+      yield;
+    }
+    lanes(c, map);
+    updrafts(c, map);
     yield;
+    vines(c, map.climbs);
+    shops(c, map);
+    yield;
+    layers.push(yield* c.batch.buildSteps(lib, c.coarse ? 'coarse' : 'map'));
   }
-  lanes(ctx, map);
-  updrafts(ctx, map);
-  yield;
-  vines(ctx, map.climbs);
-  shops(ctx, map);
-  yield;
-  const mapRoot = yield* ctx.batch.buildSteps(lib, 'map');
-  root.add(mapRoot);
+  const [mapRoot = new Group(), coarseRoot = new Group()] = layers;
+  prepareLod(coarseRoot);
+  root.add(mapRoot, coarseRoot);
   const shimmer = chimneys(map);
   if (shimmer) root.add(shimmer);
   yield;
@@ -712,6 +725,7 @@ export function* blockoutSteps(map: MapData, lib: MaterialLibrary): Generator<un
     root,
     update(camera, seconds) {
       updateBands(mapRoot, camera.position);
+      updateLod(mapRoot, coarseRoot, camera.position, COARSE.reach);
       for (const x of back.instances) x.update(camera);
       const time = shimmer ? (shimmer.material as ShaderMaterial).uniforms['uTime'] : undefined;
       if (time) time.value = seconds;

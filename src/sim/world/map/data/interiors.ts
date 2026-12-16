@@ -361,7 +361,12 @@ export function shell(s: ShellSpec): SpecPart {
       nav.push(step(centre, g.face, WALL / 2 + DOOR_STEP, floor(g.storey)));
     }
   }
-  for (const f of ['n', 's', 'e', 'w'] as const) fabric.push(...face(s, f, spans[f], floor(0), wallTop));
+  // A face with a parapet stands on up to the parapet's top, one wall with it, and the roof slab sits inside it (the
+  // GDD §6.12 prim budget, D-LEVEL-027).
+  const parapets = flat ? (s.parapet ?? ['n', 's', 'e', 'w']) : [];
+  for (const f of ['n', 's', 'e', 'w'] as const) {
+    fabric.push(...face(s, f, spans[f], floor(0), parapets.includes(f) ? s.top + PARAPET : wallTop));
+  }
 
   // Slabs with stair, ladder and hatch holes; the roof. A hole against a wall runs on under it (the walls stand full
   // height), which saves a slab strip.
@@ -378,13 +383,9 @@ export function shell(s: ShellSpec): SpecPart {
     for (const r of carve(outer, holesAt(k))) fabric.push(slabOf(r, floor(k) - SLAB, floor(k), s.material));
   }
   if (flat) {
-    for (const r of carve(outer, holesAt('roof'))) fabric.push(slabOf(r, s.top - SLAB, s.top, 'roof'));
-    for (const f of s.parapet ?? ['n', 's', 'e', 'w']) {
-      if (f === 'n') fabric.push(block(s.x0, s.x1, s.z1 - WALL, s.z1, s.top, s.top + PARAPET, s.material));
-      if (f === 's') fabric.push(block(s.x0, s.x1, s.z0, s.z0 + WALL, s.top, s.top + PARAPET, s.material));
-      if (f === 'e') fabric.push(block(s.x1 - WALL, s.x1, s.z0 + WALL, s.z1 - WALL, s.top, s.top + PARAPET, s.material));
-      if (f === 'w') fabric.push(block(s.x0, s.x0 + WALL, s.z0 + WALL, s.z1 - WALL, s.top, s.top + PARAPET, s.material));
-    }
+    const has = (f: Side) => (parapets.includes(f) ? WALL : 0);
+    const roof = rect(s.x0 + has('w'), s.x1 - has('e'), s.z0 + has('s'), s.z1 - has('n'));
+    for (const r of carve(roof, holesAt('roof'))) fabric.push(slabOf(r, s.top - SLAB, s.top, 'roof'));
     nav.push(...grid(inner, s.top, s.navGrid));
   } else {
     fabric.push(...gable(outer, s.top, s.roof));

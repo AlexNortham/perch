@@ -1,5 +1,6 @@
 /** Rendering presentation constants (D-EP-009), to the art style guide (docs/art/style-guide.md, D-DIR-015). */
 import type { Quality } from '../app/contracts';
+import type { CylinderPrim } from '../../sim/core/contracts';
 
 export interface QualityPreset {
   /** Cap on devicePixelRatio, times the render scale. */
@@ -137,6 +138,11 @@ export const POST = {
 export const CELL = { size: 64, aoReach: 1.5, aoVoxel: 0.75 } as const;
 /** §11.4 distance bands and the 10 % hysteresis on every LOD switch. */
 export const LOD = { near: 40, mid: 90, hysteresis: 0.1 } as const;
+/**
+ * The map layer's far LOD (D-LEVEL-029/030): cells whose nearest point is beyond `reach` draw a plain version (no
+ * bevels, trims, contact loops or subdivision; columns of `sides`), one draw call per 2 × 2 block and kind.
+ */
+export const COARSE = { reach: LOD.near, sides: 8 } as const;
 
 /** Shape builders (shapes.ts). */
 export const SHAPE = {
@@ -204,6 +210,8 @@ export const ART = {
   /** Only pieces this tall get the contact and damp loops; huge pieces subdivide this coarsely. */
   loopMinHeight: 1.5,
   hugeSegment: 16,
+  /** Pieces inside a building footprint (shells, D-LEVEL-029) subdivide to this many metres: AO at room scale. */
+  shellSegment: 8,
   topNormalY: 0.7,
   roofNormalY: 0.2,
   slabHeight: 0.8,
@@ -254,6 +262,12 @@ export const ART = {
   /** Blue slate walls of the Dusk base from granite. */
   duskStoneTint: 0xa4b4e0,
 } as const;
+
+/** The crown ART gives a bare trunk (no foliage prim over it): the blockout and the dressing draw the same one. */
+export function crownOf(p: CylinderPrim): CylinderPrim {
+  const r = p.radius * ART.crownOfTrunk;
+  return { ...p, material: 'foliage', solid: false, radius: r, height: r * ART.crownHeight, centre: { x: p.centre.x, y: p.centre.y + p.height / 2 + r * ART.crownLift, z: p.centre.z } };
+}
 
 /** Lanes (§2.5, `IXU64ax4IAY t0030`): calm paving with a kerb band of setts each side. */
 export const LANE_ART = {

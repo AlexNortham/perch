@@ -4064,6 +4064,228 @@ over the Patron by 1.5 m; the Patron's footing clear. Each stair down is walked 
 street ground. The big cellar is sealed only with all three ways in shut.
 **Departures:** the round silos stay square (art pass); no soul machines yet (above). The base's +17 court and wedge ring are kept: the patron,
 shrines and lane gates stay on them.
+### D-LEVEL-027 · 15/12/2026 — Ring review 2: tests green, nav budget, doors, roofs, sightlines, farms, cables
+**Context:** map review 2 on the opt-in ring: 49 map tests failed under PERCH_MAP=ring; the ring's nav build took
+586 ms (budget 250); the Granary's yard camp stood 7 m off g2; 23 dead doors; five flat roofs off the nav; 55 to 74 m
+sightlines through aligned doors and corner gaps; the Granary and the Aviary did not read as farms; smaller items.
+Then the bot agent: on seed 3 a fledgling dropped off a cable onto a Dawn Warden and stuck.
+**Decision:**
+1. Tests: 47 of the 49 failures were rework-only tests running on the ring (they predate the districts); they now
+   load the rework. The rest were fixed at the root: district fabric in the settle pass, Warden plinths, rope steps
+   and hatches, a leap-out on the spawn floor, chimneys required only where a map has them, stations mounted from
+   within 2.5 m below.
+2. Nav: on the ring the shells' floor and roof nav grid is 10 m (the kit's 7 elsewhere); each stair gets a mid-flight
+   point and a room-side point by its foot; stair ends stand 2 m off walls. 6031 nodes became about 5930; the build
+   measured 210 to 221 ms on a quiet machine. Later runs were under heavy load (other agents): in runs paired
+   against the pre-item-8 tree, items 8 and 9 add nothing measurable.
+3. The Granary's yard camp moves to (−162, +10, 125), 14 m clear of g2, in sight of every node within 12 m.
+4. ThicketAnchor gains `safe` (brief #37), set from the plans: three per district.
+5. Doors: a pipeline that walks through every ground door from both sides, keeping party doors only where the
+   neighbour has the twin door and its side is clear; stairs 1.5 m off doors; a gate in the Orchard wall at a8's door;
+   c-m1-a gets a second door (c-g2 gives up 3 m, the alley is screened).
+6. Roofs: every flat district roof has a way up and down: roof ropes on a2n, a6, a7, b2, b4, c-w1, c-e2, d-b1, d-ne2,
+   d-nw7, d-t5, d-v1 and d-w3, and g3's rope split at its loft.
+7. Sightlines, measured on the built prims at 1 m over the street (under the window sills), with sight-only prims
+   (screens, ivy curtains) counted, from every open 2 m cell well inside a district on 72 headings: c-w3-b's stair
+   moves off its centre line; wall runs reach past their ends (corners left slits); ivy curtains (GDD §6.8) hang in
+   three doors (c-w1 south, d-nw2 east, d-m4 south); three screens close gaps (one each in A, C and D). Every district
+   is at 45 m or less.
+8. Farms: g4 and g5 become round silos (16-sided stone drums under iron caps), each with a door, so g5 is no longer
+   sealed (g4 faces the threshing floor, and g3's south door into it goes); two sack stacks; a kerb round the
+   threshing floor; a loading crane. The Aviary Hall's roof is a glass gable on iron ribs, ridge and eaves, over a
+   flat roof with no parapet, so the facade dressing does not tile over it. MaterialTag gains 'glass' and 'canvas'
+   (palette, SVG and the blockout renderer).
+9. The concourse side stairs were built in D-LEVEL-026 (the review predates it). Ten hides in the band, one by each
+   surface camp, all within 20 m. A flight at the flank's west end (+7.8 to +10, z −30, about 33°). C's vent lands at
+   z −109. The cellars take two tier-2 camps and twelve crates per half; each district gives up one tier-2 camp and
+   six twig crates (114 each), so 6 of 52 camps (12%) and 48 of 480 crates (10%) are in cellars (brief 15% and 12%).
+10. Cables: Wardens stand 8 m either side of the lane line (was 6), the hedgerow pair 4 m further out; Herons stand
+   5.5 m right of it and Hawks 5 m left (the outer Hawk still at its lane's widest point). Every tower is 5 m or more
+   off its cable's track, every Warden 7.5 m or more.
+11. Prim budget (GDD §6.12): the carve merges each piece on its own, not whole columns; the ring's half and each
+   district then join boxes of one material that meet face to face, and cover each plane's boxes again (a wall's piers
+   and lintels, a floor's slabs) where that takes fewer. A face with a parapet now rises to the parapet's top in one
+   wall, with the roof slab inside it (the shell: the ring and the opt-in classic map; the default map builds no shells
+   and is unchanged, prims and nav alike). The space filled is unchanged. Then three cuts out of sight: the terraces and
+   the crossings run on under the wall to the bounds, so no rims line the wall and the 48 grass skirts go; the base
+   galleries' posts stand 16 m apart (were 8); district trees are trunks only, and the renderer crowns a bare trunk
+   (the blockout already did; the dressing now does too, except stilts under a deck). Solid prims fall from 4,439 to
+   2,778 (of 3,000); a quarter holds 660 to 715.
+12. The deep arches' movement filler is 1 m deep (was 0.5): the nav's 0.5 m samples stepped over it and put eight
+   nodes in the sealed deep lines (nav.test, from item 1).
+**Tests:** the ring map tests run under PERCH_MAP=ring in every check; new ones for the yard camp, roofs on nav, door
+clearance (more than 200 doors), sightlines (45 m), the farms (silos 12-sided or more with a walk in, sacks,
+threshing floor, crane, glass roof), cable dismounts (stations and cable ends, dropped or jumped off, land in no
+structure; fledgling drops on the lane's stretch land 1 m clear of every structure, 4 m clear of Wardens and Shrines),
+band hides, the flank flight and the cellar share.
+**Departures:** the ring meets the 3,000 solid prims but not 600 a quarter (660 to 715), and that check still fails:
+the EP moves the rest to the v2 port (D-LEVEL-028), which goes live with this map. Merging is near its limit (a 3D
+cover would save about 50 more); per quarter the districts hold 360 to 430 (a 2F building with three doors is about
+18 prims). The cellar share stays short of the brief. Soul machines still wait on the user's ruling. Visual checks of the silos
+and the glass roof are still to be made in the client.
+
+### D-LEVEL-028 · 15/12/2026 — Ring v2: the base as a rectangle with step-ups, the v2 district layouts, the prim budget
+**Context:** the ring goes live as the default in this release. The planners redrew the ground
+(out/reference/districts/v2/ground-v2) and the four district layouts (layout-AC-v2, layout-BD-v2; check-v2.mjs 0 of 80
+failing). The added buildings were B 15 to 16, C 26 to 28 and D 23 to 27. The EP asked for 600 prims or fewer a quarter (GDD §6.12),
+cut in this order: second storeys off buildings that are no route, farm or roof link; then merge neighbours; then cut
+only where spacing makes a building redundant. Roofed 50% or more, off-lane sightlines of 45 m or less, twin counts,
+twin overlap under 0.5, farm areas and the safe band could not be loosened. Three updrafts.test cases failed under
+PERCH_MAP=ring.
+**Decision:**
+1. Ground: the slope fan is gone. The base is one +17 block, a rectangle x -22..90.5, with its front at z -147 (73 m
+   ahead of the Patron), running out to the bounds. Each of the three lane entrances has a step-up: 17 to 13 over 6 m,
+   a 1 m landing, then 13 to 10 over 5 m (about 34°). Lane paths break at the step edges so the path follows the
+   ground. The plateau outline, the Wardens, the Patron, the shrines, the vents and the spawn tier are unchanged.
+   Within 121 m of either Patron, district ground keeps 4 m off the base, the steps and the lanes. Footprints match
+   ground-v2: A 11,572, B 11,544, C 18,520 and D 18,516 m².
+2. updrafts.test is map-agnostic: the evenness tolerance allows for the ring's uneven lane halves, the pinewood
+   crossing comes from the lane path, and riders and the hurt rider are checked against the cable and path heights.
+3. Layouts: PLANS (ring-plans.ts) are the v2 `plan` entries plus the port's changes from out/probe/v2cuts.mjs:
+   - 20 second storeys dropped (a2e, a6e, a10, a11, b10, b12, c-e4, c-m1-a, c-m2-a, c-m2-b, c-n1, d-e1-a, d-t4,
+     d-nw1, d-nw4, d-nw5, d-w4, d-w5, d-w6, d-t6). What stood upstairs comes down. b3 and c-e5 keep theirs: they carry
+     a reach and flat-roof routes.
+   - 41 ivy curtains in doors (A 7, B 9, C 14, D 11). On the built map, every long ray ran through
+     aligned doors.
+   - One street screen in B (x -100..-94, z 90) on the 48 m street between b6, b7 and b10.
+   - Five ground doors opened into another building's wall. c-e5 e -99.5 moves to -86.5, c-r2 n to -137, d-w3 n to
+     17, c-m2-a e to -117.8 and c-n2 s to -37.
+   - The two party doors (b7/b11 and c-e5/c-e6) stay. b7 n -77 and b11 s -60 are new, so that each side of a party
+     door has a way out within 12 m (the door test).
+4. Silo drums are 12-sided (were 16; 12 or more reads round) and the threshing kerb has 8 blocks (was 16).
+5. Built test on the planner's open point: a11 no longer shields the Orchard's east gate (x 148.5..151.5). At eye
+   height, the longest ray from the gate is 40 m (west, along the Orchard wall). Toward the pinewood lane, every ray is
+   under 30 m. No screen added.
+**Prims:** 2,878 solid (of 3,000), 2,946 in all. Per quarter: A 714, B 751, C 739, D 682. The districts hold 306,
+340, 460 and 406; the rest (band, base, mid ground, rim) holds 408, 411, 279 and 276.
+**Departure:** 600 a quarter is not reachable within the brief. A needs 114 fewer, B 151, C 139 and D 82. A storey
+drop saves about 3.5 prims. Above 50% roofed, the slack left is A 227 m², B 1,426, C 2,695 and D 563. That allows about
+0, 4, 8 and 3 more drops, and the 2F buildings left are mostly routes, farms or roof links. The four clean merges
+(c-m1-a+c-m2-a, c-m1-b+c-m2-b, c-w1+c-w2, d-ne1+d-ne2) save about 5 each. All levers together give about 3, 14, 43 and
+15 against those needs. Roofed share now: A 50.6%, B 53.2%, C 54.0%, D 50.9%. The quarter check still fails; the EP
+decides.
+The EP then asked for the real targets behind the proxy (D-DIR-013: ≤ 60 map draw calls at Medium, 60 FPS). Measured
+in Edge at 1080p, Medium, `?scene=match&seed=1&t=300` with renderCam, alternating default and ring three times: the
+ring draws 61 map meshes from a camera in B (default 45) and 57 from a base looking down the mid lane (default 52).
+Frame time (rAF, vsync 60 Hz) is mean 19.4 to 20.1 ms and p95 25 ms in B (default 16.2 to 16.4 and 25), and mean
+19.8 to 20.7 ms and p95 25 to 33 ms down the mid lane (default 15.4 to 16.0 and 17 to 25). Over 20 ms: 26 to 41% of
+ring frames against 4 to 8% on the default map. The ring had about 53 fledglings to the default's 42 (t 300). It fails
+both tests, so the 600 cap stands (no D-DIR amendment).
+**Tests:** the ring suites pass under PERCH_MAP=ring except the quarter budget. These include the built-map sightline
+test (no ray over 45 m), doors, floors, roofs on nav, farms and twin counts. The default suite passes.
+
+### D-LEVEL-029 · 15/12/2026 — Ring render cost: map draw calls met, frame time not level
+**Context:** D-LEVEL-028 measured the ring at 61 map draw calls and a frame mean about 20 ms against 16. The user's rule
+is no performance loss. The EP asked for 50 map draw calls or fewer at Medium from every camera, and a ring frame time
+level with the default map (mean, p95 and frames over 20 ms), with no change to the playable space or layout. The same
+harness was used (Edge, 1080p, Medium, `?scene=match&seed=1` with renderCam, alternating maps), at t 100, where both
+maps have about the same number of fledglings (default 36, ring 37).
+**Decision:**
+1. Blockout far LOD: each 128 m cell also builds a plain version (no bevels, trims, loops, AO rays or shadow pieces,
+   8-sided columns). Beyond 90 m of the eye it replaces that cell's detailed meshes (`updateLod`, `COARSE`).
+2. Environment: a room's band-0 detail is band 3 (`INTERIOR_BAND`) and draws from 20 m at Medium (30 at High, never at
+   Low).
+3. Pieces inside a building footprint subdivide to 8 m (`ART.shellSegment`); ramps and stairs cast as their slope.
+4. Camera collision uses an XZ grid broad phase instead of scanning every solid prim each frame.
+**Result** (3 alternating pairs; the default map listed first in each pair):
+- Map draw calls: ring 42 (B) and 42 to 43 (base mid lane), default 26 and 36. The target (50 or fewer) is met. The
+  default map also drops (it was 45 and 52).
+- Frame mean: B ring 14.6 to 15.2 ms, default 11.9 to 12.4; base ring 13.8 to 14.3, default 11.8 to 12.0. p95 25 ms
+  against 16.8. Over 20 ms: ring 7 to 10%, default 2 to 3%. Not level. The default map is no worse (11.85 before).
+- Attribution: the main thread is saturated on both maps, so small per-frame costs move whole vsync steps. True draws,
+  multi-draw sub-draws included, are level (ring 786 and 737, default 759 and 706), as is the scene graph (about
+  1,550 objects each). The ring draws twice the triangles: 1,160k against 570k in B (main-pass map 324k against
+  73k, environment 586k against 300k). Its render CPU per frame is 0.7 to 0.9 ms higher, spread evenly over GL
+  calls, which reads as GPU back-pressure. Its sim costs 17 to 31 ms/s more (mostly nav routes in src/sim/ai, out
+  of scope). The shadow pass adds only about 60k triangles; the blockout's shadow proxies are already plain, and their
+  draw counts are level (55 against 56).
+- The cut it would take: about half the ring's main-pass triangles. The extra triangles come from hollow, enterable,
+  furnished buildings: shells drawn by the blockout, facade frames and interiors. One route is to make buildings off
+  the routes solid blocks that the environment re-skins, as the default map's are. Another is to leave interiors
+  unfurnished or drop more upper storeys.
+- The quarter cap stays at 600 (no D-DIR amendment): the frame-time target is not met.
+**Tests:** tsc, lint and `npm test` pass. The ring suites pass under PERCH_MAP=ring except the quarter budget. A new
+blockout test covers the far LOD. 4 ring sims: 4 completed, 0 stuck. Frame time could not be measured again after the
+camera grid: the laptop went onto battery and Edge was held at 30 Hz.
+
+### D-LEVEL-030 · 15/12/2026 — Ring render cost, visual LOD only: base level with the default, B still heavier
+**Context:** after D-LEVEL-029 the ring drew 1,155k triangles a frame in B and 1,027k at the base (renderer.info, all
+passes; the default map 571k and 677k). The EP asked for about 1.3× the default with visual LOD only: no change to
+collision, nav, the playable space or the look up close. Same harness (Edge, 1080p, Medium, `?scene=match&seed=1&t=100`
+with renderCam).
+**Decision:**
+1. Blockout far LOD per 64 m cell. D-LEVEL-029 switched whole 128 m cells, and measured each cell to the bounds of its
+   pieces, so a long ground slab or wall kept far cells detailed (28 detailed cells at the base). The far version is
+   now built per 64 m cell and merged per 2 × 2 block. Each block mesh holds its cells in ring order with the index
+   written twice, so a block draws any run of its far cells in one range. A far cell left outside the run stays
+   detailed. Distance is to the cell's own square, and the reach is 40 m (`COARSE.reach = LOD.near`, was 90).
+2. Environment at Medium: band 1 reaches 50 m (was 70). Rooms' band-1 detail joins band 3 (20 m at Medium, 30 at High).
+**Visual check** (out/review-3/lod): fully detailed against the LOD at both cameras, and building b7 at 30, 60 and
+90 m, fully detailed against fully plain. Building exteriors are the environment's facades, so the blockout's plain
+version barely shows from outside. Mean pixel difference is 0.8 to 0.9 out of 255 in B and 0.3 to 0.5 at the base,
+with under 1% of pixels changed by more than 16. A 90 m reach measures the same (0.93), so this is the noise of
+moving units.
+**Result:**
+- Triangles: ring B 927k (map 107k, environment 579k), base 677k (map 97k, environment 329k). The default drops too,
+  to 548k and 634k. The ratio is 1.69× in B and 1.07× at the base (1.62× and 1.00× against the old default).
+- Map draw calls: ring 27 and 28, default 23 and 24.
+- Frame time, 3 alternating pairs on mains power:
+  - B: ring mean 13.9 to 14.2 ms against default 11.5 to 12.4. p95 25 against 16.8; over 20 ms, 6 to 9% against 2 to 3%.
+    JS per frame: ring 9.1 to 10.4 ms, default 8.7 to 9.8.
+  - Base: ring 12.2 to 13.8 ms against 11.0 to 11.8. p95 17 to 25 against 16.8; over 20 ms, 4 to 7% against 2%.
+  - An earlier set, taken while the laptop charged from 16%, varied too much to use (ring B 15.7 to 19.1).
+- Not level yet. B's camera stands among quarter B's buildings: the environment's opaque pass is 369k against 148k,
+  mostly facade, objective and room detail within 50 m. That is the close look this decision keeps. Left as levers:
+  - a far crown for trees (about 20k in B);
+  - a far version of band-2 facades;
+  - the nav route cost in src/sim/ai (another agent).
+**Tests:** a blockout test checks that each 64 m cell draws once: detailed within the reach, plain beyond, and never
+both. tsc, lint and `npm test` pass. The ring suites fail only the quarter budget. Under PERCH_MAP=ring the collision
+audit and two structure tests also fail, with the same counts at 6c815eb. 4 ring sims: 4 completed, 0 stuck, same hashes.
+
+### D-LEVEL-031 · 15/12/2026 — Ring frame gap: far leaves, then far facades
+**Context:** after D-LEVEL-030 the ring still took 13.9 to 14.2 ms a frame in B against the default's 11.5 to 12.4. The
+user chose to keep optimising, with no visible change. Each step is checked with the same pixel difference
+(out/review-3/lod/diff.ps1) against shots without it, and measured with renderer.info (all passes) at the B and base
+cameras.
+**Steps:**
+1. **Far leaves.** Band 2's leaf cards (crowns, canopy, ivy, pine tiers) now draw in full only within `BAND_REACH.leaf`
+   (200 m at Medium, 300 at High). Beyond that, band 5 draws one card in three at 1.73× the size, with the art
+   repeated so the leaves keep their size. Low is unchanged (cards to 60 m, no far copy).
+   - 100 m showed (fewer, bigger leaves on the default's tower tree at 100 to 150 m), and so did 150 m. Without the
+     repeat, leaves grew. At 200 m the trees match, and the far canopy line differs only in its speckle.
+   - Pixel difference: 0.97 to 1.16 out of 255 against 0.55 to 0.94 between two shots without the change.
+   - Environment triangles: ring B 579k to 539k and base 329k to 300k; default B 286k to 257k and base 311k to 276k.
+
+2. **Ring collision audit** (the render gaps behind `PERCH_MAP=ring` collision-audit.test). Both audits now pass on both maps.
+   - Ground floors are laid only over ground. Before, interiors drew a ground floor over the whole room. On the ring that
+     floor ran over cellar stairs, rope hatches and the stair houses' pits: 10 hits, 1.8 to 12 m over air.
+   - Ground cover lies on the terrain's top (grass and ground prims), and is skipped where there is none. Before, it lay
+     at y 0, which on the ring meant buried under the +10 districts or floating in cellars (5 moss hits, 18 strict).
+     The default map is unchanged: identical environment triangle count.
+   - Indoor camps keep their yard inside the room and on its floor: no den, bushes or log ring where they don't fit.
+     Two vault yards poked through a wall and over a stairwell.
+   - A shop's floor ring is painted only on its floor. The Roost shop's 10 m zone reaches past the hall's back wall.
+   - Roof items need roof under them, not a rope's roof hole.
+   - The ring's crane load is 0.7 m across (was 1.2), narrower than a hero. It is decoration, and no one takes it for
+     a ledge.
+   - The hide's thatch cap sits 0.23 m over its roof collider (was 0.33), so feet sink less and its moss stays under
+     0.35 m. This applies on both maps.
+   - The audit skips shadow proxies, which draw only into the shadow map (D-LEVEL-029).
+3. **Room detail only where the camera can see in** (`environment/rooms.ts`).
+   - Each room's furnishings (band 3) are now their own bucket. They draw within band 3's reach only while the camera
+     could see into the room. The test is conservative: it ignores occluders and the frustum.
+   - A room counts as visible when any of these holds:
+     - the camera is in its building, or within 1 m of it;
+     - one of its doors, windows or arches faces the camera from outdoors;
+     - the camera is above its roof hatch;
+     - it is one step on from such a room, by an opening or a storey above or below.
+   - Environment triangles: ring B camera 484k to 437k. Street level in district B 291k to 264k, beside a blank wall
+     345k to 307k, indoors 335k (unchanged). The base camera is unchanged: no rooms in reach.
+   - Pixel difference against the cut switched off, with the noise between two shots without it in brackets:
+     - B 0.25 (0.89); street 0.56 (0.69); blank wall 0.27 (0.49); indoors 0.41 (0.62); base 0.41 (0.60).
+     - The street shot looks through a door. Its amplified difference image shows only the HUD.
+
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
 and a rope shaft; if it clips, raise ceilings to 4 m and passages to 5 m.

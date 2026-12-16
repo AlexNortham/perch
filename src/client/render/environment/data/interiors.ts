@@ -7,7 +7,7 @@
  */
 import { Vector3 } from 'three';
 import type { BoxVolume, Room, Vec3 } from '../../../../sim/core/contracts';
-import { CAMP_CLEAR, SHADE } from '../constants';
+import { CAMP_CLEAR, INTERIOR_BAND, SHADE } from '../constants';
 import type { Band } from '../constants';
 import { oriented, placed } from '../mesher';
 import type { Mesher } from '../mesher';
@@ -95,7 +95,7 @@ export function dressInteriors(w: World): void {
     const reach = Math.hypot(room.volume.size.x, room.volume.size.z) / 2 + 6;
     const near = (x: number, z: number): boolean => Math.hypot(x - room.volume.centre.x, z - room.volume.centre.z) < reach;
     const by = (k: Blocker): boolean => near(k.x, k.z);
-    furnish(w, room, b.archetype, 6100 + ri * 41, { blockers: blockers.filter(by), holes: holes.filter(by), gaps: gaps.filter(by) }, solids.filter((q) => near(q.centre.x, q.centre.z) || (q.shape !== 'cylinder' && Math.max(q.size.x, q.size.z) > reach)));
+    furnish(w, room, ri, b.archetype, 6100 + ri * 41, { blockers: blockers.filter(by), holes: holes.filter(by), gaps: gaps.filter(by) }, solids.filter((q) => near(q.centre.x, q.centre.z) || (q.shape !== 'cylinder' && Math.max(q.size.x, q.size.z) > reach)));
   });
   map.climbs.forEach((c, i) => {
     if (c.kind === 'ladder') ladder(w, c.bottom, c.top, c.out, 6000 + i);
@@ -106,15 +106,17 @@ function clear(blockers: readonly Blocker[], x: number, y: number, z: number, r:
   return !blockers.some((b) => y > b.y0 && y < b.y1 && Math.hypot(b.x - x, b.z - z) < b.r + r);
 }
 
-function furnish(w: World, room: Room, archetype: string, seed: number, { blockers, holes, gaps }: Clearances, solids: readonly import('../../../../sim/core/contracts').BlockoutPrim[]): void {
+function furnish(w: World, room: Room, ri: number, archetype: string, seed: number, { blockers, holes, gaps }: Clearances, solids: readonly import('../../../../sim/core/contracts').BlockoutPrim[]): void {
   const v: BoxVolume = room.volume;
   const floor = v.centre.y - v.size.y / 2;
   const ceil = v.centre.y + v.size.y / 2;
   const hx = v.size.x / 2;
   const hz = v.size.z / 2;
   const frame = placed(v.centre.x, 0, v.centre.z, v.yaw);
+  // A room's band-0 and band-1 detail draws only from close by (band 3, D-LEVEL-029/030), and only while the camera
+  // can see into the room (its own bucket, D-LEVEL-031).
   const M = (band: Band, pass: Pass = 'opaque'): Mesher => {
-    const g = w.m(pass, band, v.centre.x, v.centre.z, floor);
+    const g = w.m(pass, band === 0 || band === 1 ? INTERIOR_BAND : band, v.centre.x, v.centre.z, floor, ri);
     g.frame.copy(frame);
     g.ambient = SHADE.interior;
     return g;
@@ -168,8 +170,37 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
     const gf = M(1);
     gf.ambient = SHADE.interior;
     gf.paint(stone ? { mat: 'flagstone', tint: 0xe8e0d0 } : { mat: 'boards', tint: 0xd8c4a8 }, seed);
+    // Only over ground that is there: a ground floor over a cellar stair or a rope pit stays open (the ring's stair
+    // houses), in 0.5 m strips along x.
+    const ground = (x: number, z: number): boolean => {
+      const p = world(x, z);
+      return solids.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
+    };
+    const y = floor + 0.012;
     for (const r of carve(rect(-hx, hx, -hz, hz), open)) {
-      gf.poly([new Vector3(r.x0, floor + 0.012, r.z0), new Vector3(r.x1, floor + 0.012, r.z0), new Vector3(r.x1, floor + 0.012, r.z1), new Vector3(r.x0, floor + 0.012, r.z1)], new Vector3(0, 1, 0));
+      const xs = Array.from({ length: Math.ceil((r.x1 - r.x0) / STRIP - 1e-6) + 1 }, (_, i) => Math.min(r.x1, r.x0 + i * STRIP));
+      // Each strip's runs of ground along x; a strip with the same runs as the one before extends it.
+      const strips: { z0: number; z1: number; runs: [number, number][] }[] = [];
+      for (let z0 = r.z0; z0 < r.z1 - 1e-6; z0 += STRIP) {
+        const z1 = Math.min(r.z1, z0 + STRIP);
+        const runs: [number, number][] = [];
+        let from: number | null = null;
+        xs.forEach((x, i) => {
+          const next = xs[i + 1];
+          const on = next !== undefined && ground((x + next) / 2, (z0 + z1) / 2);
+          if (on && from === null) from = x;
+          if (!on && from !== null) {
+            runs.push([from, x]);
+            from = null;
+          }
+        });
+        const last = strips[strips.length - 1];
+        if (last && last.runs.join() === runs.join()) last.z1 = z1;
+        else strips.push({ z0, z1, runs });
+      }
+      for (const { z0, z1, runs } of strips) {
+        for (const [a, b] of runs) gf.poly([new Vector3(a, y, z0), new Vector3(b, y, z0), new Vector3(b, y, z1), new Vector3(a, y, z1)], new Vector3(0, 1, 0));
+      }
     }
   }
   // Timber wainscot panelling (1.1 m) round the walls, broken at doorways and arches (window sills sit above it).
@@ -271,6 +302,8 @@ function furnish(w: World, room: Room, archetype: string, seed: number, { blocke
 
 /** A solid's top this near a room's floor (m) is that floor. */
 const FLOOR_TOLERANCE = 0.1;
+/** Ground floors are laid in strips this wide (m), only over ground (D-LEVEL-031). */
+const STRIP = 0.5;
 
 const pos3 = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
 

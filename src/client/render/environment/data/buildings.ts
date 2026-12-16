@@ -13,6 +13,7 @@ import { Matrix4, Vector3 } from 'three';
 import type { BlockoutPrim, Building, BoxVolume, Opening, Vec3 } from '../../../../sim/core/contracts';
 import type { BuildingDress, FacadeMark } from '../../../../sim/core/contracts';
 import { carve, rect } from '../../../../sim/world/map/data/interiors';
+import { inFootprint, topAt } from '../../../../sim/world/map/geometry';
 import type { Band } from '../constants';
 import { PROUD } from '../constants';
 import { oriented, placed } from '../mesher';
@@ -944,6 +945,7 @@ function flatRoof(c: Ctx): void {
   if (d.style !== 'woven-reed' && d.style !== 'hollow-trunk' && hash2(c.seed, 74) < 0.7) chimney(c, f, cx + Math.sign(cx) * 0.4, cz + Math.sign(cz) * 0.4, top, top + 2 + hash2(c.seed, 75) * 0.6, c.seed + 76);
   const area = c.sx * c.sz;
   const items = Math.max(2, Math.ceil((area / 50) * 3) - 2);
+  const roofs = c.w.map.prims.filter((q) => q.solid && Math.abs(q.centre.x - c.cx) < c.sx && Math.abs(q.centre.z - c.cz) < c.sz);
   const g = c.M(1, f);
   for (let k = 0; k < items; k++) {
     // Along the edges, between the corners.
@@ -955,6 +957,12 @@ function flatRoof(c: Ctx): void {
     let yaw: number;
     if (p < 2 * hx) { x = -hx + p; z = -hz; yaw = 0; } else if ((p -= 2 * hx) < 2 * hz) { x = hx; z = -hz + p; yaw = -Math.PI / 2; } else if ((p -= 2 * hz) < 2 * hx) { x = hx - p; z = hz; yaw = Math.PI; } else { p -= 2 * hx; x = -hx; z = hz - p; yaw = Math.PI / 2; }
     if (corners.some(([a, b]) => Math.hypot(a - x, b - z) < 1.6)) continue;
+    // Not over a roof hatch or a rope's hole (the ring's rope houses): the roof must be there under the item.
+    const over = ([dx, dz]: readonly [number, number]): boolean => {
+      const at = new Vector3(x + dx, top, z + dz).applyMatrix4(f);
+      return roofs.some((q) => inFootprint(q, at.x, at.z) && Math.abs(topAt(q, at.x, at.z) - top) <= 0.1);
+    };
+    if (!([[0, 0], [-0.9, 0], [0.9, 0], [0, -0.9], [0, 0.9]] as const).every(over)) continue;
     roofItem(c, g, x, top, z, yaw, c.seed + 80 + k);
   }
 }

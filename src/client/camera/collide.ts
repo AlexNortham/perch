@@ -33,10 +33,20 @@ function boundRadius(prim: BlockoutPrim): number {
   return Math.hypot(prim.size.x, prim.size.y, prim.size.z) / 2;
 }
 
-/** A map's solid primitives with their bounds, built once per map. */
+/** Broad-phase grid cell (m): a segment visits the prims listed in the cells its XZ box covers (D-LEVEL-029). */
+const GRID = 16;
+const GRID_KEY = 4096;
+const key = (cx: number, cz: number): number => cx * GRID_KEY + cz;
+const NONE: readonly number[] = [];
+
+/** A map's solid primitives with their bounds and an XZ grid of them, built once per map. */
 interface Solids {
   readonly prims: readonly BlockoutPrim[];
   readonly bounds: readonly number[];
+  readonly grid: ReadonlyMap<number, readonly number[]>;
+  /** Per prim, the last march that listed it (dedupes prims in several cells). */
+  readonly seen: Int32Array;
+  stamp: number;
   /** Scratch list of the prims near the current segment (reused, so no per-frame allocation). */
   readonly near: BlockoutPrim[];
 }
@@ -46,7 +56,19 @@ function solidsOf(map: MapData): Solids {
   let s = cache.get(map);
   if (!s) {
     const prims = map.prims.filter((p) => p.solid);
-    s = { prims, bounds: prims.map(boundRadius), near: [] };
+    const bounds = prims.map(boundRadius);
+    const grid = new Map<number, number[]>();
+    prims.forEach((p, i) => {
+      const r = bounds[i] ?? 0;
+      for (let cx = Math.floor((p.centre.x - r) / GRID); cx <= Math.floor((p.centre.x + r) / GRID); cx++) {
+        for (let cz = Math.floor((p.centre.z - r) / GRID); cz <= Math.floor((p.centre.z + r) / GRID); cz++) {
+          const list = grid.get(key(cx, cz));
+          if (list) list.push(i);
+          else grid.set(key(cx, cz), [i]);
+        }
+      }
+    });
+    s = { prims, bounds, grid, seen: new Int32Array(prims.length), stamp: 0, near: [] };
     cache.set(map, s);
   }
   return s;
@@ -66,16 +88,24 @@ function march(map: MapData, from: Vec3, to: Vec3, radius: number, shrink = fals
   const dz = to.z - from.z;
   const len = Math.hypot(dx, dy, dz);
   if (len === 0) return 0;
-  const { prims, bounds, near } = solidsOf(map);
+  const solids = solidsOf(map);
+  const { prims, bounds, grid, seen, near } = solids;
   near.length = 0;
+  const stamp = ++solids.stamp;
   const mx = from.x + dx / 2;
   const my = from.y + dy / 2;
   const mz = from.z + dz / 2;
-  for (let i = 0; i < prims.length; i++) {
-    const p = prims[i];
-    const b = bounds[i];
-    if (!p || b === undefined) continue;
-    if (Math.hypot(p.centre.x - mx, p.centre.y - my, p.centre.z - mz) <= len / 2 + b + radius) near.push(p);
+  for (let cx = Math.floor((Math.min(from.x, to.x) - radius) / GRID); cx <= Math.floor((Math.max(from.x, to.x) + radius) / GRID); cx++) {
+    for (let cz = Math.floor((Math.min(from.z, to.z) - radius) / GRID); cz <= Math.floor((Math.max(from.z, to.z) + radius) / GRID); cz++) {
+      for (const i of grid.get(key(cx, cz)) ?? NONE) {
+        if (seen[i] === stamp) continue;
+        seen[i] = stamp;
+        const p = prims[i];
+        const b = bounds[i];
+        if (!p || b === undefined) continue;
+        if (Math.hypot(p.centre.x - mx, p.centre.y - my, p.centre.z - mz) <= len / 2 + b + radius) near.push(p);
+      }
+    }
   }
   // A start already within `radius` of a surface (a hero hugging a wall, under a lintel or a low ceiling) would read as
   // blocked at 0 and collapse the boom to nothing. Shrink the sphere to fit instead, down to PULL_RADIUS_MIN.

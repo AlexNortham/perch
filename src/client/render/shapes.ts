@@ -115,13 +115,13 @@ export function chamferBox(sx: number, sy: number, sz: number, opts: BoxOptions 
 
 /**
  * The map's ramp wedge in a box sx × sy × sz centred on the origin: floor at −sy/2, the slope rising from −z to the
- * top edge at +z (RampPrim). The slope is subdivided; no bottom face.
+ * top edge at +z (RampPrim). The slope is subdivided to at most `segment` metres; no bottom face.
  */
-export function wedge(sx: number, sy: number, sz: number): BufferGeometry {
+export function wedge(sx: number, sy: number, sz: number, segment: number = SHAPE.segment): BufferGeometry {
   const [hx, hy, hz] = [sx / 2, sy / 2, sz / 2];
   const s = new Soup(new Vector3(0, -hy / 2, hz / 2));
-  const xs = stops(-hx, hx, SHAPE.segment);
-  const zs = stops(-hz, hz, SHAPE.segment);
+  const xs = stops(-hx, hx, segment);
+  const zs = stops(-hz, hz, segment);
   const y = (z: number): number => -hy + (sy * (z + hz)) / sz;
   const up = new Vector3(0, sz, -sy);
   for (let i = 0; i + 1 < xs.length; i++) {
