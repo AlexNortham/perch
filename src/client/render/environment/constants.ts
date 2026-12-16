@@ -50,13 +50,19 @@ export const FAR_TRIM = { face: 0.05, long: 4, thin: 0.03, sides: 3, wire: 0.025
 export const FAR_LEAF = { keep: 3, grow: 1.73, overlap: 0.9 } as const;
 
 /**
+ * The visible option (D-LEVEL-031), off: at Medium, band 7 from 25 m and the far leaves (band 5) from 30 m. A measured,
+ * visible change kept for the user to weigh. On with PERCH_LOD=visible (Node) or VITE_PERCH_LOD=visible (the client).
+ */
+export const VISIBLE_LOD = ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PERCH_LOD
+  ?? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PERCH_LOD) === 'visible';
+/**
  * Show distances (m) of bands 0, 1, 3 (`interior`) and 4 (`leaf`) per quality; band 2 is always drawn, and leaf
  * cards stop altogether at `cards` m (Low: band 4 to 60 m, no band 5). Low draws band 2 only (§11.6: no trims). Band 6 gives
  * way to its far form, band 7, at `trim` m: 35 and 50 m both measured unchanged by the pixel difference (D-LEVEL-031).
  */
 export const BAND_REACH: Readonly<Record<Quality, { readonly near: number; readonly mid: number; readonly interior: number; readonly leaf: number; readonly cards: number; readonly trim: number }>> = {
   low: { near: 0, mid: 0, interior: 0, leaf: 60, cards: 60, trim: Infinity },
-  medium: { near: 30, mid: 50, interior: 20, leaf: 200, cards: Infinity, trim: 35 },
+  medium: { near: 30, mid: 50, interior: 20, leaf: 200, cards: Infinity, trim: 35, ...(VISIBLE_LOD && { leaf: 30, trim: 25 }) },
   high: { near: 45, mid: 100, interior: 30, leaf: 300, cards: Infinity, trim: 50 },
 };
 /** §11.4: 10 % hysteresis on every switch. */

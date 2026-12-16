@@ -4317,6 +4317,16 @@ cameras.
      - ring 9.45 / 9.74 ms;
      - ring with the full form everywhere 9.83 / 10.07 ms.
      Two other rounds were swamped by other agents' runs.
+5. **The visible option, off** (`VISIBLE_LOD`). At Medium it moves band 7 to 25 m and the far leaves to 30 m. Turn it
+   on with PERCH_LOD=visible (Node) or VITE_PERCH_LOD=visible (the client).
+   - Pixel difference against the defaults, with shot-to-shot noise in brackets:
+     - B 1.17 (0.67) and base 2.16 (0.60): visible;
+     - street level 25 and 35 m from a facade, and street B: within noise.
+   - The cost is in the tree crowns. From 30 m on they draw a third of their cards at 1.73 times the size, so canopies
+     in the middle distance look coarser and darker (out/review-3/lod/vis-baseMid-crop.png).
+   - The facade part alone is invisible even at 25 m, but saves little over 35 m (B 362k against 366k).
+   - Leaf cards drawn on the ring: B 85k to 61k, base 73k to 40k (the default map draws 55k and 56k). Environment:
+     B 366k to 339k, base 208k to 175k.
 
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
