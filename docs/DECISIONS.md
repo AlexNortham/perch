@@ -4732,3 +4732,27 @@ against the 6 s share (main 57f6401, the old map: 1.6–1.7 s, alternated, on ma
 3. furnish tests a floor only against solids whose top is that floor (or ramps) and whose footprint bounds meet the
    room. The geometry is byte-identical (same hash); generation takes 3.6–3.8 s.
 **Twins:** Dusk's spawn and the camp at (−162, 32) pass the same tests.
+### D-AI-026 · 16/12/2026 — Release gate on map/integrate (50bf394): fledglings fall straight, over or under counts as held; cheaper unit moves and sight rays
+**Context:** release-matches seed 11 (ring) had 9 stuck: Slingers and Menders on the hall roof's 14.4 m tier and in the
+hall lane straight under them, 7.9 m apart, each chasing one below or above. world.perf failed twice on the ring: the
+fledgling test saw 61 unit hits in its window (over 100 wanted), and the objectives test cost +0.31–0.34 ms (budget 0.3).
+**Decision:**
+1. A fledgling falling (in the air since last tick) drops straight: no steering. Off the Riverbank cable over the cut
+   (z −25.4, over the lane's floor, so a drop D-SYS-018 allows), it marched on through the 8 m fall and landed 4 m on,
+   past the cut's end, on the 14.4 m tier. That was the only way up: no unit rose more than a step in a tick all match.
+2. A Slinger or Mender in reach with its shot blocked is held (it lets the target go, Hotfix 3.5) when it stands over or
+   under the target (flat distance under their two radii), not only when it didn't move: two a floor apart chasing each
+   other moved millimetres a tick round one spot, so "didn't move" never fired.
+3. Pure speedups (outcome hashes unchanged: ring seeds 1–4 and rework 1–2 over 20 min, the objectives scenario, ring
+   seeds 11–14 to the end). unitBlocked (D-CTRL-010) first reads a 2 m grid of the highest top a solid's footprint box
+   (grown by a cell) allows there, and skips its four ground columns where that is under the body's reach: units' moves
+   cost 0.19 → 0.07 ms a tick in the march. Vision's line-of-sight rays use the new PhysicsService.blocked, which stops
+   at any hit instead of finding the nearest.
+4. world.perf's fledgling window opens when the fronts meet (the first unit hit; at least 25 s, at most 90 s in): the
+   ring's lanes meet at about 0:41, after its old window. No budget changed.
+**Results:** ring seeds 11–17 to 60 min: 0 stuck (seed 11 had 9), dusk 5 / dawn 2. world.perf, 3 alternating pairs
+against main 57f6401 (the classic map): fledglings +0.35–0.37 ms with 488 hits (main +0.23–0.25; bound 0.5);
+objectives +0.26–0.29 ms (was +0.27–0.34; main +0.23–0.31 in the same pairs, once over; budget 0.3).
+**Why:** the stall and the roof landings are AI faults the gate found. The ring's perf was over on real cost: its
+units' moves cost five times the classic map's, mostly D-CTRL-010's wall check, which now costs little without changing
+a result; the rest is the ring's size (165 creatures, 487 Nests and Feeders against 77 and 108).

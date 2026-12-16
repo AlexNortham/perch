@@ -18,12 +18,13 @@ const ROOF_Z = HALL.lane;
 const ON_ROOF_M = 1;
 
 describe('ring: fledglings drop off the Riverbank cable only over the lane (D-SYS-018)', () => {
-  it('a rider whose drop point is over the hall roof rides on and lands on the lane, never on a roof tier', async () => {
+  // Over the roof it rides on; over the cut's end it drops and falls straight, not marching on onto the 14.4 m tier (seed 11).
+  it.each([['the hall roof', 2], ['the cut, by its end', -HALL.lane - 3]])('a rider whose drop point is over %s lands on the lane, never on a roof tier', async (_, dropZ) => {
     const sim = await createSim({ seed: 1, roster: [], options: { structures: true, waves: true, neutrals: false, prematchS: 0, laneStart: false } });
     const i = sim.ctx.map.updrafts.findIndex((u) => u.lane === 'riverbank');
     const line = makeLine(sim.ctx.map.updrafts[i]!.points);
-    // Dawn's stretches end over the hall's crown, so the drop point (dropShortM short of it) is over the roof.
-    const front = arcLengthAt(line, { x: 0, y: 0, z: 2 + UPDRAFT_CLAIM.dropShortM });
+    // Dawn's stretches end dropShortM past the drop point.
+    const front = arcLengthAt(line, { x: 0, y: 0, z: dropZ + UPDRAFT_CLAIM.dropShortM });
     const lane = sim.ctx.objectives.updrafts![i]!;
     lane.fill(null);
     for (let k = 0; k < front / UPDRAFT_CLAIM.segmentM; k++) lane[k] = 'dawn';

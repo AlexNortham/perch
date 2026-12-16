@@ -57,6 +57,8 @@ export interface CharacterMove {
 export interface PhysicsService {
   /** First hit along a ray (dir is a unit vector), or null. `ignore` skips that entity's collider. */
   raycast(origin: Vec3, dir: Vec3, maxDistance: number, mask: number, ignore?: EntityId): RayHit | null;
+  /** raycast(…) !== null, cheaper: it stops at any hit rather than finding the first (line of sight). */
+  blocked(origin: Vec3, dir: Vec3, maxDistance: number, mask: number, ignore?: EntityId): boolean;
   /** First hit of a shape swept along a ray, or null. */
   shapeCast(shape: Shape, origin: Vec3, dir: Vec3, maxDistance: number, mask: number, ignore?: EntityId): RayHit | null;
   /** Entities whose colliders overlap the shape at `centre`, ascending by id, written into `out` (cleared first). */

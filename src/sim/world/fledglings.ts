@@ -544,6 +544,12 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
   /** Moves on foot (with gravity); true when a ledge stopped it dead (holdAtLedge). */
   const moveBy = (f: Fledgling, mx: number, mz: number, max: number): boolean => {
     const e = f.e;
+    // Falling (it was in the air last tick), it drops straight: marching on through an 8 m fall off the Riverbank cable
+    // over the hall's cut carried it past the cut's end onto the hall roof's 14.4 m tier (seed 11).
+    if (e.vel.y < 0) {
+      mx = 0;
+      mz = 0;
+    }
     const l = dmath.hypot(mx, mz);
     if (l > max) {
       mx *= max / l;
@@ -692,7 +698,10 @@ export function createFledglings(ctx: SimContext, claims: UpdraftClaims): Fledgl
               const z0 = e.pos.z;
               held = moveBy(f, t.pos.x - e.pos.x, t.pos.z - e.pos.z, step);
               // In reach with its shot blocked but getting no closer (right over or under it, a floor between): as held.
-              if (!held && e.pos.x === x0 && e.pos.z === z0 && inReach(f, t)) held = true;
+              // Over or under it already counts too: two a floor apart chasing each other only jitter round one spot
+              // (Slingers on the hall roof and the hall lane under it, seed 11).
+              if (!held && inReach(f, t) && ((e.pos.x === x0 && e.pos.z === z0) ||
+                (t.pos.x - e.pos.x) ** 2 + (t.pos.z - e.pos.z) ** 2 < (e.radius + t.radius) ** 2)) held = true;
             } else {
               slot(f, t);
               // Inside its slot ring but still out of reach (the target stands higher or lower), it closes in on the

@@ -13,6 +13,9 @@ const MATCH_S = 3 * 60;
 const FORCED_WAVES = 7;
 const WAVE_GAP_TICKS = 120;
 const WARMUP_TICKS = 25 * 60;
+/** The window opens when the fronts meet (the first fledgling hit), after WARMUP_TICKS at least: the ring's longer lanes
+ * meet at about 0:41, the classic map's inside the 25 s. No later than this, though. */
+const MEET_BY_TICKS = 90 * 60;
 const MEASURE_TICKS = 1200;
 /** Re-aggro every camp this often while measuring, so they keep fighting instead of walking home. */
 const AGGRO_EVERY_TICKS = 120;
@@ -78,7 +81,7 @@ function chunkMs(step: (n: number) => void, n: number): number {
   return (performance.now() - t0) / n;
 }
 
-/** ms per tick over a window after `FORCED_WAVES` waves 2 s apart (168 fledglings) have marched for 25 s. */
+/** ms per tick over a window after `FORCED_WAVES` waves 2 s apart (168 fledglings) have marched for 25 s and met. */
 async function measure(waves: boolean): Promise<{ ms: number; alive: number; deaths: number; attacks: number }> {
   const sim = await createSim({ seed: 1, map: 'main', roster: [], options: { waves, neutrals: false } });
   const o = sim.ctx.objectives;
@@ -88,13 +91,15 @@ async function measure(waves: boolean): Promise<{ ms: number; alive: number; dea
   sim.ctx.bus.on('damage.applied', (e) => {
     if (e.via === 'unit') attacks++;
   });
-  for (let i = 0; i < WARMUP_TICKS; i++) {
+  for (let i = 0; i < WARMUP_TICKS || (waves && attacks === 0 && i < MEET_BY_TICKS); i++) {
     if (waves && i < FORCED_WAVES * WAVE_GAP_TICKS && i % WAVE_GAP_TICKS === 0) o.nextWaveAt = sim.tick + 1;
     else if (waves) o.nextWaveAt = Number.MAX_SAFE_INTEGER;
     sim.step();
     sim.drainEvents();
   }
   const alive = sim.ctx.store.list('unit').length;
+  deaths = 0;
+  attacks = 0;
   const t0 = performance.now();
   for (let i = 0; i < MEASURE_TICKS; i++) {
     sim.step();
