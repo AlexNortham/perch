@@ -1059,7 +1059,7 @@ its flock loses.
 |---|---|---|---|---|---|---|
 | 1 | Beetles | 3 stag beetles, 200 HP | 12 Talon bite every 1.0 s, 2.0 m reach | 45 (camp 135) | 2:00 | 1:30 |
 | 2 | Weasels | 3 weasels, 480 HP | 22 Talon bite every 1.0 s; every 6 s a dash-bite: 6 m lunge, 40 Talon | 100 (camp 300) | 5:00 | 4:45 |
-| 2 | Rats (indoor) | 5 rats, 220 HP | 10 Talon bite every 0.7 s; each bite applies 20% heal reduction for 2 s | 60 (camp 300) | 5:00 | 4:45, once the camp's Bell Feeder is also broken |
+| 2 | Rats (indoor) | 5 rats, 220 HP | 10 Talon bite every 0.7 s; each bite applies 20% heal reduction for 2 s | 60 (camp 300) | 5:00 | 4:45 |
 | 2 | Toads (indoor) | 2 toads, 720 HP | Tongue lash: 30 Song every 1.5 s, 16 m range. Every 8 s a slime spit at its target: a 3 m puddle for 4 s, 20 Song per second and 30% slow | 150 (camp 300) | 5:00 | 4:45 |
 | 3 | Badgers | 1 badger 2,000 HP + 2 cubs 420 HP | Badger: 50 Talon every 1.0 s; every 6 s a Slam (0.6 s telegraph ring): 6 m radius, 110 Song, 4 m knockback. Cubs: 20 Talon every 1.0 s | badger 560, cubs 120 (camp 800) | 8:00 | 5:30 |
 
@@ -1195,8 +1195,8 @@ breaking it on the bell's beat earns keepsakes.
 
 | Rule | Value |
 |---|---|
-| Where | 8 on the map: each Bell Tower belfry, and each Granary loft as one hybrid camp with that Granary's Rats (§6.10) |
-| Spawn | 8:00; respawns 5:00 after it breaks (Granary: 5:00 after both the Feeder and its Rat camp are cleared) |
+| Where | 8 on the map, in vault rooms, 2 per quarter (D-LEVEL-032). The ring: one in each district's vault, the Counting House (75, 15, −50), the Grain Exchange (−110, 25, 92), the Lantern Tower (−89, 25, −56) and the Strongroom (92, 10, 68), and one in each of the middle band's four outer vault arms, (166, 7.8, −32) and (−157, 7.8, −29) and their turns. Each stands beside its vault's tier-3 camp and is tied to no camp. The reference puts its melee machines in its vaults the same way. (The rework has 4, two per half) |
+| Spawn | 8:00; respawns 5:00 after it breaks |
 | HP | 480. Only melee damages it: a light hit deals 60, a heavy hit 120, whatever the hero's level or items |
 | Swing-back | Each melee hit swings the Feeder into the hitter for 70 Song damage (resists apply), except while it chimes |
 | Seeds | F = 300 + 3 × match minutes, set at the first hit. A light hit pays the hitter F / 16, a heavy hit F / 8. The breaking hit also pays F / 2, split evenly among the heroes who hit the Feeder in the last 5 s |
@@ -1211,7 +1211,7 @@ breaking it on the bell's beat earns keepsakes.
 | **Berries** (a dewberry cluster) | 22 (§6.10) | On high, hard-to-reach spots. Move within 1.2 m to eat: heal 15% of max HP over 4 s. First at 2:30; respawns 3:00 after it is eaten. Not shown on the minimap |
 | **Hide** (a bird hide) | 8 | A hero wholly inside a Hide is **hidden**: enemies outside the Hide can't see or target them, and they leave the enemy minimap. Inside, they regenerate 3 HP/s + 0.25% of max HP per second and stamina 100% faster. They show for 2 s after they deal damage or apply a status to an enemy, and stay visible while an enemy hero is in the same Hide. True sight reveals them. Allies see each other |
 | **Bough Spring** (a bent branch) | 8 | Stepping onto the 1.2 m pad launches a hero on its authored arc to its landing point (§6.10), at most once per hero per 1.0 s. Air control is 30% after the apex. If an enemy hero damages the rider in the first 0.6 s, the launch is clipped: vertical speed drops to 0 and the rider is slowed 30% for 1.5 s **(deviation: the reference stuns and deals % damage)**. Grounded and the Egg carrier can't use Springs |
-| **Lookout** | 14 | Standing within 3 m of a Lookout raises the hero's sight radius from 40 m to 60 m (§11.1). A PERCH addition **(deviation)** |
+| **Lookout** | 14 | Standing within 3 m of a Lookout raises the hero's sight radius from 40 m to 60 m (§11.1). A PERCH addition **(deviation)**. On roofs or decks, because street sightlines stop at 45 m (D-LEVEL-027). The ring (D-LEVEL-032): 3 per district on roofs, on the district's 30 m tower and on two roofs by the reference's high heal perches, rope tops and vent landings: A (166, 30.4, −48), (170, 20.4, −97), (108, 25.4, −96); B (−110, 30.4, 90), (−112, 25.4, 64), (−146, 25.4, 118); C (−86, 30.4, −48), (−80, 20.4, −103), (−110, 25.4, −78); D (52, 30.4, 142), (68, 20.4, 141), (148, 25.4, 70). Plus one on each rune perch deck, (−108, 23, −9) and (108, 23, 9). (The rework has 4) |
 | **Ivy curtain** | 32 | §6.8: blocks sight and `unit` targeting both ways except within 3 m; never blocks movement, shots or areas |
 | **The Cellar Run** | 2 | Inside the tunnel a hero gets +30% run speed (sprint, dashes and slides unchanged) **(deviation: the reference gives +50%)**. The Egg carrier can't enter: the stair heads block the carrier only |
 | **Magpie Den** | 2 | A neutral shop in each half's Cellar Run, usable by both flocks, with a 5 m zone. Shop rules §8.8 |

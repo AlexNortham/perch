@@ -4292,3 +4292,34 @@ was 246–270 ms against its 250 ms budget, with more floors to come; e2e/audio.
 **Left:** a jump-gap walk can still pass through a wall too tall to mantle when the street resumes past it within a
 dash-jump (over a cellar under the wall), and mantles are not checked for headroom over the start. No node is in the
 deep lines, so the mantles past their bars that the Level Designer reported are not in the graph.
+
+### D-LEVEL-032 · 16/12/2026 — The ring's Bell Feeders in its vaults, its Lookouts on roofs; rats and toads indoors
+**Context:** the ring becomes the default map, but it had no Bell Feeders (GDD §7.14: 8), no Lookouts (§7.15: 14) and
+no rat or toad camps (§7.8). The plans carried the vault kits' soul machines unbuilt, waiting on the user's ruling
+(D-LEVEL-026). The placements follow the 3D reference map's objective layer, mapped with x = −1.076 Z, z = 1.076 X. The
+reference's 15 melee machines (D-DIR-010: melee machines → Bell Feeders) all stand in its 10 vault rooms. The ring has
+all ten: six in the middle band (`vault` buildings within 3 m of the mapped reference vaults) and the four district
+vault kits. The user approved the top-down sketch (out/review-3/feeders-lookouts/plan.png) on 16/12.
+**Decision:**
+1. **Feeders, 2 per quarter, in vault rooms:** one at each district vault's machine spot, the Counting House a2n
+   (75, 15, −50), the Grain Exchange b6 (−110, 25, 92), the Lantern Tower c-t1 (−89, 25, −56) and the Strongroom d-v1
+   (92, 10, 68), and one in each of the band's four outer vault arms, 4 m from its camp: (166, 7.8, −32) and
+   (−157, 7.8, −29) in Dawn's half and their turns. The band's two vault halls by the mid lane and the plans' other
+   machines stay without one, to keep the GDD's 8.
+2. **The vault camps stay** beside the Feeders (EP), and **no Feeder is tied to a camp**: GDD §7.14's Granary hybrid
+   becomes "Feeders stand in vault rooms", and §7.8's rat respawn no longer waits on a Feeder. The sim's tie stays for
+   the classic map.
+3. **Lookouts, 3 roofs per district and the 2 rune perch decks:** each district's 30 m tower, and two roofs under or
+   beside the reference's high heal perches, rope tops and vent landings. The decks are where the reference's bridge
+   buffs sit, 5 m from the rune. All are on roofs or decks, as D-LEVEL-027 caps street sightlines at 45 m. Each has a
+   clear 50 m line in at least 5 of 8 directions at eye height, and a nav node reachable from spawn.
+4. **Rats and toads:** 10 of the 11 indoor tier-2 camps, by building. A and B get 2 rats and 1 toad, C and D 1 and 1.
+   C's Weigh House loft stays weasels, because C has one more indoor tier-2 camp than D.
+5. **Twins match by count:** A = B and C = D for Feeders, Lookouts and families. The band's Feeders and Lookout are
+   exact turns.
+**Wiring:** as the rework's, plain `InteractableAnchor`s in the parts' `interactables`. The districts' are FEEDERS
+and LOOKOUTS by district id in ring-districts.ts, with building and storey for the indoor Feeders. The band's are in
+ring.ts's half part, turned for Dusk by build.ts.
+**Tests:** the interactables Feeder and Lookout rows read the counts from both maps (ring 8 and 14, rework 4 and 4), and
+twin quarters hold as many. On the ring, each Feeder is beside a tier-3 camp, the districts' 12 Lookouts are on
+walkable roofs and one is on each rune deck. The Feeder mechanics and the 60 m sight rows pass on both maps.
