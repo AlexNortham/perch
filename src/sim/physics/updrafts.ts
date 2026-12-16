@@ -67,7 +67,7 @@ export function createUpdrafts(map: MapData): Updrafts {
     const ex = b.x - a.x;
     const ey = b.y - a.y;
     const ez = b.z - a.z;
-    const len = dmath.hypot(ex, ey, ez);
+    // The segment's length is only needed for a point in reach (most segments are far), so it is worked out there.
     let found = false;
     // The column: the point above the feet's nearest spot on the cable's ground line.
     const lenH2 = ex * ex + ez * ez;
@@ -78,7 +78,7 @@ export function createUpdrafts(map: MapData): Updrafts {
     if (hx * hx + hz * hz <= reachSq && above >= UPDRAFT.reachAboveMin && above <= UPDRAFT.reachAboveMax) {
       const d = dmath.hypot(hx, above, hz);
       if (d < out.d) {
-        set(out, i, a, ex, ey, ez, th, start + len * th, d);
+        set(out, i, a, ex, ey, ez, th, start + dmath.hypot(ex, ey, ez) * th, d);
         found = true;
       }
     }
@@ -90,7 +90,7 @@ export function createUpdrafts(map: MapData): Updrafts {
     const dz = a.z + ez * t - p.z;
     const d2 = dx * dx + dy * dy + dz * dz;
     if (d2 <= airSq && d2 < out.d * out.d) {
-      set(out, i, a, ex, ey, ez, t, start + len * t, Math.sqrt(d2));
+      set(out, i, a, ex, ey, ez, t, start + dmath.hypot(ex, ey, ez) * t, Math.sqrt(d2));
       found = true;
     }
     return found;

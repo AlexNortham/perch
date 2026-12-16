@@ -3,6 +3,7 @@
  * length, and "forward" for a flock (Dawn walks +s, Dusk −s).
  */
 import type { Lane, LaneId, PlayerTeam, Vec3 } from '../core/contracts';
+import { CHUNK, chunked } from '../core/chunks';
 import * as dmath from '../core/dmath';
 
 export interface LaneGeom {
@@ -21,11 +22,15 @@ export interface LaneGeom {
   fromForward(team: PlayerTeam, f: number): number;
 }
 
+/** project(): squared distances more than this fraction above best² skip the exact hypot. */
+const PRUNE = 1e-9;
+
 export function laneGeom(lane: Lane): LaneGeom {
   const pts = lane.path;
   const cum: number[] = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1]! + dmath.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.z - pts[i - 1]!.z));
   const length = cum[cum.length - 1] ?? 0;
+  const chunks = chunked(pts.map((p) => p.x), pts.map((p) => p.z));
   const segAt = (s: number): number => {
     let i = 1;
     while (i < pts.length - 1 && cum[i]! < s) i++;
@@ -46,14 +51,25 @@ export function laneGeom(lane: Lane): LaneGeom {
     project(p) {
       let best = Infinity;
       let bestS = 0;
+      // Only the chunks that can hold the nearest segment (core/chunks): the same answer as every segment in turn.
+      const lim = chunks.limit(p.x, p.z);
       for (let i = 1; i < pts.length; i++) {
+        if ((i - 1) % CHUNK === 0 && chunks.dist2((i - 1) / CHUNK, p.x, p.z) > lim) {
+          i += CHUNK - 1;
+          continue;
+        }
         const a = pts[i - 1]!;
         const b = pts[i]!;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const l2 = dx * dx + dz * dz;
         const t = l2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.z - a.z) * dz) / l2)) : 0;
-        const d = dmath.hypot(a.x + dx * t - p.x, a.z + dz * t - p.z);
+        const ex = a.x + dx * t - p.x;
+        const ez = a.z + dz * t - p.z;
+        // dmath.hypot is slow: a segment plainly further than the best so far can't win (the margin is far wider than
+        // any rounding), so the answer is the same without it.
+        if (ex * ex + ez * ez > best * best * (1 + PRUNE)) continue;
+        const d = dmath.hypot(ex, ez);
         if (d < best) {
           best = d;
           bestS = cum[i - 1]! + t * (cum[i]! - cum[i - 1]!);

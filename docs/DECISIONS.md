@@ -4570,3 +4570,33 @@ one 15 m off in the open. It failed before the change. The other three D-AI-023 
 ring's Warden placement (the Level agent). (2) Farm wall-watch flags went up on the ring (30 to 102, 62 of them on
 seed 3) with farm-first merged in; not looked into yet. Lane flags fell from 91 to 6. (3) The Rookery roof dwell (D-AI-023
 Left 2) is the Level agent's.
+### D-AI-025 · 15/12/2026 — A Slinger or Mender with its shot blocked closes in (ring review 3, item 2)
+**Context:** on the ring, world.test.ts's even-waves test had Riverbank at 124 alive by 10:00 (limit 72). The two fronts
+parked either side of the hall cut's crest (the 12 m ramp, 6.5 to 10 m, at z ±24 to ±36). Every ranged fledgling with a
+target was in reach, so it stood and fired, and 56 of 56 shot lines ended in the ramp. With crest hits ignored in a probe,
+Riverbank stayed near 11 a side (68 alive in all). A 20 m ramp only moved the pile-up to the base step-up (103 alive at
+15:00, 143 at 20:00), so the map was left alone.
+**Decision:**
+1. **A ranged fledgling needs a clear line to stand and shoot.** A Slinger or Mender whose shot line (from strike()'s
+   origin to the target's aim height) to a unit or structure meets world geometry counts as out of reach. It walks
+   towards the target as it would from out of range, and fires only when the line clears. It checks the line every 6
+   ticks per fledgling, and at once for a new target. A hero behind cover stays covered: heroes are not checked.
+2. **No closer, let it go.** A blocked fledgling that gets no closer (right over or under its target, a floor between)
+   drops the target as held at a drop (shun, Hotfix 3.5). Without this, units that dropped off the Riverbank cable onto
+   the hall roof stood over units on the lane under it: 12 to 50 stuck per ring match.
+3. **Results.** Ring even waves: 69 alive at 10:00 and at 20:00. Ring sims, seeds 1 to 6: 0 stuck; dusk 5, dawn 1 before
+   and after; mean match 29.6 → 29.9 min. The default map changes too, because blocked unit and structure shots happen
+   there as well. Seeds 1 to 6: 0 stuck before and after; dawn 3 / dusk 3 → dawn 2 / dusk 4; mean match 29.4 → 27.3 min
+   (range 24.1–38.9 → 23.8–37.9). Without the change, seeds 1 and 2 reproduce the old hashes, so the change alone
+   accounts for the difference. The 20-seed release matches at the final gate check balance and match length on both
+   maps.
+4. **A rider drops only over its lane's floor** (src/sim/world/updrafts.ts). The units over the ring's hall lane had
+   ridden the Riverbank cable (y 22, along x 0 from z −45 to 45) and dropped onto the roof tiers (14.4 to 17.5 m) at
+   their drop point. Units have no colliders, so none had stood on another. A rider now leaves the cable, at its drop
+   point or when hurt, stunned or rooted, only where it is within its lane's half-width and the ground under it is
+   within 1 m of the lane's height there. Anywhere else it rides on to the next such point, never past the far end.
+   Heroes are unaffected. On the default map this also stops drops onto a tower's top (the Pinewood Hawk and Heron
+   under that cable) and onto the plank walkway over the Hedgerow (y 7). Default seeds 1 to 6: seeds 1 and 4 unchanged,
+   0 stuck; dawn 2 / dusk 4 → 3 / 3; mean match 27.3 → 25.4 min. Ring seeds 1 to 6: 0 stuck; dusk 5 / dawn 1 → 4 / 2;
+   mean match 29.9 → 32.4 min. src/sim/world/updrafts.ring.test.ts checks that a rider whose drop point is over the roof
+   lands on the lane. It fails without the rule: the rider lands on the crown at 17.5.

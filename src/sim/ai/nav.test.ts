@@ -19,6 +19,21 @@ describe('nav nearest', () => {
     expect(navFor(map).nearest({ x: 0, y: 0, z: -120.6 })).toBe(1);
   });
 
+  it('refuses a route only where no link chain the costs allow reaches the goal', () => {
+    // 0 ⇄ 1 on the ground, a drop 1 → 2 with no way back, and a pocket 3 whose only way out is a jump to 0.
+    const nodes = [v(0, 0, 0), v(4, 0, 0), v(8, -3, 0), v(-4, 2, 0)];
+    const links = [[0, 1, 'walk'], [1, 0, 'walk'], [1, 2, 'drop'], [3, 0, 'jump']].map(([from, to, kind]) => ({ from, to, kind }));
+    const nav = navFor({ nav: { nodes, links }, structures: [] } as unknown as MapData);
+    const noJump = { ...NAV.cost, jump: Infinity };
+    expect(nav.route(0, 2, NAV.cost)?.nodes).toEqual([0, 1, 2]);
+    expect(nav.route(3, 2, NAV.cost)?.nodes).toEqual([3, 0, 1, 2]);
+    expect(nav.route(2, 0, NAV.cost)).toBeNull();
+    expect(nav.route(0, 3, NAV.cost)).toBeNull();
+    expect(nav.route(3, 2, noJump)).toBeNull();
+    expect(nav.route(0, 2, noJump)?.nodes).toEqual([0, 1, 2]);
+    expect(nav.route(0, 2, NAV.cost, new Set([nav.link(1, 2)]))).toBeNull();
+  });
+
   it('never picks a node through the slab over one on the point\'s own floor (D-AI-020)', () => {
     // 3.5 m up scored 10.5, beating a node 12 m away on the same floor.
     const above = { x: 0, y: 3.5, z: 0 };

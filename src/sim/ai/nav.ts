@@ -189,9 +189,87 @@ function buildNav(map: MapData): Nav {
     return found.slice(0, k).map((f) => f.id);
   }
 
+  /**
+   * Reachability per cost profile, so a route to a node the start can never reach is refused at once instead of
+   * searching everything it can (a bot after a target on a roof). Links count as A* counts them (a step that isn't
+   * Infinity); blocked links only take links away, so "unreachable" holds with any of them. Per profile: the strongly
+   * connected components (Tarjan), and per start component the nodes it reaches, built on first use.
+   */
+  const reachability = new Map<string, { comp: Int32Array; from: Map<number, Uint8Array> }>();
+  function reachable(a: number, b: number, costs: readonly number[]): boolean {
+    const key = costs.join();
+    let r = reachability.get(key);
+    const usable = (k: number): boolean => len[k]! * costs[kind[k]!]! !== Infinity;
+    if (!r) {
+      const comp = new Int32Array(n).fill(-1);
+      const index = new Int32Array(n).fill(-1);
+      const low = new Int32Array(n);
+      const edge = new Int32Array(n);
+      const onStack = new Uint8Array(n);
+      const stack: number[] = [];
+      const call: number[] = [];
+      let counter = 0;
+      let count = 0;
+      const open = (v: number): void => {
+        index[v] = low[v] = counter++;
+        edge[v] = first[v]!;
+        stack.push(v);
+        onStack[v] = 1;
+        call.push(v);
+      };
+      for (let s = 0; s < n; s++) {
+        if (index[s]! >= 0) continue;
+        open(s);
+        while (call.length > 0) {
+          const v = call[call.length - 1]!;
+          if (edge[v]! < first[v + 1]!) {
+            const k = edge[v]!++;
+            if (!usable(k)) continue;
+            const w = to[k]!;
+            if (index[w]! < 0) open(w);
+            else if (onStack[w]) low[v] = Math.min(low[v]!, index[w]!);
+            continue;
+          }
+          call.pop();
+          const parent = call[call.length - 1];
+          if (parent !== undefined) low[parent] = Math.min(low[parent]!, low[v]!);
+          if (low[v] !== index[v]) continue;
+          for (let w = -1; w !== v;) {
+            w = stack.pop()!;
+            onStack[w] = 0;
+            comp[w] = count;
+          }
+          count++;
+        }
+      }
+      r = { comp, from: new Map() };
+      reachability.set(key, r);
+    }
+    if (r.comp[a] === r.comp[b]) return true;
+    let set = r.from.get(r.comp[a]!);
+    if (!set) {
+      set = new Uint8Array(n);
+      set[a] = 1;
+      const open = [a];
+      while (open.length > 0) {
+        const v = open.pop()!;
+        for (let k = first[v]!; k < first[v + 1]!; k++) {
+          const w = to[k]!;
+          if (!set[w] && usable(k)) {
+            set[w] = 1;
+            open.push(w);
+          }
+        }
+      }
+      r.from.set(r.comp[a]!, set);
+    }
+    return set[b] === 1;
+  }
+
   function route(from: number, goal: number, cost: Readonly<Record<NavLinkKind, number>>, blocked?: ReadonlySet<number>): Route | null {
     if (from < 0 || goal < 0 || from >= n || goal >= n) return null;
     const costs = KINDS.map((k) => cost[k]);
+    if (!reachable(from, goal, costs)) return null;
     generation++;
     heapNode.length = 0;
     heapF.length = 0;
