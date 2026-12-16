@@ -117,7 +117,7 @@ describe('structure models (style guide §9, D-ART-016)', { timeout: BUILD_MS },
       model.position.set(s.pos.x, s.pos.y, s.pos.z);
       const top = height(model);
       expect(top - s.pos.y, `${s.team} ${s.type}`).toBeLessThan(UPDRAFT_Y);
-      for (const y of over(s.pos, STRUCTURE_RADIUS[s.type === 'nest' ? 'shrine' : s.type])) expect(y, `${s.team} ${s.type}`).toBeGreaterThan(top);
+      for (const y of over(s.pos, STRUCTURE_RADIUS[s.type])) expect(y, `${s.team} ${s.type}`).toBeGreaterThan(top);
     }
   });
 
