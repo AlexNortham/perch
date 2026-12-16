@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 import { lockPointer, open, pickHero, VIEWPORT, READY_TIMEOUT_MS } from './game';
 
 test.use({ viewport: VIEWPORT });
+const PART_WAY_MS = 5_000;
 test.setTimeout(READY_TIMEOUT_MS * 2);
 
 test('pips under the crosshair and a part-filled reload ring', async ({ page }) => {
@@ -20,11 +21,14 @@ test('pips under the crosshair and a part-filled reload ring', async ({ page }) 
   await page.keyboard.press('ShiftLeft'); // spend a pip
   await page.keyboard.press('KeyR');
   await expect(page.locator('.pu-reload.on')).toBeVisible();
-  await page.waitForTimeout(700);
-  // One read for both: on a slow page (the parallel suite) the reload can end between two.
-  const { deg, bottom } = await page.locator('.pu-reload').evaluate((e) => ({ deg: parseFloat(getComputedStyle(e).getPropertyValue('--p')), bottom: e.getBoundingClientRect().bottom }));
-  expect(deg, 'ring part-way').toBeGreaterThan(20);
-  expect(deg).toBeLessThan(340);
+  // Read in a frame where the ring is part-way (20° to 340°), not after a fixed wait: a slow page (the parallel suite)
+  // can be near the end of the reload by then.
+  const partWay = await page.waitForFunction(() => {
+    const e = document.querySelector('.pu-reload');
+    const deg = e ? parseFloat(getComputedStyle(e).getPropertyValue('--p')) : 0;
+    return e && deg > 20 && deg < 340 ? { bottom: e.getBoundingClientRect().bottom } : null;
+  }, null, { polling: 'raf', timeout: PART_WAY_MS });
+  const { bottom } = (await partWay.jsonValue())!;
   expect(pips.y, 'pips clear of the ring').toBeGreaterThanOrEqual(bottom);
   await expect(page.locator('.pu-cross > i').first()).toBeHidden();
   await page.screenshot({ path: 'out/hud-check/pips-and-reload.png' });
