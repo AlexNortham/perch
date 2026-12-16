@@ -95,7 +95,7 @@ export function dressInteriors(w: World): void {
     const reach = Math.hypot(room.volume.size.x, room.volume.size.z) / 2 + 6;
     const near = (x: number, z: number): boolean => Math.hypot(x - room.volume.centre.x, z - room.volume.centre.z) < reach;
     const by = (k: Blocker): boolean => near(k.x, k.z);
-    furnish(w, room, b.archetype, 6100 + ri * 41, { blockers: blockers.filter(by), holes: holes.filter(by), gaps: gaps.filter(by) }, solids.filter((q) => near(q.centre.x, q.centre.z) || (q.shape !== 'cylinder' && Math.max(q.size.x, q.size.z) > reach)));
+    furnish(w, room, ri, b.archetype, 6100 + ri * 41, { blockers: blockers.filter(by), holes: holes.filter(by), gaps: gaps.filter(by) }, solids.filter((q) => near(q.centre.x, q.centre.z) || (q.shape !== 'cylinder' && Math.max(q.size.x, q.size.z) > reach)));
   });
   map.climbs.forEach((c, i) => {
     if (c.kind === 'ladder') ladder(w, c.bottom, c.top, c.out, 6000 + i);
@@ -106,16 +106,17 @@ function clear(blockers: readonly Blocker[], x: number, y: number, z: number, r:
   return !blockers.some((b) => y > b.y0 && y < b.y1 && Math.hypot(b.x - x, b.z - z) < b.r + r);
 }
 
-function furnish(w: World, room: Room, archetype: string, seed: number, { blockers, holes, gaps }: Clearances, solids: readonly import('../../../../sim/core/contracts').BlockoutPrim[]): void {
+function furnish(w: World, room: Room, ri: number, archetype: string, seed: number, { blockers, holes, gaps }: Clearances, solids: readonly import('../../../../sim/core/contracts').BlockoutPrim[]): void {
   const v: BoxVolume = room.volume;
   const floor = v.centre.y - v.size.y / 2;
   const ceil = v.centre.y + v.size.y / 2;
   const hx = v.size.x / 2;
   const hz = v.size.z / 2;
   const frame = placed(v.centre.x, 0, v.centre.z, v.yaw);
-  // A room's band-0 and band-1 detail draws only from close by (band 3, D-LEVEL-029/030).
+  // A room's band-0 and band-1 detail draws only from close by (band 3, D-LEVEL-029/030), and only while the camera
+  // can see into the room (its own bucket, D-LEVEL-031).
   const M = (band: Band, pass: Pass = 'opaque'): Mesher => {
-    const g = w.m(pass, band === 0 || band === 1 ? INTERIOR_BAND : band, v.centre.x, v.centre.z, floor);
+    const g = w.m(pass, band === 0 || band === 1 ? INTERIOR_BAND : band, v.centre.x, v.centre.z, floor, ri);
     g.frame.copy(frame);
     g.ambient = SHADE.interior;
     return g;

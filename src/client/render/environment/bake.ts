@@ -49,6 +49,8 @@ export function generate(map: MapData, stage: (name: string, world: World) => vo
 /** One cell and band of one pass, packed: positions relative to the entry's world bounds (`centre`, `extent`). */
 export interface BakedEntry {
   readonly band: Band;
+  /** The room whose interior this is (index into map.rooms), or −1. */
+  readonly room: number;
   /** World bounds: min x, y, z, max x, y, z. */
   readonly box: readonly number[];
   readonly centre: readonly number[];
@@ -93,6 +95,7 @@ export function packWorld(world: World): Baked {
       const attr = (name: string): BufferAttribute => g.getAttribute(name) as BufferAttribute;
       entries.push({
         band: b.band,
+        room: b.room,
         box: [min.x, min.y, min.z, max.x, max.y, max.z],
         ...pack(attr('position').array as Float32Array, attr('uv').array as Float32Array, [min.x, min.y, min.z], [max.x, max.y, max.z]),
         normal: attr('normal').array as Int8Array,

@@ -19,6 +19,8 @@ export interface Bucket {
   readonly pass: Pass;
   readonly band: Band;
   readonly mesher: Mesher;
+  /** A room's own interior bucket (index into map.rooms): drawn only while the camera can see into it. −1 otherwise. */
+  readonly room: number;
 }
 
 const HASH_A = 12.9898;
@@ -76,20 +78,21 @@ export class World {
    * The mesher for geometry anchored at (x, z). Ground-contact shading is set for `ground`. Band 2's leaf cards go to
    * band 4, with their sparse far copy in band 5 (D-LEVEL-031).
    */
-  m(pass: Pass, band: Band, x: number, z: number, ground = 0): Mesher {
+  /** A mesher for (pass, band) in the cell at (x, z); band 3 with `room` gets that room's own bucket instead. */
+  m(pass: Pass, band: Band, x: number, z: number, ground = 0, room = -1): Mesher {
     const leaf = pass === 'cutout' && band === 2;
-    const g = this.bucket(pass, leaf ? LEAF_BAND : band, x, z, ground);
-    g.far = leaf ? this.bucket(pass, LEAF_FAR_BAND, x, z, ground) : null;
+    const g = this.bucket(pass, leaf ? LEAF_BAND : band, x, z, ground, band === INTERIOR_BAND ? room : -1);
+    g.far = leaf ? this.bucket(pass, LEAF_FAR_BAND, x, z, ground, -1) : null;
     return g;
   }
 
-  private bucket(pass: Pass, band: Band, x: number, z: number, ground: number): Mesher {
+  private bucket(pass: Pass, band: Band, x: number, z: number, ground: number, room: number): Mesher {
     const ix = Math.floor(x / CELL);
     const iz = Math.floor(z / CELL);
-    const key = `${pass}:${band}:${ix}:${iz}`;
+    const key = room >= 0 ? `${pass}:${band}:room${room}` : `${pass}:${band}:${ix}:${iz}`;
     let b = this.buckets.get(key);
     if (!b) {
-      b = { pass, band, mesher: new Mesher() };
+      b = { pass, band, mesher: new Mesher(), room };
       this.buckets.set(key, b);
     }
     b.mesher.occlusion = groundOcclusion(ground);

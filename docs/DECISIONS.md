@@ -4273,6 +4273,19 @@ cameras.
    - The hide's thatch cap sits 0.23 m over its roof collider (was 0.33), so feet sink less and its moss stays under
      0.35 m. This applies on both maps.
    - The audit skips shadow proxies, which draw only into the shadow map (D-LEVEL-029).
+3. **Room detail only where the camera can see in** (`environment/rooms.ts`).
+   - Each room's furnishings (band 3) are now their own bucket. They draw within band 3's reach only while the camera
+     could see into the room. The test is conservative: it ignores occluders and the frustum.
+   - A room counts as visible when any of these holds:
+     - the camera is in its building, or within 1 m of it;
+     - one of its doors, windows or arches faces the camera from outdoors;
+     - the camera is above its roof hatch;
+     - it is one step on from such a room, by an opening or a storey above or below.
+   - Environment triangles: ring B camera 484k to 437k. Street level in district B 291k to 264k, beside a blank wall
+     345k to 307k, indoors 335k (unchanged). The base camera is unchanged: no rooms in reach.
+   - Pixel difference against the cut switched off, with the noise between two shots without it in brackets:
+     - B 0.25 (0.89); street 0.56 (0.69); blank wall 0.27 (0.49); indoors 0.41 (0.62); base 0.41 (0.60).
+     - The street shot looks through a door. Its amplified difference image shows only the HUD.
 
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
