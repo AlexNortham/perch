@@ -10,7 +10,7 @@
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { RECIPES, layerOf } from '../materials';
 import type { MaterialId } from '../materials';
-import { FAR_LEAF, SHADE } from './constants';
+import { FAR_LEAF, FAR_TRIM, SHADE } from './constants';
 
 const XYZ = 3;
 const UV = 2;
@@ -120,7 +120,22 @@ export class Mesher {
   keepOut: ((p: Vector3, r: number) => boolean) | null = null;
   /** Band 2's leaf cards draw from close by; beyond, `far` draws one card in FAR_LEAF.keep, bigger (D-LEVEL-031). */
   far: Mesher | null = null;
+  /** Band 2's opaque pieces with a cheaper far form go in full to `near` and as that form to `far` (D-LEVEL-031). */
+  lod: { readonly near: Mesher; readonly far: Mesher } | null = null;
   private cards = 0;
+
+  /** Give `to` this mesher's paint, light and frame, for a piece it draws on this one's behalf. */
+  private hand(to: Mesher): Mesher {
+    to.layer = this.layer;
+    to.tile = this.tile;
+    to.card = this.card;
+    to.tint.copy(this.tint);
+    to.ambient = this.ambient;
+    to.occlusion = this.occlusion;
+    to.minBevel = this.minBevel;
+    to.frame.copy(this.frame);
+    return to;
+  }
 
   /** Is a sphere at local (x, y, z) of radius r inside a keep-out volume? */
   blocked(x: number, y: number, z: number, r: number): boolean {
@@ -220,6 +235,11 @@ export class Mesher {
    * chamfer segment). `skip` drops faces nobody sees ('-y' under a sill, '-z' against a wall).
    */
   box(x: number, y: number, z: number, sx: number, sy: number, sz: number, bevel = 0, skip = ''): void {
+    if (this.lod) {
+      this.hand(this.lod.near).box(x, y, z, sx, sy, sz, bevel, skip);
+      this.hand(this.lod.far).box(x, y, z, sx, sy, sz, 0, skip + farEnds(sx, sy, sz));
+      return;
+    }
     const h = [sx / 2, sy / 2, sz / 2] as const;
     const b = bevel < this.minBevel ? 0 : Math.min(bevel, h[0] * SHADE.maxBevelShare, h[1] * SHADE.maxBevelShare, h[2] * SHADE.maxBevelShare);
     const c = [x, y, z] as const;
@@ -314,6 +334,11 @@ export class Mesher {
    * profile starts or ends off-axis are not added (callers add discs).
    */
   lathe(profile: readonly (readonly [number, number])[], sides: number, a0 = 0, a1 = Math.PI * 2): void {
+    if (this.lod) {
+      this.hand(this.lod.near).lathe(profile, sides, a0, a1);
+      this.hand(this.lod.far).lathe(profile, farSides(sides), a0, a1);
+      return;
+    }
     const first = this.verts;
     const rows = profile.length;
     const meanR = profile.reduce((s, [r]) => s + r, 0) / Math.max(rows, 1);
@@ -349,6 +374,11 @@ export class Mesher {
    * buttress roots, bulging trunks. Rings at the heights `ys`; normals from the surface's own slopes; uv wraps.
    */
   radial(ys: readonly number[], sides: number, r: (a: number, y: number) => number): void {
+    if (this.lod) {
+      this.hand(this.lod.near).radial(ys, sides, r);
+      this.hand(this.lod.far).radial(alternate(ys), farSides(sides), r);
+      return;
+    }
     const first = this.verts;
     const rows = ys.length;
     const at = (i: number, j: number): Vector3 => {
@@ -389,6 +419,11 @@ export class Mesher {
 
   /** A flat disc facing up (dir 1) or down (dir −1). */
   disc(x: number, y: number, z: number, r: number, sides: number, dir: 1 | -1): void {
+    if (this.lod) {
+      this.hand(this.lod.near).disc(x, y, z, r, sides, dir);
+      this.hand(this.lod.far).disc(x, y, z, r, farSides(sides), dir);
+      return;
+    }
     const pts: Vector3[] = [];
     for (let i = 0; i < sides; i++) {
       const t = (i / sides) * Math.PI * 2;
@@ -402,6 +437,13 @@ export class Mesher {
    * branches and roots. Ends are left open (they meet something or taper to a point).
    */
   tube(path: readonly Vector3[], radius: number | readonly number[], sides: number): void {
+    if (this.lod) {
+      this.hand(this.lod.near).tube(path, radius, sides);
+      const r = (i: number): number => (typeof radius === 'number' ? radius : (radius[i] ?? radius[radius.length - 1] ?? 0));
+      const keep = alternate(path.map((_, i) => i));
+      if (Math.max(...keep.map(r)) >= FAR_TRIM.wire) this.hand(this.lod.far).tube(keep.map((i) => path[i]!), keep.map(r), farSides(sides));
+      return;
+    }
     if (path.length < 2) return;
     const first = this.verts;
     const ring = sides + 1;
@@ -449,15 +491,8 @@ export class Mesher {
     this.poly([a, b, d, e], n, [[0, 0], [tile, 0], [tile, tile], [0, tile]]);
     const f = this.far;
     if (f && this.cards++ % FAR_LEAF.keep === 0) {
-      f.layer = this.layer;
-      f.tile = this.tile;
-      f.card = this.card;
-      f.tint.copy(this.tint);
-      f.ambient = this.ambient;
-      f.occlusion = this.occlusion;
-      f.frame.copy(this.frame);
       // Bigger, with the art repeated, so the leaves stay their size.
-      f.card2(c, u.clone().multiplyScalar(FAR_LEAF.grow), v.clone().multiplyScalar(FAR_LEAF.grow), FAR_LEAF.grow);
+      this.hand(f).card2(c, u.clone().multiplyScalar(FAR_LEAF.grow), v.clone().multiplyScalar(FAR_LEAF.grow), FAR_LEAF.grow);
     }
   }
 
@@ -506,4 +541,26 @@ export function oriented(x: number, y: number, z: number, yaw: number, pitch: nu
     .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch))
     .multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll));
   return new Matrix4().compose(new Vector3(x, y, z), q, new Vector3(1, 1, 1));
+}
+
+/** A round piece's sides in its far form (FAR_TRIM). */
+function farSides(n: number): number {
+  return Math.max(FAR_TRIM.sides, Math.ceil(n / 2));
+}
+
+/** Every other item, the last always kept. */
+function alternate<T>(a: readonly T[]): T[] {
+  return a.filter((_, i) => i % 2 === 0 || i === a.length - 1);
+}
+
+/** The face pairs a box's far form leaves out (FAR_TRIM): small end faces on a long box, and thin sides. */
+function farEnds(sx: number, sy: number, sz: number): string {
+  const s = [sx, sy, sz];
+  return ['x', 'y', 'z'].map((axis, k) => {
+    const a = s[(k + 1) % XYZ]!;
+    const b = s[(k + 2) % XYZ]!;
+    const end = a * b < FAR_TRIM.face && s[k]! >= FAR_TRIM.long * Math.max(a, b);
+    const thin = Math.min(a, b) < FAR_TRIM.thin && s[k]! >= FAR_TRIM.long * Math.min(a, b);
+    return end || thin ? `-${axis}+${axis}` : '';
+  }).join('');
 }

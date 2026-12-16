@@ -6,6 +6,7 @@ import { ARENA } from '../../../sim/world/map';
 import { runSliced } from '../../app/stages';
 import { buildEnvironment, buildEnvironmentSteps, generate } from './index';
 import { Mesher } from './mesher';
+import { BAND_REACH, LOD_HYSTERESIS, TRIM_BAND, TRIM_FAR_BAND, bandShown } from './constants';
 import { layerOf } from '../materials';
 
 describe('environment mesher', () => {
@@ -27,6 +28,23 @@ describe('environment mesher', () => {
     g.minBevel = 0.025;
     g.paint({ mat: 'timber' }).box(0, 0, 0, 1, 1, 1, 0.015);
     expect(g.triangles).toBe(12);
+  });
+
+  it('gives band 2 a cheaper far form that takes over exactly where the full one stops (D-LEVEL-031)', () => {
+    const g = new Mesher();
+    g.lod = { near: new Mesher(), far: new Mesher() };
+    g.paint({ mat: 'brick' }).box(0, 0, 0, 3, 0.1, 0.1, 0.02);
+    g.lathe([[0.2, 0], [0.2, 2]], 12);
+    expect(g.triangles).toBe(0);
+    // Full: a chamfered box (6 faces, 12 strips, 8 corners) and a 12-sided lathe. Far: no chamfers, no end caps, 6 sides.
+    expect(g.lod.near.triangles).toBe(6 * 2 + 12 * 2 + 8 + 12 * 2);
+    expect(g.lod.far.triangles).toBe(4 * 2 + 6 * 2);
+    const reach = BAND_REACH.medium;
+    // Whichever is drawn now, next frame exactly one of the two is (each entry's hysteresis follows its own state).
+    const h = (shown: boolean): number => (shown ? 1 + LOD_HYSTERESIS : 1 - LOD_HYSTERESIS);
+    for (const d of [10, 31, 34, 36, 38, 60]) {
+      for (const near of [false, true]) expect(bandShown(TRIM_BAND, d, reach, h(near)), `${d} m`).not.toBe(bandShown(TRIM_FAR_BAND, d, reach, h(!near)));
+    }
   });
 
   it('builds a map without a dressing descriptor', () => {

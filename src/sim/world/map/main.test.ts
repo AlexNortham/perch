@@ -3,7 +3,8 @@ import type { Anchor, BlockoutPrim, LaneId, MapData, NavLinkKind, Vec3 } from '.
 import { TEAM_SIZE } from '../../data/core';
 import { corners2d, pathLength, projectOnPath, pointOnPath, wrapAngle } from './build';
 import { NAV, REACH, ROOST_HUB_BACK, ROOST_HUB_UP, ROOST_LIP, STATION_SETBACK, UPDRAFT_HEIGHT } from './data/traversal';
-import { columnClear, indexPrims, inFootprint, insideSolid, primBottom, primTop, standAt } from './geometry';
+import { columnClear, indexPrims, inFootprint, insideSolid, primBottom, primTop, standAt, surfacesAt } from './geometry';
+import { STRUCTURE_RADIUS } from '../../data/world';
 import { HOLLOW_RAMP } from './data/main';
 import { RIVERBANK_HALF } from './data/lanes';
 import { BASE, IDENTITY_TOPS, REWORK_LANE } from './data/rework';
@@ -431,6 +432,24 @@ describe('traversal', () => {
         const x = s.pos.x + Math.cos((angle * Math.PI) / 4) * rad * k;
         const z = s.pos.z + Math.sin((angle * Math.PI) / 4) * rad * k;
         expect(columnClear(index, x, z, s.pos.y + 0.05, s.pos.y + 3), `${s.type} ${vk(s.pos)}`).toBe(true);
+      }
+    }
+  });
+
+  // A unit that walks under a tower or its plinth stalls there, out of reach of the tower it wants (the ring's seed-4
+  // Scrappers under a Warden). Nowhere a unit fits under a structure, half a metre in from its rim, is there ground
+  // more than a step below its base. Layers further down (cellars, the ring's deep lines) are rooms under solid ground.
+  it('leaves no walkable gap under any structure or its plinth', () => {
+    const DEPTH = 12;
+    for (const s of map.structures) {
+      const rim = STRUCTURE_RADIUS[s.type] - 0.5;
+      for (let r = 0; r <= rim; r += 0.25) {
+        for (let k = 0; k < 16; k++) {
+          const x = s.pos.x + Math.cos((k * Math.PI) / 8) * r;
+          const z = s.pos.z + Math.sin((k * Math.PI) / 8) * r;
+          const under = surfacesAt(index, x, z).filter((y) => y < s.pos.y - REACH.step && y > s.pos.y - DEPTH);
+          expect(under, `${s.team} ${s.type} ${vk(s.pos)} at ${x.toFixed(1)},${z.toFixed(1)}`).toEqual([]);
+        }
       }
     }
   });

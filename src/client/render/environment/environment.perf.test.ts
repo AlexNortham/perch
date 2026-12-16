@@ -5,6 +5,7 @@ import { loadMap } from '../../../sim/world/map';
 import type { MapData } from '../../../sim/core/contracts';
 import { generate } from './index';
 import { BAND_REACH, CAMP_CLEAR, bandShown } from './constants';
+import type { Band } from './constants';
 import type { World } from './world';
 import { HEROES } from '../../../sim/heroes/registry';
 import { aimRay, pivotHeight } from '../../../sim/core/aim';
@@ -14,7 +15,7 @@ const main = loadMap('main');
 let world: World;
 /** The first (cold) generation, as the page bakes it once in its worker; later runs here slow under the retained worlds. */
 let firstMs = 0;
-const built: { band: number; pass: string; box: Box3; tris: number; hash: number }[] = [];
+const built: { band: Band; pass: string; box: Box3; tris: number; hash: number }[] = [];
 
 beforeAll(() => {
   const t0 = performance.now();

@@ -4285,6 +4285,47 @@ cameras.
    - Pixel difference against the cut switched off, with the noise between two shots without it in brackets:
      - B 0.25 (0.89); street 0.56 (0.69); blank wall 0.27 (0.49); indoors 0.41 (0.62); base 0.41 (0.60).
      - The street shot looks through a door. Its amplified difference image shows only the HUD.
+4. **A cheaper far form for band 2's solid pieces** (`mesher.ts`, bands 6 and 7).
+   - Band 2's boxes, lathes, discs, tubes and radial trunks now go in twice: in full to band 6, and in a far form to
+     band 7. Polygons and cards stay in band 2, always drawn.
+   - Band 7 takes over from band 6 at 35 m on Medium and 50 m on High. Each entry's hysteresis follows its own state,
+     so exactly one of the two draws. Low keeps the full form everywhere (unchanged).
+   - The far form:
+     - no chamfers;
+     - a box drops its end faces when they are under 0.05 m² on a box at least four times as long, and its thin sides
+       on strips under 3 cm;
+     - round pieces keep half their sides, at least 3;
+     - tubes and trunks keep every other ring, and tubes thinner than 2.5 cm go.
+   - Band 7 is 54 % of band 6 on the ring (118k of 220k triangles) and 64 % on the default map. The full form is
+     unchanged: the default map's environment is still 1,239,070 triangles, counting band 6 as band 2.
+   - Switch distance, by pixel difference at Medium against the full form everywhere. Shot-to-shot noise is in brackets.
+
+     | Camera | 25 m | 35 m | 50 m | Noise |
+     |---|---|---|---|---|
+     | B | 0.82 | 0.45 | 0.42 | (0.47) |
+     | Base | 0.63 | 0.50 | 0.59 | (0.52) |
+     | District B street, 35 m from a facade | 0.15 | 0.47 | 0.79 | (0.11) |
+
+     - In the street shot's amplified difference images, only HUD markers and numbers change, at all three distances.
+     - Side by side, the facade crops match.
+     - The higher 25 m reading at B is a level-up banner in the HUD. The scene matched at all three distances.
+     - The distance hardly changes the count (B 362k, 366k, 368k), so 35 m (High 50 m) keeps a margin.
+   - Environment triangles drawn: ring B 435k to 366k, base 291k to 208k, the street shot 219k to 200k.
+   - GPU timer (render time per frame at Medium, B / base cameras), in the one round with the laptop otherwise quiet:
+     - default 8.76 / 9.07 ms;
+     - ring 9.45 / 9.74 ms;
+     - ring with the full form everywhere 9.83 / 10.07 ms.
+     Two other rounds were swamped by other agents' runs.
+5. **The visible option, off** (`VISIBLE_LOD`). At Medium it moves band 7 to 25 m and the far leaves to 30 m. Turn it
+   on with PERCH_LOD=visible (Node) or VITE_PERCH_LOD=visible (the client).
+   - Pixel difference against the defaults, with shot-to-shot noise in brackets:
+     - B 1.17 (0.67) and base 2.16 (0.60): visible;
+     - street level 25 and 35 m from a facade, and street B: within noise.
+   - The cost is in the tree crowns. From 30 m on they draw a third of their cards at 1.73 times the size, so canopies
+     in the middle distance look coarser and darker (out/review-3/lod/vis-baseMid-crop.png).
+   - The facade part alone is invisible even at 25 m, but saves little over 35 m (B 362k against 366k).
+   - Leaf cards drawn on the ring: B 85k to 61k, base 73k to 40k (the default map draws 55k and 56k). Environment:
+     B 366k to 339k, base 208k to 175k.
 
 ### D-CAM-005 · 14/12/2026 — Camera test piece: 4 m cellars and 5 m x 4 m passages need no camera change
 **Context:** brief 13.2 item 3: before any underground geometry, check the third-person camera in a cellar, a tiled passage
