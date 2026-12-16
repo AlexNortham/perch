@@ -12,6 +12,7 @@ test.use({ viewport: VIEWPORT, actionTimeout: 8_000 });
 test.setTimeout(READY_TIMEOUT_MS * 2);
 
 const PRACTICE_AP = 32;
+const ALT_PRESS_MS = 250;
 const SPOT_TOLERANCE_M = 3;
 const RESET_TIMEOUT_MS = 6_000;
 const NEW_BIRD = 'Kingfisher';
@@ -72,8 +73,9 @@ test.describe('Swap bird (D-EP-040)', () => {
     await hub(page);
     // Spend AP and walk a little, so "same spot" and "fresh AP" mean something.
     // A held key, not an instantaneous tap: Alt frees the pointer, and a lock release that lands after Alt is already up
-    // reads as the player leaving the game and pauses it. No person taps faster than 30 ms (probed: 0 ms pauses, 30 ms does not).
-    await page.keyboard.press(`${DEFAULT_BINDINGS.upgradeModifier}+${DEFAULT_BINDINGS.ability1}`, { delay: 50 });
+    // reads as the player leaving the game and pauses it. No person taps faster than 30 ms (probed: 0 ms pauses, 30 ms does
+    // not; under the 8-worker suite 50 ms paused once), so this is an ordinary 250 ms press.
+    await page.keyboard.press(`${DEFAULT_BINDINGS.upgradeModifier}+${DEFAULT_BINDINGS.ability1}`, { delay: ALT_PRESS_MS });
     await expect(AP(page)).toHaveText(`AP ${PRACTICE_AP - 1}`);
     await page.keyboard.down('KeyW');
     await page.waitForTimeout(700);

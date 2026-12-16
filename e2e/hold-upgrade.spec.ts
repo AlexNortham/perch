@@ -27,6 +27,7 @@ const AIM_SETTLE_MS = 300;
 const RELOCK_SETTLE_MS = 150;
 const TURN_COUNTS = 240;
 const MOVED_PX = 20;
+const TURN_AGAIN_MS = 5_000;
 const STILL_PX = 1;
 
 const AP = (page: Page) => page.locator('.pu-ap').first();
@@ -145,10 +146,15 @@ test.describe('hold to upgrade (D-EP-038)', () => {
     await page.waitForTimeout(RELOCK_SETTLE_MS); // the browser drops a mouse move that lands while the lock is still settling; a real mouse keeps moving
     await page.mouse.move(VIEWPORT.width / 2 + 1, VIEWPORT.height / 2);
     await page.waitForTimeout(RELOCK_SETTLE_MS);
-    const x0 = await labelX(page);
-    await page.mouse.move(VIEWPORT.width / 2 + TURN_COUNTS, VIEWPORT.height / 2);
-    await page.waitForTimeout(AIM_SETTLE_MS);
-    expect(Math.abs(await labelX(page) - x0), 'aiming turns the view again').toBeGreaterThan(MOVED_PX);
+    // A loaded machine can take longer to settle the lock: keep moving, right then back, as a real mouse would.
+    let right = true;
+    await expect.poll(async () => {
+      const x0 = await labelX(page);
+      await page.mouse.move(VIEWPORT.width / 2 + (right ? TURN_COUNTS : 0), VIEWPORT.height / 2);
+      right = !right;
+      await page.waitForTimeout(AIM_SETTLE_MS);
+      return Math.abs(await labelX(page) - x0);
+    }, { message: 'aiming turns the view again', timeout: TURN_AGAIN_MS }).toBeGreaterThan(MOVED_PX);
     await page.mouse.down({ button: 'right' });
     try {
       await expect.poll(async () => (await hero(page)).flags & ViewFlag.Aiming, { message: 'aim input resumes' }).toBeTruthy();
