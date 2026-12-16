@@ -21,11 +21,11 @@ test('pips under the crosshair and a part-filled reload ring', async ({ page }) 
   await page.keyboard.press('KeyR');
   await expect(page.locator('.pu-reload.on')).toBeVisible();
   await page.waitForTimeout(700);
-  const deg = await page.locator('.pu-reload').evaluate((e) => parseFloat(getComputedStyle(e).getPropertyValue('--p')));
+  // One read for both: on a slow page (the parallel suite) the reload can end between two.
+  const { deg, bottom } = await page.locator('.pu-reload').evaluate((e) => ({ deg: parseFloat(getComputedStyle(e).getPropertyValue('--p')), bottom: e.getBoundingClientRect().bottom }));
   expect(deg, 'ring part-way').toBeGreaterThan(20);
   expect(deg).toBeLessThan(340);
-  const ring = (await page.locator('.pu-reload').boundingBox())!;
-  expect(pips.y, 'pips clear of the ring').toBeGreaterThanOrEqual(ring.y + ring.height);
+  expect(pips.y, 'pips clear of the ring').toBeGreaterThanOrEqual(bottom);
   await expect(page.locator('.pu-cross > i').first()).toBeHidden();
   await page.screenshot({ path: 'out/hud-check/pips-and-reload.png' });
 });

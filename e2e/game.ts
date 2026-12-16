@@ -1,8 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 import type {} from '../src/client/app/app';
-import type { Vec3 } from '../src/sim/core/contracts';
+import type { MapData, NavLinkKind, Vec3 } from '../src/sim/core/contracts';
+import { navFor } from '../src/sim/ai/nav';
+import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../src/sim/data/world';
 
-export const READY_TIMEOUT_MS = 60_000;
+/**
+ * Page load to `__perch.ready`. Measured on the ring default (lane scene, mains, 16/12/2026, with the bake posting
+ * `covered` before interiors and ground cover): 8.1 to 8.3 s with 1 worker, 17 to 31 s with 8 and nothing else running.
+ * The standard 8-worker suite runs heavier specs alongside, so the wait is about three times the 8-worker worst.
+ */
+export const READY_TIMEOUT_MS = 90_000;
 /** Wall-clock allowance per skipped match second when `?t=` fast-forwards (about 50 ms measured under load, D-ARCH-033). */
 const FAST_FORWARD_MS_PER_S = 100;
 export const VIEWPORT = { width: 1280, height: 720 };
@@ -135,6 +142,29 @@ export async function walkTo(page: Page, waypoints: readonly { x: number; z: num
   } finally {
     await page.keyboard.up('KeyW');
   }
+}
+
+/** A walk link passing this near a tower (beyond its radius) is left out. */
+const TOWER_CLEAR_M = 1;
+const WALK_ONLY = { walk: 1, jump: Infinity, dashJump: Infinity, mantle: Infinity, chimney: Infinity, vine: Infinity, updraft: Infinity, drop: Infinity } satisfies Record<NavLinkKind, number>;
+
+/**
+ * The map's walking route from `from` to nav node `to`, as waypoints for walkTo: walk links only, none through a tower
+ * (the graph threads lanes through small towers' anchors; bots steer round them).
+ */
+export function walkRoute(map: MapData, from: Vec3, to: number): Vec3[] {
+  const nav = navFor(map);
+  const towers = map.structures.map((t) => ({ ...t.pos, r: STRUCTURE_RADIUS[t.type] + TOWER_CLEAR_M, top: t.pos.y + STRUCTURE_BODY[t.type].height }));
+  const through = (a: Vec3, b: Vec3): boolean => towers.some((t) => {
+    if (Math.max(a.y, b.y) < t.y - 1 || Math.min(a.y, b.y) > t.top) return false;
+    const [dx, dz] = [b.x - a.x, b.z - a.z];
+    const k = Math.min(1, Math.max(0, ((t.x - a.x) * dx + (t.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(a.x + dx * k - t.x, a.z + dz * k - t.z) < t.r;
+  });
+  const blocked = new Set(map.nav.links.flatMap((l) => (through(nav.node(l.from), nav.node(l.to)) ? [nav.link(l.from, l.to)] : [])));
+  const route = nav.route(nav.nearest(from), to, WALK_ONLY, blocked);
+  if (!route) throw new Error(`no walking route from ${from.x}, ${from.z}`);
+  return route.nodes.map((i) => nav.node(i));
 }
 
 export async function fire(page: Page): Promise<void> {

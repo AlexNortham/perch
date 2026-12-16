@@ -1,10 +1,19 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { ViewFlag } from '../src/sim/core/contracts';
-import { crouchKey } from './game';
+import { ViewFlag, type Vec3 } from '../src/sim/core/contracts';
+import { navFor } from '../src/sim/ai/nav';
+import { loadMap } from '../src/sim/world/map';
+import { pointOnPath, projectOnPath } from '../src/sim/world/map/build';
+import { crouchKey, READY_TIMEOUT_MS, walkRoute, walkTo } from './game';
+
+/** Where the run, dash, jump and slide test stops in the Riverbank lane, past its gate along the lane. */
+const LANE_STOP_M = 15;
+const LANE_WALK_MS = 40_000;
+/** The run, dash, jump and slide loop (45 s) and the checks after it. */
+const LANE_PLAY_MS = 60_000;
 
 const ready = (page: Page) =>
-  page.waitForFunction('window.__perch?.ready === true', null, { timeout: 60_000 });
+  page.waitForFunction('window.__perch?.ready === true', null, { timeout: READY_TIMEOUT_MS });
 const binding = (page: Page, action: string) =>
   page.locator('button.pu-key[data-action="' + action + '"]');
 
@@ -115,7 +124,7 @@ test.describe('M1 preview fixes', () => {
   });
 
   test('production lane keeps playing while the player runs, dashes, jumps and slides', async ({ page }) => {
-    test.setTimeout(100_000);
+    test.setTimeout(READY_TIMEOUT_MS + LANE_WALK_MS + LANE_PLAY_MS);
     const errors: string[] = [];
     page.on('crash', () => errors.push('page crashed'));
     page.on('pageerror', (error) => errors.push(error.message));
@@ -133,21 +142,14 @@ test.describe('M1 preview fixes', () => {
     await page.waitForFunction(() => document.pointerLockElement !== null);
     const url = page.url();
 
-    // The reworked map (D-LEVEL-016): west along the spawn row, down the Roost's western ramp clear of the Shrine, east
-    // to the centre, then north past the Riverbank gate and stop in the lane (the classic route stopped at z -104).
-    for (const [code, positionReached] of [
-      ['KeyD', 'x <= -16.5'],
-      ['KeyW', 'z >= -190'],
-      ['KeyA', 'x >= -3'],
-      ['KeyW', 'z >= -165'],
-    ] as const) {
-      await page.keyboard.down(code);
-      try {
-        await page.waitForFunction('window.__perch.hero.pos.' + positionReached, null, { timeout: 12_000 });
-      } finally {
-        await page.keyboard.up(code);
-      }
-    }
+    // The map's walking route from the hero's spawn into the Riverbank lane, LANE_STOP_M past its gate (a preview URL
+    // serves the default map, as this checkout does).
+    const map = loadMap('main');
+    const riverbank = map.lanes.find((l) => l.id === 'riverbank')!;
+    const gate = map.updrafts.find((u) => u.lane === 'riverbank')!.stations[0]!;
+    const stop = pointOnPath(riverbank.path, projectOnPath(riverbank.path, gate) + LANE_STOP_M);
+    const from = await page.evaluate<Vec3>('window.__perch.hero.pos');
+    await walkTo(page, [...walkRoute(map, from, navFor(map).nearest(stop)), stop], LANE_WALK_MS);
 
     const crouch = await crouchKey(page);
     await page.keyboard.down('KeyW');

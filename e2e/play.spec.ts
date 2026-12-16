@@ -1,19 +1,19 @@
 import { expect, test } from '@playwright/test';
-import { ViewFlag, type MapData, type NavLinkKind, type TeamAnchor, type Vec3 } from '../src/sim/core/contracts';
+import { ViewFlag, type MapData, type TeamAnchor, type Vec3 } from '../src/sim/core/contracts';
 import { navFor } from '../src/sim/ai/nav';
 import { TICK_RATE } from '../src/sim/data/core';
-import { STRUCTURE_BODY, STRUCTURE_RADIUS } from '../src/sim/data/world';
 import { loadMap } from '../src/sim/world/map';
 import { indexPrims, standAt } from '../src/sim/world/map/geometry';
-import { afterTicks, face, fire, hero, lockPointer, open, pickHero, READY_TIMEOUT_MS, VIEWPORT, walkTo, type HeroHook } from './game';
+import { afterTicks, face, fire, hero, lockPointer, open, pickHero, READY_TIMEOUT_MS, VIEWPORT, walkRoute, walkTo, type HeroHook } from './game';
 
 const SPEED_SAMPLE_TICKS = 9;
+const DASH_SETTLE_TICKS = 3;
 const RUN_WARMUP_TICKS = 16;
 const MIN_WALK_SPEED_M_S = 5;
 /** D-PHYS-001: the dash holds 14.7 m/s, about 1.6× a sprinting run (9.1–9.3 m/s), as in the reference. */
 const MIN_DASH_TO_WALK_RATIO = 1.4;
-/** The measured walk and dash cover about 6 m from a standing start. */
-const CLEAR_RUN_M = 8;
+/** The measured walk and dash cover about 7 m from a standing start, more on a slow page. */
+const CLEAR_RUN_M = 12;
 const RUN_STEP_M = 0.5;
 const HEADINGS = 16;
 const BODY_RADIUS_M = 0.5;
@@ -21,8 +21,6 @@ const LEVEL_M = 0.3;
 /** Another spawn spot on the way is an ally bot's. */
 const SPAWN_CLEAR_M = 1.5;
 const ROUTE_TIMEOUT_MS = 40_000;
-/** A walk link passing this near a tower (beyond its radius) is left out: the graph runs through small ones' anchors. */
-const TOWER_CLEAR_M = 1;
 /** Nodes near a station searched for its gate. */
 const GATE_NODES = 8;
 
@@ -43,29 +41,16 @@ function clearHeading(map: MapData, s: TeamAnchor): number {
     }
     if (clear) return yaw;
   }
-  throw new Error(`no clear heading from the spawn at \${s.pos.x}, \${s.pos.z}`);
+  throw new Error(`no clear heading from the spawn at ${s.pos.x}, ${s.pos.z}`);
 }
 
-/**
- * The map's walking route (walk links only, none through a tower) from the spawn to the node under an Updraft's first
- * station, its gate.
- */
-function routeToGate(map: MapData, s: TeamAnchor, gate: { x: number; y: number; z: number }): { x: number; z: number }[] {
+/** The map's walking route from the spawn to the node under an Updraft's first station, its gate, then the gate. */
+function routeToGate(map: MapData, s: TeamAnchor, gate: Vec3): Vec3[] {
   const nav = navFor(map);
-  const cost = { walk: 1, jump: Infinity, dashJump: Infinity, mantle: Infinity, chimney: Infinity, vine: Infinity, updraft: Infinity, drop: Infinity } satisfies Record<NavLinkKind, number>;
-  const towers = map.structures.map((t) => ({ ...t.pos, r: STRUCTURE_RADIUS[t.type] + TOWER_CLEAR_M, top: t.pos.y + STRUCTURE_BODY[t.type].height }));
-  const through = (a: Vec3, b: Vec3): boolean => towers.some((t) => {
-    if (Math.max(a.y, b.y) < t.y - 1 || Math.min(a.y, b.y) > t.top) return false;
-    const [dx, dz] = [b.x - a.x, b.z - a.z];
-    const k = Math.min(1, Math.max(0, ((t.x - a.x) * dx + (t.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(a.x + dx * k - t.x, a.z + dz * k - t.z) < t.r;
-  });
-  const blocked = new Set(map.nav.links.flatMap((l) => (through(nav.node(l.from), nav.node(l.to)) ? [nav.link(l.from, l.to)] : [])));
-  // The gate's ground node: the nearest node below the station (the station's own node hangs on the cable).
+  // The station's own node hangs on the cable: the gate's is the nearest below it.
   const foot = nav.near(gate, GATE_NODES).find((i) => nav.node(i).y < gate.y - 1);
-  const route = foot === undefined ? null : nav.route(nav.nearest(s.pos), foot, cost, blocked);
-  if (!route) throw new Error('no walking route from the spawn to the gate');
-  return [...route.nodes.map((i) => nav.node(i)), gate];
+  if (foot === undefined) throw new Error('no nav node under the gate');
+  return [...walkRoute(map, s.pos, foot), gate];
 }
 
 const horizontalSpeed = (a: HeroHook, b: HeroHook): number =>
@@ -97,10 +82,13 @@ test('Play → Shrike card → Dawn lane: pointer lock, measured walk and dash, 
     const walking = await afterTicks(page, (await hero(page)).tick, RUN_WARMUP_TICKS);
     const walked = await afterTicks(page, walking.tick, SPEED_SAMPLE_TICKS);
     await page.keyboard.press('ShiftLeft');
-    const dashed = await afterTicks(page, walked.tick, SPEED_SAMPLE_TICKS);
+    // The dash holds for about 0.68 s (D-PHYS-001): sample inside it, from a few ticks after the press is seen, so a slow
+    // page (the parallel suite) doesn't count walking ticks as dash ones.
+    const dashing = await afterTicks(page, (await hero(page)).tick, DASH_SETTLE_TICKS);
+    const dashed = await afterTicks(page, dashing.tick, SPEED_SAMPLE_TICKS);
     const walkSpeed = horizontalSpeed(walking, walked);
-    const dashSpeed = horizontalSpeed(walked, dashed);
-    await info.attach('measured movement', { body: JSON.stringify({ walking, walked, dashed, walkSpeed, dashSpeed }), contentType: 'application/json' });
+    const dashSpeed = horizontalSpeed(dashing, dashed);
+    await info.attach('measured movement', { body: JSON.stringify({ walking, walked, dashing, dashed, walkSpeed, dashSpeed }), contentType: 'application/json' });
     expect(walkSpeed, 'steady walk advances in metres per simulated second').toBeGreaterThan(MIN_WALK_SPEED_M_S);
     expect(dashSpeed, 'dash advances materially faster than walking over the same simulated interval').toBeGreaterThan(walkSpeed * MIN_DASH_TO_WALK_RATIO);
   } finally {

@@ -2,8 +2,8 @@
 // rebound Pause key pauses, and a rebound Jump key jumps in the lane.
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { READY_TIMEOUT_MS } from './game';
 
-const READY_TIMEOUT_MS = 60_000;
 const JUMP_MIN_RISE_M = 0.5;
 const SETTLE_MS = 600;
 const JUMP_MS = 400;

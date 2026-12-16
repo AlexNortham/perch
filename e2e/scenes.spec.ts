@@ -2,8 +2,8 @@
 // review screenshot of every scene to out/shots/review/<scene>.png (pictures for review, no pixel comparison).
 import { expect, test } from '@playwright/test';
 import { SCENES } from '../src/client/app/router';
+import { READY_TIMEOUT_MS } from './game';
 
-const READY_TIMEOUT_MS = 60_000;
 const REVIEW_DIR = 'out/shots/review';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
