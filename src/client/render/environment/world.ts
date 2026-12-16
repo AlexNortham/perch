@@ -7,7 +7,7 @@ import type { Matrix4 } from 'three';
 import type { MapData } from '../../../sim/core/contracts';
 import type { MapDressing } from '../../../sim/core/contracts';
 import { CAMERA } from '../../../sim/data/core';
-import { CAMERA_CLEAR, CAMP_CLEAR, CELL, INTERIOR_BAND, LEAF_BAND, LEAF_FAR_BAND } from './constants';
+import { CAMERA_CLEAR, CAMP_CLEAR, CELL, INTERIOR_BAND, LEAF_BAND, LEAF_FAR_BAND, TRIM_BAND, TRIM_FAR_BAND } from './constants';
 import type { Band } from './constants';
 import { Mesher, groundOcclusion } from './mesher';
 
@@ -83,6 +83,7 @@ export class World {
     const leaf = pass === 'cutout' && band === 2;
     const g = this.bucket(pass, leaf ? LEAF_BAND : band, x, z, ground, band === INTERIOR_BAND ? room : -1);
     g.far = leaf ? this.bucket(pass, LEAF_FAR_BAND, x, z, ground, -1) : null;
+    g.lod = band === 2 && !leaf ? { near: this.bucket(pass, TRIM_BAND, x, z, ground, -1), far: this.bucket(pass, TRIM_FAR_BAND, x, z, ground, -1) } : null;
     return g;
   }
 
