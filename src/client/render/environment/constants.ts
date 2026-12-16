@@ -50,11 +50,11 @@ export const FAR_TRIM = { face: 0.05, long: 4, thin: 0.03, sides: 3, wire: 0.025
 export const FAR_LEAF = { keep: 3, grow: 1.73, overlap: 0.9 } as const;
 
 /**
- * The visible option (D-LEVEL-031), off: at Medium, band 7 from 25 m and the far leaves (band 5) from 30 m. A measured,
- * visible change kept for the user to weigh. On with PERCH_LOD=visible (Node) or VITE_PERCH_LOD=visible (the client).
+ * The visible option (D-LEVEL-031), on by the user's choice (16/12/2026): at Medium, band 7 from 25 m and the far
+ * leaves (band 5) from 30 m. Off with PERCH_LOD=full (Node) or VITE_PERCH_LOD=full (the client).
  */
 export const VISIBLE_LOD = ((globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PERCH_LOD
-  ?? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PERCH_LOD) === 'visible';
+  ?? (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_PERCH_LOD) !== 'full';
 /**
  * Show distances (m) of bands 0, 1, 3 (`interior`) and 4 (`leaf`) per quality; band 2 is always drawn, and leaf
  * cards stop altogether at `cards` m (Low: band 4 to 60 m, no band 5). Low draws band 2 only (§11.6: no trims). Band 6 gives
