@@ -7,6 +7,7 @@
  */
 import { Vector3 } from 'three';
 import type { BlockoutPrim, BoxPrim, CylinderPrim, RampPrim } from '../../../../sim/core/contracts';
+import { inFootprint, primTop } from '../../../../sim/world/map/geometry';
 import { placed } from '../mesher';
 import type { Mesher, Paint } from '../mesher';
 import { hash2 } from '../world';
@@ -37,7 +38,10 @@ export function dressWalls(w: World): void {
     } else if (q.shape === 'ramp') {
       if (steps(w, q, seed)) w.covered.add(i);
     } else if (q.size.y >= 15) {
-      townWall(w, q, seed);
+      // Only the town wall is dressed as the forest edge (a shade sheet over its top, trunks and leaves up its face). A
+      // tall block heroes walk on, over or beside is ground reaching down to the map's floor (the ring's bases, plinths,
+      // hall and cellar walls, D-LEVEL-035): the blockout draws it.
+      if (risesOverPlay(w, q)) townWall(w, q, seed);
     } else if (Math.min(q.size.x, q.size.z) <= 1.3 && q.size.y >= 0.5) {
       wall(w, q, seed);
       w.covered.add(i);
@@ -202,6 +206,15 @@ function pillar(w: World, q: CylinderPrim, seed: number): void {
     g1.paint(MOSS, seed).lathe([[r + 0.1, -h], [r + 0.05, -h + 0.25], [r + 0.01, -h + 0.4]], sides);
   }
 }
+
+/** No nav node stands on the prim, over it or within TOWN_WALL.reach m of it as high as its top less TOWN_WALL.below. */
+export function risesOverPlay(w: World, q: BoxPrim): boolean {
+  const top = primTop(q) - TOWN_WALL.below;
+  // A square round the turned footprint first: inFootprint's trig per node is most of the bake's time otherwise.
+  const r = Math.hypot(q.size.x, q.size.z) / 2 + TOWN_WALL.reach;
+  return !w.map.nav.nodes.some((n) => n.y >= top && Math.abs(n.x - q.centre.x) <= r && Math.abs(n.z - q.centre.z) <= r && inFootprint(q, n.x, n.z, TOWN_WALL.reach));
+}
+const TOWN_WALL = { reach: 6, below: 1 } as const;
 
 /** The town wall round the map, dressed as the forest edge (no plain wall seen from play). */
 function townWall(w: World, q: BoxPrim, seed: number): void {

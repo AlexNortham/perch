@@ -4745,6 +4745,29 @@ against the 6 s share (main 57f6401, the old map: 1.6–1.7 s, alternated, on ma
 2. e2e specs share one READY_TIMEOUT_MS (e2e/game.ts): 90 s, about three times the 8-worker worst below.
 **Results:** ring ready 8.1–8.3 s solo, 17–31 s with 8 workers. Shots at the base and two mid-lanes, before and after,
 differ only by animation (out/review-3/startup/).
+### D-LEVEL-035 · 18/12/2026 — Hotfix: only the town wall is dressed as the forest edge (the ring's "transparent" ground)
+**Context:** on the live ring (main a0e84df) the user saw the lane ground, then "a ridiculous amount of textures",
+as transparent. walls.ts dressed every stone, brick or wood box 15 m or taller as the town wall: a near-black hedge
+"shade" sheet 3 cm over its whole top and down its inner face, trunks rising 14 m over its top and leaf clumps up it.
+The ring's ground blocks reach down to the map's floor (the +17 bases, the +13 step-up landings, the +7.8 and −3
+plinths, the hall's +6.5 supports, the cellar walls): 204 of its 252 tall boxes were taken for town walls, and the
+sheet (vertex value 0.02–0.04) read as a hole to the night sky over 878 of the 5,800 nav nodes. Not LOD (band 2, drawn
+at every distance), not D-LEVEL-034's order (the town wall covers nothing), not the Pages build (same on a local
+`vite build --base=/perch/`; workers are inline, no request fails). The classic and rework maps are not affected.
+**Decision:**
+1. A tall box is the town wall only if it rises over the play space: no nav node on it, over it or within 6 m of it
+   stands as high as its top less 1 m (`risesOverPlay`). Any other tall box is ground: the blockout draws it as
+   before (flagstone tops, lane paving). This keeps the ring's 48 perimeter walls, the classic map's 4 and the rework's
+   168 exactly as they were.
+2. A nest's down feathers (featherCard) go to a cutout mesher: on the opaque pass their clear texels drew as squares.
+3. Guards: environment.test.ts checks every nav node of the default map for a dark sheet over its ground and, where
+   the layer covers the top, a top drawn near (band 2 or 6) and far (band 2 or 7), and that no card layer is on an
+   opaque pass (both fail on a0e84df: 878 nodes, 1,572 vertices); materials.test.ts that every non-card layer is fully
+   opaque and opaque materials have no blending, alpha test or back faces; smoke.spec.ts that the generated textures
+   are in (texture memory over 5 MB at Medium).
+**Results:** environment triangles (all bands) 4,162,713 → 4,091,305; drawn per camera at Medium −1 to −6 % (hall
+480,184 → 456,562, Dawn court 446,214 → 429,344); draw calls unchanged at every camera. Shots before and after in
+out/review-4/hotfix-ground/.
 ### D-AI-026 · 16/12/2026 — Release gate on map/integrate (50bf394): fledglings fall straight, over or under counts as held; cheaper unit moves and sight rays
 **Context:** release-matches seed 11 (ring) had 9 stuck: Slingers and Menders on the hall roof's 14.4 m tier and in the
 hall lane straight under them, 7.9 m apart, each chasing one below or above. world.perf failed twice on the ring: the

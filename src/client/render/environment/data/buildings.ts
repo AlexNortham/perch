@@ -896,7 +896,7 @@ function pitched(c: Ctx): void {
   }
   if (d.roof.nestCrown) {
     const x = (hash2(c.seed, 60) - 0.5) * len * 0.4;
-    nest(c.M(2, rf), x, d.roof.top - 0.45, 0, 1.0 + hash2(c.seed, 61) * 0.6, 0.85, c.seed + 62, Math.floor(hash2(c.seed, 63) * 3), 14, c.M(1, rf));
+    nest(c.M(2, rf), x, d.roof.top - 0.45, 0, 1.0 + hash2(c.seed, 61) * 0.6, 0.85, c.seed + 62, Math.floor(hash2(c.seed, 63) * 3), 14, c.M(1, rf), c.M(1, rf, 'cutout'));
   }
   void rise;
 }
@@ -925,7 +925,7 @@ function chimney(c: Ctx, frame: Matrix4, x: number, z: number, y0: number, y1: n
       g.lathe([[0.13, 0], [0.11, 0.28], [0.14, 0.38], [0.1, 0.4]], 8);
     });
   }
-  if (hash2(seed, 2) < 0.25) nest(c.M(1, frame), x, y1 + 0.29, z, 0.55, 0.4, seed + 3, 1, 10);
+  if (hash2(seed, 2) < 0.25) nest(c.M(1, frame), x, y1 + 0.29, z, 0.55, 0.4, seed + 3, 1, 10, undefined, c.M(1, frame, 'cutout'));
 }
 
 /** Flat roofs: dressing kept to the parapet edge (§5.7), a chimney stack, a nest crown in a corner. */
@@ -940,7 +940,7 @@ function flatRoof(c: Ctx): void {
   const start = Math.floor(hash2(c.seed, 70) * 4);
   const pick = (k: number): [number, number] => corners[(start + k) % 4]!;
   const [nx, nz] = pick(0);
-  if (d.roof.nestCrown) nest(c.M(2, f), nx * 0.92, top, nz * 0.92, 0.9 + hash2(c.seed, 71) * 0.5, 0.75, c.seed + 72, 1 + Math.floor(hash2(c.seed, 73) * 2), 14, c.M(1, f));
+  if (d.roof.nestCrown) nest(c.M(2, f), nx * 0.92, top, nz * 0.92, 0.9 + hash2(c.seed, 71) * 0.5, 0.75, c.seed + 72, 1 + Math.floor(hash2(c.seed, 73) * 2), 14, c.M(1, f), c.M(1, f, 'cutout'));
   const [cx, cz] = pick(1);
   if (d.style !== 'woven-reed' && d.style !== 'hollow-trunk' && hash2(c.seed, 74) < 0.7) chimney(c, f, cx + Math.sign(cx) * 0.4, cz + Math.sign(cz) * 0.4, top, top + 2 + hash2(c.seed, 75) * 0.6, c.seed + 76);
   const area = c.sx * c.sz;

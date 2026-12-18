@@ -20,5 +20,8 @@ test('boots to a rendered WebGL scene without console errors', async ({ page }) 
     ),
   );
   expect(webgl, 'a canvas with a WebGL context').toBe(true);
+  // The texture workers filled the material library: one placeholder texel a layer is about 0 MB, Medium's layers ~20.
+  const textureMB = await page.evaluate(() => window.__perchRender?.budget().textureMB ?? 0);
+  expect(textureMB, 'generated material textures in').toBeGreaterThan(5);
   expect(errors).toEqual([]);
 });

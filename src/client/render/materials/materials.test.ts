@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Matrix4, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, FrontSide, Matrix4, MeshLambertMaterial, MeshStandardMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { renderLayer } from './generate';
 import { bakeAO, compactGeometry, generatePixels, geometryBytes, getMaterialLibrary, layerOf, MATERIAL_IDS, paint, RECIPES } from './index';
@@ -30,6 +30,13 @@ describe('material library', () => {
       expect(meanValue(layer(id)), id).toBeLessThanOrEqual(0.65);
     }
     for (const id of ['flagstone', 'cobble', 'earth'] as const) expect(meanValue(layer(id)), `${id} as a lane floor`).toBeGreaterThanOrEqual(0.25);
+    // Only cards have clear texels: every other layer is opaque everywhere (D-LEVEL-035).
+    for (const id of MATERIAL_IDS.filter((m) => !RECIPES[m].card)) {
+      const l = layer(id);
+      let clear = 0;
+      for (let p = 3; p < l.length; p += RGBA) if ((l[p] ?? 0) < 255) clear++;
+      expect(clear, `${id} texels not fully opaque`).toBe(0);
+    }
     for (const id of ['leafCard', 'pineCard', 'featherCard'] as const) {
       const l = layer(id);
       let clear = 0;
@@ -83,6 +90,11 @@ describe('material library', () => {
     expect(low.opaque).toBeInstanceOf(MeshLambertMaterial);
     expect(low.cutout.alphaTest).toBe(0.5);
     const medium = getMaterialLibrary('medium');
+    // Opaque geometry draws opaque at every tier: no blending, no alpha test, front faces only.
+    for (const lib of [low, medium]) {
+      expect([lib.opaque.transparent, lib.opaque.alphaTest, lib.opaque.opacity, lib.opaque.side], lib.quality).toEqual([false, 0, 1, FrontSide]);
+      expect([lib.cutout.transparent, lib.cutout.alphaTest > 0], lib.quality).toEqual([false, true]);
+    }
     expect(medium.opaque).toBeInstanceOf(MeshStandardMaterial);
     expect(medium.opaque.defines?.['MAT_ORM']).toBe('');
     expect(medium.opaque.defines?.['MAT_NORMAL']).toBeUndefined();

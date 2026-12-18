@@ -103,7 +103,7 @@ function dovecote(c: Ctx): void {
   });
   rail(c.M(1, bframe(c)), R, top, 8, c.seed);
   pennant(c.M(1, bframe(c)), -R + 0.4, top, 0, 4.6, flockTint(c.cz), c.seed);
-  nest(c.M(2, bframe(c)), R * 0.45, top, -R * 0.45, 0.8, 0.6, c.seed + 9, 2, 14, c.M(1, bframe(c)));
+  nest(c.M(2, bframe(c)), R * 0.45, top, -R * 0.45, 0.8, 0.6, c.seed + 9, 2, 14, c.M(1, bframe(c)), c.M(1, bframe(c), 'cutout'));
 }
 
 /** An octagonal (or n-sided) deck rail of posts and a dowel top rail, radius r, standing on y. */
@@ -155,7 +155,7 @@ function belfry(c: Ctx): void {
     g.lathe([[0.001, 0.05], [0.25, 0.02], [0.42, -0.25], [0.5, -0.8], [0.66, -1.25], [0.8, -1.45], [0.74, -1.5], [0.58, -1.4]], 18);
   });
   g.paint(ROPE, c.seed).tube([new Vector3(0.2, beamY - 1.5, 0), new Vector3(0.25, belfryFloor + 0.6, 0.1)], 0.025, 4);
-  nest(c.M(1, f), c.sx / 2 - 1.4, beamY + 0.15, 0, 0.75, 0.55, c.seed + 3, 2, 10);
+  nest(c.M(1, f), c.sx / 2 - 1.4, beamY + 0.15, 0, 0.75, 0.55, c.seed + 3, 2, 10, undefined, c.M(1, f, 'cutout'));
   // The spire: a drum over the roof cylinder, then a slate-coursed octagonal spire with a finial perch.
   const gs = c.M(2, f, 'cast');
   gs.paint({ mat: 'ashlar', tint: 0xe0d6c4 }, c.seed + 4).within(placed(0, top, 0, Math.PI / 8), () => gs.lathe([[2.62, 0], [2.62, 2.02], [2.9, 2.1], [2.9, 2.35]], 8));
@@ -171,7 +171,7 @@ function belfry(c: Ctx): void {
     gs.lathe([[0.1, 0], [0.16, 0.15], [0.06, 0.5], [0.15, 0.62], [0.001, 0.8]], 8);
     gs.box(0, 0.35, 0, 1.0, 0.045, 0.045);
   });
-  nest(c.M(2, f), 1.6, top + 2.2, 1.6, 0.9, 0.6, c.seed + 6, 1, 14, c.M(1, f));
+  nest(c.M(2, f), 1.6, top + 2.2, 1.6, 0.9, 0.6, c.seed + 6, 1, 14, c.M(1, f), c.M(1, f, 'cutout'));
   // The roof cylinder is wholly inside the drum.
   c.w.map.prims.forEach((q, i) => {
     if (q.shape === 'cylinder' && q.material === 'roof' && Math.hypot(q.centre.x - c.cx, q.centre.z - c.cz) < 0.5) c.w.covered.add(i);

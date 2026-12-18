@@ -19,9 +19,10 @@ const TWIG_SIDES = 3;
 /**
  * A woven nest bowl centred at (x, y, z) local (y = bottom), outer radius r, depth h: a lathed bowl with a thick
  * rolled rim and a dished hollow (no flat floor to land on: a nest is never a deck), straggling twigs past the rim, and `eggs` eggs (0–3) with a few down feathers inside. The twigs, eggs
- * and down go to `fine` (same frame as `g`): a nearer band than the bowl when the bowl is seen from far (§11.4).
+ * go to `fine` (same frame as `g`): a nearer band than the bowl when the bowl is seen from far (§11.4). The down is cards,
+ * so it goes to `down`, a cutout mesher (an opaque one would draw each card's clear texels as a square).
  */
-export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: number, seed: number, eggs = 0, twigs = 14, fine: Mesher = g): void {
+export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: number, seed: number, eggs = 0, twigs = 14, fine: Mesher = g, down?: Mesher): void {
   const yaw = hash2(seed, 1) * Math.PI;
   g.at(x, y, z, yaw, () => {
     g.paint(TWIG, seed).lathe([
@@ -50,12 +51,13 @@ export function nest(g: Mesher, x: number, y: number, z: number, r: number, h: n
         fine.lathe(eggProfile(er), 8);
       });
     }
-    if (eggs > 0) {
+    if (eggs > 0 && down) {
       // Down feathers caught in the rim.
+      down.frame.copy(fine.frame);
       for (let f = 0; f < 3; f++) {
         const a = f * 2.4 + hash2(seed, 300);
         const c = new Vector3(Math.cos(a) * r * 0.85, h * 0.95, Math.sin(a) * r * 0.85);
-        fine.paint(FEATHER, seed + f).card2(c, new Vector3(0.06, 0, 0.03), new Vector3(0.02, 0.1, -0.05));
+        down.paint(FEATHER, seed + f).card2(c, new Vector3(0.06, 0, 0.03), new Vector3(0.02, 0.1, -0.05));
       }
     }
   });

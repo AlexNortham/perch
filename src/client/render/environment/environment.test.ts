@@ -1,13 +1,14 @@
 import { BatchedMesh, PerspectiveCamera, Sphere } from 'three';
 import type { BufferAttribute } from 'three';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { MapData } from '../../../sim/core/contracts';
-import { ARENA } from '../../../sim/world/map';
+import { ARENA, loadMap } from '../../../sim/world/map';
+import { indexPrims, inFootprint, primTop, surfacesAt } from '../../../sim/world/map/geometry';
 import { runSliced } from '../../app/stages';
 import { buildEnvironment, buildEnvironmentSteps, generate } from './index';
 import { Mesher } from './mesher';
 import { BAND_REACH, LOD_HYSTERESIS, TRIM_BAND, TRIM_FAR_BAND, bandShown } from './constants';
-import { layerOf } from '../materials';
+import { layerOf, MATERIAL_IDS, RECIPES } from '../materials';
 
 describe('environment mesher', () => {
   it('writes the material library contract: tiles uv, matLayer, colour, indexed triangles', () => {
@@ -97,3 +98,81 @@ describe('environment mesher', () => {
     env.dispose();
   });
 });
+
+describe('environment over the default map (D-LEVEL-035)', () => {
+  const map = loadMap('main');
+  /** Up-facing triangles of the opaque passes on a GRID m grid: xz corners, mean height, band, darkest-vertex value. */
+  type Up = { readonly xz: readonly number[]; readonly y: number; readonly band: number; readonly value: number };
+  const GRID = 2;
+  const grid = new Map<string, Up[]>();
+  let world: ReturnType<typeof generate>;
+  let cardVerts = 0;
+  beforeAll(() => {
+    world = generate(map);
+    for (const b of world.buckets.values()) {
+      if (b.pass === 'cutout') continue;
+      const g = b.mesher.build();
+      if (!g?.index) continue;
+      const p = g.getAttribute('position').array;
+      const col = g.getAttribute('color');
+      const layer = g.getAttribute('matLayer');
+      for (let i = 0; i < layer.count; i++) if (RECIPES[MATERIAL_IDS[layer.getX(i)]!].card) cardVerts++;
+      const idx = g.index.array;
+      for (let t = 0; t < idx.length; t += 3) {
+        const [i, j, k] = [idx[t]! * 3, idx[t + 1]! * 3, idx[t + 2]! * 3];
+        const [ux, uy, uz, vx, vy, vz] = [p[j]! - p[i]!, p[j + 1]! - p[i + 1]!, p[j + 2]! - p[i + 2]!, p[k]! - p[i]!, p[k + 1]! - p[i + 1]!, p[k + 2]! - p[i + 2]!];
+        const ny = uz * vx - ux * vz;
+        // Front faces seen from above only (counter-clockwise from +y), floors not slopes.
+        if (ny <= UP_FACING * Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx)) continue;
+        const value = Math.min(...[idx[t]!, idx[t + 1]!, idx[t + 2]!].map((v) => Math.max(col.getX(v), col.getY(v), col.getZ(v))));
+        const up: Up = { xz: [p[i]!, p[i + 2]!, p[j]!, p[j + 2]!, p[k]!, p[k + 2]!], y: (p[i + 1]! + p[j + 1]! + p[k + 1]!) / 3, band: b.band, value };
+        const xs = [up.xz[0]!, up.xz[2]!, up.xz[4]!];
+        const zs = [up.xz[1]!, up.xz[3]!, up.xz[5]!];
+        for (let x = Math.floor(Math.min(...xs) / GRID); x <= Math.floor(Math.max(...xs) / GRID); x++) {
+          for (let z = Math.floor(Math.min(...zs) / GRID); z <= Math.floor(Math.max(...zs) / GRID); z++) {
+            const key = `${x},${z}`;
+            const list = grid.get(key);
+            if (list) list.push(up);
+            else grid.set(key, [up]);
+          }
+        }
+      }
+    }
+  }, 120_000);
+  const over = (u: Up, x: number, z: number): boolean => {
+    const s = (a: number, b: number): number => (u.xz[b]! - u.xz[a]!) * (z - u.xz[a + 1]!) - (u.xz[b + 1]! - u.xz[a + 1]!) * (x - u.xz[a]!);
+    const [d1, d2, d3] = [s(0, 2), s(2, 4), s(4, 0)];
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  };
+
+  it('leaves every standing spot solid, lit ground from near and far: nothing dark laid over it, no claimed top left undrawn', () => {
+    const index = indexPrims(map.prims);
+    const dark: string[] = [];
+    const bare: string[] = [];
+    for (const n of map.nav.nodes) {
+      const top = surfacesAt(index, n.x, n.z).reduce((a, b) => (Math.abs(b - n.y) < Math.abs(a - n.y) ? b : a), Infinity);
+      if (Math.abs(top - n.y) > STAND.snap) continue;
+      const at = `${n.x.toFixed(1)},${n.y.toFixed(1)},${n.z.toFixed(1)}`;
+      const ground = (grid.get(`${Math.floor(n.x / GRID)},${Math.floor(n.z / GRID)}`) ?? []).filter((u) => u.y > top - STAND.below && u.y < top + STAND.above && over(u, n.x, n.z));
+      // A near-black sheet over the floor reads as a hole at night (the town wall's shade over the ring's ground).
+      if (ground.some((u) => u.value < STAND.minValue)) dark.push(at);
+      // The blockout leaves out what the layer covers, so a covered top must come from bands drawn at every distance.
+      const owners = map.prims.flatMap((q, i) => (q.solid && !q.blocks && q.shape !== 'ramp' && Math.abs(primTop(q) - top) < STAND.same && inFootprint(q, n.x, n.z) ? [i] : []));
+      const covered = owners.length > 0 && owners.every((i) => world.covered.has(i));
+      const near = ground.some((u) => u.band === 2 || u.band === TRIM_BAND);
+      const far = ground.some((u) => u.band === 2 || u.band === TRIM_FAR_BAND);
+      if (covered && !(near && far)) bare.push(`${at} near ${near} far ${far}`);
+    }
+    expect(dark, 'standing spots under a dark sheet').toEqual([]);
+    expect(bare, 'covered standing spots with no top at some distance').toEqual([]);
+  });
+
+  it('puts no clear-texelled card material on opaque geometry (it would draw its clear texels as squares)', () => {
+    expect(cardVerts).toBe(0);
+  });
+});
+
+/** A standing spot: the nav node's top within `snap` m; its ground is up-facing layer geometry from `below` under it
+ * to `above` over it (PROUD.max and a little); no vertex of it darker than `minValue`; owner tops within `same`. */
+const STAND = { snap: 0.6, below: 0.05, above: 0.3, minValue: 0.1, same: 0.01 } as const;
+const UP_FACING = 0.7;

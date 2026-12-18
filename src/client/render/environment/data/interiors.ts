@@ -260,7 +260,7 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
         const a = (k / 3) * Math.PI * 2;
         g.tube([new Vector3(x, ceil - 0.24, z), new Vector3(x + Math.cos(a) * 0.3, y + 0.2, z + Math.sin(a) * 0.3)], 0.01, 3);
       }
-      nest(g, x, y, z, 0.34, 0.24, seed + sx * 3 + sz, hash2(seed, sx + sz * 7) < 0.4 ? 1 : 0, 6);
+      nest(g, x, y, z, 0.34, 0.24, seed + sx * 3 + sz, hash2(seed, sx + sz * 7) < 0.4 ? 1 : 0, 6, g, M(1, 'cutout'));
     }
   }
   // Trading halls two storeys high (Market Hall, mill, warehouse, Seed Exchange): two lines of feather bunting down the long axis, high
@@ -360,7 +360,7 @@ function wallPiece(g: Mesher, kind: Piece, height: number, seed: number, M: (ban
       return;
     }
     case 'nestbed': {
-      nest(g, 0, 0, 0.85, 0.8, 0.45, seed, hash2(seed, 3) < 0.5 ? 1 : 0, 10);
+      nest(g, 0, 0, 0.85, 0.8, 0.45, seed, hash2(seed, 3) < 0.5 ? 1 : 0, 10, g, M(0, 'cutout'));
       g.paint({ mat: 'canvas', tint: 0xe8dcc8 }, seed).within(placed(0, 0.18, 0.85, 0), () => g.lathe([[0.55, 0], [0.3, 0.06], [0.001, 0.08]], 9));
       return;
     }
@@ -404,7 +404,7 @@ function wallPiece(g: Mesher, kind: Piece, height: number, seed: number, M: (ban
       g.paint({ mat: 'boards', shade: 0.6 }, seed).span(-0.75, 0.75, 0.4, 1.9, 0.02, 0.05);
       for (let i = 0; i < 3; i++) {
         for (let j = 0; j < 3; j++) {
-          if (hash2(seed, i * 3 + j) < 0.55) nest(g, -0.5 + i * 0.5, 0.43 + j * 0.5, 0.25, 0.19, 0.14, seed + i * 3 + j, hash2(seed, i + j * 5) < 0.3 ? 1 : 0, 5);
+          if (hash2(seed, i * 3 + j) < 0.55) nest(g, -0.5 + i * 0.5, 0.43 + j * 0.5, 0.25, 0.19, 0.14, seed + i * 3 + j, hash2(seed, i + j * 5) < 0.3 ? 1 : 0, 5, g, M(0, 'cutout'));
         }
         g.paint(TIMBER, seed).tube([new Vector3(-0.78, 0.38 + i * 0.5, 0.5), new Vector3(0.78, 0.38 + i * 0.5, 0.5)], 0.015, 4);
       }
