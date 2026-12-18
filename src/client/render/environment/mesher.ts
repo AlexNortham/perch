@@ -11,10 +11,13 @@ import { BufferAttribute, BufferGeometry, Color, Matrix4, Quaternion, Vector3 } 
 import { RECIPES, layerOf } from '../materials';
 import type { MaterialId } from '../materials';
 import { FAR_LEAF, FAR_TRIM, SHADE } from './constants';
+import { SUN } from '../constants';
 
 const XYZ = 3;
 const UV = 2;
 const FLOOR_NORMAL_Y = 0.9;
+/** A down-facing normal with less level part than this faces straight down: it shades turned from the key (SUN). */
+const LEVEL_MIN = 0.1;
 const GROW = 2;
 const START = 1024;
 const UP = new Vector3(0, 1, 0);
@@ -184,7 +187,12 @@ export class Mesher {
     // Frames are rigid, so their rotation carries normals.
     _n.set(nx, ny, nz).transformDirection(this.frame);
     this.pos.push3(_p.x, _p.y, _p.z);
-    this.nrm.push3(_n.x, _n.y, _n.z);
+    // Down-facing faces (ceilings, soffits, eaves) shade as if level, so the hemisphere lights them like a wall: its
+    // blue-hour ground colour alone left them black (D-ENV-007). The baked underside shade still keeps them darker.
+    const level = Math.hypot(_n.x, _n.z);
+    if (_n.y >= SHADE.downFacing) this.nrm.push3(_n.x, _n.y, _n.z);
+    else if (level > LEVEL_MIN) this.nrm.push3(_n.x / level, 0, _n.z / level);
+    else this.nrm.push3(-SUN.azimuth.x, 0, -SUN.azimuth.z);
     let uu: number;
     let vv: number;
     if (u !== null && v !== null) {

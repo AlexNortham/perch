@@ -19,7 +19,7 @@ import { bowl, bunting, crateAt, openSack, sack } from './props';
 import { POT, ROPE, TWIG } from './styles';
 import { CAMERA } from '../../../../sim/data/core';
 import { carve, rect } from '../../../../sim/world/map/data/interiors';
-import { footprintBounds, inFootprint, primTop, topAt } from '../../../../sim/world/map/geometry';
+import { footprintBounds, inFootprint, primBottom, primTop, topAt } from '../../../../sim/world/map/geometry';
 
 interface Blocker {
   readonly x: number;
@@ -165,14 +165,14 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
       else g.span(t - 0.1, t + 0.1, ceil - 0.24, ceil - 0.02, -hz, hz);
     }
   }
-  // A floor where the ground shows (ground floors and cellars stand on the terrain): boards in timber and woven
-  // buildings, flagstones in stone ones, with the stair, hatch and Chimney holes left open.
-  if (room.storey <= 0) {
-    const style = w.dressing.buildings[room.building]?.style ?? '';
-    const stone = /stone|belfry|dovecote|brick/.test(style);
+  const style = w.dressing.buildings[room.building]?.style ?? '';
+  const stone = /stone|belfry|dovecote|brick/.test(style);
+  // A level sheet over the room at height y where `on` holds, facing `normal`, with the holes crossing [y0, y1] left
+  // open, in STRIP m strips along x (a strip with the same runs as the one before extends it).
+  const sheet = (g: Mesher, y: number, normal: Vector3, y0: number, y1: number, on: (x: number, z: number) => boolean): void => {
     const c = Math.cos(v.yaw);
     const s = Math.sin(v.yaw);
-    const open = holes.filter((b) => b.y0 < floor + 0.5 && b.y1 > floor + 0.2).map((b) => {
+    const open = holes.filter((b) => b.y0 < y1 && b.y1 > y0).map((b) => {
       const dx = b.x - v.centre.x;
       const dz = b.z - v.centre.z;
       const lx = dx * c - dz * s;
@@ -180,16 +180,6 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
       const r = b.r * 0.6;
       return rect(lx - r, lx + r, lz - r, lz + r);
     });
-    const gf = M(1);
-    gf.ambient = SHADE.interior;
-    gf.paint(stone ? { mat: 'flagstone', tint: 0xe8e0d0 } : { mat: 'boards', tint: 0xd8c4a8 }, seed);
-    // Only over ground that is there: a ground floor over a cellar stair or a rope pit stays open (the ring's stair
-    // houses), in 0.5 m strips along x.
-    const ground = (x: number, z: number): boolean => {
-      const p = world(x, z);
-      return floors.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
-    };
-    const y = floor + 0.012;
     for (const r of carve(rect(-hx, hx, -hz, hz), open)) {
       const xs = Array.from({ length: Math.ceil((r.x1 - r.x0) / STRIP - 1e-6) + 1 }, (_, i) => Math.min(r.x1, r.x0 + i * STRIP));
       // Each strip's runs of ground along x; a strip with the same runs as the one before extends it.
@@ -200,9 +190,9 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
         let from: number | null = null;
         xs.forEach((x, i) => {
           const next = xs[i + 1];
-          const on = next !== undefined && ground((x + next) / 2, (z0 + z1) / 2);
-          if (on && from === null) from = x;
-          if (!on && from !== null) {
+          const here = next !== undefined && on((x + next) / 2, (z0 + z1) / 2);
+          if (here && from === null) from = x;
+          if (!here && from !== null) {
             runs.push([from, x]);
             from = null;
           }
@@ -212,9 +202,32 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
         else strips.push({ z0, z1, runs });
       }
       for (const { z0, z1, runs } of strips) {
-        for (const [a, b] of runs) gf.poly([new Vector3(a, y, z0), new Vector3(b, y, z0), new Vector3(b, y, z1), new Vector3(a, y, z1)], new Vector3(0, 1, 0));
+        for (const [a, b] of runs) g.poly([new Vector3(a, y, z0), new Vector3(b, y, z0), new Vector3(b, y, z1), new Vector3(a, y, z1)], normal);
       }
     }
+  };
+  // A floor where the ground shows (ground floors and cellars stand on the terrain): boards in timber and woven
+  // buildings, flagstones in stone ones, with the stair, hatch and Chimney holes left open; only over ground that is
+  // there: a ground floor over a cellar stair or a rope pit stays open (the ring's stair houses).
+  if (room.storey <= 0) {
+    const gf = M(1);
+    gf.paint(stone ? { mat: 'flagstone', tint: 0xe8e0d0 } : { mat: 'boards', tint: 0xd8c4a8 }, seed);
+    sheet(gf, floor + 0.012, UP, floor + 0.2, floor + 0.5, (x, z) => {
+      const p = world(x, z);
+      return floors.some((q) => inFootprint(q, p.x, p.z) && Math.abs(topAt(q, p.x, p.z) - floor) <= FLOOR_TOLERANCE);
+    });
+  }
+  // A ceiling under whatever roofs the room (plaster in stone buildings, boards in the rest), lit like the walls
+  // (Mesher: down-facing faces shade level), so an open front or a doorway shows a ceiling, not a black void
+  // (D-ENV-007). Band 2: seen from across a court, past the interior band's reach. Holes and stairwells stay open.
+  {
+    const roofs = solids.filter((q) => q.shape !== 'ramp' && Math.abs(primBottom(q) - ceil) <= FLOOR_TOLERANCE);
+    const gc = M(2);
+    gc.paint(stone ? { mat: 'plaster', tint: 0xd8d0c0 } : { mat: 'boards', tint: 0xc8b498 }, seed + 3);
+    sheet(gc, ceil - CEILING_DROP, DOWN, ceil - 0.5, ceil - 0.2, (x, z) => {
+      const p = world(x, z);
+      return roofs.some((q) => inFootprint(q, p.x, p.z));
+    });
   }
   // Timber wainscot panelling (1.1 m) round the walls, broken at doorways and arches (window sills sit above it).
   {
@@ -317,6 +330,10 @@ function furnish(w: World, room: Room, ri: number, archetype: string, seed: numb
 const FLOOR_TOLERANCE = 0.1;
 /** Ground floors are laid in strips this wide (m), only over ground (D-LEVEL-031). */
 const STRIP = 0.5;
+/** A ceiling hangs this far (m) under its roof: below a skin (0.015 m), through the joists' tops (0.02 m). */
+const CEILING_DROP = 0.025;
+const UP = new Vector3(0, 1, 0);
+const DOWN = new Vector3(0, -1, 0);
 
 const pos3 = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
 

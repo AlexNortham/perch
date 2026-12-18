@@ -1,11 +1,11 @@
 import { BatchedMesh, PerspectiveCamera, Sphere } from 'three';
-import type { BufferAttribute } from 'three';
+import type { BufferAttribute, Material } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { MapData } from '../../../sim/core/contracts';
 import { ARENA, loadMap } from '../../../sim/world/map';
 import { indexPrims, inFootprint, primTop, surfacesAt } from '../../../sim/world/map/geometry';
 import { runSliced } from '../../app/stages';
-import { buildEnvironment, buildEnvironmentSteps, generate } from './index';
+import { buildEnvironment, buildEnvironmentSteps, FADE_KEEP_NY, generate } from './index';
 import { Mesher } from './mesher';
 import { BAND_REACH, LOD_HYSTERESIS, TRIM_BAND, TRIM_FAR_BAND, bandShown } from './constants';
 import { layerOf, MATERIAL_IDS, RECIPES } from '../materials';
@@ -22,6 +22,25 @@ describe('environment mesher', () => {
     expect(geo.getAttribute('matLayer').getX(0)).toBe(layerOf('brick'));
     for (const name of ['position', 'normal', 'uv', 'color']) expect(geo.getAttribute(name)).toBeDefined();
     expect(geo.index?.count).toBe(g.triangles * 3);
+  });
+
+  it('shades down-facing faces level, so the hemisphere lights a ceiling like a wall, and still winds them to face down (D-ENV-007)', () => {
+    const g = new Mesher();
+    g.paint({ mat: 'plaster' }).box(0, 1, 0, 2, 2, 2);
+    const geo = g.build()!;
+    const p = geo.getAttribute('position');
+    const n = geo.getAttribute('normal');
+    const idx = geo.index!;
+    let down = 0;
+    for (let t = 0; t < idx.count; t += 3) {
+      const [a, b, c] = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+      const ny = (p.getZ(b) - p.getZ(a)) * (p.getX(c) - p.getX(a)) - (p.getX(b) - p.getX(a)) * (p.getZ(c) - p.getZ(a));
+      if (ny >= 0) continue;
+      down++;
+      // The bottom face is seen from below (counter-clockwise from −y) but no stored normal points down.
+      for (const v of [a, b, c]) expect(n.getY(v)).toBeGreaterThan(-0.01);
+    }
+    expect(down).toBe(2);
   });
 
   it('drops small chamfers when asked (LOD1 paints the edge, §4.3)', () => {
@@ -97,6 +116,21 @@ describe('environment mesher', () => {
     expect(batches().every((m) => m.geometry.getAttribute('position').array.length > 0)).toBe(true);
     env.dispose();
   });
+
+  it('never fades a face a bird could stand on: every batch keeps walkable tops seen from above (D-ENV-007)', () => {
+    const env = buildEnvironment(ARENA, 'low');
+    const batches = env.root.children.filter((o): o is BatchedMesh => o instanceof BatchedMesh);
+    expect(batches.length).toBeGreaterThan(0);
+    for (const m of batches) {
+      const shader = { uniforms: {}, vertexShader: '#include <common>\n#include <project_vertex>', fragmentShader: '#include <common>\n#include <map_fragment>\n#include <alphatest_fragment>' };
+      (m.material as Material).onBeforeCompile(shader as never, null as never);
+      // The discard sits behind a test of the triangle's own world normal: up-facing within the walkable slope, below the camera.
+      const keep = /bool standing = abs\( fn\.y \) > ([\d.]+) && fd\.y < 0\.0;[\s\S]*if \( ! standing &&[\s\S]*discard/.exec(shader.fragmentShader);
+      expect(keep, m.name).not.toBeNull();
+      expect(Number(keep?.[1]), m.name).toBeCloseTo(FADE_KEEP_NY, 4);
+    }
+    env.dispose();
+  });
 });
 
 describe('environment over the default map (D-LEVEL-035)', () => {
@@ -165,6 +199,32 @@ describe('environment over the default map (D-LEVEL-035)', () => {
     }
     expect(dark, 'standing spots under a dark sheet').toEqual([]);
     expect(bare, 'covered standing spots with no top at some distance').toEqual([]);
+  });
+
+  it('hangs a ceiling, drawn at every distance, over each spawn hall: its open front shows no black void (D-ENV-007)', () => {
+    const halls = map.spawns.flatMap((s) => {
+      const r = (map.rooms ?? []).find(({ volume: v }) => Math.abs(s.pos.x - v.centre.x) < v.size.x / 2 && Math.abs(s.pos.z - v.centre.z) < v.size.z / 2 && Math.abs(s.pos.y + 1 - v.centre.y) < v.size.y / 2);
+      return r ? [{ x: s.pos.x, z: s.pos.z, y: r.volume.centre.y + r.volume.size.y / 2 }] : [];
+    });
+    expect(halls.length).toBeGreaterThan(0);
+    for (const h of halls) {
+      const hit = [...world.buckets.values()].some((b) => {
+        if (b.band !== 2 || b.pass === 'cutout') return false;
+        const g = b.mesher.build();
+        if (!g?.index) return false;
+        const p = g.getAttribute('position');
+        const idx = g.index;
+        for (let t = 0; t < idx.count; t += 3) {
+          const [i, j, k] = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+          if ([i, j, k].some((v) => Math.abs(p.getY(v) - h.y) > 0.05)) continue;
+          const u: Up = { xz: [p.getX(i), p.getZ(i), p.getX(j), p.getZ(j), p.getX(k), p.getZ(k)], y: h.y, band: 2, value: 1 };
+          const ny = (u.xz[3]! - u.xz[1]!) * (u.xz[4]! - u.xz[0]!) - (u.xz[2]! - u.xz[0]!) * (u.xz[5]! - u.xz[1]!);
+          if (ny < 0 && over(u, h.x, h.z)) return true;
+        }
+        return false;
+      });
+      expect(hit, `a ceiling over the spawn at ${h.x}, ${h.z}`).toBe(true);
+    }
   });
 
   it('puts no clear-texelled card material on opaque geometry (it would draw its clear texels as squares)', () => {

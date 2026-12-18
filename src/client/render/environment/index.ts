@@ -18,6 +18,7 @@ import type { Quality } from '../../app/contracts';
 import { getMaterialLibrary } from '../materials';
 import type { MaterialLibrary } from '../materials';
 import { CAMERA } from '../../../sim/data/core';
+import { GROUND } from '../../../sim/data/movement';
 import { BAND_REACH, CAMERA_CLEAR, LOD_HYSTERESIS, bandShown } from './constants';
 import type { Band } from './constants';
 import type { Pass } from './world';
@@ -59,12 +60,20 @@ interface Entry {
  * camera, widening to `fade.far` m at the boom's far end (the hero, beside the view line by the shoulder offset),
  * is discarded, with a dithered rim so it fades rather than pops. The layer adds no collision, so anything there is
  * dressing the camera can pass through; the camera's own collision keeps walls out of that space.
+ *
+ * A face the camera sees from above that a bird could stand on (no steeper than GROUND.maxSlope: floors, treads,
+ * rugs, tiles, litter lying flat) never fades: the hero stands on it, it does not hide the hero, and cutting it showed
+ * the blockout's floor through the dressing's (D-ENV-007). Its normal is the triangle's own, from screen derivatives.
  */
 const FADE_UNIFORMS = {
   uFadeCam: { value: new Vector3() },
   uFadeDir: { value: new Vector3(0, 0, -1) },
   uFadeLen: { value: CAMERA.boomMax + 1 },
 };
+const FADE_KEEP_MARGIN = 0.02;
+/** The fade keeps faces whose world normal has |y| above this, seen from above: the sim's walkable slope, with a margin so
+ * 45° chamfers and the derivatives' rounding keep too (leaf cards stand steeper, |y| at most 0.65). */
+export const FADE_KEEP_NY = Math.cos(GROUND.maxSlope) - FADE_KEEP_MARGIN;
 const FADE_DECL = /* glsl */ `
 uniform vec3 uFadeCam;
 uniform vec3 uFadeDir;
@@ -76,7 +85,9 @@ const FADE_FRAG = /* glsl */ `
   float ft = clamp( dot( fd, uFadeDir ), 0.0, uFadeLen );
   float fr = length( fd - uFadeDir * ft );
   float fR = mix( ${CAMERA_CLEAR.fade.near.toFixed(2)}, ${CAMERA_CLEAR.fade.far.toFixed(2)}, ft / uFadeLen );
-  if ( dot( fd, uFadeDir ) < uFadeLen && fr < fR ) {
+  vec3 fn = normalize( cross( dFdx( vMatWorld ), dFdy( vMatWorld ) ) );
+  bool standing = abs( fn.y ) > ${FADE_KEEP_NY} && fd.y < 0.0;
+  if ( ! standing && dot( fd, uFadeDir ) < uFadeLen && fr < fR ) {
     float edge = clamp( ( fR - fr ) / ${CAMERA_CLEAR.fade.dither.toFixed(2)}, 0.0, 1.0 );
     float n = fract( sin( dot( floor( gl_FragCoord.xy ), vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
     if ( n < edge ) discard;
