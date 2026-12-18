@@ -5139,3 +5139,16 @@ bars draw over the scene with no depth test, and the Roc counts as seen. That is
 **Tests:** `environment.test.ts`: each batch's compiled fade guards its discard with the walkable-normal test; a box's
 bottom face winds down but stores no down-pointing normal; each spawn hall has a band-2 down-facing ceiling over its
 spawn. All three fail on the old code.
+
+## D-RENDER-031: the world never waits forever for shaders to link (hotfix, 18/12/2026)
+
+**Problem:** the user saw "everything see-through" on the live game: on a real GPU only birds, Wardens and a few props drew, with no ground, buildings or trees. The cause was relink() (render/index.ts), which held draws and the sliced scenery build until three's compileAsync resolved. On Intel Arc with ANGLE D3D11, KHR_parallel_shader_compile never reports a program complete, so it never resolved. Every check runs on headless software GL, which has no such extension, so they all passed.
+
+**Decision:**
+- The wait is capped at 1.5 s (LINK_WAIT_MS); after that, programs link on first use (a hitch at worst).
+- The grade writes alpha 1, so the frame is opaque (from fix/env-far, D-LEVEL-038).
+- The camera fade never cuts a standing surface (D-ENV-007, cherry-picked).
+
+**Guard:** a new e2e/smoke.spec.ts test fakes a driver whose parallel compile never completes and requires the overview to draw more than 100k triangles. It fails without the cap (checked) and passes with it.
+
+**Lesson:** visual checks must include a real-GPU capture: headless Edge with --use-angle=d3d11 --enable-gpu, at DPR 1 and 2.

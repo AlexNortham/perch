@@ -25,3 +25,26 @@ test('boots to a rendered WebGL scene without console errors', async ({ page }) 
   expect(textureMB, 'generated material textures in').toBeGreaterThan(5);
   expect(errors).toEqual([]);
 });
+
+// 18/12: on some GPUs (Intel Arc, ANGLE D3D11) KHR_parallel_shader_compile never reports a program complete, so
+// compileAsync never resolved and the world never drew (only birds and a few props: "everything is see-through").
+// Fake that driver here (the headless software GL has no such extension) and require the scenery to draw anyway.
+test('the world draws when parallel shader compile never completes', async ({ page }) => {
+  await page.addInitScript(() => {
+    const COMPLETION = 0x91b1;
+    for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
+      const ext = C.prototype.getExtension;
+      const param = C.prototype.getProgramParameter;
+      C.prototype.getExtension = function (this: WebGLRenderingContext, n: string) {
+        return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: COMPLETION } : ext.call(this, n);
+      } as typeof ext;
+      C.prototype.getProgramParameter = function (this: WebGLRenderingContext, p: WebGLProgram, n: number) {
+        return n === COMPLETION ? false : param.call(this, p, n);
+      } as typeof param;
+    }
+  });
+  await page.goto('/?scene=match&cam=overview');
+  await page.waitForFunction('window.__perch?.ready === true', null, { timeout: READY_TIMEOUT_MS });
+  // The overview sees the whole town: hundreds of thousands of triangles once the scenery draws, a few thousand without.
+  await page.waitForFunction(() => (window.__perchRender?.info().triangles ?? 0) > 100_000, null, { timeout: 60_000 });
+});

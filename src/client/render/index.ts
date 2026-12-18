@@ -531,7 +531,10 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     scene.fog = fogged;
     for (const [o, m] of casters) o.material = m;
     shadowTarget.dispose();
-    const ready = Promise.all(jobs);
+    // On some GPUs (Intel Arc on ANGLE D3D11, 18/12) KHR_parallel_shader_compile never reports a program complete, so
+    // compileAsync never resolves: without a cap the frame hold and the sliced scenery build waited forever and the
+    // world never drew. After LINK_WAIT_MS draws go ahead and link on first use (a hitch at worst, never a blank world).
+    const ready = Promise.race([Promise.all(jobs), new Promise((done) => setTimeout(done, LINK_WAIT_MS))]);
     gl.setRenderTarget(null);
     held = ready;
     const r = gl;
@@ -544,6 +547,8 @@ function* rendererSteps(container: HTMLElement, map: MapData, quality: Quality):
     return ready;
   }
   let held: Promise<unknown> | null = null;
+  /** The longest draws and builds wait for programs to link off the main thread (see relink). */
+  const LINK_WAIT_MS = 1500;
   const depthStandIns = new WeakMap<Material, MeshDepthMaterial>();
   let warmed = false;
 

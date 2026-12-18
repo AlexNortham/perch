@@ -17,6 +17,8 @@ const GRADE = /* glsl */ `
   gl_FragColor.rgb *= mix( uCool, uWarm, smoothstep( 0.15, 0.75, lum ) );
   vec2 d = vUv - 0.5;
   gl_FragColor.rgb *= 1.0 - uVignette * smoothstep( 0.3, 0.85, length( d * vec2( 1.2, 1.0 ) ) * 1.41 );
+  // The frame is opaque: alpha-to-coverage cards leave their coverage in the scene's alpha (canopy speckle).
+  gl_FragColor.a = 1.0;
 }
 `;
 
