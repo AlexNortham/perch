@@ -33,11 +33,11 @@ test('the world draws when parallel shader compile never completes', async ({ pa
   await page.addInitScript(() => {
     const COMPLETION = 0x91b1;
     for (const C of [WebGL2RenderingContext, WebGLRenderingContext]) {
-      const ext = C.prototype.getExtension;
+      const ext = C.prototype.getExtension as (this: WebGLRenderingContext, n: string) => unknown;
       const param = C.prototype.getProgramParameter;
       C.prototype.getExtension = function (this: WebGLRenderingContext, n: string) {
         return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: COMPLETION } : ext.call(this, n);
-      } as typeof ext;
+      } as typeof C.prototype.getExtension;
       C.prototype.getProgramParameter = function (this: WebGLRenderingContext, p: WebGLProgram, n: number) {
         return n === COMPLETION ? false : param.call(this, p, n);
       } as typeof param;
