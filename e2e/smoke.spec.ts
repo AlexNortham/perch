@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { READY_TIMEOUT_MS } from './game';
+import { pickHero, READY_TIMEOUT_MS } from './game';
 
 test.setTimeout(READY_TIMEOUT_MS * 2);
 
@@ -48,3 +48,38 @@ test('the world draws when parallel shader compile never completes', async ({ pa
   // The overview sees the whole town: hundreds of thousands of triangles once the scenery draws, a few thousand without.
   await page.waitForFunction(() => (window.__perchRender?.info().triangles ?? 0) > 100_000, null, { timeout: 60_000 });
 });
+
+// 30/12: a match could be played for 15 to 27 s before the ground, buildings and trees were drawn (D-ARCH-042).
+for (const route of ['Play', 'link'] as const) {
+  test(`a match is never shown or run before the world has drawn (${route})`, async ({ page }) => {
+    await page.addInitScript(() => {
+      // The scenery bakes in workers: start them late, so the world is always later than the match.
+      const Real = window.Worker;
+      window.Worker = class extends Real {
+        override postMessage(...m: unknown[]): void { setTimeout(() => (super.postMessage as (...x: unknown[]) => void)(...m), 8000); }
+      };
+      const w = window as unknown as { __early: string[] };
+      w.__early = [];
+      const look = (): void => {
+        const g = window.__perch;
+        if (g && g.stage !== 'world' && g.camera.screen === 'match' && (!document.querySelector('.pu-loading') || (g.hero?.tick ?? 0) > w0)) w.__early.push(`${g.stage} tick ${g.hero?.tick}`);
+        requestAnimationFrame(look);
+      };
+      // Both routes start at the pre-match's first tick; a running clock counts up from it.
+      let w0 = Infinity;
+      const first = (): void => { const t = window.__perch?.hero?.tick; if (t === undefined) requestAnimationFrame(first); else w0 = t; };
+      first();
+      requestAnimationFrame(look);
+    });
+    await page.goto(route === 'link' ? '/?scene=match&cam=player' : '/');
+    await page.waitForFunction("window.__perch?.stage === 'menu'", null, { timeout: READY_TIMEOUT_MS });
+    if (route === 'Play') await pickHero(page, 'Play', 'Shrike');
+    expect(await page.evaluate(() => window.__perch?.stage), 'still loading, so the check means something').toBe('menu');
+    await expect(page.locator('.pu-loading')).toBeVisible();
+    await page.waitForFunction("window.__perch?.ready === true && window.__perch.camera.screen === 'match'", null, { timeout: READY_TIMEOUT_MS });
+    await expect(page.locator('.pu-loading')).toHaveCount(0);
+    const t = await page.evaluate(() => window.__perch!.hero!.tick);
+    await page.waitForFunction((from) => window.__perch!.hero!.tick > from, t);
+    expect(await page.evaluate(() => (window as unknown as { __early: string[] }).__early)).toEqual([]);
+  });
+}

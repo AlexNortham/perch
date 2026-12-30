@@ -242,6 +242,9 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
     if (id !== sessionRequest) return;
     session = fresh;
     activateSession();
+    // A bird picked before the world has drawn keeps its loading card up until it has (D-ARCH-042).
+    await world;
+    if (id !== sessionRequest) return;
     show(next);
   }
 
@@ -317,6 +320,14 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
   window.addEventListener('resize', resize);
   activateSession();
   show(req.scene === 'menu' ? 'menu' : 'match');
+  // A `?scene=` match has no loading card of its own: this covers it, and its clock waits, until 'world' (D-ARCH-042).
+  const cover = document.createElement('div');
+  if (req.scene !== 'menu') {
+    cover.className = 'pu-loading';
+    cover.setAttribute('role', 'status');
+    cover.append(Object.assign(document.createElement('h2'), { textContent: 'Loading the world' }));
+    (overlay.querySelector('.pu-root') ?? overlay).append(cover);
+  }
 
   let loadStage: LoadStage = 'boot';
   /** The frame count when the deferred queue emptied, or null while it runs. */
@@ -335,6 +346,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       runDeferred().then(() => (deferredDoneAt = frames), failed);
     } else if (loadStage === 'menu' && deferredDoneAt !== null && frames - deferredDoneAt >= READY_FRAMES) {
       loadStage = 'world';
+      cover.remove();
       performance.mark('perch:world');
       worldReached();
     }
@@ -384,7 +396,7 @@ export async function startApp(root: HTMLElement, req: SceneRequest): Promise<vo
       return;
     }
     const s = session;
-    const running = (screen === 'match' || screen === 'menu') && !s.sim.isOver;
+    const running = ((screen === 'match' && loadStage === 'world') || screen === 'menu') && !s.sim.isOver;
     // A replay fast-forwards: as many ticks as fit in the frame budget, each with the agent's command.
     const steps = !running ? 0 : s.drive ? Infinity : step.advance(dt);
     const budgetEnd = performance.now() + REPLAY_FRAME_MS;

@@ -4831,3 +4831,9 @@ spawn. All three fail on the old code.
 **Guard:** a new e2e/smoke.spec.ts test fakes a driver whose parallel compile never completes and requires the overview to draw more than 100k triangles. It fails without the cap (checked) and passes with it.
 
 **Lesson:** visual checks must include a real-GPU capture: headless Edge with --use-angle=d3d11 --enable-gpu, at DPR 1 and 2.
+
+### D-ARCH-042 · 30/12/2026 — A match is never shown or run before the world has drawn
+**Context:** after D-RENDER-031 the live game still looked "see-through" at first. Since D-ARCH-031 the match could be played at `'menu'`, while the scenery was still a deferred job. Live, on the real GPU (Intel Arc), the world came 15 s after the menu at DPR 1, and 27 s after a `?scene=match` link at High and DPR 2; the match ran meanwhile with no ground, buildings or trees.
+**Decision:** the menu still comes up first. A bird picked before `'world'` keeps its loading card up until then (`switchSession` waits for it); a `?scene=` match gets a "Loading the world" card, and the sim does not step on the match screen before `'world'`.
+**Guard:** `e2e/smoke.spec.ts` starts the scenery workers 8 s late and fails if a match is shown without a card, or its clock moves, before `'world'`, by Play and by link.
+**Left:** the load itself is no shorter.
